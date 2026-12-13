@@ -8,7 +8,7 @@ import discord
 from discord.ext import commands
 from discord.ui import Button
 
-from core import theme
+from core import application_emojis as icons, theme
 from core.command_input import (
     MemberIDReference,
     MemberReference,
@@ -517,51 +517,34 @@ async def unban_error(ctx, error):
     await send_command_error(ctx, error)
 
 
-@commands.command(name="timeoutlist", help="Lists all members currently muted")
+@commands.command(name="timeoutlist", help="See which members are timed out and when they can talk again.")
 @commands.has_permissions(moderate_members=True)
 async def timeoutlist(ctx):
-    guild = ctx.guild
-    timed_out_members = []
-
-    for member in guild.members:
-        if member.is_timed_out():
-            timed_out_members.append(member)
-
-    if timed_out_members:
-        embed = discord.Embed(
-            title="⏳ Timeout List",
-            description=f"Currently, **{len(timed_out_members)}** member(s) are in timeout:",
-            color=theme.PRIMARY,
-            timestamp=discord.utils.utcnow(),
-        )
-        for member in timed_out_members:
-            timeout_until = (
-                discord.utils.format_dt(member.timed_out_until, "R")
-                if member.timed_out_until
-                else "Unknown"
-            )
-            embed.add_field(
-                name=member.display_name,
-                value=f"{member.mention} • Ends {timeout_until}",
-                inline=False,
-            )
-    else:
-        embed = discord.Embed(
-            title="⏳ Timeout List",
-            description="There are no members currently in timeout.",
-            color=theme.SUCCESS,
-            timestamp=discord.utils.utcnow(),
-        )
-
-    embed.set_footer(
-        text=f"Requested by {ctx.author}",
-        icon_url=(
-            ctx.author.avatar.url
-            if ctx.author.avatar
-            else ctx.author.default_avatar.url
+    members = sorted(
+        (member for member in ctx.guild.members if member.is_timed_out()),
+        key=lambda member: (
+            member.timed_out_until is None, member.timed_out_until, member.id
         ),
     )
+    title = icons.prefix("mod_timeout", "Active timeouts", limit=256)
+    count = len(members)
+    if not count:
+        await ctx.send(embed=card(title, "Nobody is timed out.", colour=theme.SUCCESS))
+        return
 
+    embed = card(
+        title,
+        f"`{count:,}` member{'s' if count != 1 else ''} · Soonest to end first",
+        colour=theme.WARNING,
+    )
+    for member in members:
+        ends = member.timed_out_until
+        field(
+            embed,
+            safe(member.display_name, 80),
+            f"{member.mention} · {discord.utils.format_dt(ends, 'R') if ends else 'End time unavailable'}",
+            inline=False,
+        )
     await send_record_pages(ctx, embed)
 
 
@@ -571,28 +554,20 @@ async def timeoutlist(ctx):
 )
 @commands.has_permissions(administrator=True)
 async def nuke(ctx):
-    warning_embed = discord.Embed(
-        description=(
-            "⚠️ This will delete the current channel and recreate it.\n"
-            "Are you sure you want to proceed? This action is **irreversible**."
-        ),
-        color=theme.WARNING,
+    channel_label = getattr(ctx.channel, "mention", "this channel")
+    warning_embed = card(
+        icons.prefix("mod_warn", "Replace channel?", limit=256),
+        f"Actualic will recreate {channel_label} and **permanently delete its message history**.",
+        colour=theme.WARNING,
     )
     if (ctx.bot.protection.config(ctx.guild.id)["antinuke"] != "off"
             and not ctx.bot.protection.exempt(ctx.guild, ctx.author.id, ctx.author)):
-        warning_embed.description += "\nAnti-nuke counts this as a channel deletion by you."
-    warning_embed.set_footer(
-        text="Choose a button within 15 seconds.",
-        icon_url=(
-            ctx.author.avatar.url
-            if ctx.author.avatar
-            else ctx.author.default_avatar.url
-        ),
-    )
+        warning_embed.description += "\n-# Anti-nuke counts this as a deletion by you."
+    warning_embed.set_footer(text="Confirmation expires in 15 seconds")
     confirm_button = Button(
         label="Delete and recreate", style=discord.ButtonStyle.danger
     )
-    cancel_button = Button(label="Cancel", style=discord.ButtonStyle.green)
+    cancel_button = Button(label="Cancel", style=discord.ButtonStyle.secondary)
 
     async def confirm_callback(interaction):
         if interaction.user != ctx.author:
@@ -652,7 +627,7 @@ async def nuke(ctx):
     view.add_item(confirm_button)
     view.add_item(cancel_button)
 
-    prompt = await ctx.send(embed=warning_embed, view=view)
+    prompt = await ctx.send(embed=warning_embed, view=view, allowed_mentions=discord.AllowedMentions.none())
     if await view.wait():
         await prompt.edit(view=None)
 

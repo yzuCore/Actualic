@@ -4160,7 +4160,7 @@
     },
     {
       "name": "timeoutlist",
-      "description": "Lists all members currently muted",
+      "description": "See which members are timed out and when they can talk again.",
       "usage": "?timeoutlist",
       "example": null,
       "aliases": [],

@@ -336,12 +336,15 @@ class AsyncTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_nuke_confirmation_consumed_before_action(self):
         ctx = context()
+        ctx.channel.mention = "<#200>"
         ctx.channel.clone = AsyncMock()
         ctx.channel.delete = AsyncMock()
 
         async def capture(**kwargs):
             view = kwargs.get("view")
             if view:
+                self.assertIn("permanently delete its message history", kwargs["embed"].description)
+                self.assertIn(ctx.channel.mention, kwargs["embed"].description)
                 i = NS(
                     user=ctx.author,
                     response=NS(edit_message=AsyncMock(), send_message=AsyncMock()),

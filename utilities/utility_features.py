@@ -542,15 +542,18 @@ def install_utility_commands(bot, root):
     @commands.guild_only()
     async def serverinfo(ctx):
         guild = ctx.guild
-        embed = card("Server overview", safe(guild.name), ctx=ctx)
-        field(embed, "Server ID", str(guild.id))
-        field(embed, "Members", str(guild.member_count))
-        field(embed, "Created", discord.utils.format_dt(guild.created_at, "D"))
-        field(embed, "Text channels", str(len(guild.text_channels)))
-        field(embed, "Voice channels", str(len(guild.voice_channels)))
-        field(embed, "Roles", str(len(guild.roles)))
+        embed = card(
+            icons.prefix("diag_server", safe(guild.name, 100), limit=256),
+            f"Created {discord.utils.format_dt(guild.created_at, 'D')}",
+            colour=theme.INFORMATION,
+        )
+        members = guild.member_count
+        field(embed, "Members", f"`{members:,}`" if members is not None else "Unavailable")
+        field(embed, "Roles", f"`{len(guild.roles):,}`")
+        field(embed, "Channels", f"`{len(guild.text_channels):,}` text · `{len(guild.voice_channels):,}` voice")
         if guild.icon:
             embed.set_thumbnail(url=guild.icon.url)
+        embed.set_footer(text=f"Server ID · {guild.id}")
         await ctx.send(embed=embed)
 
     @bot.command(help="View a text channel’s topic, slowmode and creation date.")

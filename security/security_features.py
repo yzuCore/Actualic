@@ -1414,7 +1414,12 @@ def install_protection(bot, root, legacy=None):
                    and ch.id != channel_id and ch.permissions_for(member).view_channel]
         room = next((ch for ch in channels if ch.id == channel_id), None)
         if not visible and room is not None and room.permissions_for(member).view_channel:
-            await ctx.send("Quarantine check passed for current server channels.")
+            embed = card(
+                prefix("reply_success", "Quarantine access verified", limit=256),
+                f"{member.mention} can only see {room.mention}.",
+                colour=theme.SUCCESS,
+            )
+            await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
             return
         listed = ", ".join(safe(ch.name, 70) for ch in visible[:8])
         issue = f"Visible outside quarantine: {listed}." if visible else "No other server channels are visible."
@@ -1423,7 +1428,10 @@ def install_protection(bot, root, legacy=None):
         if room is None or not room.permissions_for(member).view_channel:
             issue += " The quarantine channel is unavailable to the member."
         try:
-            await ctx.author.send(issue, allowed_mentions=discord.AllowedMentions.none())
+            await ctx.author.send(
+                embed=card("Quarantine needs attention", f"{member.mention}\n\n{issue}", colour=theme.WARNING),
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
         except discord.Forbidden:
             await ctx.send("Quarantine needs attention. Enable DMs for the channel details.")
         else:

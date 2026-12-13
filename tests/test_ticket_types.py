@@ -59,6 +59,7 @@ class TicketTypeTests(unittest.IsolatedAsyncioTestCase):
         welcome = room.send.await_args.kwargs["embed"]
         self.assertIn("Bug report ticket", welcome.title)
         self.assertIn("!ticket claim", str(welcome.to_dict()))
+        self.assertEqual([item.name for item in welcome.fields], ["Staff controls"])
 
     async def test_ticket_creation_refusal_replaces_the_private_thinking_reply(self):
         view = panels.Panel(self.svc, "ticket", types=["Support", "Bug report"])

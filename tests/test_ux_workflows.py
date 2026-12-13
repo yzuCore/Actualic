@@ -77,6 +77,8 @@ class UXTests(unittest.IsolatedAsyncioTestCase):
         embed = music_card(player, "queue")
         self.assertLessEqual(len(embed.fields[0].value), 1024)
         self.assertIn("100 queued", embed.footer.text)
+        self.assertIn("Showing 8 of 100", embed.fields[0].name)
+        self.assertIn("`01`", embed.fields[0].value)
         current = music_card(player, "nowplaying")
         self.assertTrue(any("0:42 / 3:20" in f.value for f in current.fields))
 

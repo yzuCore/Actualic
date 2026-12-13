@@ -127,19 +127,15 @@ def ticket_welcome(member, choice, prefix="?"):
     heading = f"{choice} ticket" if choice else "Support ticket"
     embed = card(
         icons.prefix("ticket_open", safe(heading, 80), limit=256),
-        f"Thanks {member.mention}. Tell us what you need here and staff will reply in this channel.",
+        f"{member.mention}, tell us what you need help with. Staff will reply here.",
         colour=theme.COMMUNITY,
     )
-    embed.add_field(name="Opened by", value=member.mention)
-    if choice:
-        embed.add_field(name="Type", value=safe(choice, 80))
     embed.add_field(
-        name="For staff",
-        value=f"`{prefix}ticket claim` takes it · `{prefix}ticket transfer @Staff` hands it on · "
-              f"`{prefix}ticket close` when it's done · `{prefix}ticket transcript` for a copy",
+        name="Staff controls",
+        value=f"`{prefix}ticket claim` to take it · `{prefix}ticket transfer @Staff` to hand it over\n"
+              f"`{prefix}ticket close` when it’s resolved · `{prefix}ticket transcript` to save a copy",
         inline=False,
     )
-    embed.timestamp = None
     return embed
 
 

@@ -377,10 +377,12 @@ async def apply(bot, guild, actor_id, chosen, protection=None):
 def preview_embed(planned):
     ready = [f for f in planned["fixes"] if not f["reason"]]
     blocked = [f for f in planned["fixes"] if f["reason"]]
-    embed = card("Permission doctor · Review fixes",
-                 "Choose which changes to make, then select **Apply**. Nothing changes until you do."
-                 if ready else "There's nothing Actualic can fix for you right now.",
-                 colour=theme.WARNING if ready else theme.PRIMARY)
+    embed = card(
+        "Review permission fixes",
+        f"`{len(ready)}` available · Choose the fixes you want, then select **Apply**."
+        if ready else "Any remaining fixes need a manual change.",
+        colour=theme.WARNING if ready else theme.PRIMARY,
+    )
     if ready:
         field(embed, "Will change", clipped("\n".join("• " + discord.utils.escape_markdown(f["text"]) for f in ready), 1024),
               inline=False)
@@ -393,9 +395,11 @@ def preview_embed(planned):
 
 
 def summary_embed(result):
-    embed = card("Permission doctor · Changes made",
-                 f"{len(result['changed'])} changed · {len(result['failed'])} couldn't be changed",
-                 colour=theme.SUCCESS if not result["failed"] else theme.WARNING)
+    counts = [f"`{len(result['changed'])}` changed"]
+    if result["failed"]:
+        counts.append(f"`{len(result['failed'])}` need attention")
+    embed = card("Permission fixes", " · ".join(counts),
+                 colour=theme.WARNING if result["failed"] else theme.SUCCESS)
     if result["changed"]:
         field(embed, "Changed", clipped("\n".join("• " + discord.utils.escape_markdown(t) for t in result["changed"]), 1024),
               inline=False)
@@ -475,8 +479,9 @@ class ReportView(PagesView):
 
 
 def pages(result, guild_name, prefix):
-    marks = {"high": icon("reply_error", "High"), "medium": icon("mod_warn", "Medium"),
-             "low": icon("reply_info", "Low")}
+    marks = {
+        "high": icon("reply_error"), "medium": icon("mod_warn"), "low": icon("reply_info"),
+    }
     counts, findings = result["counts"], result["findings"]
     if not findings:
         summary = f"{icon('reply_success', '')} No problems found.".strip()
@@ -484,8 +489,8 @@ def pages(result, guild_name, prefix):
     else:
         summary = f"`{counts['high']}` high · `{counts['medium']}` medium · `{counts['low']}` low"
         colour = theme.CRITICAL if counts["high"] else theme.WARNING if counts["medium"] else theme.PRIMARY
-    intro = (f"{summary}\nScanned `{result['checked']['roles']}` roles and "
-             f"`{result['checked']['channels']}` channels.")
+    intro = (f"{summary}\n-# Scanned {result['checked']['roles']:,} roles and "
+             f"{result['checked']['channels']:,} channels.")
     if findings:
         intro += "\nSelect **Fix problems** to preview changes."
     out = []
@@ -493,8 +498,12 @@ def pages(result, guild_name, prefix):
         embed = card(f"Permission doctor · {clipped(guild_name, 100)}", intro, colour=colour)
         for item in findings[start:start + 5]:
             value = (f"{discord.utils.escape_markdown(item['detail'])}\n"
-                     f"**Fix:** {discord.utils.escape_markdown(item['fix'])}")
-            field(embed, clipped(f"{marks[item['level']]} {item['title']}", 256), clipped(value, 1024), inline=False)
+                     f"**How to fix it** · {discord.utils.escape_markdown(item['fix'])}")
+            level = item["level"]
+            heading = f"{level.title()} · {item['title']}"
+            if marks[level]:
+                heading = f"{marks[level]} {heading}"
+            field(embed, heading, value, inline=False)
         out.append(embed)
     return out
 

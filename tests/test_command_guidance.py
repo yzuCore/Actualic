@@ -100,15 +100,16 @@ class GuidanceTests(unittest.IsolatedAsyncioTestCase):
         await app.on_command_error(
             self.ctx, commands.BotMissingPermissions(["view_audit_log"])
         )
-        self.assertIn(
-            "Actualic needs these permissions: **View Audit Log**",
-            self.ctx.send.call_args.kwargs["embed"].description,
-        )
+        embed = self.ctx.send.call_args.kwargs["embed"]
+        self.assertIn("Actualic needs permission", embed.title)
+        self.assertIn("**View Audit Log**", embed.description)
+        self.assertEqual(embed.footer.text, "ACT-003")
         await app.on_command_error(
             self.ctx, commands.MissingPermissions(["administrator"])
         )
-        self.assertIn("You need these permissions", self.ctx.send.call_args.kwargs["embed"].description)
-        self.assertIn("Administrator", self.ctx.send.call_args.kwargs["embed"].description)
+        embed = self.ctx.send.call_args.kwargs["embed"]
+        self.assertIn("You need **Administrator**", embed.description)
+        self.assertEqual(embed.footer.text, "ACT-002")
 
     async def test_threshold_error_has_limits_and_example(self):
         message = await self.report("protection threshold", 0, 15)
@@ -204,14 +205,14 @@ class PermissionErrorTests(unittest.IsolatedAsyncioTestCase):
         from core.command_input import send_command_error
         from core.theme import ERROR
 
-        for kind, expected, code in ((commands.MissingPermissions, "You need", "ACT-002"),
-                                     (commands.BotMissingPermissions, "Actualic needs", "ACT-003")):
+        for kind, expected, code in ((commands.MissingPermissions, "Permission needed", "ACT-002"),
+                                     (commands.BotMissingPermissions, "Actualic needs permission", "ACT-003")):
             ctx = NS(send=AsyncMock())
             with patch("core.application_emojis.icon", return_value="<:reply_error:123>") as icon:
                 await send_command_error(ctx, kind(["moderate_members"]))
             icon.assert_called_once_with("reply_error")
             embed = ctx.send.await_args.kwargs["embed"]
-            self.assertTrue(embed.description.startswith(f"<:reply_error:123> {expected}"))
+            self.assertEqual(embed.title, f"<:reply_error:123> {expected}")
             self.assertIn("**Moderate Members**", embed.description)
             self.assertEqual(embed.colour.value, ERROR)
             self.assertIsNone(embed.timestamp)
