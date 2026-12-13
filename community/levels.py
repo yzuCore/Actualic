@@ -11,6 +11,7 @@ from discord.ext import tasks
 
 import discord
 from discord.ext import commands
+from core.application_emojis import prefix
 from core.theme import COMMUNITY, WARNING
 from core.command_input import MemberReference, RoleReference
 from core.command_ui import OwnedView, PagesView, safe, avatar_url, card, field, UsageError
@@ -582,15 +583,18 @@ def install(bot, root):
             return xp, place
 
         xp, place = await asyncio.to_thread(read_rank)
-        embed = card("Activity rank", target.mention, colour=COMMUNITY)
-        if avatar_url(target):
-            embed.set_thumbnail(url=avatar_url(target))
-        field(embed, "Position", f"#{place}" if place is not None else "Unranked")
-        field(embed, "Level", str(xp // 100))
         progress = xp % 100
         bar = "▰" * (progress // 10) + "▱" * (10 - progress // 10)
-        field(embed, "Progress", f"{bar}  {progress}/100 XP", inline=False)
-        embed.set_footer(text=f"{xp} total XP")
+        standing = f"Server rank `#{place:,}`" if place is not None else "Unranked"
+        embed = card(
+            prefix("starboard_star", f"Level {xp // 100}", limit=256),
+            f"{target.mention} · {standing}\n\n"
+            f"`{bar}`  **{progress}/100 XP** to level {xp // 100 + 1}\n"
+            f"-# {xp:,} lifetime server XP",
+            colour=COMMUNITY,
+        )
+        if avatar_url(target):
+            embed.set_thumbnail(url=avatar_url(target))
         await ctx.send(embed=embed)
 
     pending = Counter()
@@ -700,20 +704,21 @@ def install(bot, root):
         if not svc.enabled(ctx.guild.id, "levels"):
             raise UsageError("Enable Levels to collect activity for Server Wrapped.")
         stats = await asyncio.to_thread(monthly_activity, root, ctx.guild.id)
+        title = prefix("starboard_featured", "Server Wrapped", limit=256)
         if not stats or not stats["awards"]:
-            await ctx.send("There hasn’t been any qualifying Levels activity this month yet.")
+            await ctx.send(embed=card(title, "No qualifying Levels activity this month yet.", colour=COMMUNITY))
             return
-        embed = card("Server Wrapped", f"{safe(ctx.guild.name, 100)} · {stats['month']}", colour=COMMUNITY)
-        field(embed, "Active members", f"{stats['members']:,}")
-        field(embed, "XP awards", f"{stats['awards']:,}")
-        field(embed, "Last month", f"{stats['previous']:,} awards")
-        distinct_days = stats.get("active_days", 0)
-        if distinct_days:
-            field(embed, "Active days this month", str(distinct_days))
+        awards, previous = stats["awards"], stats["previous"]
+        embed = card(title, f"**{safe(ctx.guild.name, 100)}** · {stats['month']}\n\n"
+                     f"**{awards:,} XP awards** across **{stats['members']:,} active members**"
+                     f"\n-# {previous:,} awards last month", colour=COMMUNITY)
+        if getattr(ctx.guild, "icon", None):
+            embed.set_thumbnail(url=ctx.guild.icon.url)
         if stats["busiest"]:
             day, total = stats["busiest"]
-            field(embed, "Busiest day", f"<t:{day * 86400}:D> · {total:,} XP awards", inline=False)
-        embed.set_footer(text="Based on qualifying Levels activity")
+            field(embed, "Peak day", f"<t:{day * 86400}:D> · `{total:,}` awards", inline=False)
+        if active_days := stats.get("active_days", 0):
+            embed.description += f" · {active_days:,} active days this month"
         await ctx.send(embed=embed)
 
     @bot.command(help="Compare aggregate server XP activity over 7, 30 and 90 days.")
@@ -725,17 +730,13 @@ def install(bot, root):
             raise UsageError("Enable Levels to start counting activity.")
         summary = await asyncio.to_thread(activity_summary, root, ctx.guild.id)
         embed = card(
-            "Server activity",
-            "Counts qualifying XP activity from when tracking started.",
+            prefix("diag_latency", "Server activity", limit=256),
+            safe(ctx.guild.name, 100),
             colour=COMMUNITY,
         )
         for row in summary["periods"]:
-            field(
-                embed,
-                f"{row['days']} days",
-                f"{row['members']:,} active members · {row['awards']:,} XP awards",
-                inline=False,
-            )
+            field(embed, f"{row['days']} days",
+                  f"**{row['awards']:,}** XP awards\n**{row['members']:,}** active members")
         values = [row["awards"] for row in summary["daily"][-30:]]
         peak = max(values, default=0)
         if peak:
@@ -743,7 +744,9 @@ def install(bot, root):
                 "·" if not value else "▁▂▃▄▅▆▇█"[min(7, value * 8 // peak)]
                 for value in values
             )
-            field(embed, "Past 30 days · UTC", graph, inline=False)
+            field(embed, "Daily XP awards · Past 30 days", f"`{graph}`\n-# UTC · Peak {peak:,} awards", inline=False)
+        else:
+            embed.description += "\n-# No qualifying XP activity in the past 30 days."
         await ctx.send(embed=embed)
 
     @bot.command(help="Browse the top 100 members in this server by XP.")
@@ -774,10 +777,15 @@ def install(bot, root):
                     if member
                     else "Former or unavailable member"
                 )
-                lines.append(f"`{place:02}`  {name} · Level {xp//100} · {xp:,} XP")
-            embed = card("Activity leaderboard", "\n".join(lines), colour=COMMUNITY)
-            embed.timestamp = None
-            embed.set_footer(text=f"Top {len(rows)} · Ranked by XP")
+                if place == 1:
+                    lines.append(f"**1 · {name}** · `{xp:,} XP`\n-# Level {xp // 100}")
+                else:
+                    lines.append(f"`{place:02}`  {name} · `{xp:,} XP` · Lvl {xp // 100}")
+            embed = card(prefix("lastfm_top", "XP leaderboard", limit=256),
+                         f"**{safe(guild.name, 100)}** · {offset + 1}–{offset + len(lines)} of {len(rows)}"
+                         + "\n\n" + "\n".join(lines), colour=COMMUNITY)
+            if offset == 0 and (leader := guild.get_member(rows[0][0])) and avatar_url(leader):
+                embed.set_thumbnail(url=avatar_url(leader))
             pages.append(embed)
         if len(pages) == 1:
             await ctx.send(embed=pages[0])

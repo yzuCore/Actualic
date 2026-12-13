@@ -74,5 +74,16 @@ class InspirationsTests(unittest.IsolatedAsyncioTestCase):
         click.response.send_message.assert_awaited_once()
 
 
+    def test_credits_link_protection_and_keep_new_influences(self):
+        pages = {embed.title: embed for embed in ins.pages()}
+        fields = {field.name: field.value for embed in pages.values() for field in embed.fields}
+        for title in ("Anti-nuke and raid protection", "Quarantine", "Staff infractions"):
+            self.assertIn("[Aegis / Exorion](https://exorion.xyz)", fields[title])
+        self.assertIn("Greed", fields["Personas"])
+        self.assertIn("Rythm", fields["Queues and playback controls"])
+        self.assertNotIn("Jockie", fields["Queues and playback controls"])
+        self.assertNotIn("MEE6", fields["Levels and rewards"])
+
+
 if __name__ == "__main__":
     unittest.main()

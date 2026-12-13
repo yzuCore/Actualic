@@ -197,9 +197,11 @@ def qualifying_action(entry, cfg):
     if integration:
         kind, label = integration
         return label if integration_policy(cfg, kind) == "contain" else None
+    after = getattr(entry, "after", None)
+    if action == discord.AuditLogAction.channel_update and getattr(after, "name", None) is not None:
+        return "Channel/category renamed"
     if cfg["preset"] not in PRESETS:
         return None
-    after = getattr(entry, "after", None)
     if action == discord.AuditLogAction.guild_update and IDENTITY_FIELDS.intersection(dict(after or ())):
         return "Server identity/security change"
     if action in {discord.AuditLogAction.role_update, discord.AuditLogAction.member_role_update,
@@ -208,9 +210,6 @@ def qualifying_action(entry, cfg):
             return "Privileged permissions granted"
         if action == discord.AuditLogAction.role_update and getattr(after, "name", None) is not None:
             return "Role renamed"
-    if action == discord.AuditLogAction.channel_update:
-        if getattr(after, "name", None) is not None:
-            return "Channel/category renamed"
     if action in OVERWRITE_ACTIONS:
         before = getattr(entry, "before", None)
         for side in ("allow", "deny"):
@@ -562,8 +561,14 @@ class Protection:
                 key=(setting, target), incident_context={"actor": actor, "target": target},
             )
             return
+        rename = None
+        if action == discord.AuditLogAction.channel_update:
+            old = getattr(getattr(entry, "before", None), "name", None)
+            new = getattr(getattr(entry, "after", None), "name", None)
+            if isinstance(old, str) and isinstance(new, str) and old and new and old != new:
+                rename = old, new
         return await self.count_action(guild, actor, label, target, getattr(entry.target, "name", None),
-                                       entry.id, stamp, now, notices)
+                                       entry.id, stamp, now, notices, rename=rename)
 
     async def guard_integration(self, guild, action, actor, target):
         """Contain a bot or webhook added by a non-exempt member, and the member when anti-nuke quarantines."""
@@ -654,7 +659,7 @@ class Protection:
         now = discord.utils.utcnow()
         return await self.count_action(guild, actor, label, target, name, reference, now.timestamp(), now, [])
 
-    async def count_action(self, guild, actor, label, target, name, reference, stamp, now, notices):
+    async def count_action(self, guild, actor, label, target, name, reference, stamp, now, notices, *, rename=None):
         cfg = self.config(guild.id)
         evidence_key = (guild.id, reference)
         if evidence_key in self.audit_seen:
@@ -667,10 +672,14 @@ class Protection:
         if stamp < cutoff:
             return
         evidence = (stamp, reference, label, target, safe(name or "", 70))
+        if rename:
+            evidence += (rename,)
         report = self.reports.get(key)
         if report and report["policy"] == policy and (key in self.inflight or tick - report["latest"] <= 30):
             report["watchers"].update((title, detail) for title, detail, _ in notices)
             self.add_evidence(report, evidence)
+            if rename and key not in self.inflight and report.get("contained"):
+                await self.restore_channel_names(guild, actor, report)
             await self.publish_report(guild, actor, report)
             return report
         if self.burst_policy.get(key) != policy:
@@ -708,7 +717,10 @@ class Protection:
                 record = self.quarantine.active(guild.id, actor) or {}
                 contained = record.get("status") == "active"
                 report["status"] = result
+                report["contained"] = contained
                 report["needs_review"] = not contained or bool(record.get("partial")) or "Could not" in result
+                if contained:
+                    await self.restore_channel_names(guild, actor, report)
             except (discord.HTTPException, commands.CommandError, OSError, RuntimeError, sqlite3.Error, TimeoutError) as error:
                 detail = str(error) if isinstance(error, commands.CommandError) else type(error).__name__
                 report["status"] = f"Containment needs administrator review ({detail}). Check the quarantine record."
@@ -720,6 +732,44 @@ class Protection:
                 await publication
         await self.publish_report(guild, actor, report)
         return report
+
+    async def restore_channel_names(self, guild, actor, report):
+        if report.get("restoring_names"):
+            return
+        report["restoring_names"] = True
+        try:
+            handled = report.setdefault("rename_results", {})
+            while len(handled) < 5:
+                if self.policy(guild.id) != report["policy"] or self.exempt(guild, actor):
+                    break
+                candidates = [row for row in report["evidence"] if len(row) > 5 and row[3] not in handled]
+                if not candidates:
+                    break
+                latest = max(candidates, key=lambda row: (row[0], row[1]))
+                _, _, _, channel_id, _, (old, new) = latest
+                previous = sorted((row for row in candidates if row[3] == channel_id and row is not latest),
+                                  key=lambda row: (row[0], row[1]), reverse=True)
+                for row in previous:
+                    if row[5][1] != old:
+                        break
+                    old = row[5][0]
+                outcome = "needs review"
+                try:
+                    async with asyncio.timeout(5):
+                        channel = await guild.fetch_channel(channel_id)
+                        if (channel.name == new and channel.permissions_for(guild.me).manage_channels
+                                and self.policy(guild.id) == report["policy"]
+                                and not self.exempt(guild, actor)):
+                            await channel.edit(name=old, reason="Actualic anti-nuke: restore verified channel name")
+                            outcome = "restored"
+                except (discord.HTTPException, OSError, TimeoutError):
+                    pass
+                handled[channel_id] = outcome
+                report["revision"] += 1
+                if outcome != "restored":
+                    report["needs_review"] = True
+        finally:
+            report["restoring_names"] = False
 
     @staticmethod
     def add_evidence(report, row):
@@ -742,8 +792,8 @@ class Protection:
                     "count": report["count"], "actions": dict(report["counts"]),
                     "first": int(report["first"]), "last": int(report["latest"]),
                     "status": report["status"], "needs_review": report["needs_review"],
-                    "evidence": list(report["evidence"]), "watchers": dict(report["watchers"]),
-                    "revision": revision,
+                    "evidence": [row[:5] for row in report["evidence"]], "watchers": dict(report["watchers"]),
+                    "revision": revision, "channel_names": dict(report.get("rename_results", {})),
                 }
                 if report["delivered"] < revision and report.get("delivery_failures", 0) < 3:
                     await self.deliver_report(guild, actor, report, details)
@@ -797,6 +847,9 @@ class Protection:
         field(embed, "Actions", "\n".join(f"{name} · {count}" for name, count in details["actions"].items()), inline=False)
         if details["watchers"]:
             field(embed, "Related monitoring", "\n".join(f"{title} · {detail}" for title, detail in details["watchers"].items()), inline=False)
+        if names := details.get("channel_names"):
+            restored = sum(result == "restored" for result in names.values())
+            field(embed, "Channel names", f"{restored}/{len(names)} restored", inline=False)
         resources = list(dict.fromkeys((row[3], row[4]) for row in reversed(details["evidence"])))
         field(embed, "Recent affected resources", "\n".join(f"{name or 'Resource'} · `{target}`" for target, name in resources[:8]), inline=False)
         channel = guild.get_channel(self.config(guild.id)["alert_channel"] or 0)
@@ -920,9 +973,10 @@ class Protection:
             "Moderators below Actualic, including those doing legitimate moderation. The owner, bot and exempt members or roles are skipped.",
             inline=False,
         )
-        coverage = ACTION_COVERAGE if cfg["preset"] in PRESETS else "Channel/category and role deletions, kicks and bans."
+        coverage = ACTION_COVERAGE if cfg["preset"] in PRESETS else "Channel/category renames and deletions, role deletions, kicks and bans."
         field(embed, "Counts toward the threshold", coverage, inline=False)
         field(embed, "Integration coverage after enabling", integration_summary(dict(cfg, antinuke="quarantine")), inline=False)
+        field(embed, "Channel names", "Restore up to five verified renames after containment, when the changed names are still current.", inline=False)
         return embed, EnableQuarantineView(ctx, self, preset=preset)
 
     def set_threshold(self, guild_id, count, seconds):

@@ -15,6 +15,7 @@ import discord
 from discord.ext import commands, tasks
 
 from core.application_emojis import prefix
+from core.theme import COMMUNITY
 from core.command_input import RoleReference, TextChannelReference
 from core.command_ui import UsageError, card, field
 from core.paths import RUNTIME
@@ -205,21 +206,29 @@ class Birthdays(commands.Cog, name="Birthdays"):
              if not member.bot and (record := self.store.data.get(str(member.id)))),
             key=lambda pair: pair[0],
         )[:10]
-        embed = card("Birthdays", f"Yours: **{date_text(mine)}**" if mine else
-                     f"Save yours with `{ctx.clean_prefix}birthday set 14 March`. Only the day and month are kept.")
-        if upcoming:
-            field(embed, "Coming up", "\n".join(
-                f"{member.mention} · {date_text(self.store.data[str(member.id)])}"
-                + (" · **today**" if days == 0 else f" · in {days} day{'s' if days != 1 else ''}")
-                for days, member in upcoming), inline=False)
+        today_members = [member.mention for days, member in upcoming if days == 0]
+        description = "**Today** · " + ", ".join(today_members) if today_members else None
+        embed = card(prefix("starboard_featured", "Birthdays", limit=256), description, colour=COMMUNITY)
+        dates = [f"**{date_text(self.store.data[str(member.id)])}** · {member.mention}"
+                 for days, member in upcoming if days]
+        if dates:
+            field(embed, "Coming up", "\n".join(dates), inline=False)
+        elif not today_members:
+            embed.description = "No birthdays have been shared here yet."
+        field(embed, "Your birthday", (
+            f"**{date_text(mine)}** · `{ctx.clean_prefix}birthday remove` to hide it."
+            if mine else f"`{ctx.clean_prefix}birthday set 14 March` · Day and month only."
+        ), inline=False)
         cfg = self.settings(ctx.guild.id)
         channel = ctx.guild.get_channel(cfg.get("channel") or 0)
-        field(embed, "Announcements", channel.mention if channel else
-              f"Off · `{ctx.clean_prefix}birthday channel #channel`")
         role = ctx.guild.get_role(cfg.get("role") or 0)
-        if role:
-            field(embed, "Birthday role", role.mention)
-        embed.set_footer(text=f"{ctx.clean_prefix}birthday set · remove · channel · role · dates use UTC")
+        if channel or role or ctx.author.guild_permissions.manage_guild:
+            settings = f"Announcements in {channel.mention}" if channel else "Announcements off"
+            if role:
+                settings += f" · {role.mention}"
+            if not channel and ctx.author.guild_permissions.manage_guild:
+                settings += f" · `{ctx.clean_prefix}birthday channel #channel`"
+            field(embed, "Server settings", settings, inline=False)
         await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
 
     @birthday.command(name="set", help="Save your birthday, day and month only. Example: ?birthday set 14 March")

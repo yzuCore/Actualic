@@ -1,6 +1,7 @@
 """Verified application emoji bindings for the two Actualic applications."""
 
 import asyncio
+import os
 
 import discord
 
@@ -244,6 +245,12 @@ async def activate(bot):
         and not entry.animated
     )
 
+    animated_id = os.getenv("ACTUALIC_SHAZAM_EMOJI_ID", "")
+    for entry in entries:
+        if entry.available and entry.animated and entry.name == "shazam_loading" and str(entry.id) == animated_id:
+            _active["shazam_loading"] = entry
+            break
+
 
 def icon(name, fallback=None):
     """Suitable for a Discord button, with a Unicode or label-only fallback."""
@@ -345,7 +352,7 @@ CATEGORY_ICONS = {
 
 
 # Titles that are the content itself (a verse, a search result, a member's name) stay plain.
-PLAIN_TITLES = frozenset({"bible", "quran", "search", "avatar", "userinfo"})
+PLAIN_TITLES = frozenset({"bible", "quran", "search", "avatar", "userinfo", "randomwiki", "shazam"})
 
 
 def category_icon(command):

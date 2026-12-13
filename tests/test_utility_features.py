@@ -8,7 +8,8 @@ from discord.ext import commands
 import bot as botmod
 from core.command_ui import ProfileView
 from core import theme
-from utilities.utility_features import FeatureState, PollView
+from utilities.service_commands import recognition_result
+from utilities.utility_features import ChannelRenamePreview, FeatureState, PollView, without_channel_emojis
 from tests.test_actualic import context
 
 
@@ -235,6 +236,54 @@ class FeatureTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn(
             ctx.send.call_args.kwargs["embed"].description, ("pizza", "pasta")
         )
+
+    def test_channel_emoji_removal_preserves_names(self):
+        examples = {"🎵・general": "general", "👩🏽‍🔧 Staff 🇬🇧": "Staff",
+                    "1️⃣-Events": "Events", "<:star:12345> news": "news",
+                    "🌙": "", "Café #2": "Café #2", "news-": "news-"}
+        for old, new in examples.items():
+            with self.subTest(old=old):
+                self.assertEqual(without_channel_emojis(old), new)
+
+    async def test_rename_confirmation_skips_stale_names_and_changed_permissions(self):
+        ctx = context()
+        ctx.bot = NS(feature_state=NS(maintenance_reason=None))
+        ctx.guild.fetch_member = AsyncMock(return_value=ctx.author)
+        channel = NS(name="staff-updated", type=discord.ChannelType.text, edit=AsyncMock(),
+                     permissions_for=lambda member: discord.Permissions(view_channel=True, manage_channels=True))
+        ctx.guild.fetch_channel = AsyncMock(return_value=channel)
+        interaction = NS(guild=ctx.guild, user=ctx.author, response=NS(defer=AsyncMock()),
+                         edit_original_response=AsyncMock())
+        view = ChannelRenamePreview(ctx, [(123, "old", "clean")])
+        await view.confirm.callback(interaction)
+        channel.edit.assert_not_awaited()
+        channel.name = "old"
+        channel.permissions_for = lambda member: discord.Permissions(view_channel=True, manage_channels=False)
+        view = ChannelRenamePreview(ctx, [(123, "old", "clean")])
+        await view.confirm.callback(interaction)
+        channel.edit.assert_not_awaited()
+        channel.permissions_for = lambda member: discord.Permissions(view_channel=True, manage_channels=True)
+        view = ChannelRenamePreview(ctx, [(123, "old", "clean")])
+        await view.confirm.callback(interaction)
+        self.assertEqual(channel.edit.await_args.kwargs["name"], "clean")
+
+    async def test_recognition_card_checks_service_urls_and_preserves_art_colour(self):
+        from tests.test_artwork import png
+
+        with patch("utilities.service_commands.download_artwork",
+                   AsyncMock(return_value=png((30, 60, 90, 255), (32, 32)))) as fetch:
+            embed, view = await recognition_result({
+                "title": "A track", "artist": "An artist", "album": "An album", "release_date": "2024-08-16",
+                "spotify": {"album": {"images": [{"url": "https://unsupported.invalid/a"},
+                                                 {"url": "https://i.scdn.co/image/cover"}]},
+                            "external_urls": {"spotify": "https://open.spotify.com/track/abc"}},
+                "apple_music": {"url": "https://unsupported.invalid/not-apple"},
+            })
+        self.assertEqual(embed.colour.value, 0x1E3C5A)
+        self.assertEqual(embed.thumbnail.url, "https://i.scdn.co/image/cover")
+        self.assertEqual([item.label for item in view.children], ["Spotify"])
+        self.assertIn("Released <t:", embed.description)
+        self.assertEqual(fetch.await_args.args[0], embed.thumbnail.url)
 
     async def test_profile_status_and_invisible_are_truthful(self):
         ctx = context()

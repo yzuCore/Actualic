@@ -194,6 +194,51 @@ class PresetTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(await self.service.attribute(self.guild, 5, label, 703, "gen", "nuke-703"))
         self.assertEqual(self.service.quarantine.apply.await_count, 1)
 
+    async def test_channel_name_recovery_after_confirmed_quarantine(self):
+        for mode, fetched_name, should_restore in (
+            ("quarantine", "renamed", True),
+            ("quarantine", "staff-fixed", False),
+            ("alerts", "renamed", False),
+        ):
+            with self.subTest(mode=mode, fetched_name=fetched_name):
+                self.service.update(self.guild.id, antinuke=mode, **preset_changes("harsh"))
+                self.service.quarantine.apply = AsyncMock(return_value="Quarantined.")
+                self.service.quarantine.active = lambda *args: None
+                channel = NS(name=fetched_name, permissions_for=lambda member: discord.Permissions(manage_channels=True),
+                             edit=AsyncMock())
+                self.guild.fetch_channel = AsyncMock(return_value=channel)
+                n = {"renamed": 6, "staff-fixed": 7}[fetched_name] + (mode == "alerts") * 2
+                entry = self.entry(n, "channel_update", before=NS(name="original"), after=NS(name="renamed"))
+                entry.user_id = n + 100
+
+                async def quarantine(*args, **kwargs):
+                    self.service.quarantine.active = lambda *args: {"status": "active"}
+                    return "Quarantined."
+
+                self.service.quarantine.apply.side_effect = quarantine
+                await self.service.audit(entry)
+                if should_restore:
+                    channel.edit.assert_awaited_once()
+                    self.assertEqual(channel.edit.await_args.kwargs["name"], "original")
+                else:
+                    channel.edit.assert_not_awaited()
+
+    async def test_rename_restoration_rechecks_policy_after_fetch(self):
+        self.service.update(self.guild.id, antinuke="quarantine", **preset_changes("harsh"))
+        actor = 4
+        channel = NS(name="renamed", permissions_for=lambda member: discord.Permissions(manage_channels=True),
+                     edit=AsyncMock())
+
+        async def fetch(channel_id):
+            self.service.update(self.guild.id, exempt_users=[actor])
+            return channel
+
+        report = {"policy": self.service.policy(self.guild.id), "revision": 0,
+                  "evidence": [(0, 1, "Channel/category renamed", 999, "renamed", ("original", "renamed"))]}
+        self.guild.fetch_channel = AsyncMock(side_effect=fetch)
+        await self.service.restore_channel_names(self.guild, actor, report)
+        channel.edit.assert_not_awaited()
+
     async def test_old_config_does_not_count_new_actions(self):
         event = self.entry(1, "role_update", after=NS(name="Renamed"))
         self.assertIsNone(qualifying_action(event, self.service.config(self.guild.id)))

@@ -11,7 +11,7 @@
     "Fun",
     "Utilities"
   ],
-  "total": 384,
+  "total": 385,
   "commands": [
     {
       "name": "about",
@@ -3160,6 +3160,22 @@
       "category": "Music"
     },
     {
+      "name": "renamechannels",
+      "description": "Preview a new channel name or remove emojis from several channels and categories.",
+      "usage": "?renamechannels",
+      "example": null,
+      "aliases": [
+        "channelrename"
+      ],
+      "permissions": [
+        "Manage Channels"
+      ],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Server tools"
+    },
+    {
       "name": "response",
       "description": "Server owner: ?response COMMAND text|embed|title|colour|reaction|emoji VALUE. For moderation receipts use fields all, none or a comma-separated list, or ?response COMMAND reset. Use {user}, {server}, {command}.",
       "usage": "?response <command> <style> [value]",
@@ -3661,7 +3677,7 @@
     },
     {
       "name": "shazam",
-      "description": "Identify a song from a given link, video, or replied message.",
+      "description": "Identify a song from a link, attachment or replied-to message.",
       "usage": "?shazam [link]",
       "example": null,
       "aliases": [],
