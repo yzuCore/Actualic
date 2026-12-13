@@ -183,6 +183,20 @@ class AnimatorTests(unittest.TestCase):
         self.assertGreater(motion.gaze[0], 0.6)
         self.assertLess(motion.gaze[1], -0.3)
 
+    def test_gaze_settles_at_desktop_frame_rate_and_after_slow_frames(self):
+        from management.control_centre.animator import Animator
+
+        motion = Animator(seed=4)
+        motion.set_mood(Mood.ONLINE)
+        for target in ((0.65, -0.4), (-0.55, -0.5), (0.6, 0.35), (0.0, 0.0)):
+            with self.subTest(target=target):
+                motion.look_at(*target, seconds=10)
+                for interval in (0.13, 0.13, 0.25, 0.13) * 5:
+                    motion.update(interval)
+                    self.assertTrue(all(abs(axis) < 1 for axis in motion.gaze))
+                for value, expected in zip(motion.gaze, target):
+                    self.assertAlmostEqual(value, expected, places=3)
+
 
 class PlainFallbackTests(unittest.TestCase):
     def test_plain_view_works_without_numpy_or_textual(self):
