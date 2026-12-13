@@ -8,7 +8,7 @@ if exist ".venv\Scripts\actualic-control-centre.exe" (
 py -3.14 -c "import actualic_control_centre" >nul 2>&1
 if errorlevel 1 (
     echo Install the Actualic Control Centre app in your bot's Python environment first.
-    echo https://github.com/yzuCore/Actualic-Control-Centre
+    echo For the included terminal app, open "Open Control Centre.bat" at the top of this checkout.
     pause
     exit /b 1
 )
