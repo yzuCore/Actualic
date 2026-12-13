@@ -1,5 +1,9 @@
 # Self-hosting Actualic
 
+Set up a separate instance of Actualic for your Discord servers.
+
+[Requirements](#what-you-need) · [Discord setup](#1-create-the-bot-in-discord) · [Install](#2-install) · [Configure](#3-configure) · [Start](#4-start) · [Backups](#data-and-backups) · [Updates](#updating)
+
 You can run your own copy of Actualic for your own servers, free. Keep the credit to Actualic and give your copy its own name: see [LICENSE.md](LICENSE.md).
 
 ## What you need
