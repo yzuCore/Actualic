@@ -1,20 +1,14 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/repository/banner-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="assets/repository/banner-light.svg">
-  <img src="assets/repository/banner-light.svg" width="1200" alt="Actualic — a free Discord bot for moderation, music and community">
-</picture>
+# Actualic
 
-[![Discord bot](assets/repository/badge-discord.svg)](https://actualic.net/)
-[![Python 3.14](assets/repository/badge-python.svg)](SELF_HOSTING.md#what-you-need)
-[![Self-hostable](assets/repository/badge-self-host.svg)](SELF_HOSTING.md)
+Actualic is a free, multipurpose Discord bot for moderation, server security, music, Last.fm and community management. It includes a web dashboard, configurable command responses and tools for recovering from accidental or unwanted server changes.
 
-Actualic helps you moderate and protect your server, listen together, and run your community. It includes a web dashboard, configurable command responses and tools for recovering from accidental or unwanted server changes.
+**Default prefix:** `?`
 
-[Website](https://actualic.net/) · [Dashboard](https://dashboard.actualic.net/) · [Command guide](COMMAND_GUIDE.md) · [Self-hosting](SELF_HOSTING.md) · [Releases](https://github.com/yzuCore/Actualic/releases)
+[Website](https://actualic.net/) · [Dashboard](https://dashboard.actualic.net/) · [Command guide](COMMAND_GUIDE.md) · [Releases](https://github.com/yzuCore/Actualic/releases) · [Self-hosting](SELF_HOSTING.md) · [Maintainer guide](CONTRIBUTING.md)
 
 ## Getting started
 
-Actualic’s default prefix is `?`. Once the bot is in your server, start here.
+Once Actualic is in your server, these commands are a good place to start.
 
 | Command | What it does |
 | --- | --- |
@@ -27,12 +21,6 @@ Actualic’s default prefix is `?`. Once the bot is in your server, start here.
 Use `?help <command>` for arguments and examples. If you change the prefix, use the new prefix in place of `?`.
 
 ## Features
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/repository/features-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="assets/repository/features-light.svg">
-  <img src="assets/repository/features-light.svg" width="1200" alt="Protection and recovery, music and Last.fm, and community and dashboard features">
-</picture>
 
 - **Moderation** — bans, timeouts, warnings, case history and custom moderation responses.
 - **Security** — anti-nuke protection, spam and raid detection, quarantine, integration alerts, scam screening and word filters.
@@ -54,16 +42,15 @@ Use `?mydata` or `/mydata` to view your data and privacy controls, or `?forgetpr
 
 ## Documentation
 
-| Guide | What it covers |
-| --- | --- |
-| [Command guide](COMMAND_GUIDE.md) | Commands, configuration examples, permission requirements and limits. For every command on your instance, use `?help` in Discord. |
-| [Self-hosting](SELF_HOSTING.md) | Create a Discord bot, install Actualic, configure it, start it and manage backups and updates. |
-| [Audio setup](audio/README.md) | Set up Lavalink for SoundCloud playback. |
-| [Dashboard setup](dashboard/README.md) | Set up the dashboard and Discord sign-in. |
-| [Maintainer guide](CONTRIBUTING.md) | Branch roles, local checks and release verification. |
-| [Source manifest](management/source-manifest.txt) | Files included in a sanitised source export. |
+The [command guide](COMMAND_GUIDE.md) covers common commands, configuration examples, permission requirements and feature limits. For the full command list available on your instance, use `?help` in Discord.
 
-This private repository contains source and tests. Actualic Sessions has its own development lifecycle.
+## Self-hosting
+
+To run your own copy, follow [self-hosting](SELF_HOSTING.md): creating the Discord bot, installing, settings, starting it, backups and updates. Music and the dashboard have their own guides: [audio setup](audio/README.md) and [dashboard setup](dashboard/README.md).
+
+The repository is private and contains source and tests. See the [maintainer guide](CONTRIBUTING.md) for branch roles, local checks and release verification.
+
+The [source manifest](management/source-manifest.txt) lists the files included in a sanitised source export. Actualic Sessions has its own development lifecycle.
 
 ## Where things are
 

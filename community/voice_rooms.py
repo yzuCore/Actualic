@@ -27,6 +27,7 @@ CREATE_COOLDOWN = 10.0
 RENAMES = (2, 600.0)  # Discord allows two channel renames per ten minutes.
 EMPTY_GRACE = 1.5
 ACTION_WINDOW = (6, 20.0)  # Room changes per member per 20 seconds.
+MAX_ACTIVE_CONTROLS = 4096
 LINK = re.compile(r"(?:https?://|discord(?:app)?\.(?:gg|com/invite)|@everyone|@here)", re.I)
 REQUIRED = ("view_channel", "connect", "manage_channels", "manage_roles", "move_members")
 BOT_ALLOW = discord.PermissionOverwrite(
@@ -182,6 +183,13 @@ class VoiceRooms(commands.Cog):
     def throttle(self, member):
         now = monotonic()
         key = (member.guild.id, member.id)
+        if key not in self.presses and len(self.presses) >= MAX_ACTIVE_CONTROLS:
+            self.presses = {
+                actor: times for actor, times in self.presses.items()
+                if now - times[-1] < ACTION_WINDOW[1]
+            }
+            if len(self.presses) >= MAX_ACTIVE_CONTROLS:
+                raise BriefUsageError("Voice room controls are busy. Try again shortly.")
         recent = [t for t in self.presses.get(key, ()) if now - t < ACTION_WINDOW[1]]
         if len(recent) >= ACTION_WINDOW[0]:
             raise BriefUsageError("Slow down a little, then try again.")

@@ -148,18 +148,20 @@ class OpsStore:
                 self.settings[guild] = await work
                 raise
 
-    async def records(self, guild, kinds, *, limit=50):
+    async def records(self, guild, kinds, *, limit=50, record_id=None):
         if not kinds:
             return []
         placeholders = ",".join("?" for _ in kinds)
+        match_id = "AND id=?" if record_id is not None else ""
+        parameters = (record_id,) if record_id is not None else ()
         return await self.read(
             lambda db: [
                 decode(row)
                 for row in db.execute(
                     f"""SELECT id,kind,actor,subject,created,value FROM ops_records
-                WHERE guild=? AND kind IN ({placeholders})
+                WHERE guild=? AND kind IN ({placeholders}) {match_id}
                 AND (expires IS NULL OR expires>?) ORDER BY created DESC,id DESC LIMIT ?""",
-                    (guild, *kinds, int(time.time()), limit),
+                    (guild, *kinds, *parameters, int(time.time()), limit),
                 )
             ]
         )

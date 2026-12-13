@@ -49,7 +49,7 @@ class Snapshot:
     cpu_percent: float | None = None
     maintenance: bool = False
     maintenance_reason: str | None = None  # manual, update or work, from management.maintenance
-    tests: str | None = None  # running, passed, failed
+    tests: str | None = None  # running, passed, warning, failed
     github_checks: str | None = None
     tests_label: str | None = None
     tests_done: int | None = None
@@ -79,7 +79,7 @@ def classify(snap: Snapshot) -> Mood:
     if snap.discord is False:
         young = snap.uptime is not None and snap.uptime < CONNECT_GRACE
         return Mood.STARTING if young else Mood.LOST
-    if snap.recent_errors >= ERROR_BURST:
+    if snap.recent_errors >= ERROR_BURST or snap.github_checks == "failed":
         return Mood.ERROR
     if snap.maintenance:
         return Mood.MAINTENANCE
@@ -101,19 +101,25 @@ def meaning(snap: Snapshot, mood: Mood) -> str:
             return f"local tests failed · {snap.tests_label}"
     if mood == Mood.MAINTENANCE:
         return MAINTENANCE_MEANINGS.get(snap.maintenance_reason, LABELS[mood][1])
+    if mood == Mood.ERROR and snap.github_checks == "failed" and snap.service != "failed" and not snap.fatal_event:
+        return github_failure(snap)
     return LABELS[mood][1]
 
 
 def health_note(snap: Snapshot) -> str | None:
     """A short line for recoverable trouble that doesn't change the mood."""
-    # A failed GitHub run is about the code on the branch, not the running bot, so it warns instead of turning red.
-    if snap.github_checks == "failed":
-        return f"GitHub tests failing on {'main' if snap.name == 'production' else 'development'}"
     if snap.recent_errors and snap.recent_errors < ERROR_BURST:
         return f"{snap.recent_errors} recoverable error{'s' * (snap.recent_errors != 1)} recently"
+    if snap.tests == "warning":
+        return "Local regression tests passed with warnings"
     if snap.recent_warnings:
         return f"{snap.recent_warnings} warning{'s' * (snap.recent_warnings != 1)} recently"
     return None
+
+
+def github_failure(snap: Snapshot) -> str:
+    branch = "main" if snap.name == "production" else "development"
+    return f"GitHub tests failing on {branch}"
 
 
 def duration(seconds: float | None) -> str:

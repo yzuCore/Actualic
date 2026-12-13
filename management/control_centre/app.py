@@ -771,7 +771,7 @@ class ControlCentre(App):
         return decorate(snap) if decorate is not None else snap
 
     def set_test_status(self, instance, state, label):
-        if state in ("running", "failed"):
+        if state in ("running", "failed", "warning"):
             self.local_tests[instance] = (state, label)
         else:
             self.local_tests.pop(instance, None)

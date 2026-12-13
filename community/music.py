@@ -308,8 +308,16 @@ class Voice(discord.VoiceProtocol):
     async def release(self):
         if self.channel.guild.voice_client is not self:
             return
+        from lavalink.errors import ClientError, RequestError
+
         self.cleanup()
-        await self.client.audio.player_manager.destroy(self.channel.guild.id)
+        try:
+            await self.client.audio.player_manager.destroy(self.channel.guild.id)
+        except (ClientError, RequestError, aiohttp.ClientError, TimeoutError):
+            # The local player is already gone. A stale node must not undo Discord disconnect.
+            from logging import getLogger
+
+            getLogger(__name__).warning("Disconnected from Discord; Lavalink cleanup unavailable")
 
     async def disconnect(self, *, force=False):
         if self.channel.guild.voice_client is not self:
@@ -324,6 +332,19 @@ def search_player_type(lavalink):
     from lavalink.errors import RequestError
 
     class SearchPlayer(lavalink.DefaultPlayer):
+        async def _voice_state_update(self, data):
+            channel = data["channel_id"]
+            moved = (
+                channel
+                and data["session_id"] == self._voice_state.get("sessionId")
+                and str(channel) != self._voice_state.get("channelId")
+            )
+            await super()._voice_state_update(data)
+            if moved:
+                # Lavalink.py 5.11.1 only forwards this event when the session ID changes.
+                self._voice_state["channelId"] = str(channel)
+                await self._dispatch_voice_update()
+
         async def play(self, track=None, *args, **kwargs):
             if track is not None and not soundcloud_track(track):
                 raise UsageError("Playback supports SoundCloud recordings only.")
@@ -415,10 +436,12 @@ def vote_bar(votes, needed):
 def queue_matches(queue, search):
     """(position, track) for queued tracks whose title or uploader contains the search."""
     words = search.casefold().split()
-    return [
-        (position, track) for position, track in enumerate(queue, 1)
-        if all(word in f"{track.title} {track.author}".casefold() for word in words)
-    ]
+    matches = []
+    for position, track in enumerate(queue, 1):
+        label = f"{track.title} {track.author}".casefold()
+        if all(word in label for word in words):
+            matches.append((position, track))
+    return matches
 
 
 def player_revision(player, tracks):

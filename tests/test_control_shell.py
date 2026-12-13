@@ -194,6 +194,24 @@ class ShellTests(unittest.TestCase):
         self.assertEqual(split_commands("status; logs 5 ;; notes"), ["status", "logs 5", "notes"])
         self.assertEqual(split_commands("logs 'a;b'; status"), ["logs 'a;b'", "status"])
 
+    def test_test_timeout_stops_a_process_with_no_output(self):
+        shell, _, output = plain_shell()
+        stopped = threading.Event()
+        fake = mock.Mock()
+        fake.poll.return_value = None
+        fake.kill.side_effect = stopped.set
+
+        def stdout():
+            self.assertTrue(stopped.wait(2))
+            yield ""
+
+        fake.stdout = stdout()
+        with mock.patch("subprocess.Popen", return_value=fake), \
+                mock.patch("management.control_centre.shell.TEST_TIMEOUT", 0.01):
+            self.assertEqual(shell.run_test_process(["fixture"]), "failed")
+        self.assertIn("timed out", output.getvalue())
+        fake.kill.assert_called_once()
+
     def test_tests_command_reports_the_summary_and_can_be_cancelled(self):
         shell, _, out = plain_shell()
         fake = mock.Mock()
@@ -213,6 +231,24 @@ class ShellTests(unittest.TestCase):
         shell.process = fake
         self.assertTrue(shell.cancel())
         fake.terminate.assert_called_once()
+
+    def test_test_process_reports_warnings_and_early_failures(self):
+        shell, _, _ = plain_shell()
+        warning = "fixture.py:42: DeprecationWarning: synthetic warning"
+        shell.say = mock.Mock()
+        with mock.patch("subprocess.Popen") as popen:
+            process = popen.return_value
+            process.stdout = iter([warning, "Ran 2 tests", "OK"])
+            process.returncode = 0
+            self.assertEqual(shell.run_test_process(["fixture"]), "warning")
+            from management.control_centre.shell import AMBER, RED
+
+            shell.say.assert_any_call(warning, AMBER)
+            shell.say.assert_any_call("OK", AMBER)
+            process.stdout = iter(["interrupted"])
+            process.returncode = 2
+            self.assertEqual(shell.run_test_process(["fixture"]), "failed")
+            self.assertEqual(shell.say.call_args.args[1], RED)
 
 
 class AlertTests(unittest.TestCase):

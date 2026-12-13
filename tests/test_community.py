@@ -9,7 +9,7 @@ from discord.ext import commands
 
 from community import levels, panels, events, starboard
 from community.settings import Community, validate, render
-from community.music import identifier, Voice
+from community.music import identifier, search_player_type, Voice
 from community.roles import safe_role
 from core.command_ui import UsageError
 from database.storage import _connection
@@ -789,7 +789,7 @@ class CommunityTests(unittest.IsolatedAsyncioTestCase):
         channel = guild.channel()
         node = Mock()
         node.update_player = AsyncMock()
-        player = lavalink.DefaultPlayer(guild.id, node)
+        player = search_player_type(lavalink)(guild.id, node)
         audio = object.__new__(lavalink.Client)
         audio._user_id = guild.me.id
         audio.player_manager = Mock()
@@ -816,6 +816,29 @@ class CommunityTests(unittest.IsolatedAsyncioTestCase):
             node.update_player.await_args.kwargs["voice_state"]["channelId"],
             str(channel.id),
         )
+        other = guild.channel()
+        state = dict(guild_id=str(guild.id), user_id=str(guild.me.id), session_id="fixture",
+                     channel_id=str(other.id))
+        await vc.on_voice_state_update(state)
+        self.assertEqual(node.update_player.await_count, 2)
+        self.assertEqual(node.update_player.await_args.kwargs["voice_state"]["channelId"], str(other.id))
+        await vc.on_voice_state_update(state)
+        self.assertEqual(node.update_player.await_count, 2)
+
+    async def test_voice_release_keeps_local_disconnect_when_lavalink_is_unavailable(self):
+        try:
+            from lavalink.errors import ClientError
+        except ImportError:
+            self.skipTest("Optional Lavalink client not installed")
+        guild = self.guild
+        destroy = AsyncMock(side_effect=ClientError("node unavailable"))
+        vc = Voice(NS(audio=NS(player_manager=NS(destroy=destroy))), guild.channel())
+        guild.voice_client = vc
+        vc.cleanup = Mock()
+        with self.assertLogs("community.music", level="WARNING"):
+            await vc.release()
+        vc.cleanup.assert_called_once_with()
+        destroy.assert_awaited_once_with(guild.id)
 
     async def test_level_reward_and_configured_cooldown(self):
         from unittest.mock import patch

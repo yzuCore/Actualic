@@ -88,6 +88,14 @@ class SafeEvents(logging.Formatter):
             "Diagnostic command failed",
         ):
             event = record.msg
+        if record.name == "community.music" and record.msg == "Disconnected from Discord; Lavalink cleanup unavailable":
+            event = record.msg
+        if record.name == "core.command_input" and record.msg == "Command failed: %s (%s).":
+            if isinstance(record.args, tuple) and len(record.args) == 2:
+                command, error_type = record.args
+                if command in ("panel", "play", "music", "disconnect"):
+                    if isinstance(error_type, str) and error_type.isascii() and error_type.isidentifier() and len(error_type) <= 48:
+                        event = f"Command failed: {command} ({error_type})."
         return (
             f"{self.formatTime(record)} {logging.getLevelName(record.levelno)} {event}"
         )

@@ -710,8 +710,16 @@ class StaffOperations(commands.Cog):
             number = await self.ops.staff_action(guild, actor, action, target, text)
             return staff_record_card(action, number, target.id, actor.id, int(discord.utils.utcnow().timestamp()))
         if action in ("staff", "appeals", "incidents", "verification", "audit"):
-            rows = await self.ops.list_records(guild, actor, action)
+            record_id = None
+            if action == "staff" and args:
+                record_id = int(args)
+                if not 1 <= record_id <= 2**63 - 1:
+                    raise UsageError("Enter a positive staff record number.")
+            rows = await self.ops.list_records(guild, actor, action, record_id=record_id)
             if action == "staff":
+                if record_id is not None and not rows:
+                    return [card("Staff record unavailable", "No active staff record has that number in this server.",
+                                 colour=theme.WARNING)]
                 pages = []
                 for row in rows:
                     kind = row["details"].get("outcome")

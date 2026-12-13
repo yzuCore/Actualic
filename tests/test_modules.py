@@ -151,13 +151,18 @@ class LoadingTests(unittest.IsolatedAsyncioTestCase):
 
 
 class BuiltinTests(unittest.TestCase):
+    def test_uninstalled_parent_package_disables_a_dotted_dependency(self):
+        module = m.Module("dotted", "Dotted", needs=("import:actualic_test_missing_parent.child",))
+        self.assertIn("isn't installed", module.missing()[0])
+
     def test_builtin_modules_are_complete(self):
         manifest = set((ROOT / "management/source-manifest.txt").read_text(encoding="utf-8-sig").splitlines())
         modules = m.builtin_modules()
         self.assertEqual(len({module.name for module in modules}), len(modules))
         for module in modules:
             with self.subTest(module=module.name):
-                self.assertIn(module.category, CATEGORIES)
+                if module.category is not None:
+                    self.assertIn(module.category, CATEGORIES)
                 self.assertTrue(module.files)
                 for name in module.files:
                     self.assertTrue((ROOT / name).is_file(), name)
@@ -168,8 +173,10 @@ class BuiltinTests(unittest.TestCase):
     def test_the_bot_loads_its_modules(self):
         import bot as app
 
-        self.assertEqual([module.name for module in app.bot.module_registry.modules][:2],
-                         ["suggestions", "saved-reasons"])
+        names = [module.name for module in app.bot.module_registry.modules]
+        self.assertIn("message-recovery", names)
+        self.assertLess(names.index("suggestions"), names.index("saved-reasons"))
+        self.assertLess(names.index("saved-reasons"), names.index("giveaways"))
 
 
 class PrivacyHookTests(unittest.IsolatedAsyncioTestCase):

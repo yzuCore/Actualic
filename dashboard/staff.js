@@ -342,13 +342,15 @@ async function openStaff(guild, api, note) {
           );
           readers[key] = () => input.value.split(/\s+/).filter(Boolean);
         } else {
-          const defaults = { mode: "alert", infraction_days: 30, min_days: 0, punish_seconds: 86400 };
+          const defaults = { mode: "alert", infraction_days: 0, min_days: 0, punish_seconds: 86400 };
           const numeric = ["infraction_days", "min_days", "punish_seconds"].includes(key);
           const input = field(
             form,
             key === "punish_seconds"
               ? "Timeout length in seconds (60 to 2419200)"
-              : title + (["channel", "role"].includes(key) ? " ID" : ""),
+              : key === "infraction_days"
+                ? "Keep infractions for this many days (0 for no expiry)"
+                : title + (["channel", "role"].includes(key) ? " ID" : ""),
             numeric ? "number" : "text",
             value ?? defaults[key] ?? "",
           );

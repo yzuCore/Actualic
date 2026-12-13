@@ -53,6 +53,19 @@ class ArtworkTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(await colours.get("https://example.com/cover.png"))
         session.get.assert_called_once_with(url, allow_redirects=False)
 
+    async def test_failed_artwork_candidate_does_not_hide_a_verified_cover(self):
+        colours = ArtworkColours()
+        good = "https://lastfm.freetls.fastly.net/i/u/600x600/good.png"
+        bad = "https://lastfm.freetls.fastly.net/i/u/600x600/bad.png"
+
+        async def resolution(url):
+            if url == bad:
+                raise OSError("fixture decoder failure")
+            return 600 if url == good else 0
+
+        with patch.object(colours, "resolution", side_effect=resolution):
+            self.assertEqual(await colours.best([bad, good]), (good, 600))
+
     async def test_rejected_response_falls_back_and_caches_failure(self):
         response = Mock(status=302, content_length=0)
         request = AsyncMock()

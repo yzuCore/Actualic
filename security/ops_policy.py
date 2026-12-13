@@ -261,7 +261,7 @@ def normalize(section, patch):
                 if type(value) is not bool:
                     raise ValueError("Use true or false for enabled.")
             case "infraction_days":
-                value = integer(value, 1, 365)
+                value = integer(value, 0, 365)
             case "min_days":
                 value = integer(value, 0, 3650)
             case "extra":

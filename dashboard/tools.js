@@ -630,7 +630,8 @@ function addTools() {
     if (!d) return;
     const on = d.channels.filter(c => c.on).length;
     el("backup-state").textContent = "Keeps each chosen channel's newest " + d.messages + " text messages for up to "
-      + d.days + " days. " + on + " of " + d.limit + " channels in use. Members can opt out with chatbackup optout.";
+      + d.days + " days. " + on + " of " + d.limit + " channels in use. Members can opt out with "
+      + (data?.prefix || "?") + "chatbackup optout.";
     el("backup-auto").checked = d.autorestore;
     const query = el("backup-search").value.trim().toLowerCase();
     el("backup-channels").replaceChildren(...[...d.channels].sort((a, b) => b.on - a.on).filter(c => !query || c.name.includes(query)).map(c =>

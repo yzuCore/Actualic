@@ -103,9 +103,18 @@ class MessageEffects(commands.Cog, name="Message effects"):
 
     async def cog_load(self):
         self.bot.tree.add_command(self.context)
+        self.registered = []
+        try:
+            install_effects(self)
+        except Exception:
+            await self.cog_unload()
+            raise
 
     async def cog_unload(self):
         self.bot.tree.remove_command(self.context.name, type=self.context.type)
+        for command in self.registered:
+            if self.bot.get_command(command.name) is command:
+                self.bot.remove_command(command.name)
 
     async def context_quote(self, interaction: discord.Interaction, message: discord.Message):
         if message.channel.id != interaction.channel_id or not message.content.strip():
@@ -170,7 +179,9 @@ def install_effects(cog):
         help_text = "Attach a PNG, JPEG or WebP, or reply to an image." if image else "Add text or reply to a message."
         if kind == "caption":
             help_text = "Add a caption and attach a PNG, JPEG or WebP, or reply to an image."
-        cog.bot.add_command(commands.Command(callback, name=kind, help=help_text))
+        command = commands.Command(callback, name=kind, help=help_text)
+        cog.bot.add_command(command)
+        cog.registered.append(command)
 
     for kind in ("uwuify", "brainrot", "mock", "quote", "achievement"):
         register(kind)

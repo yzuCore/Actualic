@@ -51,9 +51,11 @@ def release_files(root, commit):
                    and name.split("/")[0] not in NEVER_SHIPPED})
 
 
-def identity(root, commit):
-    """Merge and tag as the release commit's author, so the official identity is used, not this PC's."""
-    name, email = git(root, "log", "-1", "--format=%an%x00%ae", commit).strip().split("\0")
+def identity(root):
+    email = git(root, "config", "--local", "--get", "user.email", check=False).stdout.decode().strip()
+    if not email.casefold().endswith("@users.noreply.github.com"):
+        raise RuntimeError("Set this checkout's Git user.email to your GitHub noreply address before publishing.")
+    name = git(root, "config", "--get", "user.name").strip()
     return ["-c", f"user.name={name}", "-c", f"user.email={email}"]
 
 
@@ -104,7 +106,7 @@ def checked_out(root, branch="main"):
 
 def merge_and_tag(result, root, remote="origin", push=False):
     """Do the merge and tag in a temporary worktree, so the current checkout isn't touched."""
-    who = identity(root, result.commit)
+    who = identity(root)
     if not push and checked_out(root):
         raise RuntimeError("main is checked out here, so it can't be moved underneath you. Add --push, or switch branch.")
     with tempfile.TemporaryDirectory(prefix="actualic-release-") as scratch:

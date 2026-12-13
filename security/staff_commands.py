@@ -37,7 +37,7 @@ def staff_record_card(kind, number, subject, actor, created, *, reason=None):
     label, emoji, colour = STAFF_ACTION_STYLE[kind]
     description = f"**Staff member** <@{subject}>\n**Issued by** <@{actor}>"
     if reason is None:
-        description += "\n-# Record only · Apply any Discord action separately."
+        description += "\n-# Recorded for staff review. Discord roles were unchanged."
     embed = card(prefix(emoji, label, limit=256), description, colour=colour)
     if reason is not None:
         field(embed, "Note" if kind == "note" else "Reason", safe(reason, 1024), inline=False)
@@ -378,18 +378,21 @@ class StaffCommands(commands.Cog):
         help="Record a staff infraction without applying a Discord punishment.",
     )
     async def infraction(self, ctx, member: MemberReference, *, text: str):
-        await self.private_result(ctx, "infraction", f"{member.id} {text}")
+        await self.typed_infraction(ctx, member, "infraction", text)
 
     async def typed_infraction(self, ctx, member, kind, text):
         guild = ctx.guild
         self.ops.private(guild, ctx.channel)
         actor, target = await asyncio.gather(guild.fetch_member(ctx.author.id), guild.fetch_member(member.id))
         self.ops.private(guild, ctx.channel)
-        number = await self.ops.staff_action(guild, actor, "infraction", target, text, outcome=kind)
-        await ctx.send(
-            embed=staff_record_card(kind, number, target.id, actor.id, int(discord.utils.utcnow().timestamp())),
-            allowed_mentions=discord.AllowedMentions.none(), delete_after=10,
+        number = await self.ops.staff_action(
+            guild, actor, "infraction", target, text, outcome=None if kind == "infraction" else kind,
         )
+        self.ops.private(guild, ctx.channel)
+        created = int(discord.utils.utcnow().timestamp())
+        embed = staff_record_card(kind, number, target.id, actor.id, created)
+        field(embed, "Private case history", f"`{ctx.clean_prefix}staff records {number}`", inline=False)
+        await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none(), delete_after=30)
 
     @staff.command(name="strike", help="Record a private staff strike.")
     async def strike(self, ctx, member: MemberReference, *, reason: str = "No reason provided."):
@@ -403,9 +406,9 @@ class StaffCommands(commands.Cog):
     async def termination(self, ctx, member: MemberReference, *, reason: str = "No reason provided."):
         await self.typed_infraction(ctx, member, "termination", reason)
 
-    @staff.command(name="records", help="Receive recent private staff records by DM.")
-    async def records(self, ctx):
-        await self.private_result(ctx, "staff")
+    @staff.command(name="records", help="Receive private staff records by DM. Add a record number to open one case.")
+    async def records(self, ctx, number: int = None):
+        await self.private_result(ctx, "staff", "" if number is None else str(number))
 
     @staff.command(
         name="leaderboard",
@@ -414,7 +417,7 @@ class StaffCommands(commands.Cog):
     async def leaderboard(self, ctx):
         await self.private_result(ctx, "leaderboard")
 
-    @staff.command(name="expiry", help="Set how many days new infractions are kept.")
+    @staff.command(name="expiry", help="Keep new infractions for 1–365 days, or use 0 for no automatic expiry.")
     async def expiry(self, ctx, days: int):
         await self.configure(ctx, "staff", {"infraction_days": days})
 

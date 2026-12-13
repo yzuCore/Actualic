@@ -260,6 +260,7 @@ details.inline > summary { color: var(--muted); font-size: 0.875rem; }
 
 /* Tables */
 .table-scroll { overflow-x: auto; min-width: 0; }
+.table-scroll:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 table { border-collapse: collapse; width: 100%; text-align: left; font-size: 0.875rem; }
 th, td { padding: 10px 12px; border-bottom: 1px solid var(--line); overflow-wrap: break-word; vertical-align: top; }
 th { color: var(--muted); font-weight: 600; font-size: 0.8rem; white-space: nowrap; }

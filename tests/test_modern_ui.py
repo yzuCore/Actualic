@@ -182,6 +182,18 @@ class ModerationNoticeTests(unittest.IsolatedAsyncioTestCase):
 
 
 class CommandUITests(unittest.IsolatedAsyncioTestCase):
+    async def test_owner_panel_opens_when_process_diagnostics_fail(self):
+        ctx = context()
+        ctx.author.send = AsyncMock()
+        with patch("management.operations.stats", side_effect=OSError), \
+                patch("management.operations.audio_node.process", side_effect=OSError):
+            await botmod.panel.callback(ctx)
+        reply = ctx.author.send.await_args.kwargs
+        fields = {entry.name: entry.value for entry in reply["embed"].fields}
+        self.assertEqual(fields["Resources"], "Unavailable")
+        self.assertIn("Lavalink process: Unavailable", fields["Services"])
+        reply["view"].stop()
+
     async def test_panel_only_sent_in_dm(self):
         ctx = context()
         ctx.author.send = AsyncMock()

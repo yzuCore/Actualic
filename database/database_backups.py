@@ -70,7 +70,7 @@ def install_backups(bot, root):
                 days=CASE_HISTORY_RETENTION_DAYS
             )
             await asyncio.to_thread(prune_case_history, root, cutoff.isoformat())
-        except OSError, RuntimeError:
+        except OSError, RuntimeError, sqlite3.Error:
             success = False
             log.warning("Case edit history retention could not run.")
         try:
@@ -88,7 +88,7 @@ def install_backups(bot, root):
 
         try:
             failed = await asyncio.to_thread(recover_actions, root)
-        except OSError:
+        except OSError, RuntimeError, sqlite3.Error:
             failed = True
             log.warning("Could not read the moderation recovery queue.")
         metrics.event(

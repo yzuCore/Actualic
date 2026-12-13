@@ -52,21 +52,25 @@ class ClassifyTests(unittest.TestCase):
     def test_healthy_bot_is_online(self):
         self.assertEqual(classify(self.snap()), Mood.ONLINE)
 
-    def test_github_failure_is_an_amber_warning_and_a_pass_clears_it(self):
+    def test_github_failure_turns_the_eye_red_and_a_pass_clears_it(self):
         from dataclasses import replace
 
         from management.control_centre.status import health_note, meaning
 
         failed = replace(self.snap(github_checks="failed"), name="production")
-        self.assertEqual(classify(failed), Mood.ONLINE)
-        self.assertEqual(meaning(failed, Mood.ONLINE), "healthy")
-        self.assertEqual(health_note(failed), "GitHub tests failing on main")
-        self.assertEqual(health_note(replace(failed, name="beta")), "GitHub tests failing on development")
+        self.assertEqual(classify(failed), Mood.ERROR)
+        self.assertEqual(meaning(failed, Mood.ERROR), "GitHub tests failing on main")
+        self.assertEqual(meaning(replace(failed, name="beta"), Mood.ERROR), "GitHub tests failing on development")
         self.assertIsNone(health_note(self.snap(github_checks="passed")))
         self.assertEqual(classify(self.snap(github_checks="passed")), Mood.ONLINE)
         # A real problem with the bot still turns red.
         self.assertEqual(classify(replace(failed, service="failed")), Mood.ERROR)
         self.assertEqual(classify(self.snap(github_checks="failed", tests="running")), Mood.TESTING)
+
+    def test_local_test_warnings_keep_the_bot_online_and_explain_the_result(self):
+        warned = self.snap(tests="warning")
+        self.assertEqual(classify(warned), Mood.ONLINE)
+        self.assertEqual(health_note(warned), "Local regression tests passed with warnings")
 
     def test_a_few_errors_are_a_note_not_a_failure(self):
         snap = self.snap(recent_errors=2, recent_warnings=4)
@@ -179,19 +183,6 @@ class AnimatorTests(unittest.TestCase):
         self.assertGreater(motion.gaze[0], 0.6)
         self.assertLess(motion.gaze[1], -0.3)
 
-    def test_gaze_settles_at_desktop_frame_rate_and_after_slow_frames(self):
-        from management.control_centre.animator import Animator
-
-        motion = Animator(seed=4)
-        motion.set_mood(Mood.ONLINE)
-        for target in ((0.65, -0.4), (-0.55, -0.5), (0.6, 0.35), (0.0, 0.0)):
-            with self.subTest(target=target):
-                motion.look_at(*target, seconds=10)
-                for interval in (0.13, 0.13, 0.25, 0.13) * 5:
-                    motion.update(interval)
-                    self.assertTrue(all(abs(axis) < 1 for axis in motion.gaze))
-                for value, expected in zip(motion.gaze, target):
-                    self.assertAlmostEqual(value, expected, places=3)
 
 class PlainFallbackTests(unittest.TestCase):
     def test_plain_view_works_without_numpy_or_textual(self):

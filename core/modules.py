@@ -16,7 +16,10 @@ import re
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable
+from typing import TYPE_CHECKING, Callable
+
+if TYPE_CHECKING:
+    from discord.ext.commands import Bot, Cog
 
 from core.paths import CONFIG, ROOT
 
@@ -31,8 +34,8 @@ class Module:
     title: str
     category: str | None = None  # help category for every command the module's cogs add
     summary: str = ""
-    cogs: tuple[Callable, ...] = ()  # factory(ctx) -> Cog, added in setup_hook
-    install: Callable | None = None  # install(ctx), called while the bot is built
+    cogs: tuple[Callable[[ModuleContext], Cog | None], ...] = ()  # factory(ctx) -> Cog, added in setup_hook
+    install: Callable[[ModuleContext], object] | None = None  # install(ctx), called while the bot is built
     requires: tuple[str, ...] = ()  # modules that must load first; checked, not reordered
     needs: tuple[str, ...] = ()  # "env:NAME" or "import:package"; missing means skipped, not failed
     optional: bool = False  # an error while loading is logged and the bot carries on
@@ -41,6 +44,7 @@ class Module:
     forget_member: Callable | None = None  # (db, member_id), inside profile deletion's transaction
     forget_guild: Callable | None = None  # (runtime, guild_id), after Actualic leaves a server
     previews: Callable | None = None  # () -> [(label, Embed)]: samples for module preview and limit checks
+    configurable: bool = True  # built-in cogs retain their existing server settings
 
     def __post_init__(self):
         if not NAME.fullmatch(self.name):
@@ -58,17 +62,23 @@ class Module:
             kind, _, value = need.partition(":")
             if kind == "env" and not environ.get(value):
                 reasons.append(f"{value} is not set")
-            elif kind == "import" and importlib.util.find_spec(value) is None:
-                reasons.append(f"the {value} package isn't installed")
+            elif kind == "import":
+                try:
+                    installed = importlib.util.find_spec(value) is not None
+                except ModuleNotFoundError:
+                    installed = False
+                if not installed:
+                    reasons.append(f"the {value} package isn't installed")
         return reasons
 
 
 @dataclass(frozen=True)
 class ModuleContext:
-    bot: object
+    bot: Bot
     runtime: Path
     config: dict
     log: logging.Logger
+    offline: bool = False
 
 
 def read_config(config_dir=CONFIG):
@@ -86,7 +96,7 @@ def read_config(config_dir=CONFIG):
 def builtin_modules():
     from core.builtin_modules import BUILTIN
 
-    return [importlib.import_module(path).MODULE for path in BUILTIN]
+    return [importlib.import_module(entry).MODULE if isinstance(entry, str) else entry for entry in BUILTIN]
 
 
 def local_modules(root=ROOT):
@@ -100,6 +110,8 @@ def local_modules(root=ROOT):
             continue
         try:
             module = importlib.import_module(f"modules.{package.name}").MODULE
+            if not isinstance(module, Module):
+                raise TypeError("MODULE must be an Actualic Module.")
         except Exception:
             # One broken local module mustn't stop the bot or Actualic's own features.
             LOG.exception("Local module %s could not be imported; skipped.", package.name)
@@ -129,6 +141,7 @@ class Registry:
         self.config = config or {}
         self.disabled = frozenset(self.config.get("modules", {}).get("disabled", ()))
         self.states = {}
+        self.installed = set()
         seen = set()
         for module in self.modules:
             if module.name in seen:
@@ -137,6 +150,9 @@ class Registry:
             if missing:
                 raise ValueError(f"Module {module.name} requires {', '.join(missing)}, which must load before it.")
             seen.add(module.name)
+        for module in self.modules:
+            if module.name in self.disabled and not module.configurable:
+                LOG.warning("%s is built in. Use the server’s feature settings to configure it.", module.title)
         for name in sorted(self.disabled - seen):
             LOG.warning("actualic.toml turns off %s, but there is no module with that name.", name)
 
@@ -148,13 +164,13 @@ class Registry:
     def get(self, name):
         return next((module for module in self.modules if module.name == name), None)
 
-    def context(self, bot, runtime):
-        return ModuleContext(bot, Path(runtime), self.config, LOG)
+    def context(self, bot, runtime, *, offline=False):
+        return ModuleContext(bot, Path(runtime), self.config, LOG, offline)
 
     def ready(self, module):
         """Decide once whether a module runs here, and remember why if it doesn't."""
         if module.name not in self.states:
-            if module.name in self.disabled:
+            if module.name in self.disabled and module.configurable:
                 reason = "off for this instance"
             elif failed := [name for name in module.requires if not self.ready(self.get(name))]:
                 reason = f"needs {', '.join(failed)}"
@@ -173,10 +189,11 @@ class Registry:
 
     def install_all(self, bot, runtime):
         for module in self.modules:
-            if module.install is None or not self.ready(module):
+            if module.install is None or module.name in self.installed or not self.ready(module):
                 continue
             try:
                 module.install(self.context(bot, runtime))
+                self.installed.add(module.name)
             except Exception as error:
                 self.failed(module, error)
 
@@ -187,21 +204,35 @@ class Registry:
             if not module.cogs or not self.ready(module):
                 continue
             added = []
+            command_names = []
             try:
                 for factory in module.cogs:
-                    cog = factory(self.context(bot, runtime))
-                    if bot.get_cog(cog.qualified_name) is not None:
+                    cog = factory(self.context(bot, runtime, offline=offline))
+                    if cog is None or bot.get_cog(cog.qualified_name) is not None:
                         continue
-                    if offline and module.background:
-                        cog.cog_load = _skip_load
-                    await bot.add_cog(cog)
+                    await add_feature_cog(bot, cog, offline=offline and module.background)
                     added.append(cog.qualified_name)
-                    if module.category:
-                        add_to_category(module.category, (command.name for command in cog.get_commands()))
+                    command_names.extend(command.name for command in cog.get_commands())
+                if module.category:
+                    add_to_category(module.category, command_names)
             except Exception as error:
                 for name in added:
                     await bot.remove_cog(name)
                 self.failed(module, error)
+
+
+async def add_feature_cog(bot, cog, *, offline=False):
+    if offline:
+        from discord import app_commands
+
+        cog.cog_load = _skip_load
+    await bot.add_cog(cog)
+    if offline:
+        for value in vars(cog).values():
+            if isinstance(value, app_commands.ContextMenu) and bot.tree.get_command(
+                value.name, type=value.type
+            ) is None:
+                bot.tree.add_command(value)
 
 
 async def _skip_load():

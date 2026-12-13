@@ -11,6 +11,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 import re
 import shlex
 import subprocess
@@ -408,29 +409,64 @@ class Shell:
         with self.lock:
             self.process = subprocess.Popen(
                 command, cwd=self.root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                encoding="utf-8", errors="replace", creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                encoding="utf-8", errors="replace",
+                env={**os.environ, "PYTHON_DOTENV_DISABLED": "1"},
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         process = self.process
         keep = deque(maxlen=60)
+        warnings = 0
+        expired = threading.Event()
+
+        def stop_at_deadline():
+            if process.poll() is None:
+                expired.set()
+                try:
+                    process.kill()
+                except ProcessLookupError:
+                    pass
+
+        timeout = threading.Timer(TEST_TIMEOUT, stop_at_deadline)
+        timeout.daemon = True
+        timeout.start()
         try:
             for row in process.stdout:
                 row = row.rstrip()
                 if row.startswith(("FAIL:", "ERROR:")):
                     self.say(row, RED)
+                elif re.search(r"^\s*(?:.*:\d+:\s+)?[A-Za-z]*Warning:|^WARNING\b", row, re.IGNORECASE):
+                    warnings += 1
+                    self.say(row, AMBER)
                 elif row.startswith("test_") and " ... " in row:
                     self.say(row, DIM)
                 keep.append(row)
             process.wait(timeout=TEST_TIMEOUT)
         finally:
+            timeout.cancel()
             with self.lock:
                 self.process = None
         elapsed = time.monotonic() - started
+        if expired.is_set():
+            self.say(f"The test run timed out after {elapsed:.0f}s.", RED)
+            return "failed"
         summary = [row for row in keep if row.startswith(("Ran ", "OK", "FAILED"))]
+        failed = process.returncode != 0
         if not summary:
-            self.say(f"The test run stopped after {elapsed:.0f}s (exit {process.returncode}).", AMBER)
-            return
+            self.say(f"The test run stopped after {elapsed:.0f}s (exit {process.returncode}).",
+                     RED if failed else AMBER)
+            return "failed" if failed else "warning"
         for row in summary:
-            self.say(row, GREEN if row.startswith("OK") else RED if row.startswith("FAILED") else TEXT)
-        return "passed" if process.returncode == 0 else "failed"
+            colour = TEXT
+            if row.startswith("FAILED"):
+                colour = RED
+            elif row.startswith("OK"):
+                colour = AMBER if warnings else GREEN
+            self.say(row, colour)
+        if failed:
+            return "failed"
+        if warnings:
+            self.say(f"Passed with {warnings} warning{'s' if warnings != 1 else ''}.", AMBER)
+            return "warning"
+        return "passed"
 
     # Modules -----------------------------------------------------------------------------------
 

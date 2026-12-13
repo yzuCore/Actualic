@@ -300,19 +300,25 @@ class MusicDetailView(discord.ui.View):
             entries = objects(
                 data.get("top" + kind, {}).get("album" if kind == "albums" else "track")
             )
-        rows = [
-            f"{idx}. {safe(text_value(item.get('name')),110)}"
-            for idx, item in enumerate(entries[:60], 1)
-        ]
-        heading = ("Top " if self.kind == "artist" else "") + kind
-        pages = [
-            card(
-                f"{self.title} · {heading}",
-                "\n".join(rows[i : i + 10]),
-                colour=self.colour,
-            )
-            for i in range(0, len(rows), 10)
-        ] or [card(heading.title(), "Last.fm returned no entries.", colour=self.colour)]
+        rows = []
+        for index, item in enumerate(entries[:60], 1):
+            name = safe(text_value(item.get("name")), 110)
+            seconds = number(item.get("duration")) if self.kind == "album" else None
+            length = f" · `{seconds // 60}:{seconds % 60:02d}`" if seconds else ""
+            rows.append(f"`{index:02d}`  {name}{length}")
+        section = "Album tracks" if self.kind == "album" else f"Top {kind}"
+        pages = []
+        for offset in range(0, len(rows) or 1, 10):
+            content = "\n".join(rows[offset : offset + 10])
+            lead = f"**{safe(self.artist, 150)}** · {len(rows)} listed" if rows else f"Last.fm returned no {kind}."
+            embed = card(glyph("lastfm_scrobble") + safe(self.title, 180),
+                         lead + ("\n\n" + content if content else ""), colour=self.colour)
+            embed.set_author(name=section)
+            if self.cover:
+                embed.set_thumbnail(url=self.cover)
+            if self.kind == "album":
+                embed.url = "https://www.last.fm/music/" + quote(self.artist, safe="") + "/" + quote(self.title, safe="")
+            pages.append(embed)
         self.service.require_generation(interaction.user.id, self.generation)
         view = (
             DetailPages(self.ctx, pages, self.service, self.generation)
@@ -825,7 +831,7 @@ def register_profiles(register, service):
     @register(
         "fmalbum",
         "Look up an album with artist | album, or use your latest album.",
-        slash=True,
+        aliases=("album",), slash=True,
     )
     async def fmalbum(ctx, *, query: str = None):
         from lastfm.lastfm_features import objects, text_value

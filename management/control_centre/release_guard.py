@@ -7,7 +7,7 @@ import subprocess
 import tarfile
 
 
-def release_version(root):
+def release_version(root) -> str | None:
     try:
         data = json.loads((root / "config/release_notes.json").read_text(encoding="utf-8-sig"))
         return data["version"] if isinstance(data.get("version"), str) else None
@@ -15,7 +15,7 @@ def release_version(root):
         return None
 
 
-def version_key(text):
+def version_key(text: object) -> tuple[int, ...] | None:
     if not isinstance(text, str):
         return None
     match = re.fullmatch(r"(\d{4})\.(\d{2})\.(\d{2})\.([0-9]{1,9})(?:-dev)?", text or "")
@@ -24,13 +24,15 @@ def version_key(text):
 
 def backwards(folder, local, live, *, same_allowed):
     """Why uploading this folder would replace the live bot with older code, or None if it's newer."""
-    if version_key(live) is None:
+    live_key = version_key(live)
+    local_key = version_key(local)
+    if live_key is None:
         return "The live version isn't known yet, so Update can't check it won't go backwards. Try again shortly."
-    if version_key(local) is None:
+    if local_key is None:
         return f"{folder} has no readable release version in config/release_notes.json."
     if not same_allowed and local.endswith("-dev"):
         return "Production Update requires a production release. Nothing was sent."
-    if version_key(local) < version_key(live) or (version_key(local) == version_key(live) and not same_allowed):
+    if local_key < live_key or (local_key == live_key and not same_allowed):
         return (f"{folder} is {local}, but the VPS runs {live}. Uploading it would roll the bot back, "
                 "so nothing was sent. Package the release from a newer source.")
     return None

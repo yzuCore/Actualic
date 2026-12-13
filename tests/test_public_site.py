@@ -7,7 +7,6 @@ chose, the Content-Security-Policy stays strict, pages load nothing from other
 sites, and the status page never shows uptime it doesn't have.
 """
 
-import ast
 import importlib.util
 import json
 import re
@@ -72,6 +71,13 @@ class SiteBuildTests(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.site.close()
+
+    def test_easter_egg_is_image_only_and_unlisted(self):
+        page = self.site.read("petergriffin.html")
+        self.assertRegex(page, r'(?s)<body>\s*<img src="/assets/petergriffin.png" alt="Peter Griffin">\s*</body>')
+        self.assertIn('content="noindex, nofollow, noimageindex"', page)
+        for name in [*self.site.pages, "sitemap.xml"]:
+            self.assertNotIn("petergriffin", self.site.read(name))
 
     def test_every_page_is_built(self):
         expected = {
@@ -308,35 +314,12 @@ class CommandDirectoryTests(unittest.TestCase):
             "commands.json is out of date: run py -3.14 web/site/tools/export_commands.py",
         )
 
-    def test_exporter_loads_the_same_cogs_as_setup_hook(self):
-        tree = ast.parse((ROOT / "bot.py").read_text(encoding="utf-8"))
-        hook = next(
-            node for node in ast.walk(tree) if isinstance(node, ast.AsyncFunctionDef) and node.name == "setup_hook"
-        )
-        created = {}
-        added = []
-        for node in ast.walk(hook):
-            if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call) and isinstance(node.value.func, ast.Name):
-                for target in node.targets:
-                    if isinstance(target, ast.Name):
-                        created[target.id] = node.value.func.id
-        for node in ast.walk(hook):
-            if (
-                isinstance(node, ast.Call)
-                and isinstance(node.func, ast.Attribute)
-                and node.func.attr == "add_cog"
-                and node.args
-            ):
-                argument = node.args[0]
-                if isinstance(argument, ast.Call) and isinstance(argument.func, ast.Name):
-                    added.append((node.lineno, argument.func.id))
-                elif isinstance(argument, ast.Name):
-                    added.append((node.lineno, created[argument.id]))
-        exporter = (TOOLS / "export_commands.py").read_text(encoding="utf-8")
-        declared = ast.literal_eval(
-            re.search(r"SETUP_HOOK_COGS = (\(.*?\))\n", exporter, re.DOTALL).group(1)
-        )
-        self.assertEqual([name for _, name in sorted(added)], list(declared))
+    def test_directory_covers_background_cogs_and_their_context_menus(self):
+        directory = json.loads((SITE / "data" / "commands.json").read_text(encoding="utf8"))
+        names = {entry["name"] for entry in directory["commands"]}
+        self.assertTrue({"chatbackup", "giveaway", "recovermessages", "quote", "suggest"} <= names)
+        menus = {entry["name"] for entry in directory["app_commands"] if entry["type"] == "message"}
+        self.assertIn("Quote message", menus)
 
     def test_counts_and_categories_add_up(self):
         def count(entries):

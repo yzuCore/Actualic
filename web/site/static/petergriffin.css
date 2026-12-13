@@ -1,0 +1,14 @@
+html { color-scheme: light dark; }
+
+body {
+  display: grid;
+  min-height: 100dvh;
+  margin: 0;
+  place-items: center;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+  max-height: 100dvh;
+}
