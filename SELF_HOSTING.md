@@ -1,5 +1,9 @@
 # Self-hosting Actualic
 
+Set up a separate instance of Actualic for your Discord servers.
+
+[Requirements](#what-you-need) · [Discord setup](#1-create-the-bot-in-discord) · [Install](#2-install) · [Configure](#3-configure) · [Start](#4-start) · [Backups](#data-and-backups) · [Updates](#updating)
+
 You can run your own copy of Actualic for your own servers, free. Keep the credit to Actualic and give your copy its own name: see [LICENSE.md](LICENSE.md).
 
 ## What you need
@@ -87,12 +91,6 @@ WantedBy=multi-user.target
 
 `journalctl -u actualic -f` shows its log.
 
-### Run local checks
-
-In the Control Centre, press `t` to run the full regression suite against the source
-folder shown in its shell. For a smaller run, open the shell and enter
-`tests test_command_guidance`. The eye shows the test state for the selected bot.
-
 ## Data and backups
 
 Everything the bot stores is in the `runtime` folder. Back it up, together with the session key file, before updating. On Windows, the console's **Backup** option makes a checked copy.
@@ -105,3 +103,11 @@ Everything the bot stores is in the `runtime` folder. Back it up, together with 
 4. Start the bot.
 
 If something goes wrong, stop the bot and put back the old code and the backup together.
+
+### Terminal Control Centre
+
+Install `config/requirements-console.txt` in your bot’s Python environment. On Windows, double-click
+`Open Control Centre.bat` at the top of this checkout. On Linux or macOS, run
+`python -m management.control_centre` from the bot folder. Add `--demo` to explore simulated activity.
+
+Press `t` in the Control Centre to run the full regression suite against the directory shown in its shell. To run a single module, enter `tests test_command_guidance`. The eye reflects failure for the selected bot. Warning output appears in amber.

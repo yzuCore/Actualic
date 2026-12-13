@@ -1,5 +1,9 @@
 # Actualic development dashboard
 
+Find the dashboard setup, storage notes and feature previews in one place.
+
+[Appearance](#look-and-front-end-files) · [Storage](#storage-and-recovery) · [Studio](#studio-preview) · [Live dashboard](#live-dashboard)
+
 The dashboard runs inside the development bot, on 127.0.0.1 port 8765. Use the Discord application that owns the development bot. Account owners can manage servers they own while the bot is connected.
 
 1. In the Discord Developer Portal, open the development application. Under OAuth2, register the exact redirect URI `http://127.0.0.1:8765/callback` and save.
