@@ -1,15 +1,19 @@
 {
-  "version": "2026.12.13.6",
-  "title": "Clearer cards and channel name recovery",
-  "description": "Updated inspiration credits, refreshed command cards and a channel renaming panel.",
+  "version": "2026.12.13.7",
+  "title": "Persistent staff cases and smoother voice controls",
+  "description": "Reopen private staff cases by number, look up albums with the album alias and get clearer regression results in the Control Centre.",
   "sections": [
     {
-      "name": "Protection",
-      "value": "Quarantine-mode anti-nuke can restore verified channel and category names after containment."
+      "name": "Staff records",
+      "value": "Find detailed cases by number. New infractions stay in private history by default. Existing expiry settings still apply."
     },
     {
-      "name": "Presentation",
-      "value": "Redesigned staff records, Shazam, rank, polls and server and member cards."
+      "name": "Listening and voice",
+      "value": "Album tracks show artwork and durations where available. Voice moves refresh Lavalink routing, and unavailable local diagnostics no longer prevent the owner panel from opening."
+    },
+    {
+      "name": "Control Centre",
+      "value": "Regression warnings are amber. Failed local and GitHub tests turn the eye red."
     }
   ]
 }

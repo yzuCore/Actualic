@@ -209,6 +209,25 @@ class OpsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.ops.purge(self.guild, self.owner, target.id), 1)
         self.assertFalse(await self.ops.store.records(self.guild.id, ("note",)))
 
+    async def test_infractions_keep_case_details_and_respect_configured_expiry(self):
+        from unittest.mock import patch
+
+        await self.ops.configure(self.guild, self.owner, "staff", {"enabled": True})
+        target = NS(id=55, guild=self.guild)
+        kept = await self.ops.staff_action(self.guild, self.owner, "infraction", target, "Private reason", outcome="termination")
+        await self.ops.configure(self.guild, self.owner, "staff", {"infraction_days": 1})
+        expires = await self.ops.staff_action(self.guild, self.owner, "infraction", target, "Short retention", outcome="strike")
+        with patch("database.ops_store.time.time", return_value=__import__("time").time() + 2 * 86400):
+            await self.ops.store.sweep()
+            records = await self.ops.store.records(self.guild.id, ("infraction",), record_id=kept)
+            self.assertFalse(await self.ops.store.records(self.guild.id, ("infraction",), record_id=expires))
+            self.assertFalse(await self.ops.store.records(self.guild.id + 1, ("infraction",), record_id=kept))
+        [row] = records
+        self.assertEqual(int(row["actor"]), self.owner.id)
+        self.assertEqual(int(row["subject"]), target.id)
+        self.assertGreater(row["created"], 0)
+        self.assertEqual(row["details"], {"text": "Private reason", "outcome": "termination"})
+
     async def test_delete_mode_skips_stale_or_disabled_feed(self):
         cog = StaffOperations(self.bot, self.root)
         cog.ops = self.ops

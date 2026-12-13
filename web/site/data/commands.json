@@ -1242,7 +1242,9 @@
       "description": "Look up an album with artist | album, or use your latest album.",
       "usage": "?fmalbum [artist | album]",
       "example": "?fmalbum Che | REST IN BASS: ENCORE",
-      "aliases": [],
+      "aliases": [
+        "album"
+      ],
       "permissions": [],
       "owner_only": false,
       "context": "any",
@@ -3831,7 +3833,7 @@
         },
         {
           "name": "staff expiry",
-          "description": "Set how many days new infractions are kept.",
+          "description": "Keep new infractions for 1–365 days, or use 0 for no automatic expiry.",
           "usage": "?staff expiry <days>",
           "example": null,
           "aliases": [],
@@ -3930,8 +3932,8 @@
         },
         {
           "name": "staff records",
-          "description": "Receive recent private staff records by DM.",
-          "usage": "?staff records",
+          "description": "Receive private staff records by DM. Add a record number to open one case.",
+          "usage": "?staff records [number]",
           "example": null,
           "aliases": [],
           "permissions": [],

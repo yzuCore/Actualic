@@ -1,7 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 111 25" width="111" height="25" role="img" aria-labelledby="title description">
-  <title id="title">Discord bot</title>
-  <desc id="description">Discord bot</desc>
-<rect x=".5" y=".5" width="110" height="24" rx="6" fill="#211934" stroke="#8b69ca"/>
-  <path d="M9 7h13v8h-6l-3 3v-3H9z" fill="none" stroke="#d0bdf5" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
-  <text x="30" y="17" fill="#f6f0fe" font-family="system-ui, Segoe UI, sans-serif" font-size="12" font-weight="650">Discord bot</text>
-</svg>

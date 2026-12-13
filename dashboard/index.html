@@ -231,7 +231,7 @@
               <section id="xp-roles" class="panel" hidden aria-labelledby="xp-roles-title">
                 <h3 id="xp-roles-title">XP roles</h3>
                 <p id="xp-roles-state" class="muted"></p>
-                <div class="table-scroll"><table><thead><tr><th scope="col">Level</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Earned and waiting</th><th scope="col">Actions</th></tr></thead><tbody id="xp-roles-rows"></tbody></table></div>
+                <div class="table-scroll" tabindex="0" role="region" aria-label="Level reward roles"><table><thead><tr><th scope="col">Level</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Earned and waiting</th><th scope="col">Actions</th></tr></thead><tbody id="xp-roles-rows"></tbody></table></div>
                 <form id="xp-roles-form" class="inline-form">
                   <label>Level<input id="xp-level" type="number" min="1" max="5000" step="1" required></label>
                   <label>Role<select id="xp-role" required></select></label>
@@ -247,7 +247,7 @@
             <details id="recent-cases" class="panel" open>
               <summary>Recent moderation records</summary>
               <label class="search">Search the 50 most recent cases<input id="case-search" type="search" placeholder="Name, action or reason" /></label>
-              <div class="table-scroll"><table><thead><tr><th scope="col">Case</th><th scope="col">Member</th><th scope="col">Action</th><th scope="col">Date</th><th scope="col">Reason</th></tr></thead><tbody id="cases"></tbody></table></div>
+              <div class="table-scroll" tabindex="0" role="region" aria-label="Moderation cases"><table><thead><tr><th scope="col">Case</th><th scope="col">Member</th><th scope="col">Action</th><th scope="col">Date</th><th scope="col">Reason</th></tr></thead><tbody id="cases"></tbody></table></div>
               <p id="case-status" class="muted" role="status"></p>
             </details>
           </div>

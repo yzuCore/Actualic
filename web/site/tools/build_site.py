@@ -788,9 +788,16 @@ def build(dist=DIST, *, config=None):
     for path in sorted((SITE / "static").iterdir()):
         shutil.copyfile(path, dist / "assets" / path.name)
 
+    rendered = []
     for page in pages:
         name = "index.html" if page.slug == "index" else f"{page.slug}.html"
         (dist / name).write_text(render_page(page, context), encoding="utf-8", newline="\n")
+        rendered.append(name)
+
+    for page in sorted((SITE / "unlisted").glob("*.html")):
+        if page.name in rendered:
+            raise BuildError(f"Unlisted page conflicts with a public page: {page.name}")
+        shutil.copyfile(page, dist / page.name)
 
     (dist / "_headers").write_text(headers_file(config), encoding="utf-8", newline="\n")
     (dist / "sitemap.xml").write_text(sitemap(pages, config["origin"]), encoding="utf-8", newline="\n")
@@ -798,7 +805,8 @@ def build(dist=DIST, *, config=None):
         f"User-agent: *\nAllow: /\n\nSitemap: {config['origin']}/sitemap.xml\n", encoding="utf-8", newline="\n"
     )
     (dist / "site.webmanifest").write_text(manifest(config), encoding="utf-8", newline="\n")
-    return check_output(dist)
+    check_output(dist)
+    return sorted(rendered)
 
 
 def main():

@@ -17,43 +17,9 @@ import json
 import sys
 import tempfile
 from pathlib import Path
-from unittest.mock import AsyncMock, patch
 
 ROOT = Path(__file__).resolve().parents[3]
 OUTPUT = ROOT / "web" / "site" / "data" / "commands.json"
-
-# The cogs bot.setup_hook still adds itself; modules (core/modules.py) aren't listed.
-# tests/test_public_site.py checks this list against setup_hook so a new cog cannot
-# be left out of the directory.
-SETUP_HOOK_COGS = (
-    "StaffOperations",
-    "StaffCommands",
-    "Applications",
-    "CommunityCommands",
-    "Fortnite",
-    "MessageEffects",
-    "BadWords",
-    "MessageRecovery",
-    "ChatBackup",
-    "ListeningMilestones",
-    "EmojiTools",
-    "AutoRole",
-    "WebVerification",
-    "PermissionDoctor",
-    "Privacy",
-    "Retention",
-    "VoiceRooms",
-    "MediaDownloads",
-    "ImageSafety",
-    "Onboarding",
-    "Personas",
-    "Inspirations",
-    "Crowns",
-    "Giveaways",
-    "Birthdays",
-    "Confessions",
-    "Social",
-)
 
 PERMISSION_NAMES = {
     "read_messages": "View Channels",
@@ -145,89 +111,6 @@ def _entry(command, slash_names):
     return entry
 
 
-async def _load(bot, root):
-    from community.privacy import Privacy
-    from community.retention import Retention
-    from community.voice_rooms import VoiceRooms
-    from utilities.media_download import MediaDownloads
-    from security.image_safety import ImageSafety
-    from community.personas import Personas
-    from community.inspirations import Inspirations
-    from lastfm.crowns import Crowns
-    from community.giveaways import Giveaways
-    from community.birthdays import Birthdays
-    from community.confessions import Confessions
-    from community.social import Social
-    from community.onboarding import Onboarding
-    from security.applications import Applications
-    from security.badwords import BadWords
-    from security.chat_backup import ChatBackup
-    from security.permission_doctor import PermissionDoctor
-    from lastfm.milestones import ListeningMilestones
-    from utilities.emoji_tools import EmojiTools
-    from community.auto_role import AutoRole
-    from security.web_verification import WebVerification
-    from security.message_recovery import MessageRecovery
-    from security.ops_cog import StaffOperations
-    from security.staff_commands import StaffCommands
-    from utilities.community_commands import CommunityCommands
-    from utilities.fortnite import Fortnite
-    from utilities.message_effects import MessageEffects, install_effects
-    from discord import app_commands
-
-    background = (StaffOperations, MessageEffects, MessageRecovery, ChatBackup, ListeningMilestones, Retention, VoiceRooms, MediaDownloads, ImageSafety)
-    with contextlib.ExitStack() as stack:
-        # cog_load starts databases and background loops; the directory needs neither.
-        for cls in background:
-            stack.enter_context(patch.object(cls, "cog_load", AsyncMock()))
-        operations = StaffOperations(bot, root)
-        effects = MessageEffects(bot)
-        recovery = MessageRecovery(bot, root)
-        cogs = [
-            operations,
-            StaffCommands(operations),
-            Applications(bot),
-            CommunityCommands(bot),
-            Fortnite(),
-            effects,
-            BadWords(bot),
-            recovery,
-            ChatBackup(bot, root),
-            ListeningMilestones(bot, None, root),
-            EmojiTools(bot),
-            AutoRole(bot),
-            WebVerification(bot, root),
-            PermissionDoctor(bot),
-            Privacy(bot),
-            Retention(bot, root),
-            VoiceRooms(bot),
-            MediaDownloads(bot),
-            ImageSafety(bot),
-            Onboarding(bot),
-            Personas(bot),
-            Inspirations(bot),
-            Crowns(bot, root),
-            Giveaways(bot),
-            Birthdays(bot),
-            Confessions(bot),
-            Social(bot),
-        ]
-        assert [type(cog).__name__ for cog in cogs] == list(SETUP_HOOK_COGS)
-        for cog in cogs:
-            if bot.get_cog(cog.qualified_name) is None:
-                await bot.add_cog(cog)
-        install_effects(effects)
-        # Modules load exactly as the bot loads them, so they need no list here.
-        await bot.module_registry.setup_all(bot, root, offline=True)
-        # Context menus are registered in the patched cog_load hooks.
-        for cog in cogs:
-            for value in vars(cog).values():
-                if isinstance(value, app_commands.ContextMenu) and bot.tree.get_command(
-                    value.name, type=value.type
-                ) is None:
-                    bot.tree.add_command(value)
-
-
 async def collect():
     """Return the public command directory as plain data."""
     sys.path.insert(0, str(ROOT))
@@ -238,7 +121,7 @@ async def collect():
 
     bot = botmod.bot
     with tempfile.TemporaryDirectory() as directory:
-        await _load(bot, Path(directory))
+        await bot.setup_features(Path(directory), offline=True)
 
     app_commands = []
     for command in bot.tree.get_commands():

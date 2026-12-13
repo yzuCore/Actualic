@@ -1,8 +1,7 @@
 # Actualic command guide
 
-Browse by topic below, or use `?help <command>` in Discord for the options available on your server.
-
-[First steps](#start-in-a-new-server) · [Server setup](#configure-a-server-from-discord) · [Protection](#user-install-and-protection-presets) · [Recovery and roles](#message-recovery-and-member-roles) · [Music](#listen-together) · [Community](#giveaways-birthdays-confessions-and-social-notifications) · [Error codes](#error-codes)
+Use `/ping` to check Actualic’s Discord connection or `/serverinfo` to see server
+counts and the creation date. Both commands also work with your server prefix.
 
 ## Giveaways, birthdays, confessions and social notifications
 
@@ -85,6 +84,8 @@ Run `?help` for categories and search, or `?help verification setup` for a comma
 The staff setup panel summarises settings and lets authorised users enable or disable each module. The verification form uses Discord role and channel selectors. Existing gates must meet the verification role's permission rules. See [staff operations](dashboard/STAFF_OPERATIONS.md) for requirements, privacy, and retention.
 
 Review staff records, audit history, appeals and the staff leaderboard in DMs. Notes and appeal decisions still require a restricted staff channel. The older `?ops` interface remains available. Set advanced automation rule age and cooldown with `?automation options RULE_NUMBER DAYS SECONDS`. Change a rule destination with `?automation action RULE_NUMBER send #channel`. If a saved custom command shares a name with a new built-in, use `?automation run NAME`. The dashboard uses the same staff settings and can also edit the full rule list.
+
+Use `?staff records NUMBER` to reopen a specific strike, suspension, termination or other staff record by DM. New infractions stay in case history by default. `?staff expiry 1–365` sets an expiry for future infractions, and `?staff expiry 0` keeps them until deleted. Existing records keep their original expiry.
 
 ## Development smoke checks
 

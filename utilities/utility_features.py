@@ -306,6 +306,8 @@ class PollView(discord.ui.View):
 @commands.command(hidden=True)
 @commands.is_owner()
 async def panel(ctx):
+    import psutil
+
     from management.console import recent_logs
 
     from management import operations
@@ -313,20 +315,27 @@ async def panel(ctx):
     bot = ctx.bot
 
     def health():
-        state = operations.stats()
-        return state, bool(operations.audio_node.process()), len(recent_logs("errors"))
+        try:
+            resources = operations.stats().get("CPU / RAM", "Unavailable")
+        except (OSError, psutil.Error):
+            resources = "Unavailable"
+        try:
+            audio_status = "Running" if operations.audio_node.process() else "Stopped"
+        except (OSError, psutil.Error):
+            audio_status = "Unavailable"
+        return resources, audio_status, len(recent_logs("errors"))
 
-    state, audio_running, recent_errors = await asyncio.to_thread(health)
+    resources, audio_status, recent_errors = await asyncio.to_thread(health)
     embed = discord.Embed(title="Actualic owner panel", color=theme.ACCENT)
     embed.add_field(
         name="Services",
         value=(
             f"Discord: {'Connected' if bot.is_ready() else 'Connecting'}\n"
-            f"Lavalink process: {'Running' if audio_running else 'Stopped'}\n"
+            f"Lavalink process: {audio_status}\n"
             f"Dashboard listener: {'Running' if getattr(bot, 'dashboard_runner', None) else 'Inactive'}"
         ),
     )
-    embed.add_field(name="Resources", value=state.get("CPU / RAM", "Unavailable"))
+    embed.add_field(name="Resources", value=resources)
     embed.add_field(
         name="Recent errors",
         value=f"{recent_errors}{'+' if recent_errors == 18 else ''} in the local log tail. Use console Logs for details.",
@@ -415,7 +424,7 @@ async def panel(ctx):
             if item.name == "Maintenance":
                 stamp = int(discord.utils.utcnow().timestamp())
                 reason = bot.feature_state.maintenance_reason
-                state = f"Enabled · {MAINTENANCE_LABELS[reason]}" if reason else "Disabled"
+                state = f"Enabled · {MAINTENANCE_LABELS.get(reason, 'reason unavailable')}" if reason else "Disabled"
                 embed.set_field_at(
                     index,
                     name=item.name,

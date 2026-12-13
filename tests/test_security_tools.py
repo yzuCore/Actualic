@@ -63,6 +63,25 @@ class Backups(TestCase):
             self.assertEqual(good.read_bytes(), before)
 
 
+class BackupWorkers(IsolatedAsyncioTestCase):
+    async def test_database_errors_leave_workers_available_for_later_sweeps(self):
+        from database.database_backups import install_backups
+
+        worker_bot = NS(add_listener=lambda *args: None)
+        install_backups(worker_bot, Path("."))
+        with (
+            patch("database.cases.prune_case_history", side_effect=sqlite3.OperationalError),
+            patch("database.database_backups.backup") as snapshot,
+            patch("database.data_manager.recover_actions", side_effect=sqlite3.OperationalError),
+            patch("database.database_backups.metrics.event") as record,
+        ):
+            await worker_bot.database_maintenance.coro()
+            await worker_bot.moderation_recovery.coro()
+        snapshot.assert_called_once()
+        self.assertEqual([call.args[0] for call in record.call_args_list],
+                         ["database_maintenance_error", "moderation_recovery_error"])
+
+
 class Security(IsolatedAsyncioTestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(dir=Path(__file__).parent.parent)

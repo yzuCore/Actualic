@@ -108,7 +108,7 @@ def module_check(args, out):
         result = loaded[module.name]
         if isinstance(result, Exception):
             problems.append(f"doesn't load: {type(result).__name__}: {result}")
-        elif module.cogs and not result:
+        elif module.configurable and module.cogs and not result:
             problems.append("its cogs add no commands")
         problems += preview_problems(module)
         if problems:

@@ -197,7 +197,12 @@ class ArtworkColours:
                 if url != preferred:
                     tasks[url] = asyncio.create_task(self.resolution(url))
             done, _ = await asyncio.wait(tasks.values(), timeout=max(0, deadline - loop.time()))
-            sizes = [tasks[url].result() if tasks[url] in done else 0 for url in candidates]
+            sizes = []
+            for url in candidates:
+                task = tasks[url]
+                sizes.append(
+                    task.result() if task in done and not task.cancelled() and task.exception() is None else 0
+                )
         finally:
             for task in tasks.values():
                 if not task.done():

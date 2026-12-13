@@ -532,6 +532,37 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(LastFmError):
             track_query("missing separator")
 
+    async def test_album_card_groups_counts_and_marks_incomplete_history(self):
+        bot = commands.Bot(command_prefix="?", intents=discord.Intents.none())
+        self.addAsyncCleanup(bot.close)
+        install_lastfm_commands(bot, self.service)
+        self.request.return_value = {"album": {
+            "name": "Example", "artist": "Artist", "userplaycount": "499",
+            "playcount": "7190822", "listeners": "286302",
+        }}
+        cover = "https://lastfm.freetls.fastly.net/i/u/600x600/example.png"
+        with (
+            patch("lastfm.music_profiles.choose_art", new_callable=AsyncMock, return_value=(cover, 0x683F32)),
+            patch("lastfm.music_profiles.optional_data", new_callable=AsyncMock,
+                  return_value={"user": {"playcount": "23427"}}),
+            patch("lastfm.music_profiles.optional_period", new_callable=AsyncMock,
+                  return_value=([(1, "Artist", "Example", "Song")], 10)),
+            patch.object(self.service.index, "visible_rows", new_callable=AsyncMock,
+                         return_value=([(1, "tester", 475)], True)),
+        ):
+            await bot.get_command("fmalbum").callback(self.ctx, query="Artist | Example")
+        payload = self.ctx.send.await_args.kwargs
+        self.addCleanup(payload["view"].stop)
+        embed = payload["embed"]
+        fields = {field.name: field.value for field in embed.fields}
+        self.assertIn("`499` lifetime plays · At least `1` in the last 30 days", fields["Your listening"])
+        self.assertIn("**7,190,822** plays · **286,302** listeners", fields["Across Last.fm"])
+        self.assertIn("Some listening histories are incomplete", fields["This server"])
+        self.assertEqual(embed.thumbnail.url, cover)
+        self.assertEqual(embed.colour.value, 0x683F32)
+        self.assertIsNone(embed.footer.text)
+        self.assertIsNone(embed.timestamp)
+
     async def test_artist_zero_plays_and_missing_global_stats(self):
         bot = commands.Bot(command_prefix=".", intents=discord.Intents.none())
         self.addAsyncCleanup(bot.close)

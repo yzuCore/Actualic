@@ -15,6 +15,10 @@ def interaction(user_id=1, embed_links=True):
 
 
 class InspirationsTests(unittest.IsolatedAsyncioTestCase):
+    def test_retired_opplist_is_not_registered(self):
+        commands = ins.Inspirations(NS()).get_commands()
+        self.assertFalse(any("opplist" in (command.name, *command.aliases) for command in commands))
+
     def ctx(self):
         return NS(author=NS(id=1), clean_prefix="?", send=AsyncMock(return_value=NS()))
 

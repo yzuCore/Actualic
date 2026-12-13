@@ -152,10 +152,12 @@ class PolishTests(unittest.IsolatedAsyncioTestCase):
         import asyncio
 
         callbacks = {}
+        aliases = {}
 
         def register(name, *args, **kwargs):
             def store(callback):
                 callbacks[name] = callback
+                aliases[name] = kwargs.get("aliases", ())
                 return callback
 
             return store
@@ -203,6 +205,7 @@ class PolishTests(unittest.IsolatedAsyncioTestCase):
             write_lock=asyncio.Lock(),
         )
         register_profiles(register, service)
+        self.assertIn("album", aliases["fmalbum"])
         ctx = NS(author=NS(id=1), guild=None, send=AsyncMock())
         await callbacks["fmalbum"](ctx, query="Example | Record")
         payload = ctx.send.await_args.kwargs
@@ -217,4 +220,11 @@ class PolishTests(unittest.IsolatedAsyncioTestCase):
             [item.label for item in payload["view"].children],
             ["Tracks", "Cover", "Listeners"],
         )
+        interaction = NS(user=ctx.author, response=NS(defer=AsyncMock()), followup=NS(send=AsyncMock()))
+        await payload["view"].send_entries(interaction, "tracks")
+        tracks = interaction.followup.send.await_args.kwargs
+        self.assertTrue(tracks["ephemeral"])
+        self.assertEqual(tracks["embed"].author.name, "Album tracks")
+        self.assertIn("`01`  Song · `3:00`", tracks["embed"].description)
+        self.assertEqual(tracks["embed"].url, "https://www.last.fm/music/Example/Record")
         payload["view"].stop()

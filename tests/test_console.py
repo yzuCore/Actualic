@@ -96,6 +96,17 @@ class ConsoleTests(unittest.TestCase):
         self.assertNotIn("secret=", line)
         self.assertIn("Discord", line)
 
+    def test_command_diagnostics_only_keep_the_known_name_and_exception_type(self):
+        record = logging.LogRecord(
+            "core.command_input", logging.WARNING, "", 0, "Command failed: %s (%s).",
+            ("play", "ClientError"), None,
+        )
+        formatter = SafeEvents()
+        self.assertTrue(formatter.format(record).endswith("Command failed: play (ClientError)."))
+        for args in (("fixture_secret", "ClientError"), ("panel", "https://example.invalid/secret")):
+            record.args = args
+            self.assertTrue(formatter.format(record).endswith("Application event"))
+
     def test_diagnostics_finds_manual_and_release_backups(self):
         backups = self.root / "actualic_backups"
         backups.mkdir()

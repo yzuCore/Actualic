@@ -113,14 +113,10 @@ class Animator:
         target = self._target(t)
         # A stiff, slightly underdamped spring gives quick saccades that settle without wobbling.
         stiffness, damping = (60.0, 13.0) if not self.reduced_motion else (14.0, 8.0)
-        # Slow draws must not give the spring time to overshoot on every frame.
-        steps = max(1, math.ceil(dt * 30))
-        step = dt / steps
-        for _ in range(steps):
-            for i in (0, 1):
-                force = (target[i] - self.gaze[i]) * stiffness - self.velocity[i] * damping
-                self.velocity[i] += force * step
-                self.gaze[i] += self.velocity[i] * step
+        for i in (0, 1):
+            force = (target[i] - self.gaze[i]) * stiffness - self.velocity[i] * damping
+            self.velocity[i] += force * dt
+            self.gaze[i] += self.velocity[i] * dt
         self._blink_schedule(t)
         self._effects(t)
 

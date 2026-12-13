@@ -389,7 +389,7 @@ class Operations:
                 actor,
                 subject,
                 details or {},
-                days or self.config(guild).get("retention", 90),
+                days if days is not None else self.config(guild).get("retention", 90),
             )
         )
 
@@ -478,10 +478,10 @@ class Operations:
                 self.pending_cleanup.difference_update(pending)
                 self.departed.difference_update(connected.intersection(pending))
 
-    async def list_records(self, guild, actor, page):
+    async def list_records(self, guild, actor, page, *, record_id=None):
         scope, kinds = RECORDS[page]
         require(guild, actor, scope, self.config(guild))
-        return await self.store.records(guild.id, kinds)
+        return await self.store.records(guild.id, kinds, record_id=record_id)
 
     def check_target(self, guild, actor, target):
         require(guild, actor, "staff_write", self.config(guild))
@@ -511,7 +511,7 @@ class Operations:
             target.id,
             details,
             days=(
-                self.config(guild).get("staff", {}).get("infraction_days", 30)
+                self.config(guild).get("staff", {}).get("infraction_days", 0)
                 if action == "infraction"
                 else None
             ),
@@ -526,7 +526,7 @@ class Operations:
                 """WITH activity AS (
                     SELECT actor,0 AS cases
                       FROM ops_records WHERE guild=? AND kind IN ('note','infraction','appeal_review','verification')
-                      AND expires>? AND actor IS NOT NULL
+                      AND (expires IS NULL OR expires>?) AND actor IS NOT NULL
                     UNION ALL
                     SELECT CAST(json_extract(payload,'$.moderator_id') AS INTEGER),1
                       FROM moderation_cases WHERE guild=? AND json_extract(payload,'$.moderator_id') IS NOT NULL

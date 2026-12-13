@@ -30,7 +30,7 @@ class Recorder:
     def __init__(self, runtime, title="control centre", clock=time.time):
         self.clock = clock
         label = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:30].strip("-")
-        name = f"{datetime.now():%Y%m%d-%H%M%S}-{label or 'session'}.jsonl"
+        name = f"{datetime.now():%Y%m%d-%H%M%S-%f}-{label or 'session'}.jsonl"
         self.path = folder(runtime) / name
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.lock = threading.Lock()
@@ -58,7 +58,10 @@ class Recorder:
 
 def read(path):
     events = []
-    with Path(path).open(encoding="utf-8") as stream:
+    path = Path(path)
+    if path.stat().st_size > LIMIT:
+        raise ValueError("That recording exceeds the 20 MiB replay limit.")
+    with path.open(encoding="utf-8") as stream:
         for row in stream:
             try:
                 event = json.loads(row)

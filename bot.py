@@ -18,7 +18,6 @@ import discord
 from moderation.archive_features import install_archive_command
 from security.security_features import install_protection
 from utilities.community_commands import CommunityCommands
-from utilities.fortnite import Fortnite
 from utilities.service_commands import install_countdowns, newyear, shazam
 from security.honeypot_features import install_honeypot
 from security.security_tools import install_security_tools, show_security
@@ -80,7 +79,7 @@ from moderation.commands import (
 )
 from security.doctor import install as install_doctor
 from moderation.reconciliation import install as install_reconciliation
-from core.modules import Registry
+from core.modules import Registry, add_feature_cog
 from discord.ext import commands
 import re
 import aiohttp
@@ -169,9 +168,7 @@ class ActualicBot(commands.Bot):
     async def get_context(self, origin, /, *, cls=ActualicContext):
         return await super().get_context(origin, cls=cls)
 
-    async def setup_hook(self):
-        await icons.activate(self)
-        from dashboard.server import start_dashboard
+    async def setup_features(self, runtime=BASE_DIR, *, offline=False):
         from security.ops_cog import StaffOperations
 
         if self.get_cog("StaffOperations") is None:
@@ -180,8 +177,8 @@ class ActualicBot(commands.Bot):
             try:
                 from security.staff_commands import StaffCommands
 
-                implementation = StaffOperations(self, BASE_DIR)
-                await self.add_cog(implementation)
+                implementation = StaffOperations(self, runtime)
+                await add_feature_cog(self, implementation, offline=offline)
                 try:
                     await self.add_cog(StaffCommands(implementation))
                 except Exception:
@@ -193,103 +190,15 @@ class ActualicBot(commands.Bot):
                 logging.getLogger(__name__).exception(
                     "Optional staff operations could not start."
                 )
-        from community.privacy import Privacy
-        from security.message_recovery import MessageRecovery
-        from security.badwords import BadWords
-
-        if self.get_cog("Community") is None:
-            from security.applications import Applications
-
-            await self.add_cog(Applications(self))
-            await self.add_cog(CommunityCommands(self))
-            await self.add_cog(Fortnite())
-            from utilities.message_effects import MessageEffects, install_effects
-
-            effects = MessageEffects(self)
-            await self.add_cog(effects)
-            install_effects(effects)
-        if self.get_cog("BadWords") is None:
-            await self.add_cog(BadWords(self))
-        if self.get_cog("MessageRecovery") is None:
-            await self.add_cog(MessageRecovery(self, BASE_DIR))
-        if self.get_cog("ChatBackup") is None:
-            from security.chat_backup import ChatBackup
-
-            await self.add_cog(ChatBackup(self, BASE_DIR))
-        # Test bots are built without the Last.fm service.
-        if self.get_cog("ListeningMilestones") is None and getattr(self, "lastfm_service", None) is not None:
-            from lastfm.milestones import ListeningMilestones
-
-            await self.add_cog(ListeningMilestones(self, self.lastfm_service, BASE_DIR))
-        if self.get_cog("EmojiTools") is None:
-            from utilities.emoji_tools import EmojiTools
-
-            await self.add_cog(EmojiTools(self))
-        if self.get_cog("AutoRole") is None:
-            from community.auto_role import AutoRole
-
-            await self.add_cog(AutoRole(self))
-        if self.get_cog("WebVerification") is None:
-            from security.web_verification import WebVerification
-
-            await self.add_cog(WebVerification(self, BASE_DIR))
-        if self.get_cog("PermissionDoctor") is None:
-            from security.permission_doctor import PermissionDoctor
-
-            await self.add_cog(PermissionDoctor(self))
-        if self.get_cog("Privacy") is None:
-            await self.add_cog(Privacy(self))
-        from community.retention import Retention
-
-        if self.get_cog("Retention") is None:
-            await self.add_cog(Retention(self, BASE_DIR))
-        from community.voice_rooms import VoiceRooms
-
-        if self.get_cog("VoiceRooms") is None:
-            await self.add_cog(VoiceRooms(self))
-        from utilities.media_download import MediaDownloads
-
-        if self.get_cog("Media downloads") is None:
-            await self.add_cog(MediaDownloads(self))
-        from security.image_safety import ImageSafety
-
-        if self.get_cog("Image moderation") is None:
-            await self.add_cog(ImageSafety(self))
-        from community.onboarding import Onboarding
-
-        if self.get_cog("Onboarding") is None:
-            await self.add_cog(Onboarding(self))
-        from community.personas import Personas
-
-        if self.get_cog("Personas") is None:
-            await self.add_cog(Personas(self))
-        if self.get_cog("Inspirations") is None:
-            from community.inspirations import Inspirations
-
-            await self.add_cog(Inspirations(self))
-        if self.get_cog("Crowns") is None:
-            from lastfm.crowns import Crowns
-
-            await self.add_cog(Crowns(self, BASE_DIR))
-        # Bots built outside this file (tests) have no registry yet.
         if getattr(self, "module_registry", None) is None:
             self.module_registry = Registry.discover()
-        await self.module_registry.setup_all(self, BASE_DIR)
-        from community.giveaways import Giveaways
+        await self.module_registry.setup_all(self, runtime, offline=offline)
 
-        if self.get_cog("Giveaways") is None:
-            await self.add_cog(Giveaways(self))
-        from community.birthdays import Birthdays
+    async def setup_hook(self):
+        await icons.activate(self)
+        from dashboard.server import start_dashboard
 
-        if self.get_cog("Birthdays") is None:
-            await self.add_cog(Birthdays(self))
-        from community.confessions import Confessions
-        from community.social import Social
-
-        if self.get_cog("Confessions") is None:
-            await self.add_cog(Confessions(self))
-        if self.get_cog("Social") is None:
-            await self.add_cog(Social(self))
+        await self.setup_features()
         try:
             self.dashboard_runner = await start_dashboard(self)
         except (OSError, ValueError) as error:

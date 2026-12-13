@@ -281,9 +281,10 @@ class Recovery:
     def replacement(self, guild, old_id):
         # A restored object can itself be deleted again.
         seen = set()
+        records = self.records(guild)
         while old_id and old_id not in seen:
             seen.add(old_id)
-            record = self.records(guild).get(str(old_id), {})
+            record = records.get(str(old_id), {})
             if not record.get("new_id"):
                 break
             old_id = record["new_id"]

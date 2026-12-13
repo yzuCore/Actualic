@@ -38,7 +38,10 @@ class ListAndCheckTests(unittest.TestCase):
         self.assertEqual(code, 0, text)
         self.assertIn("✓ suggestions", text)
         self.assertIn("suggestions channel", text)
-        self.assertIn("2 of 2 modules passed.", text)
+        self.assertIn("✓ web-verification", text)
+        self.assertRegex(text, r"✓ listening-milestones\s+\([1-9]")
+        count = len(cli.registry().modules)
+        self.assertIn(f"{count} of {count} modules passed.", text)
 
     def test_check_unknown_name(self):
         self.assertEqual(run("module", "check", "nope")[0], 2)
@@ -92,12 +95,13 @@ class NewModuleTests(unittest.TestCase):
         self.assertEqual((self.root / cli.MANIFEST).read_text(encoding="utf-8"), "bot.py\ncore/modules.py\n")
 
     def test_builtin_module_is_registered_and_listed_for_release(self):
+        old = (self.root / "core/builtin_modules.py").read_text(encoding="utf-8")
         code, text = run("module", "new", "polls", "--into", "community", "--category", "Community")
         self.assertEqual(code, 0, text)
         self.assertTrue((self.root / "community/polls.py").is_file())
         builtin = (self.root / "core/builtin_modules.py").read_text(encoding="utf-8")
         self.assertTrue(builtin.rstrip().endswith('"community.polls",\n)'), builtin)
-        self.assertIn('"moderation.reason_templates",\n    "community.polls",', builtin)
+        self.assertEqual(builtin.replace('    "community.polls",\n', ""), old)
         manifest = (self.root / cli.MANIFEST).read_text(encoding="utf-8").splitlines()
         self.assertEqual(manifest[-2:], ["community/polls.py", "tests/test_polls.py"])
 

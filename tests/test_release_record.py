@@ -22,7 +22,7 @@ class ReleaseRecordTests(unittest.TestCase):
         self.remote, self.repo = base / "remote.git", base / "repo"
         run(base, "init", "--quiet", "--bare", "-b", "main", str(self.remote))
         run(base, "init", "--quiet", "-b", "main", str(self.repo))
-        for key, value in (("user.name", "yzuCore"), ("user.email", "actualic@proton.me")):
+        for key, value in (("user.name", "yzuCore"), ("user.email", "123+yzuCore@users.noreply.github.com")):
             run(self.repo, "config", key, value)
         self.write({"bot.py": "print('v1')\n", "management/source-manifest.txt": "bot.py\nconfig/release_notes.json\n"
                     "sessions/secret.py\n", "sessions/secret.py": "x\n"}, "2026.12.01.1", "First release")
@@ -61,6 +61,14 @@ class ReleaseRecordTests(unittest.TestCase):
         self.assertIn("Dry run", text)
         self.assertEqual(run(self.remote, "rev-parse", "main"), before)
         self.assertEqual(run(self.repo, "tag"), "")
+
+    def test_release_refuses_to_publish_with_a_non_noreply_identity(self):
+        result, root = release_record.plan("2026.12.02.1", root=self.repo)
+        before = run(self.remote, "rev-parse", "main")
+        run(self.repo, "config", "user.email", "fixture@example.invalid")
+        with self.assertRaisesRegex(RuntimeError, "GitHub noreply"):
+            release_record.merge_and_tag(result, root, push=True)
+        self.assertEqual(run(self.remote, "rev-parse", "main"), before)
 
     def test_merges_the_release_not_newer_work_and_tags_it(self):
         result, root = release_record.plan("2026.12.02.1", root=self.repo)
