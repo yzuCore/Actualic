@@ -1,0 +1,491 @@
+import asyncio
+import sqlite3
+from datetime import datetime, timezone
+
+from aiohttp import web
+import discord
+
+from community.levels import monthly_activity, activity_insights, member_xp, RewardAccessError, MAX_REWARD_LEVEL
+from community.music_library import soundcloud_track
+from community.music import player_revision
+from database.storage import get_record, update_record
+from core.command_input import OwnerSettingsRequired
+from core.command_ui import UsageError
+from core.paths import RUNTIME
+from dashboard.studio import message_payload, template
+from database import cases
+from database.ops_store import event
+from security.badwords import find_match
+from security.ops_policy import snowflake
+
+
+async def dashboard_tools(bot, req, guild, uid, ops):
+    action = req.query.get("page", "")
+    if not bot.is_ready() or guild.unavailable or guild.owner_id != uid:
+        raise web.HTTPForbidden()
+    if req.method == "GET":
+        if action == "player":
+            if not bot.community.enabled(guild.id, "music"):
+                return web.json_response({"player": None})
+            audio = vars(bot).get("audio")
+            player = audio.player_manager.get(guild.id) if audio else None
+            current = player and player.current
+            if player and not player.is_connected:
+                current = None
+            if not soundcloud_track(current):
+                return web.json_response({"player": None})
+            length = None if current.is_stream else current.duration
+            tracks = [track for track in player.queue if soundcloud_track(track)]
+            actor = guild.get_member(uid) if hasattr(guild, "get_member") else None
+            check = vars(bot).get("dashboard_music_controls")
+            return web.json_response({"player": {
+                "title": current.title[:200], "artist": (current.author or "")[:160],
+                "position": player.position, "duration": length, "paused": player.paused,
+                "queued": len(tracks),
+                "queue": [{"title": track.title[:160], "artist": (track.author or "")[:100]}
+                          for track in tracks[:100]],
+                "controls": bool(actor and check and check(guild, actor)),
+                "revision": player_revision(player, tracks),
+            }})
+        if action == "insights":
+            enabled = bot.community.config(guild.id).get("insights") is True
+            stats, insights = await asyncio.gather(
+                asyncio.to_thread(monthly_activity, RUNTIME, guild.id),
+                asyncio.to_thread(activity_insights, RUNTIME, guild.id) if enabled else asyncio.sleep(0, result=None),
+            )
+            if not bot.community.config(guild.id).get("insights"):
+                insights = None
+            if insights:
+                channels = []
+                for cid, count in insights["channels"]:
+                    channel = guild.get_channel(cid)
+                    if channel and channel.permissions_for(guild.default_role).view_channel:
+                        channels.append({"name": channel.name, "count": count})
+                insights["channels"] = channels[:5]
+            if guild.owner_id != uid or guild.unavailable or bot.get_guild(guild.id) is not guild:
+                raise web.HTTPForbidden()
+            return web.json_response({"wrapped": stats, "members": guild.member_count, "insights": insights})
+        if action == "timeline":
+            actor = await guild.fetch_member(uid)
+            return await timeline_response(bot, guild, actor, ops)
+        if action == "mixtapes":
+            saved = await asyncio.to_thread(get_record, RUNTIME / "guild_mixtape.json", guild.id) or {}
+            if guild.owner_id != uid or guild.unavailable or bot.get_guild(guild.id) is not guild:
+                raise web.HTTPForbidden()
+            return web.json_response({"open": bool(saved.get("open")),
+                "tracks": [row[1] for row in saved.get("tracks", ())], "prefix": bot.community.guild_prefix(guild.id)})
+        if action == "members":
+            query = req.query.get("q", "").strip().casefold()[:100]
+            matches = []
+            if query:
+                matches = [{"id": str(m.id), "name": m.display_name} for m in guild.members
+                           if query in m.display_name.casefold() or query in m.name.casefold() or query == str(m.id)][:12]
+            return web.json_response({"members": matches})
+        if action == "profile":
+            return await passport_response(bot, guild, uid, req.query.get("member"))
+        if action == "xproles":
+            return await xp_roles_response(bot, guild, uid)
+        if action == "personas":
+            return web.json_response(personas_cog(bot).overview(guild))
+        if action == "chatbackup":
+            return web.json_response(await chat_backup_cog(bot).overview(guild))
+        if action == "permissiondoctor":
+            from security.permission_doctor import plan, scan
+
+            protection = getattr(bot, "protection", None)
+            actor = guild.get_member(uid) or await guild.fetch_member(uid)
+            planned = plan(guild, actor, protection)
+            return web.json_response(dict(scan(guild, protection),
+                fixes=[{"id": f["id"], "text": f["text"], "reason": f["reason"]} for f in planned["fixes"]],
+                manual=[{"text": a, "reason": b} for a, b in planned["manual"]]))
+        if action == "personaart":
+            return await persona_art(bot, guild, req.query.get("name", ""), req.query.get("kind", ""))
+        if action == "studio":
+            config = bot.community.config(guild.id)
+            return web.json_response({"templates": {
+                kind: config[kind] for kind in ("welcome", "goodbye", "announcement")
+                if kind in config
+            }})
+        raise web.HTTPBadRequest()
+    if bot.feature_state.data.get("maintenance"):
+        raise web.HTTPServiceUnavailable()
+    data = await req.json()
+    if not isinstance(data, dict):
+        raise web.HTTPBadRequest()
+    try:
+        if action == "xproles":
+            return await xp_roles_change(bot, guild, uid, data, ops)
+        if action == "personas":
+            return await persona_change(bot, guild, uid, data, ops)
+        if action == "chatbackup":
+            return await chat_backup_change(bot, guild, uid, data, ops)
+        if action == "permissiondoctor":
+            from security.permission_doctor import apply
+
+            fixes = data.get("fixes")
+            if (data.get("op") != "apply" or not isinstance(fixes, list) or not 0 < len(fixes) <= 25
+                    or not all(isinstance(f, str) and len(f) <= 80 for f in fixes)):
+                raise UsageError("Choose the fixes to apply.")
+            result = await apply(bot, guild, uid, fixes, getattr(bot, "protection", None))
+            return web.json_response(dict(result, failed=[{"text": a, "reason": b} for a, b in result["failed"]]))
+        if action == "player":
+            if data.get("op") not in ("toggle", "skip", "remove", "up") or not isinstance(data.get("revision"), str):
+                raise UsageError("Choose a playback action.")
+            actor = await guild.fetch_member(uid)
+            if not bot.is_ready() or guild.owner_id != uid or guild.unavailable or bot.get_guild(guild.id) is not guild:
+                raise web.HTTPForbidden()
+            from lavalink.errors import LavalinkError
+
+            try:
+                await bot.dashboard_playback(guild, actor, data["op"], data["revision"], data.get("index"))
+            except (TimeoutError, OSError, LavalinkError):
+                raise web.HTTPServiceUnavailable() from None
+            return web.json_response({"message": "Playback updated."})
+        if action == "profile":
+            from urllib.parse import urlsplit
+            bio, colour, banner = (data.get(key) for key in ("bio", "colour", "banner"))
+            if not isinstance(bio, str) or len(bio) > 240 or not isinstance(banner, str) or len(banner) > 400:
+                raise UsageError("Check the profile fields.")
+            if type(colour) is not int or not 0 <= colour <= 0xFFFFFF:
+                raise UsageError("Choose a valid accent.")
+            if banner:
+                url = urlsplit(banner)
+                if (url.scheme != "https" or url.hostname not in {"cdn.discordapp.com", "media.discordapp.net"}
+                        or url.username or url.password or url.port not in {None, 443}
+                        or any(c.isspace() for c in banner)):
+                    raise UsageError("Use a Discord CDN image for the banner.")
+            private, lastfm = data.get("private"), data.get("lastfm")
+            if type(private) is not bool or type(lastfm) is not bool:
+                raise UsageError("Choose profile visibility.")
+            await guild.fetch_member(uid)
+            if guild.owner_id != uid or guild.unavailable or bot.get_guild(guild.id) is not guild:
+                raise web.HTTPForbidden()
+            await asyncio.to_thread(update_record, RUNTIME / "passport.json", uid, lambda previous: dict(
+                previous or {}, bio=bio.strip(), colour=colour, banner=banner, private=private, lastfm=lastfm,
+            ))
+            return web.json_response({"message": "Passport saved."})
+        if action == "sandbox":
+            message = data.get("text")
+            if not isinstance(message, str) or not 1 <= len(message) <= 1500:
+                raise UsageError("Enter 1–1,500 characters to test.")
+            event_type = data.get("event", "words")
+            if event_type == "automation":
+                from security.ops_policy import automation_matches
+                settings = ops.config(guild).get("automation", {}) if ops else {}
+                matched = next((rule for rule in settings.get("rules", [])
+                                if automation_matches(rule, "keyword", message, 30)), None)
+                if not matched:
+                    result = "No keyword rule matches a synthetic member aged 30 days."
+                elif not settings.get("enabled"):
+                    result = "A keyword rule matches, but Automation is off."
+                else:
+                    result = f"A keyword rule matched. Its configured action is {matched['action']}. Nothing was sent."
+                return web.json_response({"message": result})
+            if event_type != "words":
+                raise UsageError("Choose a Sandbox test.")
+            config = bot.protection.config(guild.id).get("badwords") or {}
+            match = find_match(config, message)
+            if match and not config.get("enabled"):
+                return web.json_response({"message": f"The {match} tier matches, but the server filter is off."})
+            return web.json_response({"message": (
+                f"The {match} restricted-word tier matches this synthetic message."
+                if match else "No restricted-word rule matches this synthetic message."
+            )})
+        if action != "studio" or data.get("mode") not in ("save", "test", "publish"):
+            raise web.HTTPBadRequest()
+        kind = data.get("kind")
+        if kind not in ("welcome", "goodbye", "announcement"):
+            raise UsageError("Choose a message type.")
+        settings = template(data.get("template"))
+        channel = guild.get_channel(snowflake(data.get("channel")))
+        member = await guild.fetch_member(uid)
+        if guild.owner_id != uid or guild.unavailable or not bot.is_ready() or bot.get_guild(guild.id) is not guild:
+            raise web.HTTPForbidden()
+        if not isinstance(channel, discord.TextChannel) or not channel.permissions_for(member).view_channel:
+            raise web.HTTPForbidden()
+        perms = channel.permissions_for(guild.me)
+        if not (perms.view_channel and perms.send_messages and (perms.embed_links or settings["layout"] == "components")):
+            raise UsageError("Actualic needs permission to send that message in the selected channel.")
+        if data["mode"] in ("test", "publish"):
+            if data["mode"] == "test" and channel.permissions_for(guild.default_role).view_channel:
+                raise UsageError("Choose a private channel for test delivery.")
+            if data["mode"] == "publish" and (kind != "announcement" or data.get("confirm") != "PUBLISH"):
+                raise UsageError("Confirm publishing the announcement.")
+            await channel.send(**message_payload(settings, member), allowed_mentions=discord.AllowedMentions.none())
+            return web.json_response({"message": "Message sent."})
+        current = bot.community.config(guild.id).get(kind, {})
+        if data.get("expected") != current:
+            raise web.HTTPConflict(text="This template changed. Reload Studio.")
+        def change(config):
+            config = config or {}
+            if config.get(kind, {}) != current:
+                raise web.HTTPConflict(text="This template changed. Reload Studio.")
+            config[kind] = {"channel": channel.id, "style": "embed", "text": settings["text"], "studio": settings}
+            return config
+        await asyncio.to_thread(bot.community.state.mutate, guild.id, change)
+        if ops:
+            before = {k: current.get("studio", {}).get(k) for k in ("layout", "colour")}
+            after = {k: settings[k] for k in ("layout", "colour")}
+            try:
+                await ops.store.write(lambda db: event(db, guild.id, "audit", uid, None, {
+                    "setting": f"studio.{kind}", "before": before, "after": after,
+                    "fields": [k for k in settings if settings[k] != current.get("studio", {}).get(k)],
+                }, 90))
+            except (OSError, RuntimeError, sqlite3.Error):
+                return web.json_response({"message": "Template saved. The history entry could not be recorded."})
+        return web.json_response({"message": "Template saved."})
+    except (RewardAccessError, OwnerSettingsRequired, discord.NotFound):
+        raise web.HTTPForbidden() from None
+    except (UsageError, ValueError, TypeError) as error:
+        raise web.HTTPBadRequest(text=str(error) if isinstance(error, UsageError) else "Check the supplied settings.") from None
+
+
+async def passport_response(bot, guild, uid, reference):
+    from core.badges import badge_labels, change_badges
+
+    target = guild.get_member(uid if reference == "me" else snowflake(reference))
+    if target is None:
+        raise web.HTTPNotFound()
+    badges, profile, xp = await asyncio.gather(
+        asyncio.to_thread(change_badges, RUNTIME, target.id, "list"),
+        asyncio.to_thread(get_record, RUNTIME / "passport.json", target.id),
+        asyncio.to_thread(member_xp, RUNTIME, guild.id, target.id)
+        if bot.community.enabled(guild.id, "levels") else asyncio.sleep(0, result=None),
+    )
+    official = target.id == bot.user.id
+    owner = await bot.is_owner(target) if not official else False
+    own = uid == target.id
+    profile = profile or {}
+    stats = None
+    service = vars(bot).get("lastfm_features")
+    if service and profile.get("lastfm") and (own or not profile.get("private")):
+        from lastfm.lastfm_client import LastFmError
+
+        try:
+            epoch = service.generation(target.id)
+            account = service.account(target.id)
+            result = await service.request("user.getInfo", user=account)
+            stats = int(result.get("user", {}).get("playcount", ""))
+            service.require_generation(target.id, epoch)
+        except (LastFmError, TypeError, ValueError):
+            stats = None
+    latest_profile = await asyncio.to_thread(get_record, RUNTIME / "passport.json", target.id) or {}
+    if latest_profile != profile:
+        profile, stats = latest_profile, None
+    if stats is not None and service.generation(target.id) != epoch:
+        stats = None
+    if guild.owner_id != uid or guild.unavailable or bot.get_guild(guild.id) is not guild or guild.get_member(target.id) is None:
+        raise web.HTTPForbidden()
+    public = {key: profile[key] for key in ("artist", "album", "bio", "colour", "banner", "private", "lastfm") if key in profile}
+    return web.json_response({
+        "name": target.display_name, "joined": target.joined_at.isoformat() if target.joined_at else None,
+        "avatar": str(target.display_avatar.with_size(128).url),
+        "badges": badge_labels(badges, owner=owner, official_bot=official, use_emojis=False),
+        "profile": public if own or not profile.get("private") else {},
+        "scrobbles": stats, "xp": xp, "own": own,
+    })
+
+
+async def timeline_response(bot, guild, actor, ops):
+    def scopes(member):
+        owner = guild.owner_id == member.id
+        return (
+            owner or bool(ops and ops.allowed(guild, member, "mod_cases")),
+            owner or bool(ops and ops.allowed(guild, member, "incidents")),
+            owner or bool(ops and ops.allowed(guild, member, "audit")),
+        )
+
+    moderation, incidents, audit = scopes(actor)
+    if not any((moderation, incidents, audit)):
+        raise web.HTTPForbidden()
+    kinds = tuple(k for k, permitted in (("incident", incidents), ("audit", audit)) if permitted)
+    records, cases_data = await asyncio.gather(
+        ops.store.records(guild.id, kinds, limit=100) if ops and kinds else asyncio.sleep(0, result=[]),
+        asyncio.to_thread(cases.read, RUNTIME, guild.id, limit=50) if moderation else asyncio.sleep(0, result=[]),
+    )
+    for row in cases_data:
+        try:
+            when = int(datetime.strptime(row["timestamp"], "%Y-%m-%d %H:%M:%S UTC").replace(tzinfo=timezone.utc).timestamp())
+        except (KeyError, ValueError):
+            continue
+        records.append(dict(kind="moderation", created=when, actor=str(row.get("moderator_id") or ""),
+                            subject=str(row.get("member") or ""), details={"action": row.get("action"), "reason": row.get("reason")}))
+    try:
+        actor = await guild.fetch_member(actor.id)
+    except discord.NotFound:
+        raise web.HTTPForbidden() from None
+    allowed = dict(zip(("moderation", "incident", "audit"), scopes(actor)))
+    if not any(allowed.values()) or guild.unavailable or bot.get_guild(guild.id) is not guild:
+        raise web.HTTPForbidden()
+    def name(value):
+        user = guild.get_member(int(value)) if value and str(value).isdigit() else None
+        return user.display_name if user else ""
+    records = sorted((record for record in records if allowed.get(record["kind"])),
+                     key=lambda record: record["created"], reverse=True)
+    return web.json_response({"records": [
+        dict(record, actor_name=name(record.get("actor")), subject_name=name(record.get("subject")))
+        for record in records[:100]
+    ]})
+
+
+async def xp_roles_response(bot, guild, uid):
+    service = vars(bot).get("level_rewards")
+    if service is None:
+        raise web.HTTPServiceUnavailable()
+    try:
+        rows = await service.rows(guild, uid)
+    except RewardAccessError:
+        raise web.HTTPForbidden() from None
+    return web.json_response({
+        "enabled": bot.community.enabled(guild.id, "levels"),
+        "rewards": rows,
+        "roles": service.choices(guild),
+        "max_level": MAX_REWARD_LEVEL,
+    })
+
+
+async def xp_roles_change(bot, guild, uid, data, ops):
+    """Add, change or remove an XP role, or preview and confirm a backfill.
+
+    Every operation goes through bot.level_rewards, the same validation and
+    owner check the levelreward and levelbackfill commands use.
+    """
+    service = vars(bot).get("level_rewards")
+    if service is None:
+        raise web.HTTPServiceUnavailable()
+    op = data.get("op")
+    if op == "confirm":
+        result = await service.confirm(guild, uid, data.get("token"))
+        return web.json_response({"message": (
+            f"Queued {result['queued']} members for {result['role']}. "
+            "Actualic gives the roles gradually in the background.")})
+    level = data.get("level")
+    if type(level) is not int:
+        raise UsageError("Choose a level.")
+    if op == "preview":
+        return web.json_response({"preview": await service.preview(guild, uid, level)})
+    if op not in ("set", "remove"):
+        raise UsageError("Choose an XP role action.")
+    role = None
+    if op == "set":
+        role = guild.get_role(snowflake(data.get("role")))
+        if role is None:
+            raise UsageError("Choose a role from this server.")
+    before = bot.community.config(guild.id).get("rewards", {}).get(str(level))
+    message = await service.set(guild, uid, level, role)
+    if ops:
+        try:
+            await ops.store.write(lambda db: event(db, guild.id, "audit", uid, None, {
+                "setting": f"rewards.{level}", "before": before, "after": role.id if role else None,
+            }, 90))
+        except (OSError, RuntimeError, sqlite3.Error):
+            message += " The history entry could not be recorded."
+    return web.json_response({"message": message})
+
+
+def chat_backup_cog(bot):
+    cog = bot.get_cog("ChatBackup")
+    if cog is None:
+        raise web.HTTPServiceUnavailable()
+    return cog
+
+
+async def chat_backup_change(bot, guild, uid, data, ops):
+    """Turn channels or automatic restore on and off, or repost a backup, through the ?chatbackup code."""
+    from security.chat_backup import MemberId
+
+    cog = chat_backup_cog(bot)
+    op, owner = data.get("op"), MemberId(uid)
+    if op == "channel":
+        if type(data.get("on")) is not bool or not isinstance(data.get("channel"), str) or not data["channel"].isdigit():
+            raise UsageError("Choose a channel and on or off.")
+        channel = guild.get_channel(int(data["channel"]))
+        if not isinstance(channel, discord.TextChannel):
+            raise UsageError("Choose a text channel in this server.")
+        message, changed = await cog.change_channel(guild, owner, channel, data["on"],
+                                                    bot.community.guild_prefix(guild.id))
+        audit = {"setting": "chat backup", "channel": channel.id, "after": data["on"]}
+    elif op == "autorestore":
+        if type(data.get("on")) is not bool:
+            raise UsageError("Choose on or off.")
+        message = await cog.change_autorestore(guild, owner, data["on"])
+        audit = {"setting": "chat backup autorestore", "after": data["on"]}
+    elif op == "restore":
+        if not isinstance(data.get("channel"), str) or not data["channel"].isdigit():
+            raise UsageError("Choose a deleted channel.")
+        message = await cog.dashboard_restore(guild, uid, int(data["channel"]))
+        audit = {"setting": "chat backup restore", "channel": int(data["channel"])}
+    else:
+        raise UsageError("Choose a chat backup action.")
+    if ops:
+        try:
+            await ops.store.write(lambda db: event(db, guild.id, "audit", uid, None, audit, 90))
+        except (OSError, RuntimeError, sqlite3.Error):
+            message += " The history entry could not be recorded."
+    return web.json_response({"message": message})
+
+
+def personas_cog(bot):
+    cog = bot.get_cog("Personas")
+    if cog is None:
+        raise web.HTTPServiceUnavailable()
+    return cog
+
+
+async def persona_art(bot, guild, name, kind):
+    """A persona's avatar or banner PNG, for the dashboard preview. Nothing is applied."""
+    from community.personas import lookup
+
+    cog = personas_cog(bot)
+    if kind not in ("avatar", "banner"):
+        raise web.HTTPBadRequest()
+    try:
+        name = lookup(name, beta=cog.beta())
+    except UsageError:
+        raise web.HTTPNotFound() from None
+    if name == "default":
+        raise web.HTTPNotFound()
+    if name == "nowplaying":
+        # Only the cover already applied here; previews never fetch listening data.
+        banner = cog.album_art.get(guild.id)
+        if banner is None or kind != "banner":
+            raise web.HTTPNotFound()
+        image = banner
+    else:
+        from community.persona_art import render
+
+        avatar, banner = await asyncio.to_thread(render, name)
+        image = avatar if kind == "avatar" else banner
+    return web.Response(body=image, content_type="image/png", headers={"Cache-Control": "private, max-age=3600"})
+
+
+async def persona_change(bot, guild, uid, data, ops):
+    """Apply a persona or switch seasonal looks, through the same code as the ?persona command."""
+    cog = personas_cog(bot)
+    before = cog.current(guild.id)
+    op = data.get("op")
+    if op == "apply":
+        name = data.get("name")
+        if not isinstance(name, str) or len(name) > 40:
+            raise UsageError("Choose a persona.")
+        chosen, notes = await cog.apply(guild, uid, name)
+        from community.personas import PERSONAS
+
+        message = " ".join([f"Actualic now uses the {PERSONAS[chosen]['label']} look here.", *notes]).replace("**", "")
+    elif op == "seasonal":
+        if type(data.get("on")) is not bool:
+            raise UsageError("Choose on or off.")
+        message = await cog.set_seasonal(guild, uid, data["on"])
+    else:
+        raise UsageError("Choose a persona action.")
+    if ops:
+        after = cog.current(guild.id)
+        try:
+            await ops.store.write(lambda db: event(db, guild.id, "audit", uid, None, {
+                "setting": "persona",
+                "before": {k: before.get(k) for k in ("name", "seasonal")},
+                "after": {k: after.get(k) for k in ("name", "seasonal")},
+            }, 90))
+        except (OSError, RuntimeError, sqlite3.Error):
+            message += " The history entry could not be recorded."
+    return web.json_response({"message": message})

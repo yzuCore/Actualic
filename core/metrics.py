@@ -1,0 +1,59 @@
+"""Bounded, process-local operational counters with fixed labels."""
+
+from collections import deque
+from threading import Lock
+from time import time_ns
+
+_TIMINGS = {name: deque(maxlen=256) for name in ("command", "first_reply", "sqlite")}
+_EVENTS = dict.fromkeys(
+    (
+        "lastfm_hit",
+        "lastfm_miss",
+        "lastfm_error",
+        "lastfm_429",
+        "lastfm_success",
+        "database_maintenance_success",
+        "database_maintenance_error",
+        "moderation_recovery_success",
+        "moderation_recovery_error",
+        "starboard_retries_success",
+        "starboard_retries_error",
+        "message_recovery_success",
+        "message_recovery_error",
+        "message_capture_busy",
+        "newyear_worker_success",
+        "newyear_worker_error",
+    ),
+    0,
+)
+_LAST_SEEN = {}
+_SEQUENCE = 0
+_ORDER = {}
+_lock = Lock()
+
+
+def observe(name, seconds):
+    with _lock:
+        _TIMINGS[name].append(round(seconds * 1000, 2))
+
+
+def event(name):
+    global _SEQUENCE
+    with _lock:
+        _EVENTS[name] += 1
+        _LAST_SEEN[name] = time_ns() // 1_000_000_000
+        _SEQUENCE += 1
+        _ORDER[name] = _SEQUENCE
+
+
+def snapshot():
+    with _lock:
+        result = dict(_EVENTS, last_seen=dict(_LAST_SEEN), event_order=dict(_ORDER))
+        for name, entries in _TIMINGS.items():
+            if entries:
+                ordered = sorted(entries)
+                result[name] = {
+                    "samples": len(ordered),
+                    "p95_ms": ordered[(95 * len(ordered) + 99) // 100 - 1],
+                }
+        return result

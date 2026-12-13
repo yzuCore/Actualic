@@ -1,0 +1,116 @@
+/* Actualic loading indicators. Requires tokens.css.
+
+   .ac-loader  inline spinner: the star-and-a mark inside a turning arc.
+   .ac-splash  full-screen branded loading screen around the looping logo;
+               add .is-done to fade it out. */
+
+.ac-loader {
+  --ac-loader-size: 2.5rem;
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--ac-loader-size);
+  aspect-ratio: 1;
+}
+
+.ac-loader::before,
+.ac-loader__ring {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+}
+
+.ac-loader::before {
+  border: 2px solid var(--ac-border);
+}
+
+.ac-loader__ring {
+  background: conic-gradient(from 0deg, transparent 0 58%, rgb(164 122 241 / 0.55) 82%, var(--ac-lavender-100));
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
+  animation: ac-loader-spin 0.9s linear infinite;
+}
+
+.ac-loader__mark {
+  width: 62%;
+  aspect-ratio: 1;
+  background: url("assets/actualic-mark-256.png") center / contain no-repeat;
+  animation: ac-loader-breathe 1.8s var(--ac-ease-in-out) infinite;
+}
+
+/* The lavender mark needs its dark tile on light surfaces. */
+:root[data-theme="light"] .ac-loader__mark {
+  width: 66%;
+  background-image: url("assets/icon-192.png");
+}
+
+.ac-loader--sm {
+  --ac-loader-size: 1.5rem;
+}
+
+.ac-loader--lg {
+  --ac-loader-size: 4rem;
+}
+
+@keyframes ac-loader-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@keyframes ac-loader-breathe {
+  0%,
+  100% {
+    opacity: 0.78;
+    transform: scale(0.94);
+  }
+  50% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.ac-splash {
+  position: fixed;
+  inset: 0;
+  z-index: var(--ac-z-splash);
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--ac-space-6);
+  background: var(--ac-glow-soft), var(--ac-bg);
+  transition:
+    opacity var(--ac-dur-slow) var(--ac-ease-out),
+    visibility 0s linear var(--ac-dur-slow);
+}
+
+.ac-splash .ac-logo {
+  --ac-logo-width: min(18rem, 64vw);
+}
+
+.ac-splash__status {
+  color: var(--ac-text-muted);
+  font-size: var(--ac-text-sm);
+  letter-spacing: var(--ac-tracking-tight);
+}
+
+.ac-splash.is-done {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ac-loader__ring,
+  .ac-loader__mark {
+    animation: none;
+  }
+}
+
+/* A dismissed splash stops animating its logo. */
+.ac-splash.is-done .ac-logo__icon,
+.ac-splash.is-done .ac-logo__glyph {
+  animation-play-state: paused;
+}

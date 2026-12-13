@@ -1,0 +1,2 @@
+# Development-only formatter; not needed to run the bot.
+black==26.10.1

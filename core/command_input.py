@@ -1,0 +1,441 @@
+"""Shared prefix-command input validation and error guidance."""
+
+import difflib
+import math
+import logging
+import re
+
+import discord
+from discord import app_commands
+from discord.ext import commands
+
+from core import application_emojis, theme
+
+from core.command_ui import (
+    BriefUsageError,
+    UsageError,
+    command_usage,
+    coded,
+    public_command,
+    usage_text,
+)
+
+
+class AmbiguousTarget(commands.BadArgument):
+    def __init__(self, targets):
+        self.targets = targets
+
+
+class TargetPicker(discord.ui.View):
+    def __init__(self, ctx, targets, *, resolve=False):
+        super().__init__(timeout=60)
+        self.owner = ctx.author.id
+        self.selected = None
+        select = discord.ui.Select(
+            placeholder="Choose the reference you meant",
+            options=[
+                discord.SelectOption(
+                    label=str(getattr(target, "display_name", None) or target.name)[
+                        :75
+                    ],
+                    description=f"ID {target.id}",
+                    value=str(target.id),
+                )
+                for target in targets[:25]
+            ],
+        )
+
+        async def identify(interaction):
+            if resolve:
+                self.selected = int(select.values[0])
+                await interaction.response.defer()
+                self.stop()
+                return
+            await interaction.response.send_message(
+                f"Use ID `{select.values[0]}` in the command and run it again. No action was taken.",
+                ephemeral=True,
+            )
+
+        select.callback = identify
+        self.add_item(select)
+
+    async def interaction_check(self, interaction):
+        if interaction.user.id == self.owner:
+            return True
+        await interaction.response.send_message(
+            "This selection belongs to the requester.", ephemeral=True
+        )
+        return False
+
+
+async def select_member_id(ctx, argument):
+    try:
+        return await MemberIDReference().convert(ctx, argument)
+    except AmbiguousTarget as error:
+        picker = TargetPicker(ctx, error.targets, resolve=True)
+        msg = await ctx.send("Choose the member to look up.", view=picker)
+        try:
+            if await picker.wait():
+                raise BriefUsageError(
+                    "Member selection expired. Try again with a mention or ID."
+                )
+            return picker.selected
+        finally:
+            try:
+                await msg.edit(view=None)
+            except discord.HTTPException:
+                pass
+
+
+def reference_text(argument):
+    value = argument.strip()
+    if len(value) > 1 and (value[0], value[-1]) in {('"', '"'), ("“", "”")}:
+        return value[1:-1]
+    return value
+
+
+def unique_named(argument, candidates, labels):
+    name = argument.casefold()
+    matches = [
+        item
+        for item in candidates
+        if any(name == label.casefold() for label in labels(item) if label)
+    ]
+    if len(matches) > 1:
+        raise AmbiguousTarget(matches)
+    return next(iter(matches), None)
+
+
+class MemberReference(commands.MemberConverter):
+    async def convert(self, ctx, argument):
+        argument = reference_text(argument)
+        if re.fullmatch(r"(?:[0-9]{15,20}|<@!?[0-9]{15,20}>)", argument):
+            return await super().convert(ctx, argument)
+        if not ctx.guild or not ctx.guild.chunked:
+            raise UsageError(
+                "Use a member mention or ID while the member list is unavailable."
+            )
+        member = unique_named(
+            argument,
+            ctx.guild.members,
+            lambda m: (m.name, str(m), m.display_name, m.global_name),
+        )
+        if member is None:
+            raise commands.MemberNotFound(argument)
+        return member
+
+
+class MemberIDReference(commands.Converter):
+    """Keep departed-user IDs valid while allowing local member names."""
+
+    async def convert(self, ctx, argument):
+        argument = reference_text(argument)
+        match = re.fullmatch(r"(?:<@!?(\d{15,20})>|([0-9]{1,20}))", argument)
+        if match:
+            value = int(match[1] or match[2])
+            if not 0 < value < 2**64:
+                raise UsageError("Choose a valid Discord user ID.")
+            return value
+        return (await MemberReference().convert(ctx, argument)).id
+
+
+class RoleReference(commands.RoleConverter):
+    async def convert(self, ctx, argument):
+        argument = reference_text(argument)
+        if not ctx.guild or re.fullmatch(
+            r"(?:[0-9]{15,20}|<@&[0-9]{15,20}>)", argument
+        ):
+            return await super().convert(ctx, argument)
+        role = unique_named(argument, ctx.guild.roles, lambda role: (role.name,))
+        if role is None:
+            raise commands.RoleNotFound(argument)
+        return role
+
+
+class MemberOrRoleReference(commands.Converter):
+    async def convert(self, ctx, argument):
+        argument = reference_text(argument)
+        if argument.startswith("<@&"):
+            return await RoleReference().convert(ctx, argument)
+        if argument.startswith("<@"):
+            return await MemberReference().convert(ctx, argument)
+        if argument.isascii() and argument.isdecimal():
+            if ctx.guild and (role := ctx.guild.get_role(int(argument))):
+                return role
+            return await MemberReference().convert(ctx, argument)
+        matches = []
+        for converter in (MemberReference(), RoleReference()):
+            try:
+                matches.append(await converter.convert(ctx, argument))
+            except AmbiguousTarget as error:
+                matches.extend(error.targets)
+            except (commands.MemberNotFound, commands.RoleNotFound):
+                continue
+        if len(matches) > 1:
+            raise AmbiguousTarget(matches)
+        if not matches:
+            raise UsageError("Choose a member or role by mention, exact name or ID.")
+        return matches[0]
+
+
+class CategoryReference(commands.CategoryChannelConverter):
+    async def convert(self, ctx, argument):
+        argument = reference_text(argument)
+        if not ctx.guild or re.fullmatch(r"(?:[0-9]{15,20}|<#[0-9]{15,20}>)", argument):
+            return await super().convert(ctx, argument)
+        category = unique_named(
+            argument,
+            (
+                c
+                for c in ctx.guild.categories
+                if c.permissions_for(ctx.author).view_channel
+            ),
+            lambda category: (category.name,),
+        )
+        if category is None:
+            raise commands.ChannelNotFound(argument)
+        return category
+
+
+class TextChannelReference(commands.TextChannelConverter):
+    async def convert(self, ctx, argument):
+        argument = reference_text(argument)
+        if not ctx.guild or re.fullmatch(r"(?:[0-9]{15,20}|<#[0-9]{15,20}>)", argument):
+            return await super().convert(ctx, argument)
+        channel = unique_named(
+            argument.removeprefix("#"),
+            (
+                c
+                for c in ctx.guild.text_channels
+                if c.permissions_for(ctx.author).view_channel
+            ),
+            lambda channel: (channel.name,),
+        )
+        if channel is None:
+            raise commands.ChannelNotFound(argument)
+        return channel
+
+
+def duration_seconds(value, *, maximum):
+    value = value.casefold().strip()
+    unit = r"seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h|days?|d|weeks?|wks?|w"
+    part = rf"([0-9]+)\s*({unit})"
+    if len(value) > 64 or not re.fullmatch(rf"{part}(?:\s*{part})*", value):
+        return None
+    scale = {"s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}
+    seconds = sum(
+        int(number) * scale[name[0]] for number, name in re.findall(part, value)
+    )
+    return seconds if 0 < seconds <= maximum else None
+
+
+def retention_days(value, *, maximum, inherit=False):
+    """Keep old numeric-day arguments while accepting explicit time units."""
+    text = str(value).strip().casefold()
+    if inherit and text in {"-1", "inherit"}:
+        return -1
+    if text in {"0", "off", "exclude"}:
+        return 0
+    if text.isascii() and text.isdecimal() and len(text) <= 4:
+        text += "d"
+    seconds = duration_seconds(text, maximum=maximum * 86400)
+    if seconds is None:
+        raise UsageError(f"Use a duration up to {maximum}d, such as 30s, 5m or 2h.")
+    return seconds / 86400 if seconds % 86400 else seconds // 86400
+
+
+def duration_label(seconds):
+    seconds = round(seconds)
+    if not seconds:
+        return "0s"
+    parts = []
+    for size, suffix in ((604800, "w"), (86400, "d"), (3600, "h"), (60, "m"), (1, "s")):
+        amount, seconds = divmod(seconds, size)
+        if amount:
+            parts.append(f"{amount}{suffix}")
+    return " ".join(parts)
+
+
+def suggestions(bot, entered):
+    if not re.fullmatch(r"[a-z][a-z0-9_-]{1,31}", entered.casefold()):
+        return []
+    names = {
+        alias: command.name
+        for command in bot.commands
+        if public_command(command)
+        for alias in (command.name, *command.aliases)
+    }
+    return list(
+        dict.fromkeys(
+            names[alias]
+            for alias in difflib.get_close_matches(
+                entered.casefold(), names, n=5, cutoff=0.62
+            )
+        )
+    )[:3]
+
+
+def permission_error_embed(permissions, *, bot_missing=False):
+    labels = {"timeout_members": "Moderate Members", "moderate_members": "Moderate Members"}
+    missing = ", ".join(labels.get(name, name.replace("_", " ").title()) for name in permissions)
+    message = (
+        f"Actualic needs these permissions: **{missing}**. Check its role and channel permissions."
+        if bot_missing else f"You need these permissions: **{missing}**."
+    )
+    emoji = application_emojis.icon("reply_error")
+    if emoji is not None:
+        message = f"{emoji} {message}"
+    embed = discord.Embed(title="Missing permissions", description=message, colour=theme.ERROR)
+    embed.set_footer(text="ACT-003" if bot_missing else "ACT-002")
+    return embed
+
+
+async def send_slash_error(interaction, error):
+    error = getattr(error, "original", error)
+    payload = {}
+    if isinstance(error, (app_commands.MissingPermissions, app_commands.BotMissingPermissions)):
+        payload["embed"] = permission_error_embed(
+            error.missing_permissions, bot_missing=isinstance(error, app_commands.BotMissingPermissions)
+        )
+    elif isinstance(error, app_commands.CommandOnCooldown):
+        payload["content"] = coded("005", f"Try again in {max(1, math.ceil(error.retry_after))}s.")
+    elif isinstance(error, app_commands.CheckFailure):
+        payload["content"] = coded("004", "You don’t have access to this command here.")
+    elif isinstance(error, (app_commands.TransformerError, UsageError)):
+        payload["content"] = coded("006", str(error) if isinstance(error, UsageError) else "Check the selected options.")
+    elif isinstance(error, discord.HTTPException):
+        payload["content"] = coded("008", "Discord could not complete the request. Check the result before retrying.")
+    else:
+        logging.getLogger(__name__).warning(
+            "Slash command failed: %s (%s).",
+            getattr(getattr(interaction, "command", None), "qualified_name", None) or "unknown", type(error).__name__,
+        )
+        payload["content"] = coded("009", "The command could not complete. Check the result before retrying.")
+    destination = interaction.followup.send if interaction.response.is_done() else interaction.response.send_message
+    await destination(**payload, ephemeral=True)
+
+
+OWNER_SETTINGS = {
+    "modules", "prefix", "eventlog", "antinuke", "setup-antinuke",
+    "antinuke-status", "setguild-antinuke", "wl", "protection", "security", "automod",
+    "badwords", "panic set", "panic exempt",
+    "voice setup", "voice template", "voice disable",
+    "imagescan", "persona", "autosetup",
+}
+
+
+def owner_settings_only(command):
+    parent = getattr(command, "root_parent", None)
+    name = getattr(command, "qualified_name", command.name)
+    if name in {"protection restore", "protection dismiss", "protection quarantinecheck"}:
+        return False
+    return name in OWNER_SETTINGS or (
+        parent is not None and parent.name in OWNER_SETTINGS
+    )
+
+
+def is_server_owner(guild, actor):
+    return guild is not None and actor.id == guild.owner_id
+
+
+class OwnerSettingsRequired(commands.CheckFailure):
+    pass
+
+
+def require_server_owner(guild, actor):
+    if not is_server_owner(guild, actor):
+        raise OwnerSettingsRequired("Only the server owner can change these settings.")
+
+
+class ServiceError(commands.CommandError):
+    pass
+
+
+async def send_command_error(ctx, error):
+    error = getattr(error, "original", error)
+    use = getattr(ctx, "command", None)
+    if isinstance(error, AmbiguousTarget):
+        await ctx.send(
+            coded("006",
+                "Several matches were found. Choose a reference below or retry with a mention or ID."
+                if len(error.targets) <= 25
+                else "Too many exact matches to show safely. Retry with a mention or ID."
+            ),
+            **(
+                {"view": TargetPicker(ctx, error.targets)}
+                if len(error.targets) <= 25
+                else {}
+            ),
+        )
+        return
+    if isinstance(error, commands.CommandOnCooldown):
+        code = "005"
+        seconds = max(1, math.ceil(error.retry_after))
+        unit = "second" if seconds == 1 else "seconds"
+        message = f"Try again in {seconds} {unit}."
+    elif isinstance(error, commands.MaxConcurrencyReached):
+        code = "005"
+        message = "This command is already running. Try again when it finishes."
+    elif isinstance(
+        error, (commands.BotMissingPermissions, commands.MissingPermissions)
+    ):
+        await ctx.send(embed=permission_error_embed(
+            error.missing_permissions, bot_missing=isinstance(error, commands.BotMissingPermissions)
+        ))
+        return
+    elif isinstance(error, commands.NoPrivateMessage):
+        code = "004"
+        message = "Use this command in a server channel."
+    elif isinstance(error, commands.NotOwner):
+        code = "004"
+        message = "Only the bot owner can use this command."
+    elif isinstance(error, OwnerSettingsRequired):
+        if not getattr(getattr(ctx.author, "guild_permissions", None), "administrator", False):
+            return
+        code = "004"
+        message = str(error)
+    elif isinstance(error, ServiceError):
+        code = "009"
+        message = str(error)
+    elif isinstance(error, commands.CheckFailure):
+        code = "004"
+        message = "This command is restricted by the server’s access rules."
+    elif isinstance(error, discord.Forbidden):
+        code = "008"
+        message = "Discord denied the request. Check Actualic’s channel permissions and role position."
+    elif isinstance(error, discord.NotFound):
+        code = "008"
+        message = "That Discord item is no longer available. Refresh and try again."
+    elif isinstance(error, discord.HTTPException):
+        code = "008"
+        message = "Discord could not complete the request. Try again shortly."
+    elif isinstance(error, (commands.UserInputError, UsageError)):
+        code = "006"
+        if isinstance(error, UsageError):
+            detail = usage_text(ctx, str(error))
+        elif isinstance(error, commands.MissingRequiredArgument):
+            detail = f"Missing required argument: **{error.param.name}**."
+        elif isinstance(error, commands.MemberNotFound):
+            detail = "I couldn’t find that member. Try a mention, user ID or exact name in quotes."
+        elif isinstance(error, commands.RoleNotFound):
+            detail = "I couldn’t find that role. Try a role mention, ID or exact name in quotes."
+        elif isinstance(error, commands.ChannelNotFound):
+            detail = "I couldn’t find that channel. Try a mention, an exact name in quotes, or an ID. For a ticket panel, choose a category."
+        elif isinstance(error, commands.ArgumentParsingError):
+            detail = "Check your quotation marks. Put names and values containing spaces in double quotes."
+        elif isinstance(error, commands.TooManyArguments):
+            detail = "There are more arguments than this command accepts."
+        else:
+            detail = "Check the argument types and order."
+        message = (
+            f"{detail}\n\n{command_usage(ctx)}"
+            if use and not isinstance(error, BriefUsageError)
+            else detail
+        )
+    else:
+        code = "009"
+        logging.getLogger(__name__).warning(
+            "Command failed: %s (%s).", getattr(use, "qualified_name", None) or "unknown", type(error).__name__
+        )
+        message = "The command could not complete. Try again shortly. If it already took effect, check the result before retrying."
+    await ctx.send(coded(code, message))

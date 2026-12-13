@@ -1,0 +1,17 @@
+"""Semantic colours for Discord embeds and local status displays."""
+
+SUCCESS = 0x57F287
+ERROR = 0xED4245
+WARNING = 0xF0B232
+INFORMATION = 0x5865F2
+NEUTRAL = 0x99AAB5
+SECURITY = 0xE67E22
+CRITICAL = 0x992D22
+MUSIC = 0x9B59B6
+COMMUNITY = 0x2BBBAD
+TEXT = 0xFFFFFF
+BRAND = MUSIC
+
+# Compatibility names for older callers.
+PRIMARY = INFORMATION
+ACCENT = NEUTRAL

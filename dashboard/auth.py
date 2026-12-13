@@ -1,0 +1,121 @@
+import hmac
+import logging
+import os
+import secrets
+from time import monotonic
+from urllib.parse import urlencode
+
+import aiohttp
+from aiohttp import web
+
+log = logging.getLogger(__name__)
+
+
+async def discord_user_id(bot, code, redirect_uri, *, revoke=False):
+    """Exchange an OAuth code for the signed-in user's ID. Shared by the dashboard and verification."""
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=12)) as http:
+        credentials = dict(client_id=str(bot.application_id), client_secret=os.environ["ACTUALIC_DASHBOARD_SECRET"])
+        async with http.post(
+            "https://discord.com/api/v10/oauth2/token",
+            data=dict(grant_type="authorization_code", code=code, redirect_uri=redirect_uri, **credentials),
+        ) as token:
+            if token.status != 200:
+                raise web.HTTPUnauthorized()
+            access = (await token.json())["access_token"]
+        try:
+            async with http.get(
+                "https://discord.com/api/v10/users/@me",
+                headers={"Authorization": "Bearer " + access},
+            ) as user:
+                if user.status != 200:
+                    raise web.HTTPUnauthorized()
+                return int((await user.json())["id"])
+        finally:
+            if revoke:
+                # Verification never needs the token again, so it isn't left valid, even when the lookup failed.
+                try:
+                    async with http.post("https://discord.com/api/v10/oauth2/token/revoke",
+                                         data=dict(token=access, token_type_hint="access_token", **credentials)) as gone:
+                        if gone.status != 200:
+                            log.warning("Discord didn't revoke a verification token (HTTP %s).", gone.status)
+                except (aiohttp.ClientError, TimeoutError) as error:
+                    log.warning("Verification token revocation failed: %s", type(error).__name__)
+
+
+class DashboardAuth:
+    def __init__(self, bot, origin):
+        self.bot = bot
+        self.origin = origin
+        self.sessions = {}
+        self.states = {}
+        self.limits = {}
+
+    def limit(self, key, limit):
+        now = monotonic()
+        if len(self.limits) >= 2048:
+            self.limits = {k: v for k, v in self.limits.items() if v[0] > now}
+        end, count = self.limits.get(key, (0, 0))
+        if now >= end:
+            end, count = now + 60, 0
+        if count >= limit or (key not in self.limits and len(self.limits) >= 2048):
+            raise web.HTTPTooManyRequests()
+        self.limits[key] = end, count + 1
+
+    def cookie(self, response, key, value, age):
+        response.set_cookie(
+            key,
+            value,
+            max_age=age,
+            httponly=True,
+            secure=self.origin.startswith("https:"),
+            samesite="Lax",
+            path="/",
+        )
+
+    def session(self, req):
+        value = self.sessions.get(req.cookies.get("actualic"))
+        if not value or value[0] <= monotonic():
+            raise web.HTTPUnauthorized()
+        return value
+
+    async def login(self, req, *, peer=None):
+        self.limit(("login", peer or req.remote), 12)
+        now = monotonic()
+        self.states = {k: v for k, v in self.states.items() if v > now}
+        if len(self.states) >= 1024:
+            raise web.HTTPTooManyRequests()
+        state = secrets.token_urlsafe(32)
+        self.states[state] = now + 300
+        params = dict(
+            client_id=str(self.bot.application_id),
+            redirect_uri=self.origin + "/callback",
+            response_type="code",
+            scope="identify",
+            state=state,
+        )
+        response = web.HTTPFound(
+            "https://discord.com/oauth2/authorize?" + urlencode(params)
+        )
+        self.cookie(response, "actualic_login", state, 300)
+        return response
+
+    async def callback(self, req):
+        state = req.query.get("state", "")
+        if (
+            not state
+            or not hmac.compare_digest(
+                state.encode(), req.cookies.get("actualic_login", "").encode()
+            )
+            or self.states.pop(state, 0) <= monotonic()
+        ):
+            raise web.HTTPForbidden()
+        uid = await discord_user_id(self.bot, req.query.get("code", ""), self.origin + "/callback")
+        self.sessions = {k: v for k, v in self.sessions.items() if v[0] > monotonic()}
+        if len(self.sessions) >= 1024:
+            raise web.HTTPTooManyRequests()
+        sid = secrets.token_urlsafe(32)
+        self.sessions[sid] = (monotonic() + 3600, uid, secrets.token_urlsafe(32))
+        response = web.HTTPFound("/")
+        self.cookie(response, "actualic", sid, 3600)
+        response.del_cookie("actualic_login")
+        return response

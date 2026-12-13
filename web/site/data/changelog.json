@@ -1,0 +1,90 @@
+{
+  "source": "Production release notes (config/release_notes.json) for each production release. Add the new entry at the top when a production release ships.",
+  "releases": [
+    {
+      "version": "2026.12.12.1",
+      "title": "Permission fixes, discovery and server tools",
+      "description": "The permission doctor can now fix what it finds: it shows what it will change and what it can't, you choose what to apply, and it sums up what changed. New: ?discover for artists you haven't played, opt-in listening milestones, emoji tools that add, copy or bulk-add emojis, and auto role for new members."
+    },
+    {
+      "version": "2026.12.11.6",
+      "title": "Chat backup",
+      "description": "Server owners can back up a channel's recent messages, and restored channels get their messages reposted with each author's name and avatar. An optional automatic restore brings backed-up channels back whoever deletes them. There's a Chat backup page on the dashboard. ?nuke now counts towards anti-nuke, and deletion recovery no longer alerts when Actualic closes its own voice rooms or tickets."
+    },
+    {
+      "version": "2026.12.11.5",
+      "title": "Seasonal personas",
+      "description": "Christmas, Halloween, New Year and April Fools looks for Actualic, with an optional seasonal mode that switches on their dates and back. The dashboard has a Personas page to preview and apply them. Scam link reports are deleted after 90 days, included in /mydata, and removed when you delete your profile."
+    },
+    {
+      "version": "2026.12.11.4",
+      "title": "Giveaways, birthdays, confessions and social feeds",
+      "description": "Giveaways with an Enter button and optional requirements; birthdays saved as a day and month, with optional announcements and a birthday role; anonymous, numbered confessions that staff can moderate without seeing who wrote them; and new YouTube videos and Bluesky posts posted in a channel. All four are off until staff set them up."
+    },
+    {
+      "version": "2026.12.11.3",
+      "title": "Word filter warnings in the channel",
+      "description": "When the word filter's action is warn, Actualic now tells the member \"You can't say that word here!\" in the channel. It never repeats the word and removes the message after 10 seconds. Bible, Quran, search, avatar and user info titles no longer carry an extra icon."
+    },
+    {
+      "version": "2026.12.11.2",
+      "title": "Small fixes",
+      "description": "The word import and staff application forms now stay open for 10 minutes, so choosing a file or writing answers no longer ends in Discord's \"Something went wrong\". Moderation receipts no longer show the member's avatar."
+    },
+    {
+      "version": "2026.12.11.1",
+      "title": "Welcome card, quick setup, personas and automatic punishments",
+      "description": "A welcome card when Actualic joins or is mentioned, and ?autosetup to switch on the recommended protection without changing existing settings. Choose what happens on scam links and honeypot triggers (alert only, timeout, kick, ban or quarantine), give Actualic a per-server look with ?persona, and add XP roles. Reasons are optional for quarantine and staff records, ?timeout, ?untimeout and ?warns work, and every command uses Actualic's own icons."
+    },
+    {
+      "version": "2026.12.10.2",
+      "title": "Voice rooms, faster Last.fm imports and a new Wrapped",
+      "description": "Voice rooms give everyone their own temporary voice channel with buttons to lock, hide, rename, limit and hand it over. Last.fm imports are much faster, reports count up to 3,000 scrobbles exactly, and Wrapped has artwork cards, an all-time recap and pages. The /fm card is unchanged."
+    },
+    {
+      "version": "2026.12.07.1",
+      "title": "Private /fm replies restored",
+      "description": "/fm replies are private again wherever a server or channel blocks external apps, as they were before the last update. The /fm card itself is unchanged."
+    },
+    {
+      "version": "2026.12.06.1",
+      "title": "Owner-only protection settings",
+      "description": "Anti-nuke, exemptions, the event log and other protection settings can now be changed only by the server owner. SoundCloud searches skip recordings that can't be played instead of failing."
+    },
+    {
+      "version": "2026.12.05.3",
+      "title": "Message recovery and role shortcuts",
+      "description": "Recovery readiness, private synthetic testing, optional no-expiry retention, and safe role removal confirmation."
+    },
+    {
+      "version": "2026.12.05.2",
+      "title": "Production protection and reliability",
+      "description": "Anti-nuke presets and guided setup, consolidated incidents, role tools, improved FM artwork and production-only FM privacy."
+    },
+    {
+      "version": "2026.12.04.6",
+      "title": "Community and command stability",
+      "description": "Persistent polls, permission checks, quarantine diagnostics, Passport, Server Wrapped and community mixtapes. Clearer permission errors, moderation logs and music playback cards."
+    },
+    {
+      "version": "2026.12.04.5",
+      "title": "Staff applications",
+      "description": "Private staff applications, application inbox and independent human reviews."
+    },
+    {
+      "version": "2026.12.04.4",
+      "title": "Message effects and staff activity",
+      "description": "Add text and image effects and a private Quote message action, improve Who Knows and provider diagnostics, and retire staff shifts."
+    },
+    {
+      "version": "2026.12.04.3",
+      "title": "Entertainment and utility update",
+      "description": "Expanded offline games, Memory, AFK, attributed scripture lookup, dog photos and resilient Wikipedia lookup."
+    },
+    {
+      "version": "2026.12.02.3",
+      "title": "Visual polish and panic controls",
+      "description": "Original minimal emojis and matching informational accents. Panic has clear confirm, cancel and deactivate controls. Last.fm cards prefer higher-resolution covers and use bold artist names."
+    }
+  ]
+}

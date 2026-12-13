@@ -1,0 +1,262 @@
+<section class="page-hero">
+  <div class="page-hero__glow" aria-hidden="true"></div>
+  <div class="container page-hero__inner">
+    <p class="eyebrow">Features</p>
+    <h1>Everything Actualic does</h1>
+    <p class="lede">Moderation, protection, music, Last.fm and community tools in one bot. Turn on only what your server needs, and every part of it is free.</p>
+  </div>
+</section>
+
+<nav class="jump" aria-label="Feature areas">
+  <div class="container jump__inner">
+    <a class="chip" href="#moderation">{{ icon:ban }}Moderation</a>
+    <a class="chip" href="#protection">{{ icon:shield }}Protection</a>
+    <a class="chip" href="#staff">{{ icon:users }}Staff tools</a>
+    <a class="chip" href="#music">{{ icon:music }}Music</a>
+    <a class="chip" href="#lastfm">{{ icon:radio }}Last.fm</a>
+    <a class="chip" href="#community">{{ icon:sparkles }}Community</a>
+    <a class="chip" href="#recovery">{{ icon:restore }}Recovery</a>
+    <a class="chip" href="#fun">{{ icon:gamepad }}Fun</a>
+    <a class="chip" href="#dashboard">{{ icon:dashboard }}Dashboard</a>
+  </div>
+</nav>
+
+<div class="container features">
+  <section class="feature" id="moderation" aria-labelledby="moderation-title" data-reveal>
+    <header class="feature__head">
+      {{ icon:ban feature__icon }}
+      <div>
+        <h2 id="moderation-title">Moderation and case history</h2>
+        <p>Every action Actualic takes on a member becomes a numbered case, so your team always knows what happened and why.</p>
+      </div>
+    </header>
+    <div class="feature__body">
+      <ul class="capabilities">
+        <li><h3>Bans, kicks, timeouts and warnings</h3><p>Each sends the member the reason where Discord allows it, and records a case with the moderator and time.</p></li>
+        <li><h3>Severity warnings</h3><p>Low, medium and high warnings apply a 15, 25 or 60 minute timeout. Severe ones ban.</p></li>
+        <li><h3>Case history and search</h3><p>Page through a member's cases, filter by action, search reasons across the server and correct a reason later.</p></li>
+        <li><h3>Second-moderator approval</h3><p>Optionally require another moderator to approve recorded bans and kicks, and reserve decisions about protected members for the owner.</p></li>
+        <li><h3>Appeals</h3><p>Banned members can appeal by DM. Staff review appeals privately and record the decision.</p></li>
+        <li><h3>Channel and member tools</h3><p>Purge messages, lock and unlock channels, change nicknames, add and remove roles, and list current timeouts.</p></li>
+      </ul>
+      <aside class="feature__commands" aria-label="Moderation commands">
+        <h3>Try</h3>
+        <p>{{ cmd:ban }} {{ cmd:mute }} {{ cmd:mw }} {{ cmd:cases }} {{ cmd:casefind }} {{ cmd:casereason }} {{ cmd:purge }} {{ cmd:lock }} {{ cmd:role }} {{ cmd:modstats }}</p>
+      </aside>
+    </div>
+  </section>
+
+  <section class="feature" id="protection" aria-labelledby="protection-title" data-reveal>
+    <header class="feature__head">
+      {{ icon:shield feature__icon }}
+      <div>
+        <h2 id="protection-title">Server protection</h2>
+        <p>Defences against nukes, raids, spam and unwanted words. They start off or in alert-only mode, and only the server owner can change them.</p>
+      </div>
+    </header>
+    <div class="feature__body">
+      <ul class="capabilities">
+        <li><h3>Anti-nuke</h3><p>Counts verified bans, kicks, role and channel deletions, webhook changes, bot additions and risky permission changes. Choose alerts or quarantine, with Light, Medium or Harsh presets or your own thresholds.</p></li>
+        <li><h3>Guided setup</h3><p>Server owners can run <code>?autosetup</code> (or press <strong>Set up Actualic</strong> on the welcome message) to fill in what's missing in one step: a private alerts channel, anti-nuke and raid alerts, the word filter, scam-link alerts and music. Existing settings are kept and everything starts in alerts-only mode. <code>?setup</code> lets you go through each area yourself.</p></li>
+        <li><h3>Panic mode</h3><p>Lock channels, pause invites, add slowmode and raise raid protection in one confirmed step, then restore everything afterwards. Panic needs Actualic to have Administrator.</p></li>
+        <li><h3>Spam and word filters</h3><p>Handle mention spam and repeated text, and keep two tiers of restricted words with their own actions, exemptions and excluded channels.</p></li>
+        <li><h3>Quarantine</h3><p>Isolate a member while staff investigate, then restore their saved roles and access when you release them.</p></li>
+        <li><h3>Scam links</h3><p>Alert staff when someone posts a known phishing link or one your moderators reported, and optionally remove the message. Server owners and administrators choose what happens to the poster: alert only (the default), timeout, kick, ban or quarantine.</p></li>
+        <li><h3>Verification and honeypots</h3><p>Require a minimum account age before members get your verified role, and set a clearly marked trap channel for spam accounts. Choose the honeypot's action: softban (the default), ban, kick, timeout, quarantine or alert only. The channel warning always says which.</p></li>
+      </ul>
+      <aside class="feature__commands" aria-label="Protection commands">
+        <h3>Try</h3>
+        <p>{{ cmd:security }} {{ cmd:antinuke }} {{ cmd:protection }} {{ cmd:panic }} {{ cmd:automod }} {{ cmd:badwords }} {{ cmd:quarantine }} {{ cmd:verification }} {{ cmd:honeypot }} {{ cmd:scam }} {{ cmd:autosetup }}</p>
+      </aside>
+    </div>
+  </section>
+
+  <section class="feature" id="staff" aria-labelledby="staff-title" data-reveal>
+    <header class="feature__head">
+      {{ icon:users feature__icon }}
+      <div>
+        <h2 id="staff-title">Staff tools</h2>
+        <p>Run your moderation team inside Discord, with private records and permissions you can delegate.</p>
+      </div>
+    </header>
+    <div class="feature__body">
+      <ul class="capabilities">
+        <li><h3>Staff records</h3><p>Notes, infractions, strikes and suspensions, kept privately with an audit history.</p></li>
+        <li><h3>Delegation</h3><p>Grant staff roles exactly the scopes they need, on top of their Discord permissions.</p></li>
+        <li><h3>Staff applications</h3><p>A private form of up to five questions. Admins review each application and record a decision.</p></li>
+        <li><h3>Automation</h3><p>Custom replies, keyword responses and message templates, with ages, cooldowns and destinations you control.</p></li>
+        <li><h3>Event log</h3><p>Send the events you choose, such as edits and deletions, to a private staff channel.</p></li>
+        <li><h3>Staff activity</h3><p>A leaderboard of moderation work, shared privately.</p></li>
+      </ul>
+      <aside class="feature__commands" aria-label="Staff commands">
+        <h3>Try</h3>
+        <p>{{ cmd:staff }} {{ cmd:applications }} {{ cmd:appeals }} {{ cmd:automation }} {{ cmd:eventlog }} {{ cmd:incidents }}</p>
+      </aside>
+    </div>
+  </section>
+
+  <section class="feature" id="music" aria-labelledby="music-title" data-reveal>
+    <header class="feature__head">
+      {{ icon:music feature__icon }}
+      <div>
+        <h2 id="music-title">Music <span class="pill">Experimental</span></h2>
+        <p>SoundCloud playback in your voice channels. The server owner turns music on in <code>?modules</code> first.</p>
+      </div>
+    </header>
+    <div class="feature__body">
+      <ul class="capabilities">
+        <li><h3>Search and pick</h3><p>Search by title and artist. When several recordings match, choose the right one from a list.</p></li>
+        <li><h3>Now playing and queue</h3><p>Progress, artwork and controls on one card, shared with listeners in the channel. Loop, shuffle, seek, move and remove tracks.</p></li>
+        <li><h3>Personal library</h3><p>Private playlists, favourites and optional playback history you can erase at any time.</p></li>
+        <li><h3>Community mixtapes</h3><p>Members in voice add the current track to a shared server mixtape, then play it back together.</p></li>
+        <li><h3>DJ role</h3><p>Limit who can skip, pause and change the queue.</p></li>
+        <li><h3>Bass boost</h3><p>A mild bass filter you can switch back to flat.</p></li>
+      </ul>
+      <aside class="feature__commands" aria-label="Music commands">
+        <h3>Try</h3>
+        <p>{{ cmd:play }} {{ cmd:queue }} {{ cmd:nowplaying }} {{ cmd:skip }} {{ cmd:loop }} {{ cmd:library }} {{ cmd:mixtape }} {{ cmd:musicdj }}</p>
+      </aside>
+    </div>
+  </section>
+
+  <section class="feature" id="lastfm" aria-labelledby="lastfm-title" data-reveal>
+    <header class="feature__head">
+      {{ icon:radio feature__icon }}
+      <div>
+        <h2 id="lastfm-title">Last.fm</h2>
+        <p>Show what you're listening to and see how your server's taste stacks up. Link your account privately with <code>/fmlogin</code>.</p>
+      </div>
+    </header>
+    <div class="feature__body">
+      <ul class="capabilities">
+        <li><h3>Now-playing cards</h3><p>Your current track with artwork and play counts, in your cover's colours or a colour you choose. Works with <code>/fm</code> too.</p></li>
+        <li><h3>Charts and reports</h3><p>Top artists, albums and tracks for any period, plus daily to lifetime reports.</p></li>
+        <li><h3>Collages</h3><p>Album or artist artwork grids, with or without labels.</p></li>
+        <li><h3>Who Knows</h3><p>Rank opted-in members by plays for an artist, album or track, in your server or across Actualic.</p></li>
+        <li><h3>Listening index</h3><p>An opt-in history that powers discovery dates, server leaderboards and a Wrapped recap sent by DM, for a week, month, year or all time. Turn it off to remove your data.</p></li>
+        <li><h3>Love, compare and share</h3><p>Love tracks from Discord, and compare tastes with members who accept requests.</p></li>
+      </ul>
+      <aside class="feature__commands" aria-label="Last.fm commands">
+        <h3>Try</h3>
+        <p>{{ cmd:fm }} {{ cmd:fmlogin }} {{ cmd:topartists }} {{ cmd:fmcollage }} {{ cmd:wk }} {{ cmd:fmindex }} {{ cmd:wrapped }} {{ cmd:fmcompare }}</p>
+      </aside>
+    </div>
+  </section>
+
+  <section class="feature" id="community" aria-labelledby="community-title" data-reveal>
+    <header class="feature__head">
+      {{ icon:sparkles feature__icon }}
+      <div>
+        <h2 id="community-title">Community</h2>
+        <p>The everyday features that make a server feel alive.</p>
+      </div>
+    </header>
+    <div class="feature__body">
+      <ul class="capabilities">
+        <li><h3>Levels</h3><p>XP for taking part, ranks and leaderboards, custom level-up messages and XP roles. Server owners manage XP roles in the dashboard, which explains what to fix when Actualic can't give a role.</p></li>
+        <li><h3>Server Wrapped and Insights</h3><p>Monthly milestones for everyone. The owner can opt in to aggregate channel, growth and approximate voice statistics.</p></li>
+        <li><h3>Passport</h3><p>Member profiles with badges, roles and optional music favourites.</p></li>
+        <li><h3>Welcome and goodbye</h3><p>Greeting messages as plain text or embeds, in the channel you choose.</p></li>
+        <li><h3>Voice rooms</h3><p>Members join one channel to get their own voice room, then lock it, hide it, rename it, set a limit or hand it over. Empty rooms close by themselves.</p></li>
+        <li><h3>Starboard, tickets and role panels</h3><p>Highlight great messages, open private support tickets, and let members pick roles with buttons, dropdowns or reactions.</p></li>
+        <li><h3>Personas</h3><p>Give Actualic a new look in your server with <code>?persona</code>: Cute, Dark, Y2K, Christmas, Halloween, New Year or April Fools. Each one sets the bot’s name, avatar, banner and bio in that server only, with original artwork. Turn on <code>?persona seasonal on</code> and the seasonal looks switch in on their dates, then back.</p></li>
+        <li><h3>Media downloads</h3><p>Turn on downloads and members can share a public TikTok or Instagram video straight into the chat with <code>/download</code>. The reply credits the original post.</p></li>
+        <li><h3>Giveaways</h3><p>An Enter button, several winners, and optional role, level, account age or time-in-server requirements. Winners are checked again when the draw happens, and draws survive restarts.</p></li>
+        <li><h3>Birthdays</h3><p>Members save a day and month, never the year. Servers can announce birthdays and give a role for the day.</p></li>
+        <li><h3>Confessions</h3><p>Anonymous, numbered posts from a form. The word filter still applies, and staff can block someone by confession number without ever seeing who they are.</p></li>
+        <li><h3>Social notifications</h3><p>New YouTube videos, Bluesky posts and Twitch streams posted in a channel, with an optional role ping.</p></li>
+        <li><h3>Polls and AFK</h3><p>Polls that survive restarts, and an away message for when you step out.</p></li>
+      </ul>
+      <aside class="feature__commands" aria-label="Community commands">
+        <h3>Try</h3>
+        <p>{{ cmd:rank }} {{ cmd:levelreward }} {{ cmd:serverwrapped }} {{ cmd:userinfo }} {{ cmd:greeting }} {{ cmd:starboard }} {{ cmd:ticketpanel }} {{ cmd:rolepanel }} {{ cmd:voice }} {{ cmd:giveaway }} {{ cmd:birthday }} {{ cmd:confessions }} {{ cmd:social }} {{ cmd:poll }}</p>
+      </aside>
+    </div>
+  </section>
+
+  <section class="feature" id="recovery" aria-labelledby="recovery-title" data-reveal>
+    <header class="feature__head">
+      {{ icon:restore feature__icon }}
+      <div>
+        <h2 id="recovery-title">Recovery and server tools</h2>
+        <p>Undo the damage when something goes wrong, and check your setup before it does.</p>
+      </div>
+    </header>
+    <div class="feature__body">
+      <ul class="capabilities">
+        <li><h3>Deletion recovery</h3><p>Restore deleted channels and roles automatically or after staff approval.</p></li>
+        <li><h3>Permission doctor</h3><p>Scans roles, channel overrides and safety settings for risky permissions. Review the fixes Actualic can make, choose which to apply, and see what changed.</p></li>
+        <li><h3>Auto role</h3><p>Give chosen roles to people as soon as they join, after Discord's membership screening.</p></li>
+        <li><h3>Emoji tools</h3><p>Add emojis from links or images, copy them from other servers, or add up to 20 at once.</p></li>
+        <li><h3>Chat backup</h3><p>Server owners can back up a channel's recent messages. If it's deleted and restored, Actualic reposts the history with each author's name and avatar.</p></li>
+        <li><h3>Message recovery</h3><p>Members can save their own messages, or opt in to automatic saving, so a restored channel can return them by DM. Server limits and expiry apply.</p></li>
+        <li><h3>Setup and Doctor</h3><p>See which features are ready, then get a private health report with clear fixes.</p></li>
+        <li><h3>Permission checks</h3><p>Explain exactly what a member can do in a channel, and why.</p></li>
+        <li><h3>Sticky messages and snipe</h3><p>Keep a message at the bottom of a channel. Deleted-message snipe is off until an administrator turns it on.</p></li>
+        <li><h3>Server information</h3><p>Details about the server, channels and roles.</p></li>
+      </ul>
+      <aside class="feature__commands" aria-label="Recovery and server commands">
+        <h3>Try</h3>
+        <p>{{ cmd:setup }} {{ cmd:doctor }} {{ cmd:permissions }} {{ cmd:recovermessages }} {{ cmd:stickymessage }} {{ cmd:snipecapture }} {{ cmd:serverinfo }}</p>
+      </aside>
+    </div>
+  </section>
+
+  <section class="feature" id="fun" aria-labelledby="fun-title" data-reveal>
+    <header class="feature__head">
+      {{ icon:gamepad feature__icon }}
+      <div>
+        <h2 id="fun-title">Fun and utilities</h2>
+        <p>Something for the quieter moments.</p>
+      </div>
+    </header>
+    <div class="feature__body">
+      <ul class="capabilities">
+        <li><h3>Games</h3><p>Trivia, quizzes, riddles, hangman, memory, higher or lower, would you rather and more. Challenge someone to rock paper scissors, tic-tac-toe or connect four.</p></li>
+        <li><h3>Text and image effects</h3><p>Quote cards, uwuify and mock text, or deep-fry, pixelate, invert and caption an image.</p></li>
+        <li><h3>Lookups</h3><p>Random Wikipedia entries, Bible and Qur'an verses with attribution, and Fortnite map, shop and cosmetics.</p></li>
+        <li><h3>Everyday tools</h3><p>Discord timestamps, avatars, profiles, AFK status and a New Year countdown.</p></li>
+      </ul>
+      <aside class="feature__commands" aria-label="Fun commands">
+        <h3>Try</h3>
+        <p>{{ cmd:trivia }} {{ cmd:hangman }} {{ cmd:connectfour }} {{ cmd:quote }} {{ cmd:deepfry }} {{ cmd:randomwiki }} {{ cmd:fortnite }} {{ cmd:timestamp }}</p>
+      </aside>
+    </div>
+  </section>
+
+  <section class="feature feature--dashboard" id="dashboard" aria-labelledby="dashboard-title" data-reveal>
+    <header class="feature__head">
+      {{ icon:dashboard feature__icon }}
+      <div>
+        <h2 id="dashboard-title">Dashboard{{ dashboard_badge }}</h2>
+        <p>Manage Actualic from your browser after signing in with Discord. {{ dashboard_note }}</p>
+      </div>
+    </header>
+    <div class="feature__body">
+      <ul class="capabilities">
+        <li><h3>Server settings</h3><p>Modules, protection, the word filter and staff settings, using the same rules as the commands.</p></li>
+        <li><h3>Studio</h3><p>Design welcome, goodbye and announcement messages, preview them and send a test before publishing.</p></li>
+        <li><h3>Timeline</h3><p>Moderation, incident and settings records in one searchable view, limited to what you're allowed to see.</p></li>
+        <li><h3>Insights and Wrapped</h3><p>Activity charts and this month's milestones.</p></li>
+        <li><h3>Music and mixtapes</h3><p>See what's playing, use the playback controls you're allowed to, and view the server mixtape.</p></li>
+        <li><h3>Passport and Sandbox</h3><p>Edit your own profile, and test a message against your restricted words or automation keywords without affecting anyone.</p></li>
+      </ul>
+      <aside class="feature__commands" aria-label="Dashboard">
+        <h3>Open</h3>
+        <p><a class="button button--ghost" href="{{ dashboard_url }}">{{ icon:dashboard }}Open dashboard</a></p>
+      </aside>
+    </div>
+  </section>
+</div>
+
+<section class="cta" aria-labelledby="cta-title">
+  <div class="cta__glow" aria-hidden="true"></div>
+  <div class="container cta__inner" data-reveal>
+    <h2 id="cta-title">Try it in your server</h2>
+    <p>Add Actualic and run <code>?setup</code> to see what's ready.</p>
+    <div class="hero__actions">
+      <a class="button button--primary button--lg" href="{{ invite_url }}">{{ icon:plus }}Add to Discord</a>
+      <a class="button button--ghost button--lg" href="/commands">Browse commands</a>
+    </div>
+  </div>
+</section>

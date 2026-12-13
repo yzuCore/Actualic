@@ -1,0 +1,55 @@
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Runtime data
+runtime/
+backups/
+*.db
+*.sqlite
+*.sqlite3
+*.log
+
+# Build files
+build/
+dist/
+target/
+
+# Local settings
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Archives
+*.zip
+
+# Machine-local bot state and optional services
+/legacy/
+/config/update_config.json
+/config/*.local.*
+/audio/application.yml
+/audio/plugins/
+/audio/*.jar
+/sessions/
+node_modules/
+.ruff_cache/
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3-wal
+*.sqlite3-shm
+*.db-wal
+*.db-shm
+*.pfx
+*.p12

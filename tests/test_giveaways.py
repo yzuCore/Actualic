@@ -1,0 +1,177 @@
+import datetime as dt
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from types import SimpleNamespace as NS
+from unittest.mock import AsyncMock, MagicMock, patch
+
+from community import giveaways as g
+from core.command_ui import UsageError
+
+
+def member(uid, *, roles=(), days=400, joined=400, bot=False):
+    now = dt.datetime.now(dt.timezone.utc)
+    return NS(id=uid, bot=bot, roles=[NS(id=r) for r in roles], mention=f"<@{uid}>",
+              created_at=now - dt.timedelta(days=days), joined_at=now - dt.timedelta(days=joined))
+
+
+class GiveawayTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.members = {uid: member(uid) for uid in (1, 2, 3, 4)}
+        self.channel = NS(id=20, send=AsyncMock(), get_partial_message=lambda mid: NS(
+            id=mid, edit=AsyncMock(), delete=AsyncMock(), to_reference=lambda **_: None))
+        find = lambda cid: self.channel if cid == 20 else None  # noqa: E731
+        self.guild = NS(id=10, owner_id=99, get_member=self.members.get, get_channel=find, get_channel_or_thread=find)
+        self.bot = NS(get_guild=lambda gid: self.guild if gid == 10 else None, add_view=MagicMock())
+        self.cog = g.Giveaways(self.bot, root=self.root)
+        self.cog.level = AsyncMock(return_value=0)
+
+    def add(self, key="1500000000000000500", **extra):
+        record = {"guild": 10, "channel": 20, "host": 99, "prize": "Nitro", "winners": 1,
+                  "ends": time.time() - 1, "entrants": [], "message": int(key), **extra}
+        self.cog.store.put(key, record)
+        return record
+
+    def click(self, user, key="1500000000000000500"):
+        return NS(message=NS(id=int(key)), user=user, response=NS(send_message=AsyncMock()))
+
+    async def test_clicking_enters_and_clicking_again_leaves(self):
+        self.add(ends=time.time() + 600)
+        first = self.click(self.members[1])
+        await self.cog.toggle(first)
+        self.assertEqual(self.cog.store.data["1500000000000000500"]["entrants"], [1])
+        self.assertIn("You're in", first.response.send_message.await_args.args[0])
+        again = self.click(self.members[1])
+        await self.cog.toggle(again)
+        self.assertEqual(self.cog.store.data["1500000000000000500"]["entrants"], [])
+
+    async def test_requirements_are_checked_on_entry(self):
+        self.add(ends=time.time() + 600, role=7, age=30)
+        attempt = self.click(member(5, roles=(), days=400))
+        await self.cog.toggle(attempt)
+        self.assertIn("role", attempt.response.send_message.await_args.args[0])
+        young = self.click(member(6, roles=(7,), days=2))
+        await self.cog.toggle(young)
+        self.assertIn("30 days old", young.response.send_message.await_args.args[0])
+        self.assertEqual(self.cog.store.data["1500000000000000500"]["entrants"], [])
+
+    async def test_level_requirement_uses_the_member_level(self):
+        record = self.add(ends=time.time() + 600, level=5)
+        self.assertIsNotNone(g.unmet(record, self.members[1], 4))
+        self.assertIsNone(g.unmet(record, self.members[1], 5))
+
+    async def test_the_draw_skips_members_who_left_and_announces_winners(self):
+        self.add(entrants=[1, 2, 404], winners=5)  # 404 left the server.
+        winners = await self.cog.finish("1500000000000000500")
+        self.assertEqual(sorted(winners), [1, 2])
+        record = self.cog.store.data["1500000000000000500"]
+        self.assertTrue(record["ended"])
+        text = self.channel.send.await_args.args[0]
+        self.assertIn("<@1>", text)
+        self.assertIn("Nitro", text)
+        pinged = {user.id for user in self.channel.send.await_args.kwargs["allowed_mentions"].users}
+        self.assertEqual(pinged, {1, 2})
+        self.assertIsNone(await self.cog.finish("1500000000000000500"))  # Never drawn twice.
+
+    async def test_only_winners_are_pinged_even_if_the_prize_names_someone(self):
+        self.add(entrants=[1], prize="Nitro from <@4>")
+        await self.cog.finish("1500000000000000500")
+        pinged = {user.id for user in self.channel.send.await_args.kwargs["allowed_mentions"].users}
+        self.assertEqual(pinged, {1})
+
+    async def test_announces_even_when_the_card_was_deleted(self):
+        import discord
+        failing = NS(id=1, edit=AsyncMock(side_effect=discord.NotFound(MagicMock(status=404), "gone")),
+                     to_reference=lambda **_: None)
+        self.channel.get_partial_message = lambda _m: failing
+        self.add(entrants=[1])
+        await self.cog.finish("1500000000000000500")
+        self.assertIn("<@1>", self.channel.send.await_args.args[0])
+
+    async def test_a_refused_announcement_is_retried_a_few_times(self):
+        import discord
+        self.channel.send.side_effect = discord.HTTPException(MagicMock(status=500), "busy")
+        self.add(entrants=[1])
+        key = "1500000000000000500"
+        await self.cog.finish(key)
+        self.assertEqual(self.cog.store.data[key]["announce"]["tries"], 1)
+        await self.cog.retry_announcement(key)  # Not due yet.
+        self.assertEqual(self.channel.send.await_count, 1)
+        self.cog.store.data[key]["announce"]["next"] = 0
+        self.channel.send.side_effect = None
+        await self.cog.retry_announcement(key)
+        self.assertIn("<@1>", self.channel.send.await_args.args[0])
+        self.assertNotIn("announce", self.cog.store.data[key])
+
+    async def test_announcement_retries_stop_at_the_limit(self):
+        import discord
+        self.channel.send.side_effect = discord.HTTPException(MagicMock(status=500), "busy")
+        self.add(entrants=[1])
+        key = "1500000000000000500"
+        await self.cog.finish(key)
+        for _ in range(g.ANNOUNCE_TRIES + 2):
+            if "announce" in self.cog.store.data[key]:
+                self.cog.store.data[key]["announce"]["next"] = 0
+            await self.cog.retry_announcement(key)
+        self.assertEqual(self.channel.send.await_count, g.ANNOUNCE_TRIES)
+        self.assertNotIn("announce", self.cog.store.data[key])
+        self.assertTrue(self.cog.store.data[key]["ended"])
+
+    async def test_an_unavailable_server_keeps_the_giveaway(self):
+        self.add(entrants=[1], guild=77)
+        self.assertIsNone(await self.cog.finish("1500000000000000500"))
+        self.assertIn("1500000000000000500", self.cog.store.data)
+
+    async def test_reroll_prefers_new_winners(self):
+        self.add(entrants=[1, 2], winners=1)
+        first = await self.cog.finish("1500000000000000500")
+        second = await self.cog.finish("1500000000000000500", reroll=True)
+        self.assertNotEqual(first, second)
+
+    async def test_nobody_eligible_is_announced_not_crashed(self):
+        self.add(entrants=[404])
+        self.assertEqual(await self.cog.finish("1500000000000000500"), [])
+        self.assertIn("Nobody could win", self.channel.send.await_args.args[0])
+
+    async def test_due_giveaways_are_drawn_by_the_timer_after_a_restart(self):
+        self.add(entrants=[3])
+        restarted = g.Giveaways(self.bot, root=self.root)  # Same store, new process.
+        restarted.level = AsyncMock(return_value=0)
+        await restarted.expire.coro(restarted)
+        self.assertTrue(restarted.store.data["1500000000000000500"]["ended"])
+
+    async def test_start_validates_input(self):
+        ctx = NS(guild=self.guild, channel=self.channel, author=NS(id=99), message=NS(delete=AsyncMock()),
+                 clean_prefix="?")
+        for duration, winners, prize in (("10s", 1, "x"), ("1d", 0, "x"), ("1d", 21, "x"), ("1d", 1, "x" * 201)):
+            with self.assertRaises(UsageError):
+                await g.Giveaways.start.callback(self.cog, ctx, duration, winners, prize=prize)
+
+    async def test_managers_need_manage_server_rechecked_from_discord(self):
+        self.add(ends=time.time() + 600)
+        no_rights = NS(id=5, guild=NS(owner_id=99))
+        self.channel.permissions_for = lambda _m: NS(manage_guild=False)
+        ctx = NS(guild=NS(id=10, fetch_member=AsyncMock(return_value=no_rights),
+                          get_channel_or_thread=lambda _c: self.channel), author=NS(id=5), channel=self.channel)
+        from discord.ext import commands
+        with self.assertRaises(commands.MissingPermissions):
+            await self.cog.managed(ctx, "1500000000000000500")
+        other = NS(guild=NS(id=11), author=NS(id=5))
+        with self.assertRaises(UsageError):
+            await self.cog.managed(other, "https://discord.com/channels/11/20/500500500500500500")
+
+    def test_secure_draw_respects_count(self):
+        with patch.object(g.secrets, "SystemRandom", wraps=g.secrets.SystemRandom) as rng:
+            picked = g.draw([1, 2, 3], 2)
+        rng.assert_called()
+        self.assertEqual(len(set(picked)), 2)
+
+    def test_giveaway_is_registered_with_its_aliases(self):
+        import bot as actualic  # noqa: F401  (imports the help categories)
+        from core.command_ui import CATEGORIES
+
+        self.assertIn("giveaway", CATEGORIES["Community"])

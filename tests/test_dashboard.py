@@ -1,0 +1,579 @@
+"""Browser dashboard, migration, retention and export regression tests."""
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from time import monotonic
+from types import SimpleNamespace as NS
+from unittest.mock import Mock, patch
+from zipfile import ZipFile
+
+from aiohttp import web
+from community.privacy import erase_profile
+from community.retention import expire_activity
+from dashboard.server import Dashboard
+from database import cases
+from database.configuration import Configuration
+from database.storage import _connection, load_json, update_record
+from management.export import source_export
+
+
+class StorageTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parents[2])
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+
+    def test_migration_preserves_numbers_and_isolation(self):
+        path = self.root / "data.json"
+        record = {"case_id": 7, "reason": "fixture"}
+        update_record(
+            path, "guild_cases", lambda _: {"1": {"3": [record]}, "2": {"3": [record]}}
+        )
+        self.assertEqual(cases.read(self.root, 1, 3), [record])
+        self.assertEqual(cases.append(self.root, 2, 3, {})["case_id"], 8)
+        self.assertEqual(len(cases.read(self.root, 1)), 1)
+        self.assertNotIn("guild_cases", load_json(path))
+
+    def test_failed_migration_keeps_original(self):
+        path = self.root / "data.json"
+        update_record(path, "guild_cases", lambda _: {"1": {"3": [{}]}})
+        with self.assertRaises(KeyError):
+            cases.read(self.root, 1)
+        self.assertIn("guild_cases", load_json(path))
+
+    def test_config_invalidation(self):
+        path = self.root / "community_settings.json"
+        a = Configuration(path)
+        self.assertIs(a, Configuration(path))
+        a.patch(1, {"prefix": "!"})
+        update_record(path, 1, lambda _: {"prefix": "."})
+        a.invalidate()
+        self.assertEqual(a.data["1"]["prefix"], ".")
+
+    def test_profile_and_retention_isolation(self):
+        with _connection(self.root) as db:
+            db.execute(
+                "CREATE TABLE activity(guild INTEGER,member INTEGER,last INTEGER)"
+            )
+            db.executemany(
+                "INSERT INTO activity VALUES(?,?,?)",
+                [(1, 8, 0), (2, 8, 0), (1, 9, 90000)],
+            )
+        expire_activity(self.root, [(1, 1), (2, 0)], 100000)
+        path = self.root / ".lastfm_sessions.json"
+        for uid in (8, 9):
+            update_record(path, uid, lambda _: {"protected_key": "fixture"})
+        erase_profile(self.root, 8)
+        self.assertEqual(set(load_json(path)), {"9"})
+        with _connection(self.root) as db:
+            self.assertEqual(
+                db.execute("SELECT guild,member FROM activity").fetchall(), [(1, 9)]
+            )
+
+    def test_export_ignores_unlisted_files(self):
+        root = self.root / "project"
+        manifest = (
+            Path(__file__).resolve().parents[1] / "management/source-manifest.txt"
+        )
+        names = manifest.read_text().splitlines() + ["management/source-manifest.txt"]
+        for name in names + [
+            "config/.env",
+            "runtime/database.sqlite3",
+            "core/accidental.py",
+        ]:
+            file = root / name
+            file.parent.mkdir(exist_ok=True, parents=True)
+            file.write_text("fixture")
+        (root / "management/source-manifest.txt").write_text("\n".join(names), encoding="utf-8")
+        (root / "config/release_notes.json").write_text(
+            '{"version":"2026.12.06.1-dev","source_commit":"' + "a" * 40 + '"}', encoding="utf-8"
+        )
+        with ZipFile(source_export(root)) as archive:
+            import json
+            self.assertEqual(set(archive.namelist()), set(names) | {"source-export.json"})
+            metadata = json.loads(archive.read("source-export.json"))
+            self.assertEqual((metadata["version"], metadata["commit"]), ("2026.12.06.1-dev", "a" * 40))
+            self.assertTrue(metadata["exported_at"].endswith("+00:00"))
+            self.assertFalse(any("\\" in info.filename for info in archive.infolist()))
+            self.assertIsNone(archive.testzip())
+            self.assertTrue(
+                all("runtime/" not in name and ".env" not in name for name in names)
+            )
+        (root / "management/source-manifest.txt").write_text("config/.env\n", encoding="utf-8")
+        with self.assertRaises(ValueError):
+            source_export(root)
+
+    def test_manual_backup_refreshes_same_day(self):
+        import sqlite3
+        from contextlib import closing
+        from datetime import date
+        from database.database_backups import backup
+
+        path = self.root / "community_settings.json"
+        update_record(path, 1, lambda _: {"prefix": "?"})
+        first = backup(self.root, date.today(), manual=True)
+        update_record(path, 1, lambda _: {"prefix": "!"})
+        second = backup(self.root, date.today(), manual=True)
+        self.assertNotEqual(first, second)
+        with closing(sqlite3.connect(second)) as db:
+            record = db.execute(
+                "SELECT value FROM state WHERE record_key='1'"
+            ).fetchone()
+        self.assertEqual(json.loads(record[0]), {"prefix": "!"})
+
+
+class DashboardTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.bot = Mock()
+        self.guild = NS(id=11, owner_id=42, name="Mine", unavailable=False)
+        self.bot.guilds = [self.guild, NS(id=12, owner_id=43)]
+        self.site = Dashboard(self.bot, "http://127.0.0.1:8765")
+        self.site.sessions["session"] = (monotonic() + 60, 42, "csrf")
+        self.req = NS(
+            cookies={"actualic": "session"},
+            method="GET",
+            path="/api/servers",
+            headers={},
+        )
+
+    async def test_owned_servers_only(self):
+        response = await self.site.api(self.req)
+        self.assertEqual(
+            json.loads(response.text)["servers"], [{"id": "11", "name": "Mine"}]
+        )
+
+    async def test_cross_guild_and_expiry(self):
+        self.req.path = "/api/guild/12"
+        self.req.match_info = {"gid": "12"}
+        self.bot.get_guild.return_value = NS(unavailable=False, owner_id=43)
+        with self.assertRaises(web.HTTPForbidden):
+            await self.site.api(self.req)
+        self.site.sessions.clear()
+        with self.assertRaises(web.HTTPUnauthorized):
+            await self.site.api(self.req)
+
+    async def test_csrf_logout(self):
+        self.req.method, self.req.path = "POST", "/api/logout"
+        with self.assertRaises(web.HTTPForbidden):
+            await self.site.api(self.req)
+        self.assertIn("session", self.site.sessions)
+        self.req.headers = {"Origin": self.site.origin, "X-CSRF": "csrf"}
+        await self.site.api(self.req)
+        self.assertFalse(self.site.sessions)
+
+    async def test_oauth_state_binding(self):
+        self.req.query = {"state": "invalid"}
+        with self.assertRaises(web.HTTPForbidden):
+            await self.site.callback(self.req)
+
+    async def test_command_executes_discord_converter_and_commits_settings(self):
+        import discord
+        from discord.ext import commands
+        from unittest.mock import AsyncMock
+        from community.settings import install
+        from core.command_ui import ActualicContext
+
+        bot = commands.Bot(command_prefix="?", intents=discord.Intents.none())
+        self.addAsyncCleanup(bot.close)
+        with tempfile.TemporaryDirectory(
+            dir=Path(__file__).resolve().parents[2]
+        ) as tmp:
+            install(bot, Path(tmp))
+            site = Dashboard(bot, self.site.origin)
+            site.sessions = self.site.sessions
+            guild = Mock()
+            guild.id, guild.owner_id, guild.unavailable = 11, 42, False
+            channel = Mock(spec=discord.TextChannel)
+            channel.id, channel.guild = 100, guild
+            guild.get_channel.return_value = channel
+            member = Mock()
+            member.id, member.name, member.guild = 42, "Owner", guild
+            guild.fetch_member = AsyncMock(return_value=member)
+            bot.feature_state = NS(data={})
+            bot._connection.user = NS(id=17)
+            self.req.path, self.req.method = "/api/guild/11", "POST"
+            self.req.match_info = {"gid": "11"}
+            self.req.headers = {"Origin": site.origin, "X-CSRF": "csrf"}
+            self.req.json = AsyncMock(
+                return_value={"command": "prefix", "arguments": "!", "channel": "100"}
+            )
+            with patch.object(bot, "is_ready", return_value=True), patch.object(
+                bot, "get_guild", return_value=guild
+            ), patch.object(ActualicContext, "send", new_callable=AsyncMock):
+                await site.api(self.req)
+            self.assertEqual(bot.community.config(11)["prefix"], "!")
+            self.assertEqual(bot.community.config(12), {})
+
+    async def test_command_from_departed_owner_is_forbidden(self):
+        # Regression: a member who left the guild got a generic 503, not 403.
+        import discord
+        from discord.ext import commands
+        from unittest.mock import AsyncMock
+        from community.settings import install
+
+        bot = commands.Bot(command_prefix="?", intents=discord.Intents.none())
+        self.addAsyncCleanup(bot.close)
+        with tempfile.TemporaryDirectory(
+            dir=Path(__file__).resolve().parents[2]
+        ) as tmp:
+            install(bot, Path(tmp))
+            site = Dashboard(bot, self.site.origin)
+            site.sessions = self.site.sessions
+            guild = Mock()
+            guild.id, guild.owner_id, guild.unavailable = 11, 42, False
+            channel = Mock(spec=discord.TextChannel)
+            channel.id, channel.guild = 100, guild
+            guild.get_channel.return_value = channel
+            guild.fetch_member = AsyncMock(
+                side_effect=discord.NotFound(NS(status=404, reason="Not Found"), "")
+            )
+            bot.feature_state = NS(data={})
+            self.req.path, self.req.method = "/api/guild/11", "POST"
+            self.req.match_info = {"gid": "11"}
+            self.req.headers = {"Origin": site.origin, "X-CSRF": "csrf"}
+            self.req.json = AsyncMock(
+                return_value={"command": "prefix", "arguments": "!", "channel": "100"}
+            )
+            with patch.object(bot, "is_ready", return_value=True), patch.object(
+                bot, "get_guild", return_value=guild
+            ), self.assertRaises(web.HTTPForbidden):
+                await site.api(self.req)
+            self.assertEqual(bot.community.config(11), {})
+
+    async def test_login_callback_exchanges_code_once(self):
+        import os
+        from unittest.mock import MagicMock, AsyncMock
+
+        self.req.remote = "127.0.0.1"
+        self.bot.application_id = 123
+        login = await self.site.login(self.req)
+        state = login.cookies["actualic_login"].value
+        self.req.query = {"state": state, "code": "fixture"}
+        self.req.cookies["actualic_login"] = state
+        http = MagicMock()
+        for method, payload in [
+            (http.post, {"access_token": "fixture"}),
+            (http.get, {"id": "42"}),
+        ]:
+            method.return_value.__aenter__.return_value = NS(
+                status=200, json=AsyncMock(return_value=payload)
+            )
+        with patch.dict(os.environ, ACTUALIC_DASHBOARD_SECRET="fixture"), patch(
+            "dashboard.server.aiohttp.ClientSession"
+        ) as client:
+            client.return_value.__aenter__.return_value = http
+            response = await self.site.callback(self.req)
+            self.assertTrue(response.cookies["actualic"]["httponly"])
+            self.assertEqual(
+                self.site.sessions[response.cookies["actualic"].value][1], 42
+            )
+            with self.assertRaises(web.HTTPForbidden):
+                await self.site.callback(self.req)
+
+
+class DashboardScriptTests(unittest.TestCase):
+    @unittest.skipUnless(__import__("shutil").which("node"), "Node.js not installed")
+    def test_member_summary_handles_missing_discord_member_count(self):
+        # Regression: a null member_count crashed the server overview.
+        import re
+        import subprocess
+
+        source = (Path(__file__).resolve().parents[1] / "dashboard/app.js").read_text(encoding="utf-8")
+        helper = re.search(r"^const memberSummary = .*;$", source, re.M)
+        self.assertIsNotNone(helper, "memberSummary helper missing from app.js")
+        script = helper.group(0) + "\nprocess.stdout.write(JSON.stringify([null, undefined, 1234].map(memberSummary)));"
+        result = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        unavailable, missing, count = json.loads(result.stdout)
+        self.assertEqual((unavailable, missing), ("Member count unavailable",) * 2)
+        self.assertTrue(count.startswith("1") and count.endswith(" members"))
+
+
+class ListenerTests(unittest.IsolatedAsyncioTestCase):
+    async def test_loopback_assets_login_and_denied_api(self):
+        import os
+        import aiohttp
+        from dashboard.server import start_dashboard
+
+        tcp = web.TCPSite
+        with patch.dict(
+            os.environ,
+            ACTUALIC_DASHBOARD_SECRET="fixture",
+            ACTUALIC_DASHBOARD_ORIGIN="http://127.0.0.1:8765",
+        ), patch(
+            "dashboard.server.web.TCPSite",
+            side_effect=lambda runner, host, port: tcp(runner, host, 0),
+        ):
+            runner = await start_dashboard(NS(application_id=123))
+        self.addAsyncCleanup(runner.cleanup)
+        base = f"http://127.0.0.1:{runner.addresses[0][1]}"
+        async with aiohttp.ClientSession(headers={"Host": "127.0.0.1:8765"}) as http:
+            for path in (
+                "/", "/fields.js", "/app.js", "/style.css", "/theme.js", "/favicon.ico",
+                "/brand/tokens.css", "/brand/logo.js", "/brand/assets/actualic-logo-layers-dark.png",
+            ):
+                async with http.get(base + path) as response:
+                    self.assertEqual(response.status, 200, path)
+                    self.assertEqual(
+                        response.headers["Content-Security-Policy"],
+                        "default-src 'self'; img-src 'self' https://cdn.discordapp.com "
+                        "https://media.discordapp.net; object-src 'none'; frame-ancestors 'none'; "
+                        "base-uri 'none'; form-action 'self'",
+                    )
+                    self.assertEqual(response.headers["X-Frame-Options"], "DENY")
+                    self.assertEqual(response.headers["X-Content-Type-Options"], "nosniff")
+                    self.assertEqual(response.headers["Cross-Origin-Opener-Policy"], "same-origin")
+                    self.assertIn("camera=()", response.headers["Permissions-Policy"])
+                    # Plain-HTTP loopback must not pin HSTS on 127.0.0.1.
+                    self.assertNotIn("Strict-Transport-Security", response.headers)
+            async with http.get(base + "/") as response:
+                page = await response.text()
+            # Every same-origin file the page loads is one the server serves.
+            import re
+            from dashboard.server import ASSETS
+            refs = re.findall(r'<(?:link|script|img)\b[^>]*?\b(?:src|href)="(/[^"]*)"', page)
+            self.assertIn("/brand/tokens.css", refs)
+            for ref in refs:
+                self.assertIn(ref, ASSETS)
+            # Only the allowlisted brand files are reachable, not the folder.
+            for path in ("/brand/", "/brand/README.md", "/brand/../server.py", "/web/brand/tokens.css"):
+                async with http.get(base + path) as response:
+                    self.assertEqual(response.status, 404, path)
+            async with http.get(base + "/api/servers") as response:
+                self.assertEqual(response.status, 401)
+            async with http.get(base + "/login", allow_redirects=False) as response:
+                self.assertEqual(response.status, 302)
+                self.assertTrue(
+                    response.headers["Location"].startswith(
+                        "https://discord.com/oauth2/authorize?"
+                    )
+                )
+
+
+class CloudDashboardTests(unittest.IsolatedAsyncioTestCase):
+    async def test_loopback_and_edge_keep_independent_sessions_and_csrf(self):
+        import os
+        from unittest.mock import AsyncMock, MagicMock
+        from urllib.parse import parse_qs, urlsplit
+        import aiohttp
+        from dashboard.server import start_dashboard
+
+        origin = "https://actualic-dashboard-dev.example.test"
+        host = urlsplit(origin).netloc
+        key = "a" * 43
+        edge = {"Host": host, "X-Actualic-Edge-Key": key, "X-Actualic-Client-IP": "192.0.2.3"}
+        bot = NS(application_id=123, guilds=[NS(id=11, owner_id=42, name="Mine", unavailable=False)],
+                 is_ready=lambda: True, get_guild=lambda _: NS(owner_id=9, unavailable=False))
+        async with aiohttp.ClientSession(cookie_jar=aiohttp.DummyCookieJar()) as http:
+            with patch.dict(os.environ, ACTUALIC_DASHBOARD_SECRET="fixture",
+                            ACTUALIC_DASHBOARD_CLOUD_ORIGIN=origin, ACTUALIC_DASHBOARD_CLOUD_KEY=key):
+                bind = web.TCPSite
+                with patch("dashboard.server.web.TCPSite", side_effect=lambda runner, host, _: bind(runner, host, 0)):
+                    runner = await start_dashboard(bot)
+                self.addAsyncCleanup(runner.cleanup)
+                loopback = "127.0.0.1:8765"
+                base = "http://127.0.0.1:" + str(runner.addresses[0][1])
+                async with http.get(base + "/", headers={"Host":host}) as refused:
+                    self.assertEqual(refused.status, 403)
+                async with http.get(base + "/login", headers=edge, allow_redirects=False) as login:
+                    self.assertEqual(login.status, 302)
+                    query = parse_qs(urlsplit(login.headers["Location"]).query)
+                    self.assertEqual(query["redirect_uri"], [origin + "/callback"])
+                    state = query["state"][0]
+                    state_cookie = login.cookies["actualic_login"]
+                    self.assertTrue(state_cookie["secure"] and state_cookie["httponly"])
+                    self.assertEqual(state_cookie["samesite"], "Lax")
+                discord_http = MagicMock()
+                discord_http.post.return_value.__aenter__.return_value = NS(
+                    status=200, json=AsyncMock(return_value={"access_token": "synthetic"}))
+                discord_http.get.return_value.__aenter__.return_value = NS(
+                    status=200, json=AsyncMock(return_value={"id": "42"}))
+                callback = base + "/callback?code=synthetic&state=" + state
+                with patch("dashboard.auth.aiohttp.ClientSession") as provider:
+                    provider.return_value.__aenter__.return_value = discord_http
+                    async with http.get(callback, headers=edge, allow_redirects=False) as refused:
+                        self.assertEqual(refused.status, 403)
+                    async with http.get(callback, headers={**edge, "Cookie":"actualic_login=" + state},
+                                        allow_redirects=False) as success:
+                        self.assertEqual(success.status, 302)
+                        cookie = success.cookies["actualic"]
+                        self.assertTrue(cookie["secure"] and cookie["httponly"])
+                        self.assertEqual(cookie["samesite"], "Lax")
+                    async with http.get(callback, headers={**edge, "Cookie":"actualic_login=" + state},
+                                        allow_redirects=False) as replay:
+                        self.assertEqual(replay.status, 403)
+                session = {"Cookie":"actualic=" + cookie.value}
+                async with http.get(base + "/api/servers", headers={**session, "Host":loopback}) as unrelated:
+                    self.assertEqual(unrelated.status, 401)
+                headers = {**edge, **session}
+                async with http.get(base + "/api/servers", headers=headers) as owned:
+                    payload = await owned.json()
+                    self.assertEqual([row["id"] for row in payload["servers"]], ["11"])
+                async with http.get(base + "/api/tools/12?page=player", headers=headers) as outside:
+                    self.assertEqual(outside.status, 403)
+                csrf = {"X-CSRF":payload["csrf"]}
+                async with http.post(base + "/api/logout", headers={**headers, **csrf, "Origin":base}) as wrong:
+                    self.assertEqual(wrong.status, 403)
+                async with http.post(base + "/api/logout", headers={**headers, "Origin":origin}) as missing:
+                    self.assertEqual(missing.status, 403)
+                async with http.post(base + "/api/logout", headers={**headers, **csrf, "Origin":origin}) as correct:
+                    self.assertEqual(correct.status, 200)
+                async with http.get(base + "/api/servers", headers=headers) as revoked:
+                    self.assertEqual(revoked.status, 401)
+
+
+class SnipePolicyTests(unittest.IsolatedAsyncioTestCase):
+    async def test_opt_in_exclusions_disable_and_guild_departure(self):
+        import bot as actualic
+
+        with tempfile.TemporaryDirectory(
+            dir=Path(__file__).resolve().parents[2]
+        ) as tmp, patch.object(
+            actualic, "SNIPE_FILE", Path(tmp) / "snipe_settings.json"
+        ), patch.dict(
+            actualic.snipe_disabled, {}, clear=True
+        ), patch.dict(
+            actualic.sniped_messages, {}, clear=True
+        ), patch.object(
+            actualic.bot.community, "config", return_value={"snipe_exclusions": [12]}
+        ):
+            self.assertTrue(actualic.snipe_blocked(1, 11))
+            await actualic.write_snipe_policy(1, False)
+            self.assertFalse(actualic.snipe_blocked(1, 11))
+            self.assertTrue(actualic.snipe_blocked(1, 12))
+            self.assertTrue(actualic.snipe_blocked(2, 11))
+            actualic.sniped_messages.update({11: {"guild_id": 1}, 21: {"guild_id": 2}})
+            await actualic.write_snipe_policy(1, True)
+            self.assertEqual(set(actualic.sniped_messages), {21})
+            await actualic.forget_snipe_policy(1)
+            self.assertNotIn("1", load_json(actualic.SNIPE_FILE))
+
+
+class StickyPersistenceTests(unittest.IsolatedAsyncioTestCase):
+    async def test_sticky_reloads_and_keeps_other_guild_settings(self):
+        from types import SimpleNamespace as NS
+        from unittest.mock import AsyncMock
+        from community.settings import Community
+        from moderation.sticky import StickyMessages
+
+        with tempfile.TemporaryDirectory(
+            dir=Path(__file__).resolve().parents[2]
+        ) as tmp:
+            root = Path(tmp)
+            community = Community(root)
+            community.change(100, prefix="!")
+            community.change(101, prefix=".")
+            service = StickyMessages(community)
+            await service.save(100, 500, {"message": "Sticky", "message_id": 10})
+            reloaded = StickyMessages(Community(root))
+            channel = NS(id=500, send=AsyncMock(return_value=NS(id=11)))
+            await reloaded.repost(channel, 10)
+            self.assertEqual(
+                StickyMessages(Community(root)).records[500]["message_id"], 11
+            )
+            self.assertEqual(community.config(100)["prefix"], "!")
+            self.assertEqual(community.config(101)["prefix"], ".")
+
+
+class FollowUpTests(unittest.IsolatedAsyncioTestCase):
+    async def test_nested_updates_preserve_other_entries(self):
+        from community.settings import Community
+        import asyncio
+
+        with tempfile.TemporaryDirectory(
+            dir=Path(__file__).resolve().parents[2]
+        ) as tmp:
+            svc = Community(Path(tmp))
+            await asyncio.gather(
+                svc.change_entries(100, "panels", set_values={"1": {"kind": "ticket"}}),
+                svc.change_entries(
+                    100, "panels", set_values={"2": {"kind": "reaction"}}
+                ),
+            )
+            await svc.change_entries(100, "panels", remove=("1",))
+            self.assertEqual(svc.config(100)["panels"], {"2": {"kind": "reaction"}})
+
+    async def test_replace_and_clear_delete_previous_messages(self):
+        import discord
+        from unittest.mock import AsyncMock
+        from community.settings import Community
+        from moderation.sticky import StickyMessages
+
+        with tempfile.TemporaryDirectory(
+            dir=Path(__file__).resolve().parents[2]
+        ) as tmp:
+            svc = StickyMessages(Community(Path(tmp)))
+            channel = Mock(spec=discord.TextChannel)
+            channel.id, channel.guild = 5, NS(id=100)
+            channel.send = AsyncMock(side_effect=[NS(id=20), NS(id=21)])
+            delete = channel.get_partial_message.return_value.delete = AsyncMock()
+            await svc.replace(channel, "First")
+            await svc.replace(channel, "Second")
+            channel.get_partial_message.assert_called_once_with(20)
+            await svc.clear(channel)
+            channel.get_partial_message.assert_called_with(21)
+            self.assertEqual(delete.await_count, 2)
+            self.assertNotIn(5, svc.records)
+
+    def test_console_startup_error_is_visible_without_private_details(self):
+        import logging
+        from management.monitor import SafeEvents
+
+        record = logging.LogRecord(
+            "actualic.lifecycle",
+            logging.WARNING,
+            "",
+            0,
+            "Dashboard bind failed",
+            ("private value",),
+            None,
+        )
+        line = SafeEvents().format(record)
+        self.assertIn("Dashboard bind failed", line)
+        self.assertNotIn("private value", line)
+
+    def test_trusted_usage_uses_active_prefix(self):
+        from core.command_ui import usage_text
+
+        self.assertEqual(
+            usage_text(NS(clean_prefix="!"), "Run `?q status` or ?help."),
+            "Run `!q status` or !help.",
+        )
+
+
+class FrontEndRulesTests(unittest.TestCase):
+    """The dashboard runs under a strict CSP; keep its pages and scripts inside it."""
+
+    ROOT = Path(__file__).resolve().parents[1] / "dashboard"
+
+    def test_page_has_no_inline_code_or_external_assets(self):
+        import re
+
+        page = (self.ROOT / "index.html").read_text(encoding="utf-8")
+        self.assertNotRegex(page, r"<script(?![^>]*\bsrc=)[^>]*>")
+        self.assertNotRegex(page, r"<style\b|\sstyle=|\son[a-z]+=")
+        for ref in re.findall(r'<(?:link|script|img)\b[^>]*?\b(?:src|href)="([^"]*)"', page):
+            self.assertTrue(ref.startswith("/") and not ref.startswith("//"), ref)
+        # Page chrome links to the public legal pages.
+        self.assertIn('href="https://actualic.net/terms"', page)
+        self.assertIn('href="https://actualic.net/privacy"', page)
+
+    def test_scripts_build_the_page_without_parsing_markup(self):
+        for script in sorted(self.ROOT.glob("*.js")):
+            with self.subTest(script.name):
+                self.assertNotRegex(
+                    script.read_text(encoding="utf-8"),
+                    r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function",
+                )
+
+    def test_every_navigation_page_has_an_icon(self):
+        import re
+        from dashboard.server import ACTIONS
+
+        script = (self.ROOT / "app.js").read_text(encoding="utf-8")
+        icons = set(re.findall(r'^  "([^"]+)": \[\[', script, re.M))
+        tools = re.search(r"^const tools = (\[[^\]]*\]);", script, re.M).group(1)
+        pages = {"Overview", *json.loads(tools), *ACTIONS}
+        self.assertEqual(pages - icons, set())

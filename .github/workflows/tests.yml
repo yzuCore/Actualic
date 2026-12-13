@@ -1,0 +1,52 @@
+name: Regression tests
+
+on:
+  pull_request:
+    branches: [main, development]
+  push:
+    branches: [main, development]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - name: Install dependencies
+        run: python -m pip install -r config/requirements.txt -r config/requirements-music.txt
+      - name: Run regression tests
+        run: python -B -m unittest discover -s tests -t .
+      - name: Check dashboard JavaScript
+        # xargs exits non-zero if any single check fails; find -exec ... \; would not.
+        run: find dashboard -type f -name '*.js' -print0 | xargs -0 -n1 node --check
+
+  control-centre:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - name: Install console dependencies
+        run: python -m pip install -r config/requirements.txt -r config/requirements-console.txt
+      - name: Run control centre tests
+        run: python -B -m unittest tests.test_control_centre tests.test_control_shell

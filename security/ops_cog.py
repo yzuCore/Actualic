@@ -1,0 +1,745 @@
+"""Discord commands, member verification and bounded event automation."""
+
+from collections import OrderedDict
+from datetime import datetime, timezone
+import asyncio
+import json
+import logging
+import os
+import sqlite3
+from time import monotonic
+from urllib.parse import urlsplit
+
+import aiohttp
+import discord
+from discord.ext import commands, tasks
+
+from core import theme
+from core.command_ui import PagesView, UsageError, card, field, safe
+from core.command_input import MemberReference
+from security.operations import PRIVATE_ACTIONS, RECORDS, Operations
+from security.ops_policy import MODULES, automation_matches, automation_rule_id, snowflake
+from security.staff_commands import PRIVATE_TITLES
+from security.scam_links import ScamLinkStore, links
+from security.threat_feed import ThreatFeed
+
+LOG = logging.getLogger(__name__)
+FEED_SOURCE = "feed:openphish"
+SCAM_RECENT_LIMIT = 4096
+SCAM_RECENT_SECONDS = 60
+
+
+class StaffRecordPages(PagesView):
+    def __init__(self, ctx, service, action, pages):
+        super().__init__(ctx, pages)
+        self.service = service
+        self.scope = RECORDS[action][0]
+
+    async def interaction_check(self, interaction):
+        if not await super().interaction_check(interaction):
+            return False
+        guild = self.ctx.bot.get_guild(self.ctx.guild.id)
+        member = guild.get_member(interaction.user.id) if guild else None
+        if not member or not self.service.allowed(guild, member, self.scope):
+            await interaction.response.send_message(
+                "Your access to these records changed.", ephemeral=True
+            )
+            return False
+        return True
+
+
+class StaffOperations(commands.Cog):
+    def __init__(self, bot, root):
+        self.bot = bot
+        self.ops = Operations(bot, root)
+        self.feed = ThreatFeed()
+        self.ops.feed = self.feed
+        self.links = ScamLinkStore(root)
+        self.ops.links = self.links
+        self.cooldowns = OrderedDict()
+        self.scam_recent = OrderedDict()
+        self.verifying = set()
+        self.edit_queue = asyncio.Queue(maxsize=64)
+        self.pending_edits = set()
+        self.edit_worker = None
+
+    async def cog_load(self):
+        await self.ops.store.start()
+        try:
+            await asyncio.to_thread(self.links.setup)
+            if os.getenv("ACTUALIC_OPENPHISH") == "1":
+                # The last good snapshot survives restarts; it still expires by age.
+                state, urls = await asyncio.to_thread(self.links.feed_snapshot, FEED_SOURCE)
+                if state and state[0] and urls:
+                    self.feed.entries = urls
+                    self.feed.fetched = datetime.fromtimestamp(state[0], timezone.utc)
+                    self.feed.attempted = datetime.fromtimestamp(state[1] or state[0], timezone.utc)
+                    self.feed.failed = bool(state[2])
+        except (OSError, sqlite3.Error):
+            LOG.warning("Scam link store could not be opened.")
+        self.bot.staff_ops = self.ops
+        self.feed_task.start()
+        self.retention_task.start()
+        self.edit_worker = asyncio.create_task(self.process_uncached_edits())
+
+    def cog_unload(self):
+        self.feed_task.cancel()
+        self.retention_task.cancel()
+        if self.edit_worker is not None:
+            self.edit_worker.cancel()
+
+    @tasks.loop(minutes=5)
+    async def feed_task(self):
+        if os.getenv("ACTUALIC_OPENPHISH") != "1" or not any(
+            record.get("scam", {}).get("enabled")
+            for record in self.ops.store.settings.values()
+        ):
+            return
+        now = datetime.now(timezone.utc)
+        if not self.feed.refresh_due(now):
+            return
+        self.feed.attempted = now
+        try:
+            async with aiohttp.ClientSession(
+                timeout=aiohttp.ClientTimeout(total=15)
+            ) as http:
+                await self.feed.refresh(http)
+            self.feed.failed = False
+        except (aiohttp.ClientError, TimeoutError, ValueError):
+            self.feed.failed = True
+            LOG.warning("Phishing feed refresh failed.")
+            try:
+                await asyncio.to_thread(self.links.record_failure, FEED_SOURCE, int(now.timestamp()))
+            except (OSError, sqlite3.Error):
+                pass
+            return
+        try:
+            await asyncio.to_thread(self.links.replace_feed, FEED_SOURCE, self.feed.entries,
+                                    int(self.feed.fetched.timestamp()))
+        except (OSError, sqlite3.Error):
+            LOG.warning("Phishing feed snapshot could not be saved; the in-memory copy is still used.")
+
+    @tasks.loop(hours=6)
+    async def retention_task(self):
+        try:
+            await self.ops.store.sweep()
+            if self.bot.is_ready():
+                await self.clean_departed()
+                protection = getattr(self.bot, "protection", None)
+                if protection:
+                    for guild in self.bot.guilds:
+                        try:
+                            await protection.quarantine.prune_releases(guild.id)
+                        except OSError:
+                            LOG.warning(
+                                "Completed quarantine history could not be pruned."
+                            )
+        except OSError:
+            LOG.warning("Staff records retention could not run.")
+
+    def reserve(self, key, seconds):
+        now = monotonic()
+        if self.cooldowns.get(key, 0) > now:
+            return False
+        if len(self.cooldowns) >= 4096:
+            self.cooldowns = OrderedDict(
+                (k, v) for k, v in self.cooldowns.items() if v > now
+            )
+            if len(self.cooldowns) >= 4096:
+                return False
+        self.cooldowns[key] = now + seconds
+        return True
+
+    def first_scam_match(self, key):
+        now = monotonic()
+        while self.scam_recent:
+            oldest, expires = next(iter(self.scam_recent.items()))
+            if expires > now:
+                break
+            del self.scam_recent[oldest]
+        if key in self.scam_recent:
+            return False
+        if len(self.scam_recent) >= SCAM_RECENT_LIMIT:
+            self.scam_recent.popitem(last=False)
+        self.scam_recent[key] = now + SCAM_RECENT_SECONDS
+        return True
+
+    async def scan(self, message):
+        guild = message.guild
+        if not guild or message.author.bot or message.webhook_id:
+            return False
+        cfg = self.ops.config(guild).get("scam", {})
+        if not cfg.get("enabled"):
+            return False
+        host, source = None, "feed"
+        store = vars(self).get("links")
+        if os.getenv("ACTUALIC_OPENPHISH") == "1":
+            host = self.feed.match(
+                message.content, cfg.get("trusted", ()), datetime.now(timezone.utc)
+            )
+            if host and store is not None and guild.id in store.allowing:
+                trusted = set(cfg.get("trusted", ()))
+                matched = [url for url in links(message.content)
+                           if url in self.feed.entries and urlsplit(url).hostname not in trusted]
+                try:
+                    allowed = await asyncio.to_thread(
+                        lambda: {url for url in matched if store.allowlisted(guild.id, url)})
+                    remaining = [url for url in matched if url not in allowed]
+                    host = urlsplit(remaining[0]).hostname if remaining else None
+                except (OSError, sqlite3.Error):
+                    pass
+        if not host and store is not None and guild.id in store.guilds:
+            found = links(message.content)
+            try:
+                hit = await asyncio.to_thread(store.match, guild.id, found)
+            except (OSError, sqlite3.Error):
+                hit = None
+            if hit and hit["host"] not in cfg.get("trusted", ()):
+                host, source = hit["host"], "reviewed " + hit["kind"]
+        if not host or not self.first_scam_match((guild.id, message.id)):
+            return False
+        deleted = False
+        punish = cfg.get("punish", "alert")
+        if (
+            # Reviewed links only alert, unless the server opted into punishments.
+            (source == "feed" or punish != "alert")
+            and cfg.get("mode", "alert") == "delete"
+            and message.channel.permissions_for(guild.me).manage_messages
+        ):
+            try:
+                await message.delete()
+                deleted = True
+            except discord.HTTPException:
+                LOG.warning("Scam message deletion failed.")
+        outcome = "Alert only"
+        if punish != "alert" and self.reserve(("scam-punish", guild.id, message.author.id), 300):
+            from security.auto_actions import punish as apply_punishment
+
+            outcome = await apply_punishment(
+                self.bot, guild, message.author.id, punish,
+                f"Scam link ({source}) for {host} in channel {message.channel.id}",
+                seconds=cfg.get("punish_seconds", 86400), source="scam",
+                channel=message.channel, label="Scam link",
+                still_authorized=lambda: self.ops.config(guild).get("scam", {}).get("punish") == punish,
+            )
+        context = {
+            "host": host,
+            "source": source,
+            "channel": str(message.channel.id),
+            "message": str(message.id),
+            "deleted": deleted,
+            "punishment": outcome,
+        }
+        await self.ops.incident(
+            guild, "Phishing feed match" if source == "feed" else "Reviewed scam link",
+            subject=message.author.id, context=context
+        )
+        await self.ops.optional_record(
+            guild,
+            "audit",
+            subject=message.author.id,
+            details={"event": "scam", **context},
+        )
+        if self.reserve((guild.id, "scam", message.author.id), 30) and self.reserve(
+            (guild.id, "scam-alert"), 3
+        ):
+            try:
+                channel = self.ops.private(
+                    guild, guild.get_channel(int(cfg["channel"]))
+                )
+                from core.application_emojis import icon
+
+                mark = icon("security_panic")
+                embed = card(
+                    (f"{mark} " if mark else "") + "Potential scam link",
+                    (f"Exact match from the phishing feed for `{host}`." if source == "feed" else
+                     f"Matches a link your moderators reviewed ({source.split()[-1]}): `{host}`."),
+                    colour=theme.SECURITY,
+                )
+                embed.timestamp = None
+                field(embed, "Member", f"<@{message.author.id}>\n`{message.author.id}`")
+                field(embed, "Channel", f"<#{message.channel.id}>")
+                field(embed, "Message", "Removed" if deleted else
+                      f"[Jump to message](https://discord.com/channels/{guild.id}/{message.channel.id}/{message.id})")
+                field(embed, "Action", outcome, inline=False)
+                embed.set_footer(text="Actualic never opens reported links")
+                await channel.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+            except (discord.HTTPException, UsageError):
+                LOG.warning("Scam alert delivery failed.")
+        return deleted
+
+    @commands.Cog.listener()
+    async def on_message_edit(self, before, after):
+        if before.content != after.content and not self.bot.feature_state.data.get(
+            "maintenance"
+        ):
+            await self.scan(after)
+
+    @commands.Cog.listener()
+    async def on_raw_message_edit(self, payload):
+        if (
+            payload.cached_message is not None
+            or not payload.guild_id
+            or self.bot.feature_state.data.get("maintenance")
+        ):
+            return
+        guild = self.bot.get_guild(payload.guild_id)
+        if guild is None or os.getenv("ACTUALIC_OPENPHISH") != "1":
+            return
+        cfg = self.ops.config(guild).get("scam", {})
+        content = payload.data.get("content")
+        if not cfg.get("enabled") or not isinstance(content, str):
+            return
+        if not self.feed.match(
+            content, cfg.get("trusted", ()), datetime.now(timezone.utc)
+        ):
+            return
+        key = (guild.id, payload.channel_id, payload.message_id)
+        if key in self.pending_edits:
+            return
+        try:
+            self.edit_queue.put_nowait(key)
+        except asyncio.QueueFull:
+            if self.reserve(("edit-overflow",), 60):
+                LOG.warning("Uncached phishing edit queue is full.")
+        else:
+            self.pending_edits.add(key)
+
+    async def process_uncached_edits(self):
+        while True:
+            await self.process_uncached_edit()
+            await asyncio.sleep(1)
+
+    async def process_uncached_edit(self):
+        key = await self.edit_queue.get()
+        try:
+            guild_id, channel_id, message_id = key
+            guild = self.bot.get_guild(guild_id)
+            if (
+                not guild
+                or self.bot.feature_state.data.get("maintenance")
+                or not self.ops.enabled(guild, "scam")
+                or os.getenv("ACTUALIC_OPENPHISH") != "1"
+                or not self.feed.ready(datetime.now(timezone.utc))
+            ):
+                return
+            channel = guild.get_channel_or_thread(channel_id)
+            if channel is None:
+                return
+            message = await channel.fetch_message(message_id)
+            await self.scan(message)
+        except (discord.HTTPException, OSError, RuntimeError):
+            LOG.debug("Could not inspect a queued phishing edit.")
+        finally:
+            self.pending_edits.discard(key)
+            self.edit_queue.task_done()
+
+    @commands.Cog.listener("on_ready")
+    async def clean_departed(self):
+        try:
+            await self.ops.clean_departed({guild.id for guild in self.bot.guilds})
+        except OSError:
+            LOG.warning("Staff settings reconciliation failed.")
+
+    @commands.Cog.listener()
+    async def on_guild_join(self, guild):
+        async with self.ops.configure_lock:
+            if guild.id not in self.ops.pending_cleanup:
+                self.ops.departed.discard(guild.id)
+
+    @commands.Cog.listener()
+    async def on_guild_remove(self, guild):
+        try:
+            await self.ops.leave(guild)
+        except OSError:
+            LOG.warning("Staff settings cleanup failed.")
+
+    async def automate(self, guild, actor, trigger, content="", channel=None):
+        if (
+            actor.bot
+            or not self.ops.enabled(guild, "automation")
+            or self.bot.feature_state.data.get("maintenance")
+        ):
+            return False
+        rules = self.ops.config(guild)["automation"].get("rules", [])
+        for rule in rules:
+            rule_id = automation_rule_id(rule)
+            if not automation_matches(
+                rule, trigger, content, (datetime.now(timezone.utc) - actor.created_at).days
+            ):
+                continue
+            action = rule["action"]
+            target = (
+                channel
+                if action == "reply"
+                else guild.get_channel(int(rule["channel"]))
+            )
+            if not isinstance(target, discord.TextChannel):
+                continue
+            try:
+                if action == "alert":
+                    self.ops.private(guild, target)
+                perms = target.permissions_for(guild.me)
+                if not (perms.view_channel and perms.send_messages):
+                    continue
+                # Never bridge user activity from a private source to a different public channel.
+                if trigger != "join" and action == "send" and target != channel:
+                    continue
+                if not self.reserve((guild.id, "rule", rule_id), rule["cooldown"]):
+                    return trigger == "command"
+                if not self.reserve((guild.id, "automation"), 2):
+                    return trigger == "command"
+                await target.send(
+                    rule["text"], allowed_mentions=discord.AllowedMentions.none()
+                )
+                await self.ops.optional_record(
+                    guild,
+                    "audit",
+                    subject=actor.id,
+                    details={"event": "automation", "rule": rule_id},
+                )
+                return True
+            except (discord.HTTPException, UsageError):
+                LOG.warning("Automation action could not be delivered.")
+        return False
+
+    async def custom_message(self, message, ctx):
+        if not message.guild or message.webhook_id or ctx.command:
+            return False
+        if ctx.prefix:
+            return await self.automate(
+                message.guild,
+                message.author,
+                "command",
+                (ctx.invoked_with or "").casefold(),
+                message.channel,
+            )
+        return await self.automate(
+            message.guild, message.author, "keyword", message.content, message.channel
+        )
+
+    async def verification_log(self, member, cfg, outcome):
+        await self.ops.optional_record(
+            member.guild, "verification", subject=member.id, details={"event": outcome}
+        )
+        if cfg.get("channel") and self.reserve((member.guild.id, "verification"), 5):
+            try:
+                channel = self.ops.private(
+                    member.guild, member.guild.get_channel(int(cfg["channel"]))
+                )
+                await channel.send(
+                    embed=card(
+                        "Member verification", f"Member `{member.id}` · {outcome}"
+                    ),
+                    allowed_mentions=discord.AllowedMentions.none(),
+                )
+            except (discord.HTTPException, UsageError):
+                LOG.warning("Verification log delivery failed.")
+
+    @commands.Cog.listener()
+    async def on_member_join(self, member):
+        if member.bot or self.bot.feature_state.data.get("maintenance"):
+            return
+        guild = member.guild
+        cfg = self.ops.config(guild).get("verification", {})
+        if cfg.get("enabled"):
+            young = (discord.utils.utcnow() - member.created_at).days < cfg.get(
+                "min_days", 0
+            )
+            await self.verification_log(
+                member, cfg, "eligible" if not young else "below minimum age"
+            )
+        await self.automate(guild, member, "join")
+
+    @commands.command(
+        help="Verify your account age and receive the server verification role."
+    )
+    @commands.guild_only()
+    @commands.cooldown(2, 30, commands.BucketType.user)
+    async def verify(self, ctx):
+        cfg = self.ops.config(ctx.guild).get("verification", {})
+        if not cfg.get("enabled"):
+            raise UsageError("Verification is disabled.")
+        if cfg.get("method") == "web":
+            await self.web_verify(ctx)
+            return
+        # Validate the role again. Discord role and channel permissions can change.
+        owner = ctx.guild.owner
+        if not owner:
+            raise UsageError("The server owner must be available in the member cache.")
+        role = self.ops.role(ctx.guild, owner, int(cfg["role"]), verification=True)
+        if not ctx.guild.me.guild_permissions.manage_roles:
+            raise UsageError("Actualic needs Manage Roles to verify members.")
+        if role in ctx.author.roles:
+            await ctx.send("You are already verified.")
+            return
+        if self.bot.protection.quarantine.active(ctx.guild.id, ctx.author.id):
+            raise UsageError("A quarantined member cannot verify.")
+        key = (ctx.guild.id, ctx.author.id)
+        if key in self.verifying:
+            raise UsageError("Verification is already in progress.")
+        self.verifying.add(key)
+        try:
+            if (discord.utils.utcnow() - ctx.author.created_at).days < cfg.get(
+                "min_days", 0
+            ):
+                await self.verification_log(ctx.author, cfg, "age declined")
+                raise UsageError(
+                    f"This server requires an account at least {cfg['min_days']} days old."
+                )
+            await ctx.author.add_roles(*self.ops.verification_roles(ctx.guild, role, cfg),
+                                       reason="Actualic account-age verification")
+            await self.verification_log(ctx.author, cfg, "verified")
+        finally:
+            self.verifying.discard(key)
+        await ctx.send(
+            embed=card(
+                "Verified",
+                "You passed this server's account-age check.",
+                ctx=ctx,
+                colour=theme.SUCCESS,
+            )
+        )
+
+    async def web_verify(self, ctx):
+        """The link is private, so it goes by DM rather than into the channel."""
+        cog = self.bot.get_cog("WebVerification")
+        if cog is None:
+            raise UsageError("Website verification isn't available right now.")
+        role = await cog.checked_role(ctx.guild, ctx.author)
+        if role in ctx.author.roles:
+            await ctx.send("You are already verified.")
+            return
+        link = cog.start(ctx.guild, ctx.author)
+        view = discord.ui.View()
+        view.add_item(discord.ui.Button(label="Open verify.actualic.net", url=link))
+        try:
+            await ctx.author.send(f"Your verification link for {ctx.guild.name}. It works once, for the next 10 minutes.",
+                                  view=view)
+        except discord.Forbidden:
+            raise UsageError("Turn on DMs from this server, or use the Verify button in the gate channel.") from None
+        await ctx.send("Sent you a verification link by DM.")
+
+    @commands.command(
+        help="DM Actualic with appeal SERVER_ID REASON to appeal your own active ban."
+    )
+    @commands.dm_only()
+    @commands.cooldown(2, 60, commands.BucketType.user)
+    async def appeal(self, ctx, guild_id: int, *, reason: str):
+        guild = self.bot.get_guild(guild_id)
+        if not guild or guild.unavailable:
+            raise UsageError("That server is unavailable.")
+        try:
+            number = await self.ops.submit_appeal(guild, ctx.author, reason)
+        except ValueError as exc:
+            raise UsageError(str(exc)) from None
+        try:
+            channel = self.ops.private(
+                guild,
+                guild.get_channel(int(self.ops.config(guild)["appeals"]["channel"])),
+            )
+            await channel.send(
+                embed=card(
+                    "Ban appeal submitted",
+                    f"Appeal #{number} is ready for administrator review.",
+                ),
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
+        except (discord.HTTPException, UsageError):
+            LOG.warning("Appeal notification delivery failed.")
+        await ctx.send(f"Appeal #{number} was recorded for review.")
+
+    @commands.command(
+        help="DM Actualic with appealstatus SERVER_ID to check your latest appeal."
+    )
+    @commands.dm_only()
+    @commands.cooldown(4, 60, commands.BucketType.user)
+    async def appealstatus(self, ctx, guild_id: int):
+        guild = self.bot.get_guild(guild_id)
+        if guild is None or guild.unavailable:
+            raise UsageError("That server is unavailable.")
+        status = await self.ops.appeal_status(guild, ctx.author.id)
+        await ctx.send(status)
+
+    @commands.command(
+        name="ops",
+        help="Staff operations. Use without arguments for setup and examples.",
+    )
+    @commands.guild_only()
+    @commands.cooldown(4, 15, commands.BucketType.member)
+    async def operations_command(self, ctx, action: str = "", *, args: str = ""):
+        action = action.casefold()
+        if not action:
+            p = ctx.clean_prefix
+            embed = card(
+                "Staff operations",
+                "Choose a workflow below. Private records are delivered by DM.",
+                ctx=ctx,
+            )
+            field(
+                embed,
+                "Configuration",
+                f"`{p}staff` · `{p}scam` · `{p}verification` · `{p}automation` · `{p}appeals`\n`{p}ops feed` checks phishing feed health.",
+                inline=False,
+            )
+            field(
+                embed,
+                "Staff management",
+                f"`{p}ops note <member> <text>` · `{p}ops infraction <member> <text>`\n`{p}ops leaderboard`",
+                inline=False,
+            )
+            field(
+                embed,
+                "Reviews and history",
+                f"`{p}ops review <id> <approve|deny> <reason>`\n`{p}ops <staff|appeals|incidents|verification|audit>`",
+                inline=False,
+            )
+            field(
+                embed,
+                "Data and modules",
+                f"`{p}staff purge <member ID> DELETE` · " + ", ".join(MODULES),
+                inline=False,
+            )
+            await ctx.send(embed=embed)
+            return
+        await self.send_result(ctx, action, args)
+
+    async def send_result(self, ctx, action, args=""):
+        actor = ctx.author
+        try:
+            result = await self.perform(ctx, action, args)
+        except (ValueError, TypeError, KeyError) as exc:
+            raise UsageError(
+                str(exc)
+                if isinstance(exc, ValueError)
+                else "Check the argument format."
+            ) from None
+        if isinstance(result, list) and action in RECORDS:
+            guild = self.bot.get_guild(ctx.guild.id)
+            member = guild.get_member(actor.id) if guild else None
+            if not member or not self.ops.allowed(guild, member, RECORDS[action][0]):
+                raise UsageError("Your access to these records changed.")
+            pages = [
+                card(
+                    PRIVATE_TITLES.get(action, "Staff records"),
+                    "\n\n".join(result[i : i + 5]),
+                )
+                for i in range(0, len(result), 5)
+            ] or [card(PRIVATE_TITLES.get(action, "Staff records"), "No records yet.")]
+            view = (
+                StaffRecordPages(ctx, self.ops, action, pages)
+                if len(pages) > 1
+                else None
+            )
+            try:
+                sent = await actor.send(
+                    embed=view.embed() if view else pages[0],
+                    view=view,
+                    allowed_mentions=discord.AllowedMentions.none(),
+                )
+            except discord.HTTPException:
+                raise UsageError(
+                    "Enable server DMs to receive private staff records."
+                ) from None
+            if view:
+                view.message = sent
+            await ctx.send("The private records were sent by DM.", delete_after=10)
+            return
+        if action in PRIVATE_ACTIONS or action == "leaderboard":
+            try:
+                await actor.send(
+                    embed=card(
+                        PRIVATE_TITLES.get(action, "Staff operations"),
+                        result,
+                        colour=theme.PRIMARY,
+                    ),
+                    allowed_mentions=discord.AllowedMentions.none(),
+                )
+            except discord.HTTPException:
+                if action in {"note", "infraction", "review"}:
+                    await ctx.send(
+                        "Saved. I couldn’t send the private receipt by DM. Enable server DMs before viewing it."
+                    )
+                    return
+                raise UsageError(
+                    "Enable DMs from this server to receive private staff results."
+                ) from None
+            await ctx.send("The private result was sent by DM.", delete_after=10)
+        else:
+            await ctx.send(embed=card("Staff operations", result, ctx=ctx))
+
+    async def perform(self, ctx, action, args):
+        guild, actor = ctx.guild, ctx.author
+        if action == "feed":
+            if not self.ops.allowed(guild, actor, "scam"):
+                raise UsageError("You lack the scam settings permission.")
+            health = self.feed.health(
+                datetime.now(timezone.utc), os.getenv("ACTUALIC_OPENPHISH") == "1",
+                guild_enabled=bool(self.ops.config(guild).get("scam", {}).get("enabled")),
+            )
+            return (
+                f"OpenPhish Community Feed · {health['status'].title()}\n"
+                f"{health['reason']}\n"
+                f"Last success: {health['last_success'] or 'Never'}\n"
+                f"Last attempt: {health['last_attempt'] or 'Never'}"
+                + (" · failed" if health["last_attempt_failed"] else "")
+                + f"\nRun `{ctx.clean_prefix}scam test` for a local simulation."
+            )
+        if action in ("config", "retention"):
+            section, _, value = (
+                args.partition(" ") if action == "config" else ("retention", "", args)
+            )
+            await self.ops.configure(guild, actor, section, json.loads(value))
+            return "Settings saved."
+        if action in ("note", "infraction", "review"):
+            self.ops.private(guild, ctx.channel)
+            if action == "review":
+                number, decision, reason = args.split(maxsplit=2)
+                await self.ops.review(guild, actor, snowflake(number), decision, reason)
+                return "Review recorded. For an approved appeal, use the existing unban command after checking the current ban."
+            from discord.ext.commands.view import StringView
+
+            arguments = StringView(args)
+            arguments.skip_ws()
+            member = arguments.get_quoted_word()
+            text = arguments.read_rest().strip()
+            if not member or not text:
+                raise UsageError("Provide a member and the record text.")
+            target = await MemberReference().convert(ctx, member)
+            number = await self.ops.staff_action(guild, actor, action, target, text)
+            return f"Private staff record #{number} saved."
+        if action in ("staff", "appeals", "incidents", "verification", "audit"):
+            rows = await self.ops.list_records(guild, actor, action)
+            return [
+                f"**#{row['id']} · {row['kind'].replace('_',' ').title()}** · <t:{row['created']}:d>\n"
+                + " · ".join(
+                    part
+                    for part in (
+                        f"Member <@{row['subject']}>" if row["subject"] else "",
+                        f"By <@{row['actor']}>" if row["actor"] else "",
+                    )
+                    if part
+                )
+                + "\n"
+                + " · ".join(
+                    f"**{safe(key.replace('_',' ').title(),30)}** {safe(value,140)}"
+                    for key, value in list(row["details"].items())[:6]
+                )[:240]
+                for row in rows
+            ]
+        if action == "leaderboard":
+            return (
+                "\n".join(
+                    f"{safe(member.display_name, 70) if (member := guild.get_member(int(actor_id))) else 'Former or unavailable member'} · {count} actions ({cases} moderation cases)"
+                    for actor_id, count, cases in await self.ops.stats(
+                        guild, actor
+                    )
+                )
+                or "No recorded activity."
+            )
+        if action == "purge":
+            subject, _, confirmation = args.strip().partition(" ")
+            if confirmation.strip().casefold() != "delete":
+                raise UsageError("Type DELETE after the member ID to confirm removal.")
+            return f"Deleted {await self.ops.purge(guild, actor, snowflake(subject))} staff-operation records."
+        raise UsageError("Run the ops command without arguments for the command guide.")

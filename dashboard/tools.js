@@ -1,0 +1,768 @@
+"use strict";
+
+function addTools() {
+  const section = el("tool-panels");
+  const base = () => "/api/tools/" + el("server").value + "?page=";
+  let revision = 0;
+  const current = (gid, version) => gid === el("workspace").dataset.guild && version === revision;
+  function show(result) { note(result.message); }
+  function error(err) { note(err.message); }
+  const status = el("player-state");
+  let latest = null, readAt = 0, busy = false, writing = false, queueKey = "";
+
+  async function player() {
+    if (!el("workspace").dataset.guild || page !== "Music" || sessionExpired || document.hidden || busy) return;
+    const gid = el("server").value, version = revision;
+    busy = true;
+    try {
+      const result = await api(base() + "player");
+      if (!current(gid, version)) return;
+      latest = result.player;
+      readAt = performance.now();
+      el("player-title").textContent = latest
+        ? latest.title + (latest.artist ? " · " + latest.artist : "")
+        : "Nothing is playing";
+      paintPlayer();
+      drawQueue();
+    } catch (_) {
+      if (current(gid, version)) {
+        latest = null;
+        el("player-title").textContent = "Player unavailable. Retrying…";
+        paintPlayer();
+        drawQueue();
+      }
+    } finally { busy = false; }
+  }
+  async function playback(op, index) {
+    if (!latest?.controls || writing) return;
+    const gid = el("workspace").dataset.guild, version = revision;
+    writing = true;
+    try {
+      const result = await api(base() + "player", {op, index, revision: latest.revision});
+      if (current(gid, version)) note(result.message);
+    } catch (err) {
+      if (current(gid, version)) note(err.message);
+    } finally {
+      writing = false;
+      player();
+    }
+  }
+  function drawQueue() {
+    el("player-controls").hidden = !latest?.controls;
+    el("player-toggle").textContent = latest?.paused ? "Resume" : "Pause";
+    el("player-hint").textContent = latest && !latest.controls
+      ? "Join Actualic’s voice channel with DJ access to change playback." : "";
+    const key = JSON.stringify([latest?.revision, latest?.controls, latest?.queue]);
+    if (key === queueKey) return;
+    queueKey = key;
+    const rows = latest?.queue || [];
+    el("player-queue").replaceChildren(...rows.map((track, index) => {
+      const li = document.createElement("li");
+      li.textContent = [track.title, track.artist].filter(Boolean).join(" · ");
+      if (latest.controls) {
+        for (const [op, label] of [["up", "Move up"], ["remove", "Remove"]]) {
+          if (op === "up" && index === 0) continue;
+          const button = document.createElement("button");
+          button.type = "button";
+          button.textContent = label;
+          button.setAttribute("aria-label", label + " " + track.title);
+          button.onclick = () => playback(op, index);
+          li.append(button);
+        }
+      }
+      return li;
+    }));
+    if (!rows.length) {
+      const item = document.createElement("li");
+      item.textContent = "Queue is empty.";
+      el("player-queue").append(item);
+    }
+  }
+  el("player-toggle").onclick = () => playback("toggle");
+  el("player-skip").onclick = () => playback("skip");
+  function clock(ms) {
+    const seconds = Math.floor(Math.max(0, ms) / 1000);
+    return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+  }
+  function paintPlayer() {
+    const progress = el("player-position");
+    progress.hidden = !latest?.duration;
+    if (!latest) { status.textContent = ""; return; }
+    const position = latest.position + (latest.paused ? 0 : performance.now() - readAt);
+    if (latest.duration) {
+      progress.max = latest.duration;
+      progress.value = Math.min(position, latest.duration);
+    }
+    status.textContent = (latest.duration
+      ? clock(progress.value) + " / " + clock(latest.duration) : "Live")
+      + (latest.paused ? " · Paused" : "") + " · " + latest.queued + " queued";
+  }
+
+  el("studio-form").inert = true;
+  let templates = {}, events = [], studioGuild = "";
+  let studioEdited = false, timelineBusy = false, timelineKey = "", profileRequest = 0;
+  const drafts = new Map();
+  const draftKey = () => studioGuild + "/" + kind.value;
+  function stashDraft() {
+    if (!studioGuild || !studioEdited) return;
+    drafts.set(draftKey(), Object.fromEntries([...ids, "colour", "channel"].map(key => [key, field(key).value])));
+  }
+  const kind = el("studio-kind");
+  const ids = ["title", "text", "footer", "thumbnail", "image", "button", "link", "layout"];
+  const field = key => el("studio-" + key);
+  function populate() {
+    const old = templates[kind.value] || {};
+    for (const name of ids) field(name).value = old.studio?.[name] ?? (name === "text" ? old.text || "" : name === "layout" ? "embed" : "");
+    field("colour").value = "#" + (old.studio?.colour ?? 0x2BBBAd).toString(16).padStart(6, "0");
+    field("channel").value = String(old.channel || "");
+    const draft = drafts.get(draftKey());
+    studioEdited = Boolean(draft);
+    if (draft) for (const [key,value] of Object.entries(draft)) field(key).value = value;
+    preview();
+  }
+  function preview() {
+    const box = el("studio-preview");
+    const sample = { user: "Example member", server: data?.name ?? "Your server", count: data?.members ?? 0 };
+    const formatted = key => field(key).value.replace(/\{(user|server|count)\}/g, (_, name) => sample[name]);
+    const title = document.createElement("strong"), body = document.createElement("p"), footer = document.createElement("small");
+    title.textContent = formatted("title");
+    body.textContent = formatted("text") || "Enter a message to see it here.";
+    footer.textContent = formatted("footer");
+    const colour = field("colour").value;
+    box.replaceChildren(title, body, footer);
+    box.style.borderLeftColor = colour;
+    box.dataset.layout = field("layout").value;
+    box.dataset.mobile = field("mobile").checked ? "true" : "false";
+    el("studio-colour-preview").textContent = colour.toUpperCase();
+    for (const name of ["thumbnail", "image"]) {
+      try {
+        const url = new URL(field(name).value);
+        if (url.protocol !== "https:" || !["cdn.discordapp.com", "media.discordapp.net"].includes(url.hostname) || url.username || url.password) continue;
+        const img = document.createElement("img");
+        img.className = "studio-" + name;
+        img.alt = name === "thumbnail" ? "Thumbnail preview" : "Image preview";
+        img.referrerPolicy = "no-referrer";
+        img.src = url.href;
+        if (name === "thumbnail") box.prepend(img);
+        else box.append(img);
+      } catch (_) { /* Optional URL. */ }
+    }
+    if (field("button").value) {
+      const button = document.createElement("button");
+      button.disabled = true;
+      button.type = "button";
+      button.textContent = field("button").value;
+      box.append(button);
+    }
+  }
+  async function loadStudio() {
+    const gid = el("workspace").dataset.guild, version = revision;
+    if (!gid || studioEdited && studioGuild === gid) return;
+    const result = await api(base() + "studio");
+    if (!current(gid, version) || studioEdited && studioGuild === gid) return;
+    studioGuild = gid;
+    el("studio-form").inert = false;
+    templates = result.templates;
+    options("studio-channel", [["", "Choose a channel"], ...data.channels.map(c => [c.id, "#" + c.name])]);
+    populate();
+  }
+  kind.onchange = populate;
+  el("studio-form").oninput = event => {
+    if (event.target !== kind && event.target !== field("mobile")) {
+      studioEdited = true;
+      stashDraft();
+    }
+    preview();
+  };
+  el("studio-form").onsubmit = async event => {
+    event.preventDefault();
+    const mode = event.submitter?.value || "save";
+    const gid = studioGuild, version = revision;
+    if (!studioGuild || studioGuild !== el("workspace").dataset.guild) return;
+    if (mode === "publish" && !confirm("Post this announcement to the selected channel?")) return;
+    const submittedKind = kind.value, submittedChannel = field("channel").value;
+    const values = Object.fromEntries(ids.map(name => [name, field(name).value]));
+    values.colour = Number.parseInt(field("colour").value.slice(1), 16);
+    try {
+      const result = await api(base() + "studio", { mode, kind: kind.value, channel: field("channel").value,
+        template: values, expected: templates[kind.value] || {}, confirm: mode === "publish" ? "PUBLISH" : "" });
+      if (!current(gid, version)) return;
+      show(result);
+      if (mode === "save" && kind.value === submittedKind &&
+          JSON.stringify(values) === JSON.stringify({ ...Object.fromEntries(ids.map(name => [name, field(name).value])),
+            colour: Number.parseInt(field("colour").value.slice(1),16) }) && submittedChannel === field("channel").value) {
+        drafts.delete(draftKey());
+        studioEdited = false;
+        await loadStudio();
+      }
+    } catch (err) { if (current(gid, version)) error(err); }
+  };
+  async function openProfile(reference) {
+    const gid = el("workspace").dataset.guild, version = revision, request = ++profileRequest;
+    if (!gid) return;
+    el("passport-edit").hidden = true;
+    try {
+      const result = await api(base() + "profile&member=" + encodeURIComponent(reference));
+      if (!current(gid, version) || request !== profileRequest) return;
+      const box = document.createElement("section"), banner = document.createElement("div");
+      const body = document.createElement("div"), avatar = document.createElement("img"), name = document.createElement("h3");
+      const p = result.profile || {};
+      box.className = "passport-card"; banner.className = "passport-banner"; body.className = "passport-body";
+      if (Number.isInteger(p.colour)) banner.style.backgroundColor = "#" + p.colour.toString(16).padStart(6,"0");
+      if (p.banner) {
+        const image = document.createElement("img");
+        image.src = p.banner; image.alt = ""; image.referrerPolicy = "no-referrer";
+        banner.append(image);
+      }
+      avatar.width = avatar.height = 74; avatar.src = result.avatar; avatar.alt = "";
+      name.textContent = result.name;
+      body.append(avatar,name);
+      for (const text of [result.badges, p.bio, result.joined && "Joined " + new Date(result.joined).toLocaleDateString(),
+        [p.artist,p.album].filter(Boolean).join(" · "), result.scrobbles == null ? "" : result.scrobbles.toLocaleString() + " Last.fm scrobbles"]) {
+        if (!text) continue;
+        const line = document.createElement("p"); line.textContent = text; body.append(line);
+      }
+      if (Number.isInteger(result.xp)) {
+        const label = document.createElement("p"), progress = document.createElement("progress");
+        label.textContent = "Level " + Math.floor(result.xp/100) + " · " + result.xp.toLocaleString() + " XP";
+        progress.max = 100; progress.value = result.xp % 100; progress.setAttribute("aria-label","Progress to next level");
+        body.append(label,progress);
+      }
+      box.append(banner,body); el("passport-result").replaceChildren(box);
+      if (result.own) {
+        el("passport-bio").value = p.bio || "";
+        el("passport-colour").value = "#" + (p.colour ?? 0xc4b0ff).toString(16).padStart(6,"0");
+        el("passport-banner").value = p.banner || "";
+        el("passport-private").checked = Boolean(p.private);
+        el("passport-lastfm").checked = Boolean(p.lastfm);
+        el("passport-edit").hidden = false;
+      }
+    } catch (err) { if (current(gid, version) && request === profileRequest) note(err.message); }
+  }
+  el("passport-self").onclick = () => openProfile("me");
+  el("passport-form").onsubmit = async event => {
+    event.preventDefault();
+    const gid = el("workspace").dataset.guild, version = revision, request = ++profileRequest;
+    try {
+      const result = await api(base() + "members&q=" + encodeURIComponent(el("passport-member").value));
+      if (!current(gid, version) || request !== profileRequest) return;
+      el("passport-matches").replaceChildren(...result.members.map(member => {
+        const button = document.createElement("button");
+        button.type = "button"; button.textContent = member.name;
+        button.onclick = () => openProfile(member.id);
+        return button;
+      }));
+      if (!result.members.length) el("passport-matches").textContent = "No matching members.";
+    } catch (err) { if (current(gid, version)) note(err.message); }
+  };
+  el("passport-edit").onsubmit = async event => {
+    event.preventDefault();
+    const gid = el("workspace").dataset.guild, version = revision, request = profileRequest;
+    const button = event.submitter;
+    button.disabled = true;
+    try {
+      const result = await api(base() + "profile", {
+        bio: el("passport-bio").value, colour: Number.parseInt(el("passport-colour").value.slice(1),16),
+        banner: el("passport-banner").value, private: el("passport-private").checked, lastfm: el("passport-lastfm").checked
+      });
+      if (current(gid, version) && request === profileRequest) { note(result.message); await openProfile("me"); }
+    } catch (err) { if (current(gid, version)) note(err.message); }
+    finally { button.disabled = false; }
+  };
+  el("sandbox-form").onsubmit = async event => {
+    event.preventDefault();
+    if (el("workspace").dataset.guild !== el("server").value) return;
+    const gid = el("workspace").dataset.guild, version = revision;
+    try {
+      const result = await api(base() + "sandbox", {text: el("sandbox-text").value, event: el("sandbox-type").value});
+      if (current(gid, version)) el("sandbox-result").textContent = result.message;
+    } catch (err) {
+      if (current(gid, version)) el("sandbox-result").textContent = err.message;
+    }
+  };
+  function drawTimeline() {
+    const term = el("timeline-search").value.trim().toLowerCase();
+    const type = el("timeline-type").value;
+    const date = el("timeline-date").value;
+    const rows = events.filter(event => (!type || event.kind === type)
+      && (!date || new Date(event.created * 1000).toISOString().slice(0, 10) === date)
+      && (!term || [event.actor, event.subject, event.actor_name, event.subject_name,
+        JSON.stringify(event.details)].join(" ").toLowerCase().includes(term)));
+    const list = el("timeline-results");
+    const opened = new Set([...list.querySelectorAll("details[open]")].map(row => row.dataset.record));
+    const scroll = list.scrollTop;
+    list.replaceChildren(...rows.map(event => {
+      const panel = document.createElement("details");
+      panel.dataset.record = JSON.stringify([event.kind,event.id,event.created,event.actor,event.subject,event.details.action]);
+      panel.open = opened.has(panel.dataset.record);
+      const heading = document.createElement("summary");
+      const description = document.createElement("dl");
+      heading.textContent = [
+        event.details.action || event.details.setting || event.details.title || event.kind,
+        event.actor_name || (event.actor && "Former or unavailable moderator"),
+        new Date(event.created * 1000).toLocaleString()
+      ].filter(Boolean).join(" · ");
+      for (const [key, value] of Object.entries({member: event.subject_name, ...event.details})) {
+        if (value == null || value === "") continue;
+        const label = document.createElement("dt"), text = document.createElement("dd");
+        label.textContent = key.replaceAll("_", " ");
+        text.textContent = typeof value === "object" ? JSON.stringify(value, null, 2) : String(value);
+        description.append(label, text);
+      }
+      panel.append(heading, description);
+      return panel;
+    }));
+    list.scrollTop = scroll;
+    el("timeline-count").textContent = rows.length ? rows.length + " matching events · Latest 100 loaded" : "No matching events.";
+  }
+  async function timeline() {
+    const gid = el("workspace").dataset.guild, version = revision;
+    if (!gid || page !== "Timeline" || document.hidden || timelineBusy || sessionExpired) return;
+    timelineBusy = true;
+    try {
+      const result = await api(base() + "timeline");
+      if (!current(gid, version)) return;
+      const key = JSON.stringify(result.records);
+      if (key !== timelineKey) {
+        timelineKey = key;
+        events = result.records;
+        drawTimeline();
+      }
+    } catch (failure) {
+      if (!current(gid, version)) return;
+      if (failure.status === 403) {
+        timelineKey = "";
+        events = [];
+        drawTimeline();
+      }
+      throw failure;
+    } finally { timelineBusy = false; }
+  }
+  for (const id of ["timeline-search", "timeline-type", "timeline-date"]) el(id).oninput = drawTimeline;
+  async function insights() {
+    const gid = el("workspace").dataset.guild, version = revision;
+    const result = await api(base() + "insights");
+    if (!current(gid, version)) return;
+    const wrap = result.wrapped;
+    const wrapped = el("wrapped-stats"), busiest = el("wrapped-busiest");
+    wrapped.replaceChildren();
+    busiest.textContent = "";
+    el("insights-wrapped").textContent = wrap?.awards
+      ? wrap.month + " · Month to date" : "No qualifying Levels activity this month.";
+    if (wrap?.awards) {
+      for (const [label, value] of [["Active members", wrap.members], ["XP awards", wrap.awards],
+          ["Active days", wrap.active_days], ["XP awards last month", wrap.previous]]) {
+        if (value == null) continue;
+        const tile = document.createElement("div"), number = document.createElement("strong");
+        number.textContent = value.toLocaleString();
+        tile.append(number, document.createTextNode(label));
+        wrapped.append(tile);
+      }
+      if (wrap.busiest) {
+        const day = new Date(wrap.busiest[0] * 86400000).toISOString().slice(0,10);
+        busiest.textContent = "Busiest day · " + day + " · " + wrap.busiest[1].toLocaleString() + " XP awards";
+      }
+    }
+    const stats = result.insights, summary = el("insights-details");
+    el("insights-table").hidden = !stats;
+    if (!stats) {
+      summary.textContent = "Enable Insights to collect aggregate activity.";
+      return;
+    }
+    const rows = Object.entries({messages:"Public messages", joins:"Members joined", leaves:"Members left",
+      voice_minutes:"Estimated voice minutes"});
+    el("insights-rows").replaceChildren(...rows.map(([key,label]) => {
+      const row = document.createElement("tr"), heading = document.createElement("th");
+      heading.scope = "row";
+      heading.textContent = label;
+      row.append(heading);
+      for (const range of ["7","30"]) {
+        const cell = document.createElement("td");
+        cell.textContent = (stats.periods[range]?.[key] ?? 0).toLocaleString();
+        row.append(cell);
+      }
+      return row;
+    }));
+    const lines = [];
+    if (stats.peak_hour !== null) lines.push("Busiest message hour starts at " + String(stats.peak_hour).padStart(2, "0") + ":00 UTC.");
+    if (stats.channels.length) lines.push("Most active public channels · " + stats.channels.map(c => "#" + c.name + " (" + c.count + ")").join(", "));
+    summary.textContent = lines.join("\n");
+  }
+  async function mixtapes() {
+    const gid = el("workspace").dataset.guild, version = revision;
+    if (!gid) return;
+    const result = await api(base() + "mixtapes");
+    if (!current(gid, version)) return;
+    const count = result.tracks.length;
+    el("mixtape-state").textContent = (result.open ? "Open for contributions" : "Closed for contributions")
+      + " · " + count + (count === 1 ? " saved track" : " saved tracks");
+    el("mixtape-tracks").replaceChildren(...result.tracks.map(track => {
+      const item = document.createElement("li"); item.textContent = track; return item;
+    }));
+    el("mixtape-hint").textContent = result.open
+      ? "Use " + result.prefix + "mixtape add in Discord to save the current song."
+      : "A server manager can reopen contributions with " + result.prefix + "mixtape open.";
+  }
+
+  // XP roles (Levels page). The server validates every change with the same
+  // checks as the levelreward and levelbackfill commands.
+  let xpData = null, xpToken = "", xpRemoving = "";
+  function xpRoleHelp() {
+    const role = xpData?.roles.find(item => item.id === el("xp-role").value);
+    el("xp-role-help").textContent = !role ? ""
+      : role.ready ? "Actualic can give " + role.name + "."
+      : "Actualic can't give " + role.name + " yet. " + role.problems.join(" ");
+  }
+  function xpCell(text) { const td = document.createElement("td"); td.textContent = text; return td; }
+  function xpButton(label, action) {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = label; b.className = "quiet";
+    b.onclick = action;
+    return b;
+  }
+  async function xpRoles() {
+    if (page !== "Levels" || !el("workspace").dataset.guild) return;
+    const gid = el("server").value, version = revision;
+    const result = await api(base() + "xproles");
+    if (!current(gid, version) || page !== "Levels") return;
+    xpData = result;
+    el("xp-roles").hidden = false;
+    el("xp-level").max = String(result.max_level);
+    el("xp-roles-state").textContent = (result.enabled ? "" : "Levels is off, so members don't earn XP yet. ")
+      + (result.rewards.length ? "Members get these roles when they reach each level." : "No XP roles yet. Add one below.");
+    const chosen = el("xp-role").value;
+    el("xp-role").replaceChildren(new Option("Choose a role", ""), ...result.roles.map(role =>
+      new Option(role.name + (role.ready ? "" : " (needs fixing)"), role.id)));
+    if (result.roles.some(role => role.id === chosen)) el("xp-role").value = chosen;
+    xpRoleHelp();
+    el("xp-roles-rows").replaceChildren(...result.rewards.map(row => {
+      const tr = document.createElement("tr");
+      const status = row.ready ? "Ready" : "Needs fixing: " + row.problems.join(" ");
+      const waiting = row.waiting ? row.waiting + (row.blocked ? " (" + row.blocked + " retrying later)" : "") : "None";
+      const actions = document.createElement("td");
+      actions.className = "actions";
+      const key = String(row.level);
+      actions.append(
+        xpButton("Edit", () => {
+          el("xp-level").value = key; el("xp-role").value = row.role; xpRoleHelp(); el("xp-role").focus();
+        }),
+        xpButton("Give to existing members", () => xpPreview(row.level)),
+        xpButton(xpRemoving === key ? "Confirm removal" : "Remove", async () => {
+          if (xpRemoving !== key) { xpRemoving = key; xpRoles().catch(error); return; }
+          xpRemoving = "";
+          await xpChange({op: "remove", level: row.level});
+        }),
+      );
+      tr.append(xpCell(key), xpCell(row.role_name), xpCell(status), xpCell(waiting), actions);
+      return tr;
+    }));
+  }
+  async function xpChange(body) {
+    const gid = el("server").value, version = revision;
+    try {
+      const result = await api(base() + "xproles", body);
+      if (current(gid, version)) note(result.message);
+    } catch (err) {
+      if (current(gid, version)) note(err.message);
+    }
+    if (current(gid, version)) await xpRoles().catch(error);
+  }
+  async function xpPreview(level) {
+    const gid = el("server").value, version = revision;
+    el("xp-backfill").hidden = true; xpToken = "";
+    try {
+      const {preview} = await api(base() + "xproles", {op: "preview", level});
+      if (!current(gid, version)) return;
+      if (!preview.count) { note("Every member at level " + level + " or above already has " + preview.role + "."); return; }
+      const more = preview.count - preview.sample.length;
+      el("xp-backfill-text").textContent = preview.count + " members at level " + level + " or above don't have "
+        + preview.role + ": " + preview.sample.join(", ") + (more > 0 ? " and " + more + " more" : "")
+        + ". This preview expires in " + preview.minutes + " minutes.";
+      xpToken = preview.token;
+      el("xp-backfill").hidden = false;
+      el("xp-backfill-confirm").focus();
+    } catch (err) { if (current(gid, version)) note(err.message); }
+  }
+  el("xp-role").onchange = xpRoleHelp;
+  el("xp-roles-form").onsubmit = async event => {
+    event.preventDefault();
+    const level = Number(el("xp-level").value);
+    if (!Number.isInteger(level) || !el("xp-role").value) { note("Choose a level and a role."); return; }
+    await xpChange({op: "set", level, role: el("xp-role").value});
+  };
+  el("xp-backfill-cancel").onclick = () => { xpToken = ""; el("xp-backfill").hidden = true; };
+  el("xp-backfill-confirm").onclick = async () => {
+    const token = xpToken;
+    xpToken = ""; el("xp-backfill").hidden = true;
+    if (token) await xpChange({op: "confirm", token});
+  };
+  document.addEventListener("actualic:page", event => {
+    el("xp-roles").hidden = true; el("xp-backfill").hidden = true; xpToken = ""; xpRemoving = "";
+    if (event.detail === "Levels") xpRoles().catch(error);
+  });
+  document.addEventListener("actualic:server-loading", () => {
+    stashDraft();
+    el("studio-form").inert = true;
+    el("studio-preview").replaceChildren();
+    ++revision; ++profileRequest;
+    latest = null; events = []; studioGuild = ""; studioEdited = false; timelineKey = "";
+    for (const id of ["timeline-results","timeline-count","sandbox-result","passport-result","passport-matches","insights-wrapped","insights-details","wrapped-stats","wrapped-busiest","insights-rows","mixtape-state","mixtape-tracks","mixtape-hint","player-title"])
+      el(id).replaceChildren();
+    el("passport-edit").hidden = true;
+    el("xp-roles").hidden = true; el("xp-backfill").hidden = true; xpData = null; xpToken = ""; xpRemoving = "";
+    el("xp-roles-rows").replaceChildren();
+    paintPlayer(); drawQueue();
+    section.hidden = true;
+  });
+  // Personas page. Every change goes through the same code as the ?persona command.
+  let personaData = null, personaPick = "";
+  const personaArt = (key, kind, version) => base() + "personaart&name=" + encodeURIComponent(key)
+    + "&kind=" + kind + (version ? "&v=" + encodeURIComponent(version) : "");
+  const personaDate = (iso) => new Date(iso + "T00:00:00Z").toLocaleDateString(undefined, {day: "numeric", month: "long", timeZone: "UTC"});
+  // Same wording as wait_text() in community/personas.py.
+  function personaWait(seconds) {
+    if (seconds < 60) return seconds + (seconds === 1 ? " second" : " seconds");
+    const minutes = Math.ceil(seconds / 60);
+    return minutes + (minutes === 1 ? " minute" : " minutes");
+  }
+  function paintPersona() {
+    const d = personaData;
+    if (!d) return;
+    const pick = d.personas.find(p => p.key === personaPick) || d.personas[0];
+    const drawn = (p) => p.key !== "default" && (p.key !== "nowplaying" || (d.current === "nowplaying" && d.album));
+    el("persona-grid").replaceChildren(...d.personas.map(p => {
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "persona-card";
+      card.style.setProperty("--persona", p.colour);
+      card.setAttribute("aria-pressed", String(p.key === pick.key));
+      const art = document.createElement("img");
+      art.alt = ""; art.width = 96; art.height = 96; art.loading = "lazy";
+      art.src = p.key !== "default" && p.key !== "nowplaying" ? personaArt(p.key, "avatar") : "/brand/assets/actualic-mark-256.png";
+      const label = document.createElement("span");
+      label.textContent = p.label + (p.key === d.current ? " · in use" : "");
+      card.append(art, label);
+      card.onclick = () => { personaPick = p.key; paintPersona(); };
+      return card;
+    }));
+    const banner = el("persona-banner");
+    banner.hidden = !drawn(pick);
+    if (drawn(pick)) banner.src = personaArt(pick.key, "banner", pick.key === "nowplaying" ? d.album : "");
+    banner.parentElement.style.setProperty("--persona", pick.colour);
+    const avatar = el("persona-avatar");
+    avatar.src = drawn(pick) && pick.key !== "nowplaying" ? personaArt(pick.key, "avatar") : "/brand/assets/actualic-mark-256.png";
+    el("persona-name").textContent = pick.label;
+    el("persona-nick").textContent = pick.key === "default" ? "Actualic's usual name, avatar and banner."
+      : "Name: " + pick.nick + (d.nickname ? "" : " (needs Change Nickname)");
+    el("persona-bio").textContent = pick.bio || (pick.key === "nowplaying"
+      ? (d.current === "nowplaying" && d.album ? "Now showing: " + d.album + ". " : "") + pick.blurb
+      : pick.blurb);
+    const apply = el("persona-apply");
+    apply.disabled = pick.key === d.current;
+    apply.textContent = pick.key === d.current ? "In use" : "Use this look";
+    const lines = ["Only changes Actualic in this server."];
+    if (d.wait) lines.push("Discord allows one profile change every " + personaWait(d.cooldown) + ", so the next change can happen in " + personaWait(d.wait) + ".");
+    if (!d.nickname) lines.push("Give Actualic Change Nickname to let personas set its name.");
+    el("persona-state").textContent = lines.join(" ");
+    el("persona-seasonal").checked = d.seasonal;
+    el("persona-seasons").replaceChildren(...d.upcoming.map(s => {
+      const item = document.createElement("li");
+      const range = s.start === s.end ? personaDate(s.start) : personaDate(s.start) + " to " + personaDate(s.end);
+      item.textContent = s.label + " · " + range + (s.now ? " · on now" : "");
+      return item;
+    }));
+  }
+  async function personas() {
+    if (page !== "Personas" || !el("workspace").dataset.guild) return;
+    const gid = el("server").value, version = revision;
+    const result = await api(base() + "personas");
+    if (!current(gid, version) || page !== "Personas") return;
+    personaData = result;
+    if (!personaPick || !result.personas.some(p => p.key === personaPick)) personaPick = result.current;
+    paintPersona();
+  }
+  async function personaChange(body, control) {
+    const gid = el("server").value, version = revision;
+    control.disabled = true;
+    try {
+      const result = await api(base() + "personas", body);
+      if (current(gid, version)) note(result.message);
+    } catch (err) {
+      if (current(gid, version)) note(err.message);
+    } finally {
+      control.disabled = false;
+    }
+    if (current(gid, version)) await personas().catch(error);
+  }
+  el("persona-apply").onclick = () => personaChange({op: "apply", name: personaPick}, el("persona-apply"));
+  el("persona-seasonal").onchange = () => personaChange({op: "seasonal", on: el("persona-seasonal").checked}, el("persona-seasonal"));
+  document.addEventListener("actualic:server-loading", () => {
+    personaData = null; personaPick = "";
+    for (const id of ["persona-grid", "persona-seasons", "persona-state", "persona-name", "persona-nick", "persona-bio"])
+      el(id).replaceChildren();
+    el("persona-banner").hidden = true;
+  });
+  // Chat backup page. Changes go through the same code as ?chatbackup.
+  let backupData = null;
+  const messages = (n) => n + (n === 1 ? " message" : " messages");
+  function backupRow(label, detail, action) {
+    const item = document.createElement("li");
+    const text = document.createElement("span");
+    const name = document.createElement("strong");
+    name.textContent = label;
+    text.append(name, document.createTextNode(detail ? " · " + detail : ""));
+    item.append(text);
+    if (action) item.append(action);
+    return item;
+  }
+  function backupButton(label, body, confirmText) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    button.onclick = () => {
+      if (confirmText && !window.confirm(confirmText)) return;
+      backupChange(body, button);
+    };
+    return button;
+  }
+  function paintBackup() {
+    const d = backupData;
+    if (!d) return;
+    const on = d.channels.filter(c => c.on).length;
+    el("backup-state").textContent = "Keeps each chosen channel's newest " + d.messages + " text messages for up to "
+      + d.days + " days. " + on + " of " + d.limit + " channels in use. Members can opt out with chatbackup optout.";
+    el("backup-auto").checked = d.autorestore;
+    const query = el("backup-search").value.trim().toLowerCase();
+    el("backup-channels").replaceChildren(...[...d.channels].sort((a, b) => b.on - a.on).filter(c => !query || c.name.includes(query)).map(c =>
+      backupRow("#" + c.name, c.on ? messages(c.count) + " kept" : "",
+        c.on ? backupButton("Stop", {op: "channel", channel: c.id, on: false}, "Stop backing up #" + c.name + " and delete its " + messages(c.count) + "?")
+             : backupButton("Back up", {op: "channel", channel: c.id, on: true}))));
+    el("backup-deleted").replaceChildren(...(d.deleted.length ? d.deleted.map(c =>
+      backupRow("#" + c.name, messages(c.count) + (c.reposted ? " · reposted" : ""),
+        c.reposted ? null : backupButton("Repost messages", {op: "restore", channel: c.id}))) : [backupRow("None", "", null)]));
+  }
+  async function chatBackup() {
+    if (page !== "Chat backup" || !el("workspace").dataset.guild) return;
+    const gid = el("server").value, version = revision;
+    const result = await api(base() + "chatbackup");
+    if (!current(gid, version) || page !== "Chat backup") return;
+    backupData = result;
+    paintBackup();
+  }
+  async function backupChange(body, control) {
+    const gid = el("server").value, version = revision;
+    control.disabled = true;
+    try {
+      const result = await api(base() + "chatbackup", body);
+      if (current(gid, version)) note(result.message);
+    } catch (err) {
+      if (current(gid, version)) note(err.message);
+    } finally {
+      control.disabled = false;
+    }
+    if (current(gid, version)) await chatBackup().catch(error);
+  }
+  el("backup-auto").onchange = () => backupChange({op: "autorestore", on: el("backup-auto").checked}, el("backup-auto"));
+  el("backup-search").oninput = paintBackup;
+  document.addEventListener("actualic:server-loading", () => {
+    backupData = null;
+    for (const id of ["backup-channels", "backup-deleted", "backup-state"]) el(id).replaceChildren();
+    el("backup-search").value = "";
+  });
+  // Permission doctor: read-only, the same scan as ?permissiondoctor.
+  async function permissionDoctor() {
+    if (page !== "Permission doctor" || !el("workspace").dataset.guild) return;
+    const gid = el("server").value, version = revision;
+    el("doctor-refresh").disabled = true;
+    el("doctor-summary").textContent = "Scanning…";
+    try {
+      const result = await api(base() + "permissiondoctor");
+      if (!current(gid, version) || page !== "Permission doctor") return;
+      const c = result.counts;
+      el("doctor-summary").textContent = result.findings.length
+        ? c.high + " high · " + c.medium + " medium · " + c.low + " low. Checked " + result.checked.roles + " roles and " + result.checked.channels + " channels."
+        : "No problems found in " + result.checked.roles + " roles and " + result.checked.channels + " channels.";
+      const ready = result.fixes.filter(f => !f.reason);
+      const cant = result.fixes.filter(f => f.reason).map(f => ({text: f.text, reason: f.reason})).concat(result.manual);
+      el("doctor-fixes").hidden = !ready.length && !cant.length;
+      el("doctor-apply").hidden = !ready.length;
+      el("doctor-fix-list").replaceChildren(...(ready.length ? ready.map(f => {
+        const item = document.createElement("li");
+        const label = document.createElement("label");
+        const box = document.createElement("input");
+        box.type = "checkbox";
+        box.checked = true;
+        box.value = f.id;
+        label.append(box, document.createTextNode(" " + f.text));
+        item.append(label);
+        return item;
+      }) : [doctorLine("Nothing Actualic can fix for you right now.")]));
+      el("doctor-manual").replaceChildren(...(cant.length ? cant.map(f => doctorLine(f.text + ": " + f.reason)) : [doctorLine("Nothing.")]));
+      el("doctor-findings").replaceChildren(...result.findings.map(f => {
+        const item = document.createElement("li");
+        item.className = "doctor-" + f.level;
+        const level = document.createElement("span");
+        level.className = "doctor-level";
+        level.textContent = f.level[0].toUpperCase() + f.level.slice(1);
+        const title = document.createElement("strong");
+        title.textContent = f.title;
+        const detail = document.createElement("p");
+        detail.textContent = f.detail;
+        const fix = document.createElement("p");
+        fix.className = "muted";
+        fix.textContent = "Fix: " + f.fix;
+        item.append(level, title, detail, fix);
+        return item;
+      }));
+    } finally {
+      if (current(gid, version)) el("doctor-refresh").disabled = false;
+    }
+  }
+  function doctorLine(text) {
+    const item = document.createElement("li");
+    item.textContent = text;
+    return item;
+  }
+  el("doctor-refresh").onclick = () => { el("doctor-result").hidden = true; permissionDoctor().catch(error); };
+  el("doctor-apply").onclick = async () => {
+    const fixes = [...el("doctor-fix-list").querySelectorAll("input:checked")].map(box => box.value);
+    if (!fixes.length) return note("Choose at least one change.");
+    if (!window.confirm("Make " + fixes.length + " change" + (fixes.length === 1 ? "" : "s") + " to this server's permissions?")) return;
+    const gid = el("server").value, version = revision;
+    el("doctor-apply").disabled = true;
+    try {
+      const result = await api(base() + "permissiondoctor", {op: "apply", fixes});
+      if (!current(gid, version)) return;
+      el("doctor-result-list").replaceChildren(
+        ...result.changed.map(t => doctorLine("Changed: " + t)),
+        ...result.failed.map(f => doctorLine("Couldn't change: " + f.text + ". " + f.reason)),
+        ...(result.gone ? [doctorLine(result.gone + " already fixed before you confirmed.")] : []));
+      await permissionDoctor();
+      el("doctor-result").hidden = false;
+    } catch (err) {
+      if (current(gid, version)) note(err.message);
+    } finally {
+      el("doctor-apply").disabled = false;
+    }
+  };
+  document.addEventListener("actualic:server-loading", () => {
+    el("doctor-findings").replaceChildren();
+    el("doctor-summary").textContent = "";
+    el("doctor-fixes").hidden = true;
+    el("doctor-result").hidden = true;
+  });
+  function openPage(next) {
+    if (!el("workspace").dataset.guild || sessionExpired) return;
+    const load = {Music:player, Insights:insights, Studio:loadStudio, Timeline:timeline, Mixtapes:mixtapes, Personas:personas, "Chat backup":chatBackup, "Permission doctor":permissionDoctor}[next];
+    if (load) load().catch(error);
+  }
+  document.addEventListener("actualic:page", event => openPage(event.detail));
+  setInterval(() => { if (!document.hidden && page === "Music" && !sessionExpired) paintPlayer(); }, 250);
+  setInterval(player, 12000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) openPage(page); });
+  setInterval(() => timeline().catch(error), 25000);
+  setInterval(() => {
+    if (!sessionExpired && !document.hidden && (page === "Insights" || page === "Mixtapes")) openPage(page);
+  }, 45000);
+}
+addTools();
