@@ -21,6 +21,9 @@ from core.command_ui import (
 )
 
 
+UNKNOWN_USER_ID = "I couldn’t find a Discord account with that ID. Copy the user’s ID again or use a mention."
+
+
 class AmbiguousTarget(commands.BadArgument):
     def __init__(self, targets):
         self.targets = targets
@@ -303,6 +306,8 @@ async def send_slash_error(interaction, error):
         payload["content"] = coded("004", "You don’t have access to this command here.")
     elif isinstance(error, (app_commands.TransformerError, UsageError)):
         payload["content"] = coded("006", str(error) if isinstance(error, UsageError) else "Check the selected options.")
+    elif isinstance(error, discord.NotFound) and error.code == 10013:
+        payload["content"] = coded("006", UNKNOWN_USER_ID)
     elif isinstance(error, discord.HTTPException):
         payload["content"] = coded("008", "Discord could not complete the request. Check the result before retrying.")
     else:
@@ -404,8 +409,11 @@ async def send_command_error(ctx, error):
         code = "008"
         message = "Discord denied the request. Check Actualic’s channel permissions and role position."
     elif isinstance(error, discord.NotFound):
-        code = "008"
-        message = "That Discord item is no longer available. Refresh and try again."
+        if error.code == 10013:
+            code, message = "006", UNKNOWN_USER_ID
+        else:
+            code = "008"
+            message = "That Discord item is no longer available. Refresh and try again."
     elif isinstance(error, discord.HTTPException):
         code = "008"
         message = "Discord could not complete the request. Try again shortly."

@@ -51,6 +51,7 @@ class Snapshot:
     maintenance_reason: str | None = None  # manual, update or work, from management.maintenance
     tests: str | None = None  # running, passed, failed
     github_checks: str | None = None
+    tests_label: str | None = None
     tests_done: int | None = None
     tests_total: int | None = None
     deploy_step: str | None = None
@@ -93,6 +94,11 @@ MAINTENANCE_MEANINGS = {
 
 
 def meaning(snap: Snapshot, mood: Mood) -> str:
+    if snap.tests_label:
+        if mood == Mood.TESTING:
+            return f"running {snap.tests_label} on this PC"
+        if mood == Mood.ERROR and snap.tests == "failed":
+            return f"local tests failed · {snap.tests_label}"
     if mood == Mood.MAINTENANCE:
         return MAINTENANCE_MEANINGS.get(snap.maintenance_reason, LABELS[mood][1])
     return LABELS[mood][1]

@@ -386,10 +386,24 @@ class Shell:
             self.say(text)
 
     def tests(self, args):
-        command = [sys.executable, "-B", "-m", "unittest"]
-        command += [name if name.startswith("tests.") else f"tests.{name}" for name in args] or \
-            ["discover", "-s", "tests", "-t", "."]
-        self.say(f"Running {'the full suite' if not args else ', '.join(args)} on this PC…", DIM)
+        command = [sys.executable, "-B", "-u", "-m", "unittest"]
+        command += (["-v", *(name if name.startswith("tests.") else f"tests.{name}" for name in args)]
+                    if args else ["discover", "-v", "-s", "tests", "-t", "."])
+        label = f"regression tests · {', '.join(args)}" if args else "the full regression suite"
+        instance = self.host.selected()
+        update = getattr(self.host, "test_status", None)
+        self.say(f"Running {label} on this PC…", DIM)
+        self.say(f"Source: {self.root}", DIM)
+        if update:
+            update(instance, "running", label)
+        result = None
+        try:
+            result = self.run_test_process(command)
+        finally:
+            if update:
+                update(instance, result, label)
+
+    def run_test_process(self, command):
         started = time.monotonic()
         with self.lock:
             self.process = subprocess.Popen(
@@ -402,6 +416,8 @@ class Shell:
                 row = row.rstrip()
                 if row.startswith(("FAIL:", "ERROR:")):
                     self.say(row, RED)
+                elif row.startswith("test_") and " ... " in row:
+                    self.say(row, DIM)
                 keep.append(row)
             process.wait(timeout=TEST_TIMEOUT)
         finally:
@@ -409,11 +425,12 @@ class Shell:
                 self.process = None
         elapsed = time.monotonic() - started
         summary = [row for row in keep if row.startswith(("Ran ", "OK", "FAILED"))]
-        if process.returncode not in (0, 1) and not summary:
+        if not summary:
             self.say(f"The test run stopped after {elapsed:.0f}s (exit {process.returncode}).", AMBER)
             return
         for row in summary:
             self.say(row, GREEN if row.startswith("OK") else RED if row.startswith("FAILED") else TEXT)
+        return "passed" if process.returncode == 0 else "failed"
 
     # Modules -----------------------------------------------------------------------------------
 

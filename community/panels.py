@@ -10,7 +10,7 @@ from community.settings import owner
 from core import application_emojis as icons, theme
 from core.command_input import CategoryReference, MemberReference, RoleReference
 from community.roles import safe_role
-from core.command_ui import UsageError, card, safe
+from core.command_ui import UsageError, card, coded, safe
 
 
 def ticket_visibility(
@@ -279,17 +279,30 @@ class Panel(discord.ui.View):
             access = discord.PermissionOverwrite(
                 view_channel=True, send_messages=True, read_message_history=True
             )
-            room = await guild.create_text_channel(
-                f"{ticket_slug(choice)}-{interaction.user.id}",
-                category=category,
-                reason="Member opened support ticket",
-                overwrites={
-                    guild.default_role: discord.PermissionOverwrite(view_channel=False),
-                    staff: access,
-                    guild.me: access,
-                    interaction.user: access,
-                },
-            )
+            try:
+                room = await guild.create_text_channel(
+                    f"{ticket_slug(choice)}-{interaction.user.id}",
+                    category=category,
+                    reason="Member opened support ticket",
+                    overwrites={
+                        guild.default_role: discord.PermissionOverwrite(view_channel=False),
+                        staff: access,
+                        guild.me: access,
+                        interaction.user: access,
+                    },
+                )
+            except discord.Forbidden:
+                await interaction.edit_original_response(content=coded(
+                    "003",
+                    "Actualic couldn’t create a ticket here. Ask staff to check that Actualic has "
+                    "**Manage Channels** in the ticket category.",
+                ))
+                return
+            except discord.HTTPException:
+                await interaction.edit_original_response(content=coded(
+                    "008", "Discord couldn’t create your ticket. Try again in a moment.",
+                ))
+                return
             tickets[str(room.id)] = dict(
                 user=interaction.user.id, staff=staff.id, closed=False, claimed=None
             )

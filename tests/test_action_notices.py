@@ -19,11 +19,11 @@ def channel(g, can_send=True):
 
 def staff(g, *, admin=False, moderate=False, uid=50):
     return NS(id=uid, guild=g, mention=f"<@{uid}>",
-              guild_permissions=NS(administrator=admin, moderate_members=moderate))
+              guild_permissions=NS(administrator=admin, moderate_members=moderate, ban_members=admin))
 
 
 def interaction(g, user):
-    return NS(guild=g, user=user, client=Mock(), message=NS(edit=AsyncMock()),
+    return NS(guild=g, channel=channel(g), user=user, client=Mock(), message=NS(edit=AsyncMock()),
               response=NS(send_message=AsyncMock(), defer=AsyncMock()), followup=NS(send=AsyncMock()))
 
 
@@ -56,10 +56,11 @@ class NoticeTests(unittest.IsolatedAsyncioTestCase):
         g = guild(member())
         room = channel(g)
         self.bot.protection.quarantine.apply = AsyncMock(return_value="Quarantined")
-        self.bot.protection.quarantine.active.return_value = {"status": "active"}
+        self.bot.protection.quarantine.active.return_value = {"status": "active", "room_id": 222}
         await punish(self.bot, g, 11, "quarantine", "Scam link", channel=room, label="Scam link")
-        self.assertIn("was quarantined: **Scam link**", room.send.await_args.kwargs["embed"].description)
-        self.assertEqual(room.send.await_args.kwargs["view"].children[0].item.label, "Unquarantine")
+        self.assertIn("**Reason** · Scam link", room.send.await_args.kwargs["embed"].description)
+        self.assertEqual([button.item.label for button in room.send.await_args.kwargs["view"].children],
+                         ["Release", "Ban"])
         room.send.reset_mock()
         await punish(self.bot, g, 11, "kick", "Scam link", channel=room, label="Scam link")
         await punish(self.bot, g, 11, "timeout", "r", channel=room)
@@ -97,12 +98,97 @@ class NoticeTests(unittest.IsolatedAsyncioTestCase):
         g = guild(member())
         event = interaction(g, staff(g, admin=True))
         quarantine = event.client.protection.quarantine
-        quarantine.active.return_value = {"status": "active"}
+        quarantine.active.return_value = {"status": "active", "room_id": 222}
         quarantine.release = AsyncMock(return_value="Quarantine released.")
-        await UndoButton("quarantine", 11).callback(event)
+        await UndoButton("quarantine", 11, 222).callback(event)
         ctx, member_id = quarantine.release.await_args.args
         self.assertEqual((ctx.author.id, member_id), (50, 11))
-        self.assertIn("unquarantined by <@50>", event.message.edit.await_args.kwargs["embed"].description)
+        self.assertEqual(quarantine.release.await_args.kwargs, {"expected_room": 222, "reviewed": True})
+        self.assertIn("released from quarantine by <@50>", event.message.edit.await_args.kwargs["embed"].description)
+
+    async def test_ban_requires_permission_and_a_current_quarantine(self):
+        g = guild(member())
+        event = interaction(g, staff(g))
+        control = UndoButton("ban", 11, 222)
+        await control.callback(event)
+        self.assertIn("Ban Members", event.response.send_message.await_args.args[0])
+        event.user = staff(g, admin=True)
+        quarantine = event.client.protection.quarantine
+        quarantine.active.return_value = {"status": "active", "room_id": 223}
+        await control.callback(event)
+        self.assertIn("quarantine has changed", event.response.send_message.await_args.args[0])
+        quarantine.active.return_value = {"status": "active", "room_id": 222}
+        await control.callback(event)
+        reply = event.response.send_message.await_args.kwargs
+        self.assertTrue(reply["ephemeral"])
+        self.assertEqual([button.label for button in reply["view"].children], ["Confirm ban", "Cancel"])
+        g.fetch_member.assert_not_awaited()
+
+    async def test_confirmed_ban_uses_journal_and_keeps_the_quarantine_record(self):
+        import asyncio
+
+        target = member()
+        g = guild(target)
+        actor = staff(g, admin=True)
+        from moderation.commands import ban
+
+        actor.top_role = 4
+        g.fetch_member.side_effect = lambda uid: actor if uid == actor.id else target
+        event = interaction(g, actor)
+        quarantine = event.client.protection.quarantine
+        quarantine.guard, quarantine.running = asyncio.Lock(), set()
+        record = {"status": "active", "room_id": 222}
+        quarantine.active.return_value = record
+        event.client.feature_state.maintenance_check = AsyncMock(return_value=True)
+        event.client.get_command.return_value = ban.copy()
+        event.client.can_run = AsyncMock(return_value=True)
+        event.channel.permissions_for = lambda member: member.guild_permissions
+        await UndoButton("ban", 11, 222).callback(event)
+        view = event.response.send_message.await_args.kwargs["view"]
+
+        async def journal(ctx, target, label, reason, operation, **kwargs):
+            self.assertEqual((kwargs["action"], kwargs["counters"]), ("ban", ("bans",)))
+            await operation("audit")
+
+        with (
+            patch("moderation.authorization.recheck_removal", new_callable=AsyncMock),
+            patch("moderation.authorization.require_moderation_scope"),
+            patch("moderation.commands.apply_recorded_action", side_effect=journal),
+        ):
+            await view.confirm.callback(event)
+        g.ban.assert_awaited_once_with(target, reason="audit", delete_message_seconds=0)
+        quarantine.release.assert_not_called()
+        self.assertEqual(quarantine.running, set())
+        self.assertIsNone(event.message.edit.await_args.kwargs["view"])
+
+    async def test_ban_rechecks_quarantine_at_dispatch(self):
+        import asyncio
+
+        g = guild(member())
+        g.ban = AsyncMock()
+        event = interaction(g, staff(g, admin=True))
+        g.fetch_member.side_effect = lambda uid: event.user if uid == event.user.id else member()
+        quarantine = event.client.protection.quarantine
+        quarantine.guard, quarantine.running = asyncio.Lock(), set()
+        quarantine.active.return_value = {"status": "active", "room_id": 222}
+        event.client.feature_state.maintenance_check = AsyncMock(return_value=True)
+        event.client.get_command.return_value.can_run = AsyncMock(return_value=True)
+        await UndoButton("ban", 11, 222).callback(event)
+        view = event.response.send_message.await_args.kwargs["view"]
+
+        async def record(ctx, target, label, reason, operation, **kwargs):
+            self.assertEqual((label, kwargs["action"]), ("Banned", "ban"))
+            quarantine.active.return_value = {"status": "active", "room_id": 223}
+            await operation("audit")
+
+        with (
+            patch("moderation.authorization.recheck_removal", new_callable=AsyncMock),
+            patch("moderation.authorization.require_moderation_scope"),
+            patch("moderation.commands.apply_recorded_action", side_effect=record),
+        ):
+            await view.confirm.callback(event)
+        g.ban.assert_not_awaited()
+        self.assertIn("quarantine has changed", event.followup.send.await_args.args[0])
 
     async def test_undo_says_when_it_was_already_lifted(self):
         g = guild(member())

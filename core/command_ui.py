@@ -866,6 +866,8 @@ CATEGORIES = {
 
 
 DESCRIPTIONS = {
+    "ui": "View a member’s server profile, roles and avatar.",
+    "recovermessages save": "Save your own replied-to message for recovery after channel deletion.",
     "snipecapture": "Enable or disable deleted-message capture for this server.",
     "snipepolicy": "Set message capture retention and excluded channels.",
     "activityretention": "Set how long inactive XP is kept.",
@@ -898,6 +900,7 @@ def command_description(ctx, command):
         ctx,
         DESCRIPTIONS.get(command.qualified_name)
         or command.short_doc
+        or getattr(getattr(command, "app_command", None), "description", "").removesuffix("…")
         or "Select the command to see its arguments.",
     )
 
@@ -1107,11 +1110,7 @@ class HelpView(OwnedView):
                 "GuideUsage", (), {"command": command, "clean_prefix": prefix}
             )()
             syntax = command_usage(source).splitlines()[0].removeprefix("Usage: ")
-            description = (
-                DESCRIPTIONS.get(command.qualified_name)
-                or command.help
-                or "Run this command using the arguments shown above."
-            )
+            description = command_description(self.ctx, command)
             if command.name in {
                 "setup-antinuke",
                 "antinuke-status",

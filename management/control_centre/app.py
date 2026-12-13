@@ -419,6 +419,8 @@ class HelpScreen(ModalScreen):
                                    if a.confirm else "")) for a in app.ops]
         if getattr(app.backend, "classic", False):
             rows.append(("c", "Leave for the classic menu"))
+        if not app.backend.demo and not getattr(app.backend, "replay", False):
+            rows.append(("t", "Run the full regression suite on this PC"))
         rows += [(":", "Shell: type commands (help lists them), Esc closes"),
                  ("p / b", "Point the eye at production / beta"), ("tab", "Move between cards"),
                  ("f", "Log filter: all / warnings / errors"), ("m", "Reduced motion on or off"),
@@ -497,6 +499,9 @@ class AppHost:
 
     def write(self, renderable):
         self.app.call_from_thread(self.app.shell_write, renderable)
+
+    def test_status(self, instance, state, label):
+        self.app.call_from_thread(self.app.set_test_status, instance, state, label)
 
     def actions(self):
         return self.app.ops
@@ -589,6 +594,7 @@ class ControlCentre(App):
         self.follow = backend.demo  # the demo tour moves the eye to whatever changed
         self.snaps = {}
         self.github_states = {}
+        self.local_tests = {}
         self.cards = {name: Card(name) for name in backend.instances}
         self.working = False
         self.polling = False
@@ -647,6 +653,8 @@ class ControlCentre(App):
             self.notice(self.shell_record("start"))
         self.set_interval(getattr(self.backend, "poll_interval", 2.0), self.poll)
         self.set_interval(1.0, self._clock)
+        if not self.backend.demo and not getattr(self.backend, "replay", False):
+            self.bind("t", "regression_tests", show=False)
         if getattr(self.backend, "github_checks", None) is not None:
             self.set_interval(120, self.poll_github)
             self.poll_github()
@@ -756,7 +764,18 @@ class ControlCentre(App):
             return None
         if name in self.github_states:
             snap = replace(snap, github_checks=self.github_states[name])
+        if name in self.local_tests:
+            state, label = self.local_tests[name]
+            if state == "running" or snap.tests != "running":
+                snap = replace(snap, tests=state, tests_label=label, tests_done=None, tests_total=None)
         return decorate(snap) if decorate is not None else snap
+
+    def set_test_status(self, instance, state, label):
+        if state in ("running", "failed"):
+            self.local_tests[instance] = (state, label)
+        else:
+            self.local_tests.pop(instance, None)
+        self._refresh_panels()
 
     def _clock(self):
         self.top_bar.refresh()
@@ -823,7 +842,8 @@ class ControlCentre(App):
         text.append("│ ", style=FAINT)
         extra = (("c", "classic"),) if getattr(self.backend, "classic", False) else ()
         focus = (("p/b", "focus"),) if len(self.backend.instances) > 1 else ()
-        for key, label in (*focus, *extra, (":", "shell"), ("f", "filter"), ("m", "motion"), ("v", "quality"),
+        tests = (("t", "tests"),) if not self.backend.demo and not getattr(self.backend, "replay", False) else ()
+        for key, label in (*focus, *extra, *tests, (":", "shell"), ("f", "filter"), ("m", "motion"), ("v", "quality"),
                            ("?", "help"), ("q", "quit")):
             text.append(f"{key} ", style=f"bold {PURPLE}")
             text.append(f"{label}  ", style=DIM)
@@ -1007,6 +1027,13 @@ class ControlCentre(App):
         line = event.value.strip()
         self.shell_input.value = ""
         self.shell_input.position = None
+        self.submit_shell(line)
+
+    def action_regression_tests(self):
+        self.action_open_shell()
+        self.submit_shell("tests")
+
+    def submit_shell(self, line):
         if not line:
             return
         if self.shell_busy:

@@ -337,6 +337,33 @@ class AppShellTests(unittest.TestCase):
     def shell_text(app):
         return "\n".join(line.text for line in app.shell_log.lines)
 
+    def test_regression_hotkey_shows_testing_then_failure_on_the_selected_bot(self):
+        from management.control_centre.status import classify, meaning
+
+        async def body(app, pilot):
+            release = threading.Event()
+
+            def run_suite(command):
+                release.wait(5)
+                return "failed"
+
+            with mock.patch.object(app.shell, "run_test_process", side_effect=run_suite) as runner:
+                try:
+                    await pilot.press("b", "t")
+                    await self.until(pilot, lambda: app.motion.mood == Mood.TESTING)
+                    self.assertIn("full regression suite", meaning(app.display_snapshot("beta"), Mood.TESTING))
+                    self.assertEqual(classify(app.display_snapshot("production")), Mood.ONLINE)
+                    self.assertIn("Source:", self.shell_text(app))
+                finally:
+                    release.set()
+                await self.until(pilot, lambda: app.motion.mood == Mood.ERROR)
+                self.assertIn("discover", runner.call_args.args[0])
+                self.assertIn("-v", runner.call_args.args[0])
+                app.set_test_status("beta", "passed", "the full regression suite")
+                self.assertEqual(app.motion.mood, Mood.ONLINE)
+
+        self.run_app(body)
+
     def test_shell_opens_takes_keys_and_closes(self):
         async def body(app, pilot):
             await pilot.press("colon")
