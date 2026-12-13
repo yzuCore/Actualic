@@ -1,15 +1,15 @@
 {
-  "version": "2026.12.13.4",
-  "title": "Clearer help and quarantine controls",
-  "description": "Help explains more commands, and quarantine notices give staff Release and Ban buttons.",
+  "version": "2026.12.13.5",
+  "title": "Cleaner command replies",
+  "description": "See the important details first in more Actualic commands.",
   "sections": [
     {
-      "name": "Help",
-      "value": "See plain descriptions for inspirations, mydata, recovermessages save and ui."
+      "name": "Moderation and safety",
+      "value": "Timeouts are ordered by when they end. Channel replacement warnings and permission errors are easier to scan."
     },
     {
-      "name": "Quarantine",
-      "value": "Release restores access. Ban opens a private confirmation and checks moderation permissions."
+      "name": "Music and community",
+      "value": "Album plays, queue positions, ticket controls and server stats have clearer layouts."
     }
   ]
 }

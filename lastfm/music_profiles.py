@@ -870,14 +870,15 @@ def register_profiles(register, service):
             + ("\n\n" + description if description else ""),
             colour=selected_colour,
         )
+        embed.url = "https://www.last.fm/music/" + quote(artist, safe="") + "/" + quote(name, safe="")
         if cover:
             embed.set_thumbnail(url=cover)
-        for value, label in (
-            (album.get("releasedate") or album.get("releaseDate"), "Release date"),
-            (album.get("label") or album.get("recordlabel"), "Record label"),
-        ):
-            if isinstance(value, str) and value.strip():
-                field(embed, label, safe(value.strip(), 100))
+        release = album.get("releasedate") or album.get("releaseDate")
+        label = album.get("label") or album.get("recordlabel")
+        metadata = [safe(value.strip(), 100) for value in (release, label)
+                    if isinstance(value, str) and value.strip()]
+        if metadata:
+            embed.description += "\n-# " + " · ".join(metadata)
         personal = number(album.get("userplaycount"))
         lifetime = number(profile.get("user", {}).get("playcount"))
         sample, month_total = recent
@@ -885,32 +886,31 @@ def register_profiles(register, service):
             name_key(a) == name_key(artist) and name_key(b) == name_key(name)
             for _, a, b, _ in sample
         )
-        personal_lines = (
-            [f"`{personal:,}` lifetime album plays"] if personal is not None else []
-        )
+        plays = [f"`{personal:,}` lifetime plays"] if personal is not None else []
         if month_total is not None and month_total <= len(sample):
-            personal_lines.append(f"{month_matches:,} plays in the last 30 days")
+            plays.append(f"`{month_matches:,}` in the last 30 days")
         elif month_matches:
-            personal_lines.append(
-                f"At least {month_matches:,} plays in the last 30 days (recent sample)"
-            )
+            plays.append(f"At least `{month_matches:,}` in the last 30 days")
+        details = []
         if personal is not None and lifetime and personal <= lifetime:
-            personal_lines.append(f"{personal/lifetime:.2%} of your lifetime scrobbles")
+            details.append(f"{personal/lifetime:.1%} of all your plays")
         entries = objects((album.get("tracks") or {}).get("track"))
         durations = [number(entry.get("duration")) for entry in entries]
         if personal and durations and all(d and d <= 86400 for d in durations):
-            personal_lines.append(
-                f"About {time_label(personal * sum(durations)/len(durations))} listened (album average track length)"
-            )
-        if personal_lines:
-            field(embed, "Your listening", "\n".join(personal_lines), inline=False)
-        field(
-            embed,
-            "Across Last.fm",
-            f"{readable_count(album.get('playcount'))} plays · {readable_count(album.get('listeners'))} listeners",
-            inline=False,
-        )
-        field(embed, "Find the album", music_links(artist, name), inline=False)
+            details.append(f"~{time_label(personal * sum(durations)/len(durations))} listened")
+        if plays:
+            listening = " · ".join(plays)
+            if details:
+                listening += "\n-# " + " · ".join(details)
+            field(embed, "Your listening", listening, inline=False)
+
+        totals = []
+        for key, metric in (("playcount", "plays"), ("listeners", "listeners")):
+            count = number(album.get(key))
+            if count is not None:
+                totals.append(f"**{count:,}** {metric}")
+        if totals:
+            field(embed, "Across Last.fm", " · ".join(totals), inline=False)
         view = MusicDetailView(
             ctx,
             service,
@@ -928,14 +928,13 @@ def register_profiles(register, service):
                 rows, incomplete = await service.index.visible_rows(
                     ctx.guild, False, artist, name, "album"
                 )
-                label = (
-                    f"{sum(row[2] for row in rows):,} indexed plays · {len(rows)} opted-in listeners"
-                    if rows
-                    else "No published plays from opted-in listeners."
-                )
-                if incomplete:
-                    label += "\nSome listening histories are incomplete."
-                field(embed, "This server", label, inline=False)
+                if rows:
+                    listeners = "listener" if len(rows) == 1 else "listeners"
+                    label = f"**{sum(row[2] for row in rows):,}** indexed plays · **{len(rows)}** opted-in {listeners}"
+                    if incomplete:
+                        label += "\n-# Some listening histories are incomplete."
+                    field(embed, "This server", label, inline=False)
+            field(embed, "Listen on", music_links(artist, name), inline=False)
             await asyncio.wait_for(ctx.send(embed=embed, view=view), timeout=10)
 
     @register(

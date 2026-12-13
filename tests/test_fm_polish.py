@@ -207,11 +207,12 @@ class PolishTests(unittest.IsolatedAsyncioTestCase):
         await callbacks["fmalbum"](ctx, query="Example | Record")
         payload = ctx.send.await_args.kwargs
         fields = {field.name: field.value for field in payload["embed"].fields}
-        self.assertEqual(fields["Release date"], "1 Jan 2022")
-        self.assertEqual(fields["Record label"], "Label")
-        self.assertIn("At least 1", fields["Your listening"])
-        self.assertIn("10.00%", fields["Your listening"])
-        self.assertIn("album average track length", fields["Your listening"])
+        self.assertIn("1 Jan 2022 · Label", payload["embed"].description)
+        self.assertIn("At least `1`", fields["Your listening"])
+        self.assertIn("10.0%", fields["Your listening"])
+        self.assertRegex(fields["Your listening"], r"~.+ listened")
+        self.assertIsNone(payload["embed"].footer.text)
+        self.assertIsNone(payload["embed"].timestamp)
         self.assertEqual(
             [item.label for item in payload["view"].children],
             ["Tracks", "Cover", "Listeners"],

@@ -174,14 +174,11 @@ def avatar_url(user):
 
 
 def card(title, description=None, *, ctx=None, colour=PRIMARY):
-    embed = discord.Embed(
+    return discord.Embed(
         title=clipped(title, 256),
         description=clipped(description, 4096) if description else None,
         colour=colour,
-        timestamp=discord.utils.utcnow(),
     )
-    embed.set_footer(text="Actualic")
-    return embed
 
 
 def field(embed, name, value, *, inline=True):

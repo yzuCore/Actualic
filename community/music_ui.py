@@ -27,25 +27,28 @@ def music_card(player, action, *, track=None, status=None):
     current = player._next or player.current
     if not soundcloud_track(current):
         current = None
-    queued = sum(soundcloud_track(entry) for entry in player.queue)
+    queued_tracks = [entry for entry in player.queue if soundcloud_track(entry)]
+    queued = len(queued_tracks)
     if action == "queue":
         embed = card(
-            f"{icons.icon('music_queue', '🎵')} Music queue",
+            icons.prefix("music_queue", "Music queue", limit=256),
             colour=icons.ACCENTS["music_queue"],
-            description=track_line(current) if current else "Nothing is playing.",
+            description=f"**Now playing** · {track_line(current)}" if current else "Nothing is playing.",
         )
-        tracks = [entry for entry in player.queue if soundcloud_track(entry)][:8]
+        tracks = queued_tracks[:8]
         if tracks:
             field(
                 embed,
-                "Up next",
+                f"Up next · Showing {len(tracks)} of {queued}" if queued > len(tracks) else "Up next",
                 "\n".join(
-                    f"{n}. {track_line(t)[:108]}" for n, t in enumerate(tracks, 1)
+                    f"`{n:02}` {safe(t.title, 70)} · {safe(t.author, 38)}"
+                    if getattr(t, "author", None) else f"`{n:02}` {safe(t.title, 70)}"
+                    for n, t in enumerate(tracks, 1)
                 ),
                 inline=False,
             )
         else:
-            field(embed, "Up next", "The queue is empty.", inline=False)
+            field(embed, "Up next", "No tracks queued.", inline=False)
         embed.set_footer(text=f"{queued} queued · Experimental")
     else:
         track = track if soundcloud_track(track) else current

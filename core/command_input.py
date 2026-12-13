@@ -281,14 +281,16 @@ def suggestions(bot, entered):
 def permission_error_embed(permissions, *, bot_missing=False):
     labels = {"timeout_members": "Moderate Members", "moderate_members": "Moderate Members"}
     missing = ", ".join(labels.get(name, name.replace("_", " ").title()) for name in permissions)
-    message = (
-        f"Actualic needs these permissions: **{missing}**. Check its role and channel permissions."
-        if bot_missing else f"You need these permissions: **{missing}**."
+    if bot_missing:
+        title = "Actualic needs permission"
+        message = f"**{missing}**\n-# Ask staff to check Actualic’s role and channel permissions."
+    else:
+        title = "Permission needed"
+        message = f"You need **{missing}** to run this here."
+    embed = discord.Embed(
+        title=application_emojis.prefix("reply_error", title, limit=256),
+        description=message, colour=theme.ERROR,
     )
-    emoji = application_emojis.icon("reply_error")
-    if emoji is not None:
-        message = f"{emoji} {message}"
-    embed = discord.Embed(title="Missing permissions", description=message, colour=theme.ERROR)
     embed.set_footer(text="ACT-003" if bot_missing else "ACT-002")
     return embed
 
