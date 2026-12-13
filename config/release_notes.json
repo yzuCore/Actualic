@@ -1,15 +1,15 @@
 {
-  "version": "2026.12.13.5",
-  "title": "Cleaner command replies",
-  "description": "See the important details first in more Actualic commands.",
+  "version": "2026.12.13.6",
+  "title": "Clearer cards and channel name recovery",
+  "description": "Updated inspiration credits, refreshed command cards and a channel renaming panel.",
   "sections": [
     {
-      "name": "Moderation and safety",
-      "value": "Timeouts are ordered by when they end. Channel replacement warnings and permission errors are easier to scan."
+      "name": "Protection",
+      "value": "Quarantine-mode anti-nuke can restore verified channel and category names after containment."
     },
     {
-      "name": "Music and community",
-      "value": "Album plays, queue positions, ticket controls and server stats have clearer layouts."
+      "name": "Presentation",
+      "value": "Redesigned staff records, Shazam, rank, polls and server and member cards."
     }
   ]
 }

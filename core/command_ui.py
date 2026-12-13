@@ -535,54 +535,29 @@ class ProfileView(OwnedView):
 
     def overview(self):
         member = self.member
-        embed = card(
-            clipped(getattr(member, "display_name", member.name), 220) + " • Profile",
-            description=self.badges or None,
-            ctx=self.ctx,
-        )
-        embed.remove_footer()
-        embed.timestamp = None
-        embed.set_thumbnail(url=avatar_url(member))
-        field(
-            embed,
-            "Username",
-            (
-                member.name
-                if member.discriminator == "0"
-                else f"{member.name}#{member.discriminator}"
-            ),
-        )
-        field(embed, "User ID", f"`{member.id}`")
-        field(embed, "Account", "Bot" if getattr(member, "bot", False) else "Member")
-        field(embed, "Account Created", date(member.created_at))
-        field(embed, "Joined Server", date(member.joined_at))
-        field(
-            embed,
-            "Status",
-            (
-                {
-                    "online": "🟢 Online",
-                    "idle": "🟡 Idle",
-                    "dnd": "🔴 Do not disturb",
-                    "offline": "⚫ Offline / Invisible",
-                }.get(str(getattr(member, "status", "offline")), "Unknown")
-                if self.presences
-                else "Unavailable"
-            ),
-        )
+        username = member.name if member.discriminator == "0" else f"{member.name}#{member.discriminator}"
+        description = f"**{safe(username, 100)}** · {'Bot' if getattr(member, 'bot', False) else 'Member'}"
+        if self.badges:
+            description += f"\n{self.badges}"
+        description += f"\n-# User ID `{member.id}`"
+        embed = card(safe(getattr(member, "display_name", member.name), 220),
+                     description, colour=PRIMARY)
+        embed.set_author(name="Server profile")
+        if avatar := avatar_url(member):
+            embed.set_thumbnail(url=avatar)
+        joined = discord.utils.format_dt(member.joined_at, "D") if member.joined_at else "Unknown"
+        field(embed, "Server join", joined)
+        field(embed, "Discord account", discord.utils.format_dt(member.created_at, "D"))
+        if self.presences:
+            status = {
+                "online": "Online", "idle": "Idle", "dnd": "Do not disturb",
+                "offline": "Offline / Invisible",
+            }.get(str(getattr(member, "status", "offline")), "Unknown")
+            field(embed, "Status", status)
         roles = [role for role in member.roles if role != self.ctx.guild.default_role]
-        field(
-            embed,
-            "Top Role",
-            (
-                member.top_role.mention
-                if member.top_role != self.ctx.guild.default_role
-                else "No assigned role"
-            ),
-        )
-        field(
-            embed, "Roles", f"{len(roles)} assigned • select Roles below", inline=False
-        )
+        field(embed, "Server roles",
+              f"{member.top_role.mention} · `{len(roles)}` assigned" if roles else "No assigned roles",
+              inline=False)
         if self.xp is not None:
             level = self.xp // 100
             field(embed, "Server level", f"{level} · {self.xp:,} XP")
@@ -800,6 +775,7 @@ CATEGORIES = {
         "panel",
         "serverinfo",
         "channelinfo",
+        "renamechannels",
         "permissions",
         "roleinfo",
         "lock",

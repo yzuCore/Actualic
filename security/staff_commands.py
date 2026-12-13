@@ -8,6 +8,7 @@ import discord
 from discord.ext import commands
 
 from core import theme
+from core.application_emojis import prefix
 from core.command_input import (
     MemberIDReference,
     MemberReference,
@@ -22,6 +23,28 @@ from security.ops_policy import (
     automation_rule_id,
     rule_position,
 )
+
+STAFF_ACTION_STYLE = {
+    "note": ("Staff note", "reply_info", theme.INFORMATION),
+    "infraction": ("Staff infraction", "mod_warn", theme.WARNING),
+    "strike": ("Staff strike", "mod_warn", theme.WARNING),
+    "suspension": ("Staff suspension", "mod_timeout", theme.ERROR),
+    "termination": ("Staff termination", "mod_ban", theme.CRITICAL),
+}
+
+
+def staff_record_card(kind, number, subject, actor, created, *, reason=None):
+    label, emoji, colour = STAFF_ACTION_STYLE[kind]
+    description = f"**Staff member** <@{subject}>\n**Issued by** <@{actor}>"
+    if reason is None:
+        description += "\n-# Record only · Apply any Discord action separately."
+    embed = card(prefix(emoji, label, limit=256), description, colour=colour)
+    if reason is not None:
+        field(embed, "Note" if kind == "note" else "Reason", safe(reason, 1024), inline=False)
+    embed.add_field(name="Staff record", value=f"`#{number}`")
+    embed.add_field(name="Issued", value=f"<t:{created}:f>")
+    return embed
+
 
 GUIDES = {
     "staff": (
@@ -363,8 +386,10 @@ class StaffCommands(commands.Cog):
         actor, target = await asyncio.gather(guild.fetch_member(ctx.author.id), guild.fetch_member(member.id))
         self.ops.private(guild, ctx.channel)
         number = await self.ops.staff_action(guild, actor, "infraction", target, text, outcome=kind)
-        await ctx.send(f"Private staff {kind} #{number} recorded. Discord roles were left as they were.",
-                       delete_after=10)
+        await ctx.send(
+            embed=staff_record_card(kind, number, target.id, actor.id, int(discord.utils.utcnow().timestamp())),
+            allowed_mentions=discord.AllowedMentions.none(), delete_after=10,
+        )
 
     @staff.command(name="strike", help="Record a private staff strike.")
     async def strike(self, ctx, member: MemberReference, *, reason: str = "No reason provided."):

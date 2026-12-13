@@ -798,8 +798,12 @@ class SecurityPanel(StaffView):
                 ("First qualifying action" if cfg.get("preset") == "harsh" else
                  f"**{cfg['threshold']} actions** by the same person in **{cfg['window']} seconds**"),
             )
-            coverage = ACTION_COVERAGE if cfg.get("preset") in PRESETS else "Channel/category and role deletions, kicks and bans."
+            coverage = ACTION_COVERAGE if cfg.get("preset") in PRESETS else "Channel/category renames and deletions, role deletions, kicks and bans."
             field(embed, "What counts", f"{coverage}\n{integration_summary(cfg)}", inline=False)
+            if cfg["antinuke"] == "quarantine":
+                field(embed, "Name recovery",
+                      "After containment, Actualic can restore up to five verified channel or category names per incident.",
+                      inline=False)
             users = self.service.exemption_ids(self.ctx.guild.id, "users")
             roles = self.service.exemption_ids(self.ctx.guild.id, "roles")
             field(embed, "Exemptions", f"{len(users)} members · {len(roles)} roles. See Exemptions for details.")

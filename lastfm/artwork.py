@@ -22,14 +22,14 @@ MAX_BYTES = 2 * 1024 * 1024
 MAX_PIXELS = 4_000_000
 
 
-def trusted_artwork(url):
+def trusted_artwork(url, *, hosts=ARTWORK_HOSTS):
     if not isinstance(url, str) or len(url) > 2048:
         return False
     try:
         parsed = urlsplit(url)
         return (
             parsed.scheme == "https"
-            and parsed.hostname in ARTWORK_HOSTS
+            and parsed.hostname in hosts
             and parsed.port in (None, 443)
             and parsed.username is None
             and parsed.password is None
@@ -235,8 +235,8 @@ async def close_artwork_session():
         await session.close()
 
 
-async def download_artwork(url):
-    if not trusted_artwork(url):
+async def download_artwork(url, *, hosts=ARTWORK_HOSTS):
+    if not trusted_artwork(url, hosts=hosts):
         return None
     try:
         session = artwork_session()

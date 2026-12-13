@@ -11,6 +11,7 @@ import discord
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 
+from core.application_emojis import prefix
 from core.command_ui import OwnedView, PagesView, card, field, safe
 from lastfm.listening import name_key
 from lastfm.lastfm_client import LastFmError
@@ -1143,16 +1144,19 @@ def register_profiles(register, service):
             compatibility /= sum(max(ranks[0].get(key, 0), ranks[1].get(key, 0)) for key in union)
             cells = round(10 * compatibility)
             summary = (
-                f"`{'█' * cells}{'░' * (10-cells)}` **{compatibility:.0%} compatibility**"
-                f"\n-# {len(shared)} shared artists · {ratio:.0%} overlap · weighted by chart rank"
+                f"**{compatibility:.0%} compatibility**  `{'▰' * cells}{'▱' * (10 - cells)}`"
+                f"\n-# {len(shared)} shared artists · {ratio:.0%} overlap"
             )
             if not shared:
                 summary += "\nBoth charts returned artists. None overlap in the top 25."
+        period_label = {"7day": "Past week", "1month": "Past month", "3month": "Past 3 months",
+                        "6month": "Past 6 months", "12month": "Past year", "overall": "Lifetime"}[window]
         embed = card(
             f"{safe(current,65)} × {safe(other,65)}",
-            summary,
+            f"-# {period_label} · Last.fm top artists\n\n{summary}",
             colour=service.embed_colour(service.settings(ctx.author.id)),
         )
+        embed.set_author(name="Music compatibility")
         for label, chart, keys in (
             ("Shared artists", a, shared),
             (f"Only in {safe(current,40)}’s chart", a, a.keys() - b.keys()),
@@ -1160,8 +1164,9 @@ def register_profiles(register, service):
         ):
             names = [safe(chart[k], 60) for k in chart if k in keys][:5]
             if names:
-                field(embed, label, ", ".join(names), inline=False)
-        embed.set_footer(text=f"Up to 25 public top artists per account · {window}")
+                label = prefix("lastfm_scrobble", label) if chart is a and keys is shared else label
+                field(embed, label, " · ".join(names), inline=keys is not shared)
+        embed.set_footer(text="Compatibility weights chart rank · Up to 25 artists per listener")
         service.require_generation(ctx.author.id, generation)
         if target is not None:
             privacy = await asyncio.to_thread(get_record, path, target)

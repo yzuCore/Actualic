@@ -145,17 +145,12 @@ class DebugRegressionTests(unittest.IsolatedAsyncioTestCase):
             await command.callback(ctx, member)
             embed = ctx.send.call_args.kwargs["embed"]
             fields = {f.name: f.value for f in embed.fields}
-            self.assertEqual(fields["Joined Server"], "Unknown")
-            self.assertEqual(fields["Username"], "member")
-            if "Status" in fields:
-                self.assertEqual(
-                    fields["Status"],
-                    (
-                        "⚫ Offline / Invisible"
-                        if botmod.bot.intents.presences
-                        else "Unavailable"
-                    ),
-                )
+            self.assertEqual(fields["Server join"], "Unknown")
+            self.assertIn("**member**", embed.description)
+            if botmod.bot.intents.presences:
+                self.assertEqual(fields["Status"], "Offline / Invisible")
+            else:
+                self.assertNotIn("Status", fields)
 
     async def test_now_playing_tolerates_nullable_metadata(self):
         payload = {

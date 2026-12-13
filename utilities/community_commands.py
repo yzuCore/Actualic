@@ -196,12 +196,14 @@ class CommunityCommands(commands.Cog, name="Community"):
             if type(item["id"]) is not int or item["id"] < 1 or not isinstance(title, str) or not title.strip():
                 raise ValueError("Invalid article")
             url = f"https://en.wikipedia.org/?curid={item['id']}"
-            embed = card("Random Wikipedia article", safe(title, 240), ctx=ctx)
+            embed = card(safe(title, 240), "A random article from English Wikipedia.", colour=theme.INFORMATION)
+            embed.set_author(name="Wikipedia · Random article")
         except (aiohttp.ClientError, TimeoutError, ValueError, KeyError, TypeError, IndexError):
             url = "https://en.wikipedia.org/wiki/Special:Random"
-            embed = card("Random Wikipedia article", "Open a random article directly on Wikipedia.", ctx=ctx)
+            embed = card(prefix("reply_info", "Wikipedia couldn’t pick an article"),
+                         "You can still get a random article directly on Wikipedia.", colour=theme.WARNING)
         view = View()
-        view.add_item(Button(label="Open Wikipedia", url=url))
+        view.add_item(Button(label="Random article" if url.endswith("Special:Random") else "Read article", url=url))
         await ctx.send(embed=embed, view=view)
 
     @commands.command(aliases=["flip"])

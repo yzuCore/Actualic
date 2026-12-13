@@ -3,6 +3,7 @@ from core.theme import WARNING
 import asyncio
 from contextlib import suppress
 import random
+import re
 import time
 import sqlite3
 from types import SimpleNamespace
@@ -12,7 +13,7 @@ import discord
 from discord.ext import commands, tasks
 from discord.ui import Button
 from core.command_input import MemberReference, RoleReference, TextChannelReference, duration_seconds
-from core.command_ui import PagesView, RestrictedView, card, field, safe
+from core.command_ui import OwnedView, PagesView, RestrictedView, card, field, safe
 from database.configuration import Configuration
 from database.storage import load_json, save_json, update_record
 from management.maintenance import LABELS as MAINTENANCE_LABELS
@@ -249,16 +250,17 @@ class PollView(discord.ui.View):
         self.record = updated
 
     def embed(self):
-        embed = card("Poll closed" if self.closed else "Poll", safe(self.question, 500))
-        embed.remove_footer()
-        embed.timestamp = None
+        voters = len(self.votes)
+        end = "Voting closed" if self.closed else f"Closes <t:{self.deadline}:R>"
+        lines = [f"-# {end} · {voters:,} voter{'s' if voters != 1 else ''}"]
         for i, option in enumerate(self.options):
             count = sum(v == i for v in self.votes.values())
-            field(embed, f"{i+1}. {option}", f"{count} vote" + ("" if count == 1 else "s"), inline=False)
-        end = "Closed" if self.closed else f"Closes <t:{self.deadline}:R>"
-        embed.set_footer(text=f"{len(self.votes)} voters")
-        embed.description += f"\n-# {end}"
-        return embed
+            fraction = count / voters if voters else 0
+            filled = round(fraction * 8)
+            bar = "▰" * filled + "▱" * (8 - filled)
+            lines.append(f"`{i+1}` **{safe(option, 150)}**\n`{bar}`  {count:,} · {fraction:.0%}")
+        return card(safe(self.question, 256), "\n\n".join(lines),
+                    colour=theme.NEUTRAL if self.closed else theme.COMMUNITY)
 
     def disable(self):
         self.closed = True
@@ -475,6 +477,134 @@ async def panel(ctx):
         await ctx.send("I couldn’t DM you. Enable DMs and try again.")
 
 
+CHANNEL_RENAME_TYPES = tuple(
+    kind for kind in discord.ChannelType if kind.name in
+    {"text", "voice", "category", "news", "stage_voice", "forum", "media"}
+)
+CHANNEL_EMOJI = re.compile(
+    r"<a?:[a-zA-Z0-9_]+:\d+>|[0-9#*]\ufe0f?\u20e3|"
+    r"(?:[\U0001f000-\U0001faff\u2600-\u27bf\u231a\u231b\u23e9-\u23fa]"
+    r"|[©®™‼⁉Ⓜ↔↕↖↗↘↙↩↪▪▫▶◀◻◼◽◾⬛⬜⭐⭕〰〽㊗㊙]\ufe0f)"
+    r"[\ufe0e\ufe0f]?[\U000e0020-\U000e007f]*\u200d?"
+)
+
+
+def without_channel_emojis(name):
+    cleaned = CHANNEL_EMOJI.sub("", name)
+    return cleaned.strip(" -_|·・│–—") if cleaned != name else name
+
+
+class ChannelRenamePreview(OwnedView):
+    def __init__(self, ctx, plan, skipped=0):
+        super().__init__(ctx)
+        self.plan = plan
+        self.skipped = skipped
+
+    def embed(self):
+        lines = [f"**{safe(old, 150)}** → **{safe(new, 150)}**" for _, old, new in self.plan]
+        details = "\n".join(lines) or "No selected channels have a usable new name."
+        if self.skipped:
+            details += f"\n-# {self.skipped} skipped · No change, empty name or missing access."
+        return card(icons.prefix("voice_rename", "Review channel renames"), details, colour=theme.WARNING)
+
+    @discord.ui.button(label="Apply renames", style=discord.ButtonStyle.primary)
+    async def confirm(self, interaction, button):
+        if self.is_finished():
+            await interaction.response.send_message("This preview has expired.", ephemeral=True)
+            return
+        self.stop()
+        await interaction.response.defer()
+        renamed = skipped = 0
+        guild = interaction.guild
+        for channel_id, old, new in self.plan:
+            if getattr(self.ctx.bot.feature_state, "maintenance_reason", None):
+                skipped += 1
+                continue
+            try:
+                member = await guild.fetch_member(interaction.user.id)
+                channel = await guild.fetch_channel(channel_id)
+                if (channel.type not in CHANNEL_RENAME_TYPES or channel.name != old
+                        or not channel.permissions_for(member).manage_channels
+                        or not channel.permissions_for(member).view_channel
+                        or not channel.permissions_for(guild.me).manage_channels):
+                    skipped += 1
+                    continue
+                await channel.edit(name=new, reason=f"Actualic rename panel · requested by {member.id}")
+                renamed += 1
+            except discord.HTTPException:
+                skipped += 1
+        detail = f"Applied `{renamed}` of `{len(self.plan)}` proposed renames."
+        if skipped:
+            detail += f"\n{skipped} could not be applied. Open a fresh preview to check names and access."
+        await interaction.edit_original_response(
+            embed=card("Channel renames", detail, colour=theme.WARNING if skipped else theme.SUCCESS),
+            view=None,
+        )
+
+    @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary)
+    async def cancel(self, interaction, button):
+        if self.is_finished():
+            await interaction.response.send_message("This preview has already closed.", ephemeral=True)
+            return
+        self.stop()
+        await interaction.response.edit_message(embed=card("Renames cancelled", "Open a new preview to try again."), view=None)
+
+
+class ChannelNameModal(discord.ui.Modal, title="Rename a channel or category"):
+    name_input = discord.ui.TextInput(label="New name", min_length=1, max_length=100)
+
+    def __init__(self, panel, selection):
+        super().__init__()
+        self.panel = panel
+        self.selection = selection
+
+    async def on_submit(self, interaction):
+        if not await self.panel.interaction_check(interaction):
+            return
+        await self.panel.preview(interaction, self.selection, self.name_input.value.strip())
+
+
+class ChannelRenamePanel(OwnedView):
+    @discord.ui.select(cls=discord.ui.ChannelSelect, placeholder="Choose channels or categories",
+                       channel_types=CHANNEL_RENAME_TYPES, min_values=1, max_values=10)
+    async def channels(self, interaction, select):
+        await interaction.response.defer()
+
+    @discord.ui.button(label="Rename one", style=discord.ButtonStyle.secondary)
+    async def rename(self, interaction, button):
+        if len(self.channels.values) != 1:
+            await interaction.response.send_message("Select one channel or category first.", ephemeral=True)
+            return
+        await interaction.response.send_modal(ChannelNameModal(self, tuple(self.channels.values)))
+
+    @discord.ui.button(label="Remove emojis", style=discord.ButtonStyle.primary)
+    async def strip(self, interaction, button):
+        await self.preview(interaction, tuple(self.channels.values))
+
+    async def preview(self, interaction, selection, proposed=None):
+        if self.is_finished() or not selection or proposed == "":
+            await interaction.response.send_message(
+                "Choose channels on an open panel and enter a name with text.", ephemeral=True,
+            )
+            return
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        member = interaction.user
+        plan = []
+        for item in selection:
+            channel = interaction.guild.get_channel(item.id)
+            if (channel is None or channel.type not in CHANNEL_RENAME_TYPES
+                    or not channel.permissions_for(member).view_channel
+                    or not channel.permissions_for(member).manage_channels
+                    or not channel.permissions_for(interaction.guild.me).manage_channels):
+                continue
+            new = without_channel_emojis(channel.name) if proposed is None else proposed
+            if new and new != channel.name:
+                plan.append((channel.id, channel.name, new))
+        view = ChannelRenamePreview(self.ctx, plan, len(selection) - len(plan))
+        view.message = await interaction.followup.send(embed=view.embed(), view=view if plan else None,
+                                                      ephemeral=True, wait=True)
+
+
 def install_utility_commands(bot, root):
     state = FeatureState(root)
     bot.feature_state = state
@@ -544,17 +674,33 @@ def install_utility_commands(bot, root):
         guild = ctx.guild
         embed = card(
             icons.prefix("diag_server", safe(guild.name, 100), limit=256),
-            f"Created {discord.utils.format_dt(guild.created_at, 'D')}",
+            f"On Discord since {discord.utils.format_dt(guild.created_at, 'D')}",
             colour=theme.INFORMATION,
         )
         members = guild.member_count
-        field(embed, "Members", f"`{members:,}`" if members is not None else "Unavailable")
-        field(embed, "Roles", f"`{len(guild.roles):,}`")
-        field(embed, "Channels", f"`{len(guild.text_channels):,}` text · `{len(guild.voice_channels):,}` voice")
+        member_count = f"`{members:,}` members" if members is not None else "Member count unavailable"
+        field(embed, "Community", f"{member_count} · `{len(guild.roles):,}` roles", inline=False)
+        field(embed, "Channels", f"`{len(guild.text_channels):,}` text · `{len(guild.voice_channels):,}` voice", inline=False)
+        embed.description += f"\n-# Server ID `{guild.id}`"
         if guild.icon:
             embed.set_thumbnail(url=guild.icon.url)
-        embed.set_footer(text=f"Server ID · {guild.id}")
         await ctx.send(embed=embed)
+
+    @bot.command(
+        aliases=["channelrename"], help="Preview a new channel name or remove emojis from several channels and categories."
+    )
+    @commands.guild_only()
+    @commands.has_permissions(manage_channels=True)
+    @commands.cooldown(2, 15, commands.BucketType.user)
+    async def renamechannels(ctx):
+        view = ChannelRenamePanel(ctx)
+        view.message = await ctx.send(embed=card(
+            icons.prefix("voice_rename", "Rename channels and categories"),
+            "Select up to 10 channels or categories to remove emojis from their names. "
+            "To enter a new name, select one and choose **Rename one**.\n"
+            "-# Review the proposed names before applying.",
+            colour=theme.INFORMATION,
+        ), view=view)
 
     @bot.command(help="View a text channel’s topic, slowmode and creation date.")
     @commands.guild_only()
@@ -606,21 +752,22 @@ def install_utility_commands(bot, root):
     @bot.command(help="View a role’s colour, position and granted permissions.")
     @commands.guild_only()
     async def roleinfo(ctx, *, role: RoleReference):
-        embed = card("Role information", role.mention, ctx=ctx)
-        field(embed, "Role ID", str(role.id))
-        field(embed, "Colour", str(role.colour))
-        field(embed, "Position", str(role.position))
-        field(embed, "Integration managed", "Yes" if role.managed else "No")
-        field(embed, "Mentionable", "Yes" if role.mentionable else "No")
-        permissions = (
-            ", ".join(
-                name.replace("_", " ").title()
-                for name, value in role.permissions
-                if value
-            )
-            or "No permissions explicitly granted."
+        traits = ["Integration managed" if role.managed else "Server managed",
+                  "Mentionable" if role.mentionable else "Not mentionable"]
+        embed = card(
+            icons.prefix("reply_info", safe(role.name, 200), limit=256),
+            f"{role.mention} · {' · '.join(traits)}\n-# ID `{role.id}` · Position `{role.position}` · Colour `{role.colour}`",
+            colour=role.colour if role.colour.value else theme.NEUTRAL,
         )
-        field(embed, "Granted permissions", permissions, inline=False)
+        if role.display_icon and not isinstance(role.display_icon, str):
+            embed.set_thumbnail(url=role.display_icon.url)
+        permissions = [name.replace("_", " ").title() for name, value in role.permissions if value]
+        if permissions:
+            for start in range(0, len(permissions), 16):
+                field(embed, "Granted permissions" if not start else "More permissions",
+                      " · ".join(permissions[start:start + 16]), inline=False)
+        else:
+            embed.description += "\n\nNo permissions explicitly granted."
         await ctx.send(embed=embed)
 
     @bot.command(

@@ -13,11 +13,15 @@ from core.command_ui import OwnedView, card, embed_limits, embed_text, field
 FOOTER = "Ideas borrowed, nothing copied: every feature was built from scratch"
 
 # (key, menu label, icon, colour, title, intro, [(inspired by, idea, Actualic's take)])
+AEGIS_EXORION = '[Aegis / Exorion](https://exorion.xyz)'
+
 AREAS = [
     ("security", "Security and recovery", "security_panic", theme.SECURITY, "Security and recovery",
      "Protection that explains itself and recovers what it can.",
-     [("Wick and Security Bot", "Anti-nuke and raid protection",
+     [("Wick, Security Bot and " + AEGIS_EXORION, "Anti-nuke and raid protection",
        "Off until you choose a preset, with quarantine and staff exemptions you control."),
+      (AEGIS_EXORION, "Quarantine",
+       "Containment that records changes for authorised staff to review and release."),
       ("Xenon", "Server backups",
        "Deleted channels are rebuilt from Actualic's own records, and chat backups check who could see a channel "
        "before anything is reposted."),
@@ -27,6 +31,8 @@ AREAS = [
      "Tools for staff teams, with every decision recorded.",
      [("Dyno, Carl-bot and YAGPDB", "Cases, warnings and logs",
        "Numbered cases with severity, appeals and receipts members can actually read."),
+      (AEGIS_EXORION, "Staff infractions",
+       "Private, numbered records that distinguish the action, reason, staff member and issuing moderator."),
       ("Dyno", "Automod",
        "Word filters with per-server rules, plus scam-link and image checks."),
       ("Original", "Permission doctor",
@@ -35,13 +41,13 @@ AREAS = [
      "Listening stats and playback with a bit of personality.",
      [(".fmbot and Chuu", "Last.fm stats, charts and Who Knows",
        "An opt-in listening index, artwork-coloured cards, milestones and discovery dates."),
-      ("Jockie Music and Green-bot", "Queues and playback controls",
+      ("Rythm and Green-bot", "Queues and playback controls",
        "SoundCloud playback with personal libraries and shared mixtapes."),
       ("Spotify Wrapped", "A yearly recap",
        "Actualic Wrapped, built from your own opted-in listening.")]),
     ("community", "Community", "starboard_star", theme.COMMUNITY, "Community",
      "Everyday server life, all free.",
-     [("MEE6, Tatsu and Arcane", "Levels and rewards",
+     [("Tatsu and Arcane", "Levels and rewards",
        "Text XP and role rewards with no paid tier, and server Wrapped for the year."),
       ("TempVoice", "Temporary voice rooms",
        "Rooms the bot manages with checked actions, so owners never get broad server permissions."),
@@ -51,7 +57,7 @@ AREAS = [
      "The parts that make Actualic feel like Actualic.",
      [("Bleed and Rival", "Doing a lot in one bot",
        "One bot for security, moderation, music and community, with one look across all of it."),
-      ("Original", "Personas",
+      ("Greed", "Personas",
        "Per-server looks for Actualic's name, avatar and banner, including seasonal themes."),
       ("Original", "The control centre",
        "A terminal console for running Actualic, with an animated eye that shows how the bots are doing.")]),

@@ -16,3 +16,7 @@ py -3.14 assets/application-emojis/render.py <folder of Phosphor SVGs> <output f
 2. Add its ID to `MAPPINGS`, and its name to `ASSET_NAMES` and `LOGICAL_NAMES`, under that application's ID.
 
 The Voice rooms set is uploaded to both the development and production applications.
+
+For Shazam's animated indicator, upload the transparent `shazam_loading.gif` using the name
+`shazam_loading`. Set `ACTUALIC_SHAZAM_EMOJI_ID` to its ID in that application's configuration.
+Until it is bound, the recognising card uses Actualic's static loading emoji when available.

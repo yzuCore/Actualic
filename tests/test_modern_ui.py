@@ -342,9 +342,10 @@ class CommandUITests(unittest.IsolatedAsyncioTestCase):
             target.display_avatar.url,
         )
         await view.overview_button.callback(interaction)
-        self.assertIn(
-            "Profile", interaction.response.edit_message.call_args.kwargs["embed"].title
-        )
+        overview = interaction.response.edit_message.call_args.kwargs["embed"]
+        self.assertEqual(overview.author.name, "Server profile")
+        self.assertEqual(overview.title, target.name)
+        self.assertEqual(view.overview_button.style, discord.ButtonStyle.primary)
 
     async def test_maximum_record_text_stays_under_discord_limit(self):
         ctx = context()

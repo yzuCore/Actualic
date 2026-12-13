@@ -19,7 +19,7 @@ from core.command_ui import PagesView, UsageError, card, field, safe
 from core.command_input import MemberReference
 from security.operations import PRIVATE_ACTIONS, RECORDS, Operations
 from security.ops_policy import MODULES, automation_matches, automation_rule_id, snowflake
-from security.staff_commands import PRIVATE_TITLES
+from security.staff_commands import PRIVATE_TITLES, staff_record_card, STAFF_ACTION_STYLE
 from security.scam_links import ScamLinkStore, links
 from security.threat_feed import ThreatFeed
 
@@ -619,13 +619,14 @@ class StaffOperations(commands.Cog):
             member = guild.get_member(actor.id) if guild else None
             if not member or not self.ops.allowed(guild, member, RECORDS[action][0]):
                 raise UsageError("Your access to these records changed.")
-            pages = [
+            pages = result if action == "staff" else [
                 card(
                     PRIVATE_TITLES.get(action, "Staff records"),
                     "\n\n".join(result[i : i + 5]),
                 )
                 for i in range(0, len(result), 5)
-            ] or [card(PRIVATE_TITLES.get(action, "Staff records"), "No records yet.")]
+            ]
+            pages = pages or [card(PRIVATE_TITLES.get(action, "Staff records"), "No records yet.")]
             view = (
                 StaffRecordPages(ctx, self.ops, action, pages)
                 if len(pages) > 1
@@ -652,7 +653,7 @@ class StaffOperations(commands.Cog):
                         PRIVATE_TITLES.get(action, "Staff operations"),
                         result,
                         colour=theme.PRIMARY,
-                    ),
+                    ) if not isinstance(result, discord.Embed) else result,
                     allowed_mentions=discord.AllowedMentions.none(),
                 )
             except discord.HTTPException:
@@ -707,9 +708,20 @@ class StaffOperations(commands.Cog):
                 raise UsageError("Provide a member and the record text.")
             target = await MemberReference().convert(ctx, member)
             number = await self.ops.staff_action(guild, actor, action, target, text)
-            return f"Private staff record #{number} saved."
+            return staff_record_card(action, number, target.id, actor.id, int(discord.utils.utcnow().timestamp()))
         if action in ("staff", "appeals", "incidents", "verification", "audit"):
             rows = await self.ops.list_records(guild, actor, action)
+            if action == "staff":
+                pages = []
+                for row in rows:
+                    kind = row["details"].get("outcome")
+                    if kind not in STAFF_ACTION_STYLE:
+                        kind = row["kind"]
+                    pages.append(staff_record_card(
+                        kind, row["id"], row["subject"], row["actor"], row["created"],
+                        reason=row["details"].get("text") or "No reason recorded.",
+                    ))
+                return pages
             return [
                 f"**#{row['id']} · {row['kind'].replace('_',' ').title()}** · <t:{row['created']}:d>\n"
                 + " · ".join(
