@@ -103,3 +103,11 @@ Everything the bot stores is in the `runtime` folder. Back it up, together with 
 4. Start the bot.
 
 If something goes wrong, stop the bot and put back the old code and the backup together.
+
+### Desktop Control Centre
+
+The [Actualic Control Centre app](https://github.com/yzuCore/Actualic-Control-Centre) provides a
+desktop window for your local self-hosted bot. Install it in the bot’s Python environment using the
+app’s setup guide. On Windows, open `scripts\control-centre-app.bat`. Use the app’s demo mode to try
+it with simulated activity. Open `scripts\control-centre.bat` for the terminal interface, or run
+`actualic-control-centre-terminal` from the bot folder after installing the companion project.
