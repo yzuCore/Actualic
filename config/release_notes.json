@@ -1,0 +1,11 @@
+{
+  "version": "2026.12.13.2",
+  "title": "Automatic actions you can see and undo",
+  "description": "When Actualic mutes or quarantines someone automatically, it says so in the channel.",
+  "sections": [
+    {
+      "name": "Protection",
+      "value": "Mutes and quarantines from the word filter, scam links, the honeypot and image scan post a short note in the channel. Moderators can unmute from the note, and administrators can unquarantine."
+    }
+  ]
+}

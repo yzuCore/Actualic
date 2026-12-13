@@ -1,0 +1,18 @@
+# Application emoji artwork
+
+Actualic's buttons and replies use its own application emojis, never standard Discord emojis. `core/application_emojis.py` binds each logical name (such as `mod_lock`) to an exact emoji ID per application. When an emoji is missing or unavailable, buttons show only their text label.
+
+The icons are from Phosphor (MIT licence, see `ACTUALIC_EMOJI_LICENSE.md`): the fill weight, or bold for line icons. Each is drawn in one flat accent colour from `ACCENTS`, with enclosed details such as keyholes filled `#282538`, on a transparent 128 × 128 canvas.
+
+This folder holds the Voice rooms set. `render.py` rebuilt it from the Phosphor SVGs with headless Chrome:
+
+```
+py -3.14 assets/application-emojis/render.py <folder of Phosphor SVGs> <output folder>
+```
+
+## Adding an emoji to an application
+
+1. Upload the PNG to the application under **Emojis** in the Discord Developer Portal. Name it `<logical name>_m<first 6 hex characters of the PNG's SHA-256>`, for example `voice_room_mb1b57a`.
+2. Add its ID to `MAPPINGS`, and its name to `ASSET_NAMES` and `LOGICAL_NAMES`, under that application's ID.
+
+The Voice rooms set is uploaded to both the development and production applications.

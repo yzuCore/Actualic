@@ -1,0 +1,118 @@
+<section class="page-hero">
+  <div class="page-hero__glow" aria-hidden="true"></div>
+  <div class="container page-hero__inner">
+    <p class="eyebrow">FAQ</p>
+    <h1>Frequently asked questions</h1>
+    <p class="lede">Can't find your answer? Ask in the <a href="{{ support_url }}">support server</a> or email <a href="mailto:{{ email }}">{{ email }}</a>.</p>
+  </div>
+</section>
+
+<div class="container container--prose faq">
+  <section class="faq__group" aria-labelledby="faq-start" data-reveal>
+    <h2 id="faq-start">Getting started</h2>
+    <div class="accordion">
+      <details class="accordion__item" id="free">
+        <summary>Is Actualic free?{{ icon:chevron-down accordion__chevron }}</summary>
+        <div class="accordion__body"><p>Yes. Every feature is free, and there's no premium tier.</p></div>
+      </details>
+      <details class="accordion__item" id="add">
+        <summary>How do I add Actualic to my server?{{ icon:chevron-down accordion__chevron }}</summary>
+        <div class="accordion__body">
+          <p>Select <a href="{{ invite_url }}">Add to Discord</a>, choose your server and review the permissions. Discord only lets you add bots to servers where you have Manage Server.</p>
+          <p>Then run <code>?setup</code> to see which features are ready and what each one needs.</p>
+        </div>
+      </details>
+      <details class="accordion__item" id="permissions">
+        <summary>What permissions does Actualic need?{{ icon:chevron-down accordion__chevron }}</summary>
+        <div class="accordion__body">
+          <p>The invite asks for the permissions Actualic's features use, such as Ban Members for bans, Manage Roles for role tools and Connect and Speak for music. It doesn't ask for Administrator.</p>
+          <p>You can untick anything you won't use. A feature that's missing a permission tells you which one it needs. Panic mode is the one feature that needs Administrator, so leave it off if you'd rather not grant that.</p>
+          <p>Actualic's role must sit above any roles it manages. Run <code>?doctor</code> for a private check of your setup.</p>
+        </div>
+      </details>
+      <details class="accordion__item" id="prefix">
+        <summary>What's the prefix, and can I change it?{{ icon:chevron-down accordion__chevron }}</summary>
+        <div class="accordion__body"><p>The default prefix is <code>?</code>. The server owner can change it with <code>?prefix</code>. If you forget it, mention Actualic instead of using the prefix.</p></div>
+      </details>
+      <details class="accordion__item" id="slash">
+        <summary>Does Actualic have slash commands?{{ icon:chevron-down accordion__chevron }}</summary>
+        <div class="accordion__body">
+          <p>Most commands use your prefix. These {{ slash_count }} also work as slash commands: {{ slash_list }}.</p>
+          <p>Open a message's menu and choose <strong>Apps</strong> for two more: <strong>Quote message</strong> and <strong>Save for channel recovery</strong>.</p>
+        </div>
+      </details>
+      <details class="accordion__item" id="user-install">
+        <summary>Can I use /fm outside my servers?{{ icon:chevron-down accordion__chevron }}</summary>
+        <div class="accordion__body"><p>Yes. When you add Actualic, choose to add it to your account instead of a server. You can then use <code>/fm</code> wherever Discord allows apps. Discord decides whether others can see those replies.</p></div>
+      </details>
+    </div>
+  </section>
+
+  <section class="faq__group" aria-labelledby="faq-privacy" data-reveal>
+    <h2 id="faq-privacy">Privacy and data</h2>
+    <div class="accordion">
+      <details class="accordion__item" id="messages">
+        <summary>Does Actualic keep deleted messages?{{ icon:chevron-down accordion__chevron }}</summary>
+        <div class="accordion__body">
+          <p>Deleted-message capture (snipe) is off until a server administrator turns it on, and they choose how long captures are kept.</p>
+          <p>Message recovery only keeps copies that members save themselves or opt in to saving automatically. The server's settings decide how long copies are kept, and only their author can get them back.</p>
+          <p>Activity statistics count XP, not message content.</p>
+        </div>
+      </details>
+      <details class="accordion__item" id="my-data">
+        <summary>How do I see or delete my data?{{ icon:chevron-down accordion__chevron }}</summary>
+        <div class="accordion__body">
+          <p>Use <code>/mydata</code> for a private summary and export. <code>?forgetprofile DELETE</code> erases your linked Last.fm account, preferences, listening history, music library, passport, birthday, XP and saved recovery copies.</p>
+          <p>For anything else, email <a href="mailto:{{ email }}">{{ email }}</a> with your Discord user ID. The <a href="/privacy">Privacy Policy</a> lists everything Actualic stores and for how long.</p>
+        </div>
+      </details>
+      <details class="accordion__item" id="voice">
+        <summary>Does Actualic listen to voice channels?{{ icon:chevron-down accordion__chevron }}</summary>
+        <div class="accordion__body"><p>Actualic joins voice channels to play music. It doesn't record voice. If the server owner turns on Insights, Actualic counts approximate time spent in voice for server-wide statistics.</p></div>
+      </details>
+      <details class="accordion__item" id="lastfm">
+        <summary>How does Last.fm linking work?{{ icon:chevron-down accordion__chevron }}</summary>
+        <div class="accordion__body">
+          <p>Run <code>/fmlogin</code> and approve Actualic on Last.fm's own site. Actualic never sees your Last.fm password.</p>
+          <p>Leaderboards and the listening index are opt-in with <code>?fmindex on</code>. Use <code>?fmlogout</code> to forget the authorisation, or <code>?forgetprofile DELETE</code> to remove everything.</p>
+        </div>
+      </details>
+    </div>
+  </section>
+
+  <section class="faq__group" aria-labelledby="faq-features" data-reveal>
+    <h2 id="faq-features">Features</h2>
+    <div class="accordion">
+      <details class="accordion__item" id="music">
+        <summary>Where does music come from?{{ icon:chevron-down accordion__chevron }}</summary>
+        <div class="accordion__body"><p>Music plays from SoundCloud and is still experimental. The server owner turns it on in <code>?modules</code> first. Some recordings can't be played, and Actualic skips those.</p></div>
+      </details>
+      <details class="accordion__item" id="protection">
+        <summary>Will anti-nuke act without my permission?{{ icon:chevron-down accordion__chevron }}</summary>
+        <div class="accordion__body"><p>No. Anti-nuke is off in new servers. When the server owner turns it on, start with alerts, which only post to your staff channel. Quarantine mode acts automatically, so you review and confirm it before it's switched on.</p></div>
+      </details>
+      <details class="accordion__item" id="dashboard">
+        <summary>What is the dashboard?{{ icon:chevron-down accordion__chevron }}</summary>
+        <div class="accordion__body"><p>A website where you sign in with Discord to manage settings, Studio messages, Timeline, Insights, music and your Passport. {{ dashboard_note }}</p></div>
+      </details>
+      <details class="accordion__item" id="error-codes">
+        <summary>What do the ACT codes mean?{{ icon:chevron-down accordion__chevron }}</summary>
+        <div class="accordion__body"><p>They're short codes that tell you what went wrong, such as a missing permission or an expired panel. The <a href="/support#error-codes">support page</a> lists them all. Include the code when you ask for help.</p></div>
+      </details>
+    </div>
+  </section>
+
+  <section class="faq__group" aria-labelledby="faq-about" data-reveal>
+    <h2 id="faq-about">About Actualic</h2>
+    <div class="accordion">
+      <details class="accordion__item" id="security-report">
+        <summary>How do I report a security problem?{{ icon:chevron-down accordion__chevron }}</summary>
+        <div class="accordion__body"><p>Email <a href="mailto:{{ email }}">{{ email }}</a> with the details, and please don't post them publicly until the problem is fixed.</p></div>
+      </details>
+      <details class="accordion__item" id="discord">
+        <summary>Is Actualic made by Discord?{{ icon:chevron-down accordion__chevron }}</summary>
+        <div class="accordion__body"><p>No. Actualic is independent and isn't affiliated with or endorsed by Discord.</p></div>
+      </details>
+    </div>
+  </section>
+</div>

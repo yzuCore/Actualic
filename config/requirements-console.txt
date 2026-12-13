@@ -1,0 +1,4 @@
+# Optional: the animated control centre (python -m management.control_centre).
+# Without these the consoles keep their plain menus.
+textual==8.2.8
+numpy==2.5.5

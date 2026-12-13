@@ -1,0 +1,93 @@
+<section class="page-hero">
+  <div class="page-hero__glow" aria-hidden="true"></div>
+  <div class="container page-hero__inner">
+    <p class="eyebrow">Support</p>
+    <h1>We're here to help</h1>
+    <p class="lede">Ask the community and the team in the support server, or email us. Most problems can also be fixed in a minute with Actualic's own checks.</p>
+  </div>
+</section>
+
+<div class="container support">
+  <div class="contact" data-reveal>
+    <a class="contact__card contact__card--primary" href="{{ support_url }}">
+      {{ icon:message contact__icon }}
+      <span class="contact__title">Support server</span>
+      <span class="contact__text">Ask a question, report a bug or follow announcements.</span>
+      <span class="contact__action">Join on Discord{{ icon:arrow-right }}</span>
+    </a>
+    <a class="contact__card" href="mailto:{{ email }}">
+      {{ icon:mail contact__icon }}
+      <span class="contact__title">Email</span>
+      <span class="contact__text">General support, privacy questions, data requests and legal matters.</span>
+      <span class="contact__action">{{ email }}</span>
+    </a>
+  </div>
+
+  <section class="support__section" aria-labelledby="self-help" data-reveal>
+    <h2 id="self-help">Check it yourself first</h2>
+    <ol class="steps">
+      <li><span class="steps__number">1</span><div><h3>Read the reply</h3><p>Actualic's error replies say what's wrong and usually how to fix it. Note the <code>ACT</code> code if there is one.</p></div></li>
+      <li><span class="steps__number">2</span><div><h3>Run <code>?doctor</code></h3><p>With Manage Server, you get a private setup report by DM, with an explanation for each check.</p></div></li>
+      <li><span class="steps__number">3</span><div><h3>Check permissions</h3><p><code>?permissions</code> explains what a member can do in a channel. Channel and category overrides often hide the cause.</p></div></li>
+      <li><span class="steps__number">4</span><div><h3>Look up the command</h3><p><code>?help</code> followed by a command name shows its arguments and an example. Or search the <a href="/commands">command directory</a>.</p></div></li>
+    </ol>
+  </section>
+
+  <section class="support__section" aria-labelledby="report" data-reveal>
+    <h2 id="report">Reporting a problem</h2>
+    <p>Tell us:</p>
+    <ul class="ticks">
+      <li>{{ icon:check }}What you ran, and what you expected to happen</li>
+      <li>{{ icon:check }}The reply you got, including any <code>ACT</code> code</li>
+      <li>{{ icon:check }}Roughly when it happened</li>
+    </ul>
+    <p class="note">{{ icon:lock }}Leave out passwords, tokens and other people's personal information. We'll never ask for your Discord password.</p>
+  </section>
+
+  <section class="support__section" id="error-codes" aria-labelledby="codes-title" data-reveal>
+    <h2 id="codes-title">Error codes</h2>
+    <div class="table-wrap">
+      <table class="codes">
+        <thead><tr><th scope="col">Code</th><th scope="col">What it means</th></tr></thead>
+        <tbody>
+          <tr><td><code>ACT-001</code></td><td>Unknown command, but there's a close match. Try the suggestion or open help.</td></tr>
+          <tr><td><code>ACT-002</code></td><td>You're missing a Discord permission. The reply names the one you need.</td></tr>
+          <tr><td><code>ACT-003</code></td><td>Actualic is missing a Discord permission. Check its role and the channel's overrides.</td></tr>
+          <tr><td><code>ACT-004</code></td><td>The server, command or control restricts who can use it. Check owner, staff or channel rules.</td></tr>
+          <tr><td><code>ACT-005</code></td><td>Slow down, or wait for an action that's already in progress.</td></tr>
+          <tr><td><code>ACT-006</code></td><td>An argument, target or setting needs attention.</td></tr>
+          <tr><td><code>ACT-007</code></td><td>A panel expired, the selection changed or an interaction couldn't finish. Open it again.</td></tr>
+          <tr><td><code>ACT-008</code></td><td>Discord rejected the request, or the target no longer exists. Check the result before retrying.</td></tr>
+          <tr><td><code>ACT-009</code></td><td>Actualic couldn't complete the action. Check the result, and include the code if it keeps happening.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="support__section" id="data-requests" aria-labelledby="data-title" data-reveal>
+    <h2 id="data-title">Your data</h2>
+    <div class="data-options">
+      <div class="data-option">
+        {{ icon:id-card data-option__icon }}
+        <h3>See it</h3>
+        <p><code>/mydata</code> sends you a private summary and export.</p>
+      </div>
+      <div class="data-option">
+        {{ icon:x data-option__icon }}
+        <h3>Delete it</h3>
+        <p><code>?forgetprofile DELETE</code> erases your Last.fm link, preferences, listening history, music library, passport, birthday, XP and saved recovery copies.</p>
+      </div>
+      <div class="data-option">
+        {{ icon:mail data-option__icon }}
+        <h3>Ask us</h3>
+        <p>For any other request, email <a href="mailto:{{ email }}">{{ email }}</a> from the address you'd like us to reply to, with your Discord user ID.</p>
+      </div>
+    </div>
+    <p class="support__more">The <a href="/privacy">Privacy Policy</a> explains what Actualic stores, why and for how long.</p>
+  </section>
+
+  <section class="support__section" aria-labelledby="security-title" data-reveal>
+    <h2 id="security-title">Security issues</h2>
+    <p>If you've found a vulnerability, email <a href="mailto:{{ email }}">{{ email }}</a> with the details and steps to reproduce it. Please give us a chance to fix it before you share it publicly.</p>
+  </section>
+</div>

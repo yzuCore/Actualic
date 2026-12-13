@@ -1,0 +1,4 @@
+# Optional: the image moderation pilot (security/image_safety.py).
+# Install, then fetch the pinned model with: python -m security.image_safety install
+onnxruntime==1.26.0
+numpy==2.5.5

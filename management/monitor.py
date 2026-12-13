@@ -1,0 +1,210 @@
+"""Local process identity, bounded operational logs and bot heartbeat."""
+
+import asyncio
+from collections import Counter
+import hashlib
+import logging
+from logging.handlers import RotatingFileHandler
+import math
+import os
+from pathlib import Path
+from tempfile import gettempdir
+import time
+import uuid
+
+import psutil
+from core import metrics
+from core.paths import ROOT, RUNTIME
+from database.json_files import save_json
+
+STATUS = RUNTIME / "status.json"
+LOG = RUNTIME / "console.log"
+
+
+def control_folder(root):
+    key = hashlib.sha256(os.path.normcase(str(root)).encode()).hexdigest()[:24]
+    if os.name != "nt":
+        return Path.home() / ".local/state/actualic/control" / key
+    return (
+        Path(os.getenv("LOCALAPPDATA") or gettempdir()) / "Actualic" / "control" / key
+    )
+
+
+def lock_instance():
+
+    RUNTIME.mkdir(exist_ok=True)
+    handle = (RUNTIME / "instance.lock").open("a+b")
+    handle.seek(0)
+    try:
+        if os.name == "nt":
+            import msvcrt
+
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        handle.close()
+        raise SystemExit("Another Actualic instance is running.") from None
+    return handle
+
+
+class SafeEvents(logging.Formatter):
+    """Allowlist event labels. Never persist message arguments, URLs or tracebacks."""
+
+    def format(self, record):
+        event = (
+            record.msg
+            if record.name == "actualic.lifecycle"
+            and record.msg
+            in (
+                "Starting",
+                "Connected",
+                "Disconnected",
+                "Stopping",
+                "Stopped",
+                "Startup failed",
+                "Dashboard bind failed",
+                "Dashboard origin invalid",
+                "Maintenance on",
+                "Maintenance off",
+            )
+            else (
+                "Discord event"
+                if record.name.startswith("discord.")
+                else "Application event"
+            )
+        )
+        if record.name == "actualic.diagnostics" and record.msg in (
+            "Diagnostic access denied",
+            "Diagnostics disabled",
+            "Diagnostic rate limited",
+            "Diagnostics enabled",
+            "Diagnostic expression blocked",
+            "Diagnostic expression rejected",
+            "Diagnostic expression timed out",
+            "Diagnostic expression completed",
+            "Diagnostic command failed",
+        ):
+            event = record.msg
+        return (
+            f"{self.formatTime(record)} {logging.getLevelName(record.levelno)} {event}"
+        )
+
+
+def start_logging():
+    handler = RotatingFileHandler(LOG, maxBytes=262144, backupCount=2, encoding="utf-8")
+    handler.setFormatter(SafeEvents())
+    logging.getLogger().addHandler(handler)
+    logging.getLogger().setLevel(logging.INFO)
+
+
+def server_details(guild):
+    member = guild.me
+    joined = member.joined_at if member else None
+    return dict(
+        name=guild.name,
+        id=guild.id,
+        owner=guild.owner_id,
+        members=guild.member_count,
+        joined=joined.date().isoformat() if joined else None,
+    )
+
+
+async def apply_maintenance_request(bot, logger, runtime=None):
+    """Apply a request from management.maintenance. Returns the new state, or None if there was none."""
+    from management.maintenance import take_request
+
+    state = getattr(bot, "feature_state", None)
+    if state is None:
+        return None
+    wanted = await asyncio.to_thread(take_request, runtime or RUNTIME)
+    if wanted is None:
+        return None
+    before = bool(state.data.get("maintenance"))
+    try:
+        now = await state.set_maintenance(wanted["on"], wanted["reason"], wanted["only_if"])
+    except (OSError, RuntimeError):
+        logger.warning("Application event")
+        return None
+    if now != before:
+        logger.info("Maintenance on" if now else "Maintenance off")
+    return now
+
+
+def install_monitor(bot):
+    identity = uuid.uuid4().hex
+    process = psutil.Process()
+    controls = control_folder(ROOT)
+    controls.mkdir(parents=True, exist_ok=True)
+    request = controls / f"stop-{identity}"
+    logger = logging.getLogger("actualic.lifecycle")
+
+    async def monitor():
+        try:
+            while not bot.is_closed():
+                if request.exists():
+                    request.unlink()
+                    logger.info("Stopping")
+                    await bot.close()
+                    return
+                await apply_maintenance_request(bot, logger)
+                ready = bot.is_ready()
+                modes = {
+                    key: dict(
+                        Counter(bot.protection.config(g.id)[key] for g in bot.guilds)
+                    )
+                    for key in ("antinuke", "automod", "recovery", "raid_mode")
+                }
+                latency = bot.latency
+                await asyncio.to_thread(
+                    save_json,
+                    STATUS,
+                    dict(
+                        pid=process.pid,
+                        created=process.create_time(),
+                        instance=identity,
+                        updated=time.time(),
+                        ready=ready,
+                        maintenance=bool(
+                            getattr(getattr(bot, "feature_state", None), "data", {}).get(
+                                "maintenance"
+                            )
+                        ),
+                        maintenance_reason=getattr(
+                            getattr(bot, "feature_state", None), "maintenance_reason", None
+                        ),
+                        bot_id=str(bot.user.id) if bot.user else None,
+                        prefix_commands=sorted(
+                            c.qualified_name for c in bot.walk_commands()
+                        ),
+                        slash_commands=sorted(getattr(bot, "release_synced_slash", ())),
+                        servers=len(bot.guilds),
+                        server_list=(
+                            [server_details(g) for g in bot.guilds if not g.unavailable]
+                            if ready
+                            else []
+                        ),
+                        protection=modes,
+                        metrics=metrics.snapshot(),
+                        latency=(
+                            round(latency * 1000)
+                            if ready and math.isfinite(latency)
+                            else None
+                        ),
+                    ),
+                )
+                await asyncio.sleep(2)
+        finally:
+            logger.info("Stopped")
+
+    async def ready():
+        logger.info("Connected")
+
+    async def disconnected():
+        logger.info("Disconnected")
+
+    bot.add_listener(ready, "on_ready")
+    bot.add_listener(disconnected, "on_disconnect")
+    return monitor

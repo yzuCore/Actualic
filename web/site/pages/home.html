@@ -1,0 +1,314 @@
+<section class="hero">
+  <div class="hero__glow" aria-hidden="true"></div>
+  <div class="container hero__inner">
+    <div class="hero__brand">{{ logo:ac-logo--once ac-logo--glow hero__logo }}</div>
+    <h1 class="hero__title">One bot for your <span class="text-gradient">whole server.</span></h1>
+    <p class="hero__lede">Moderation, anti-nuke protection, music, Last.fm and community tools that work together and answer to your rules. Every feature is free.</p>
+    <div class="hero__actions">
+      <a class="button button--primary button--lg" href="{{ invite_url }}">{{ icon:plus }}Add to Discord</a>
+      <a class="button button--ghost button--lg" href="{{ dashboard_url }}">{{ icon:dashboard }}Open dashboard{{ dashboard_badge }}</a>
+    </div>
+    <ul class="hero__facts">
+      <li>{{ icon:check }}<span><a href="/commands">{{ command_count }} commands</a> and subcommands</span></li>
+      <li>{{ icon:check }}<span>Your prefix, plus slash commands</span></li>
+      <li>{{ icon:check }}<span>No premium tier</span></li>
+    </ul>
+  </div>
+</section>
+
+<section class="showcase" aria-labelledby="showcase-title">
+  <div class="container">
+    <div class="showcase__intro" data-reveal>
+      <p class="eyebrow">Dashboard</p>
+      <h2 id="showcase-title">Your server's control room</h2>
+      <p>Settings, moderation records, Studio messages, music and insights, together in one place. {{ dashboard_note }}</p>
+    </div>
+    <figure class="mock" data-reveal>
+      <div class="mock__bar">
+        <span class="mock__address">{{ icon:lock }}dashboard.actualic.net</span>
+        <span class="mock__label">{{ icon:info }}Example data</span>
+      </div>
+      <div class="mock__body">
+        <div class="mock__side" aria-hidden="true">
+          <span class="mock__server"><span class="mock__server-icon">E</span>Example server</span>
+          <span class="mock__item is-active">{{ icon:activity }}Overview</span>
+          <span class="mock__group">Tools</span>
+          <span class="mock__item">{{ icon:sparkles }}Studio</span>
+          <span class="mock__item">{{ icon:history }}Timeline</span>
+          <span class="mock__item">{{ icon:chart }}Insights</span>
+          <span class="mock__item">{{ icon:music }}Music</span>
+          <span class="mock__group">Settings</span>
+          <span class="mock__item">{{ icon:shield }}Protection</span>
+          <span class="mock__item">{{ icon:ban }}Moderation</span>
+          <span class="mock__item">{{ icon:zap }}Levels</span>
+        </div>
+        <div class="mock__main" aria-hidden="true">
+          <div class="mock__head">
+            <div>
+              <span class="mock__title">Server activity</span>
+              <span class="mock__subtitle">Last 7 days</span>
+            </div>
+            <span class="mock__status"><span class="mock__dot"></span>Bot online</span>
+          </div>
+          <div class="mock__tiles">
+            <div class="mock__tile"><span>Server members</span><strong>1,284</strong></div>
+            <div class="mock__tile"><span>Active members</span><strong>128</strong></div>
+            <div class="mock__tile"><span>XP awards</span><strong>4,920</strong></div>
+          </div>
+          <div class="mock__grid">
+            <div class="mock__panel">
+              <span class="mock__panel-title">XP activity by day</span>
+              <div class="mock__chart">
+                <span class="mock__bar-col mock__h-40"></span><span class="mock__bar-col mock__h-55"></span>
+                <span class="mock__bar-col mock__h-35"></span><span class="mock__bar-col mock__h-70"></span>
+                <span class="mock__bar-col mock__h-60"></span><span class="mock__bar-col mock__h-85"></span>
+                <span class="mock__bar-col mock__h-75"></span>
+              </div>
+              <div class="mock__days"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span></div>
+            </div>
+            <div class="mock__panel">
+              <span class="mock__panel-title">Recent moderation records</span>
+              <ul class="mock__events">
+                <li><span class="mock__tag mock__tag--warn">Warn</span><span>#41 · Spam in #general</span></li>
+                <li><span class="mock__tag mock__tag--info">Timeout</span><span>#40 · Repeated pings</span></li>
+                <li><span class="mock__tag mock__tag--mute">Ban</span><span>#39 · Scam links</span></li>
+                <li><span class="mock__tag mock__tag--warn">Warn</span><span>#38 · Off-topic</span></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+      <figcaption class="mock__caption">A preview of the dashboard with made-up example data. It isn't a real server.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="reasons" aria-labelledby="reasons-title">
+  <div class="container">
+    <div class="section-head" data-reveal>
+      <p class="eyebrow">Why Actualic</p>
+      <h2 id="reasons-title">Built for the people who run servers</h2>
+    </div>
+    <div class="reasons__grid">
+      <article class="reason reason--wide" data-reveal>
+        {{ icon:shield reason__icon }}
+        <h3>Safe by default</h3>
+        <p>Anti-nuke, spam handling and the word filter start off or in alert-only mode. You preview what Actualic would do, then choose when it acts. Protection settings can only be changed by the server owner.</p>
+      </article>
+      <article class="reason" data-reveal>
+        {{ icon:heart reason__icon }}
+        <h3>Free, all of it</h3>
+        <p>No premium tier, no locked features and no vote walls.</p>
+      </article>
+      <article class="reason" data-reveal>
+        {{ icon:lock reason__icon }}
+        <h3>Respects your members</h3>
+        <p>Deleted-message capture and listening leaderboards are opt-in. Members can export or delete their own data with <code>/mydata</code> and <code>?forgetprofile</code>.</p>
+      </article>
+      <article class="reason reason--wide" data-reveal>
+        {{ icon:sliders reason__icon }}
+        <h3>Your server, your rules</h3>
+        <p>Pick your own prefix, turn modules on and off, and choose which details moderation replies show. Errors come with a short code and a plain explanation, so you know exactly what to fix.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="spotlight" aria-labelledby="moderation-title">
+  <div class="container spotlight__inner">
+    <div class="spotlight__copy" data-reveal>
+      <p class="eyebrow">{{ icon:ban }}Moderation</p>
+      <h2 id="moderation-title">Every action, on the record</h2>
+      <p>Bans, kicks, timeouts and warnings each create a numbered case with the reason, moderator and time. Look up a member's history, search reasons across the server and correct a reason later.</p>
+      <ul class="ticks">
+        <li>{{ icon:check }}Severity warnings that apply the right timeout for you</li>
+        <li>{{ icon:check }}Optional second-moderator approval for bans and kicks</li>
+        <li>{{ icon:check }}Appeals that banned members can send by DM</li>
+      </ul>
+      <p class="spotlight__commands">{{ cmd:cases }} {{ cmd:mw }} {{ cmd:casefind }} {{ cmd:appeals }}</p>
+    </div>
+    <div class="spotlight__visual" data-reveal aria-hidden="true">
+      <div class="case-stack">
+        <div class="case-card case-card--back"></div>
+        <div class="case-card">
+          <div class="case-card__head"><span class="case-card__avatar">M</span><div><strong>Moderation history · Member</strong><span>Example data</span></div></div>
+          <div class="case-card__row"><span class="case-card__id">#43 · Timeout</span><span>Repeated spam after warning</span><em>1 hour · by Moderator</em></div>
+          <div class="case-card__row"><span class="case-card__id">#41 · Warn</span><span>Spam in #general</span><em>by Moderator</em></div>
+          <div class="case-card__row"><span class="case-card__id">#37 · Warn</span><span>Off-topic links</span><em>by Moderator</em></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="protect" aria-labelledby="protect-title">
+  <div class="container">
+    <div class="section-head" data-reveal>
+      <p class="eyebrow">{{ icon:shield }}Protection</p>
+      <h2 id="protect-title">Stop a nuke before it spreads</h2>
+      <p>Anti-nuke counts verified destructive actions, such as bans, role and channel deletions and webhook changes. You decide what happens next.</p>
+    </div>
+    <div class="modes" data-reveal data-tabs>
+      <div class="modes__tabs" role="tablist" aria-label="Anti-nuke modes">
+        <button class="modes__tab" type="button" role="tab" id="mode-off-tab" aria-controls="mode-off" aria-selected="false" tabindex="-1" data-tab>Off</button>
+        <button class="modes__tab" type="button" role="tab" id="mode-alerts-tab" aria-controls="mode-alerts" aria-selected="true" data-tab>Alerts</button>
+        <button class="modes__tab" type="button" role="tab" id="mode-quarantine-tab" aria-controls="mode-quarantine" aria-selected="false" tabindex="-1" data-tab>Quarantine</button>
+      </div>
+      <div class="modes__panel" role="tabpanel" id="mode-off" aria-labelledby="mode-off-tab" hidden>
+        <h3>Off</h3>
+        <p>The default for new servers. Actualic doesn't count or act on anything until the server owner turns anti-nuke on.</p>
+      </div>
+      <div class="modes__panel" role="tabpanel" id="mode-alerts" aria-labelledby="mode-alerts-tab">
+        <h3>Alerts</h3>
+        <p>Actualic posts a private alert to your staff channel when someone crosses the threshold. Related audit entries are added to the same alert as they arrive. Nothing is changed in your server.</p>
+        <div class="presets">
+          <div class="preset"><span class="preset__name">Light</span><span class="preset__rule">5 actions in 30 seconds</span></div>
+          <div class="preset"><span class="preset__name">Medium</span><span class="preset__rule">3 actions in 20 seconds</span></div>
+          <div class="preset"><span class="preset__name">Harsh</span><span class="preset__rule">The first action</span></div>
+        </div>
+      </div>
+      <div class="modes__panel" role="tabpanel" id="mode-quarantine" aria-labelledby="mode-quarantine-tab" hidden>
+        <h3>Quarantine</h3>
+        <p>When the threshold is crossed, Actualic quarantines the person responsible and alerts your staff. You review and confirm this mode before it's switched on. The server owner, Actualic and the exemptions you choose are never contained.</p>
+        <p class="modes__aside">{{ icon:alert }}Legitimate changes can also trigger containment, especially on Harsh. Start with alerts.</p>
+      </div>
+    </div>
+    <ul class="protect__list" data-reveal>
+      <li>{{ icon:zap }}<span><strong>Panic mode</strong> locks channels, pauses invites and adds slowmode in one confirmed step, then restores them.</span></li>
+      <li>{{ icon:message }}<span><strong>Spam and word filters</strong> with alert, delete, warn or timeout actions and your own exemptions.</span></li>
+      <li>{{ icon:restore }}<span><strong>Recovery</strong> for deleted channels and roles, with optional staff approval first.</span></li>
+    </ul>
+  </div>
+</section>
+
+<section class="spotlight spotlight--reverse" aria-labelledby="music-title">
+  <div class="container spotlight__inner">
+    <div class="spotlight__copy" data-reveal>
+      <p class="eyebrow">{{ icon:music }}Music <span class="pill">Experimental</span></p>
+      <h2 id="music-title">Listen together</h2>
+      <p>Search SoundCloud by title and artist, pick the right recording, and control playback from a now-playing card. Save playlists and favourites to your own private library.</p>
+      <ul class="ticks">
+        <li>{{ icon:check }}Queue, loop, shuffle, seek and a light bass boost</li>
+        <li>{{ icon:check }}A DJ role if you want to limit who controls playback</li>
+        <li>{{ icon:check }}Community mixtapes that members build together</li>
+      </ul>
+      <p class="spotlight__commands">{{ cmd:play }} {{ cmd:queue }} {{ cmd:library }} {{ cmd:mixtape }}</p>
+    </div>
+    <div class="spotlight__visual" data-reveal aria-hidden="true">
+      <div class="player">
+        <div class="player__art"><span>{{ icon:music }}</span></div>
+        <div class="player__info">
+          <span class="player__label">Now playing · Example data</span>
+          <strong>Midnight Drive</strong>
+          <span>Example Artist</span>
+          <div class="player__progress"><span class="player__fill"></span></div>
+          <div class="player__time"><span>1:24</span><span>3:52</span></div>
+          <div class="player__controls"><span>{{ icon:pause }}</span><span>{{ icon:skip }}</span><span>{{ icon:refresh }}</span></div>
+        </div>
+        <ol class="player__queue">
+          <li><span>2</span>City Lights · Example Artist</li>
+          <li><span>3</span>Slow Burn · Another Artist</li>
+          <li><span>4</span>Afterglow · Example Band</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="bento" aria-labelledby="community-title">
+  <div class="container">
+    <div class="section-head" data-reveal>
+      <p class="eyebrow">{{ icon:sparkles }}Community</p>
+      <h2 id="community-title">Give members a reason to stay</h2>
+    </div>
+    <div class="bento__grid">
+      <article class="tile tile--lastfm" data-reveal>
+        {{ icon:radio tile__icon }}
+        <h3>Last.fm, done properly</h3>
+        <p>Now-playing cards in your cover's colours, charts, collages and weekly reports. Opt in to the listening index for server leaderboards and a Wrapped recap.</p>
+        <p class="tile__commands">{{ cmd:fm }} {{ cmd:wk }} {{ cmd:fmcollage }} {{ cmd:wrapped }}</p>
+      </article>
+      <article class="tile tile--levels" data-reveal>
+        {{ icon:star tile__icon }}
+        <h3>Levels and rewards</h3>
+        <p>XP for taking part, custom level-up messages and roles at the levels you choose.</p>
+      </article>
+      <article class="tile" data-reveal>
+        {{ icon:chart tile__icon }}
+        <h3>Server Wrapped</h3>
+        <p>This month's milestones, ready to share.</p>
+      </article>
+      <article class="tile" data-reveal>
+        {{ icon:id-card tile__icon }}
+        <h3>Passport</h3>
+        <p>Profiles with badges, roles and optional music favourites.</p>
+      </article>
+      <article class="tile tile--wide" data-reveal>
+        {{ icon:ticket tile__icon }}
+        <h3>Tickets and role panels</h3>
+        <p>Private support tickets, plus button, dropdown or reaction roles.</p>
+      </article>
+      <article class="tile tile--wide" data-reveal>
+        {{ icon:gamepad tile__icon }}
+        <h3>Games and effects</h3>
+        <p>Trivia, hangman, connect four, tic-tac-toe and more, plus polls, quotes and image effects for when the chat needs a lift.</p>
+      </article>
+    </div>
+    <p class="section-more" data-reveal><a class="button button--ghost" href="/features">See every feature{{ icon:arrow-right }}</a></p>
+  </div>
+</section>
+
+<section class="finder" aria-labelledby="finder-title">
+  <div class="container finder__inner" data-reveal>
+    <div>
+      <h2 id="finder-title">Looking for a command?</h2>
+      <p>Search all {{ command_count }} commands and subcommands by name or keyword.</p>
+    </div>
+    <form class="finder__form" action="/commands" method="get" role="search">
+      <label class="ac-visually-hidden" for="finder-input">Search commands</label>
+      <span class="field__control">{{ icon:search }}<input id="finder-input" type="search" name="q" placeholder="Try timeout, queue or starboard" autocomplete="off" spellcheck="false"></span>
+      <button class="button button--primary" type="submit">Search</button>
+    </form>
+  </div>
+</section>
+
+<section class="faq-preview" aria-labelledby="faq-preview-title">
+  <div class="container container--prose">
+    <div class="section-head" data-reveal>
+      <p class="eyebrow">FAQ</p>
+      <h2 id="faq-preview-title">Questions, answered</h2>
+    </div>
+    <div class="accordion" data-reveal>
+      <details class="accordion__item">
+        <summary>Is Actualic really free?{{ icon:chevron-down accordion__chevron }}</summary>
+        <div class="accordion__body"><p>Yes. Every feature is free, and there's no premium tier.</p></div>
+      </details>
+      <details class="accordion__item">
+        <summary>What permissions does Actualic ask for?{{ icon:chevron-down accordion__chevron }}</summary>
+        <div class="accordion__body"><p>The invite asks for the permissions Actualic's features use, such as Ban Members for bans and Connect for music. It doesn't ask for Administrator. You can untick anything you won't use, and grant it later if you change your mind.</p></div>
+      </details>
+      <details class="accordion__item">
+        <summary>Can I change the prefix?{{ icon:chevron-down accordion__chevron }}</summary>
+        <div class="accordion__body"><p>Yes. The default is <code>?</code>. The server owner can change it with <code>?prefix</code>. If you forget it, mention Actualic instead.</p></div>
+      </details>
+      <details class="accordion__item">
+        <summary>Does Actualic keep deleted messages?{{ icon:chevron-down accordion__chevron }}</summary>
+        <div class="accordion__body"><p>Deleted-message capture stays off until a server administrator turns it on, and message recovery only keeps copies that members choose to save. Activity statistics count XP, not message content.</p></div>
+      </details>
+    </div>
+    <p class="section-more" data-reveal><a class="button button--ghost" href="/faq">All questions{{ icon:arrow-right }}</a></p>
+  </div>
+</section>
+
+<section class="cta" aria-labelledby="cta-title">
+  <div class="cta__glow" aria-hidden="true"></div>
+  <div class="container cta__inner" data-reveal>
+    {{ logo:cta__logo }}
+    <h2 id="cta-title">Ready when your server is</h2>
+    <p>Add Actualic, run <code>?setup</code>, and switch on the parts you need.</p>
+    <div class="hero__actions">
+      <a class="button button--primary button--lg" href="{{ invite_url }}">{{ icon:plus }}Add to Discord</a>
+      <a class="button button--ghost button--lg" href="/support">Get help</a>
+    </div>
+  </div>
+</section>

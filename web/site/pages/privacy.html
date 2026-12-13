@@ -1,0 +1,218 @@
+<section class="page-hero">
+  <div class="page-hero__glow" aria-hidden="true"></div>
+  <div class="container page-hero__inner">
+    <p class="eyebrow">Legal</p>
+    <h1>Privacy Policy</h1>
+    <p class="lede">What Actualic collects, why, how long it keeps it, and how to see or delete your data.</p>
+    <p class="legal__updated">Last updated {{ legal_updated }}</p>
+  </div>
+</section>
+
+<div class="container container--prose legal">
+  <section class="legal__summary" aria-labelledby="summary">
+    <h2 id="summary">The short version</h2>
+    <ul class="ticks">
+      <li>{{ icon:check }}<span>Actualic keeps what its features need to work, and nothing for advertising. We don't sell data.</span></li>
+      <li>{{ icon:check }}<span>Saving copies of your messages, joining listening leaderboards and keeping playback history are all off until you turn them on.</span></li>
+      <li>{{ icon:check }}<span>Run <code>/mydata</code> to see and export your profile data, and <code>?forgetprofile DELETE</code> to erase it.</span></li>
+      <li>{{ icon:check }}<span>This website sets no cookies and has no analytics or trackers.</span></li>
+      <li>{{ icon:check }}<span>Questions or requests: <a href="mailto:{{ email }}">{{ email }}</a>.</span></li>
+    </ul>
+  </section>
+
+  <nav class="legal__toc" aria-labelledby="contents">
+    <h2 id="contents">Contents</h2>
+    <ol>
+      <li><a href="#who">Who we are</a></li>
+      <li><a href="#scope">What this policy covers</a></li>
+      <li><a href="#collect">What we collect</a></li>
+      <li><a href="#use">How we use it</a></li>
+      <li><a href="#sharing">Who we share it with</a></li>
+      <li><a href="#retention">How long we keep it</a></li>
+      <li><a href="#security">How we protect it</a></li>
+      <li><a href="#rights">Your choices and rights</a></li>
+      <li><a href="#children">Age requirement</a></li>
+      <li><a href="#changes">Changes to this policy</a></li>
+      <li><a href="#contact">Contact</a></li>
+    </ol>
+  </nav>
+
+  <section aria-labelledby="who">
+    <h2 id="who">1. Who we are</h2>
+    <p>Actualic is a Discord bot, along with the websites <a href="/">actualic.net</a> and <a href="{{ dashboard_url }}">dashboard.actualic.net</a>. In this policy, "Actualic", "we" and "us" mean the people who run it. Actualic decides how the information described here is used, and is responsible for it.</p>
+    <p>For anything about your data, email <a href="mailto:{{ email }}">{{ email }}</a>.</p>
+  </section>
+
+  <section aria-labelledby="scope">
+    <h2 id="scope">2. What this policy covers</h2>
+    <p>This policy covers Actualic in Discord servers, in DMs and as a user-installed app, the dashboard, and this website. It also covers the beta version of the bot that the dashboard currently uses.</p>
+    <p>Discord, Last.fm, SoundCloud and the other services named below have their own privacy policies, and those cover what they do with your information. Server owners and staff choose which Actualic features to turn on in their server. They can also see what Actualic shows staff, such as moderation records.</p>
+  </section>
+
+  <section aria-labelledby="collect">
+    <h2 id="collect">3. What we collect</h2>
+
+    <h3>From Discord</h3>
+    <p>Discord gives bots information about the servers they're in. That includes server, channel, role and member IDs, usernames and display names, roles, and the messages and events in channels Actualic can see. Actualic reads messages to answer commands and to run the filters a server has turned on, such as spam handling and the word filter. It doesn't keep message text unless a feature below says so.</p>
+    <p>Anti-nuke reads the server's audit log to spot destructive actions, such as mass bans or channel deletions.</p>
+
+    <h3>Feature by feature</h3>
+    <div class="table-wrap">
+      <table class="data-table">
+        <caption class="ac-visually-hidden">Information each feature stores, and when</caption>
+        <thead>
+          <tr><th scope="col">Feature</th><th scope="col">What's stored</th><th scope="col">When</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">Server settings</th><td data-label="What's stored">The server's choices: prefix, modules, channels, roles, filter words, messages and similar settings.</td><td data-label="When">When staff change a setting.</td></tr>
+          <tr><th scope="row">Moderation cases</th><td data-label="What's stored">The member's ID, the action (warning, timeout, kick, ban and so on), the reason, the moderator and the time. If a reason is changed, the earlier wording is kept too.</td><td data-label="When">When staff take a moderation action through Actualic.</td></tr>
+          <tr><th scope="row">Staff records</th><td data-label="What's stored">Staff notes, protection incidents, appeals, staff shifts and application answers, with the people involved.</td><td data-label="When">When the server uses these staff tools, or when you send an appeal or application.</td></tr>
+          <tr><th scope="row">Levels</th><td data-label="What's stored">Your XP and when you last earned it in each server, plus daily activity counts.</td><td data-label="When">When the server has levels turned on and you take part.</td></tr>
+          <tr><th scope="row">Voice rooms</th><td data-label="What's stored">Which voice room you own while it exists.</td><td data-label="When">When the server has voice rooms turned on and you create or take over a room.</td></tr>
+          <tr><th scope="row">Server insights</th><td data-label="What's stored">Hourly counts of messages per channel, member joins and leaves, and approximate minutes in voice. These don't record who did what.</td><td data-label="When">Only when the server owner turns insights on.</td></tr>
+          <tr><th scope="row">Deleted-message snipe</th><td data-label="What's stored">The most recently deleted message in a channel. It's held in memory only, never written to disk.</td><td data-label="When">Off by default. Only when a server administrator turns it on.</td></tr>
+          <tr><th scope="row">Message recovery</th><td data-label="What's stored">Copies of your messages (text, channel and time), so staff can restore a channel that's deleted or wiped.</td><td data-label="When">Automatically only after you opt in for that server, or when you save one of your own messages yourself. Only in channels the server has chosen.</td></tr>
+          <tr><th scope="row">Chat backup</th><td data-label="What's stored">A copy of recent messages in a channel (text, your display name and avatar link, and time), so they can be reposted if the channel is deleted and restored. Attachments aren't kept.</td><td data-label="When">Only in channels the server owner turns it on for. Nothing is kept until Actualic has posted a notice in the channel. When a backed-up channel is deleted, Actualic keeps the IDs of members who could see it so it can check who can see the restored channel before reposting. Bots' messages aren't kept, and <code>?chatbackup optout</code> keeps yours out.</td></tr>
+          <tr><th scope="row">Last.fm</th><td data-label="What's stored">Your Last.fm username, an encrypted key that lets Actualic read your Last.fm data, and your display preferences.</td><td data-label="When">When you link your Last.fm account.</td></tr>
+          <tr><th scope="row">Listening leaderboards</th><td data-label="What's stored">Your Last.fm listening history (artist, track, album and time), used to build server leaderboards. On the beta bot, a server can also show its top album of the week as Actualic’s avatar; only albums at least two members played count.</td><td data-label="When">Only after you opt in.</td></tr>
+          <tr><th scope="row">Website verification</th><td data-label="What's stored">If a server holds your verification for staff review: which of its review rules matched (for example "account younger than the minimum age"), and when. The outcome is kept in the server's staff records. Actualic doesn't store your IP address, a hash of it, or any device fingerprint, and doesn't link your accounts across servers. Actualic asks Discord to revoke the sign-in token after the account lookup.</td><td data-label="When">Only when you verify on verify.actualic.net in a server that uses it. The check is run by Cloudflare Turnstile, which processes your connection under Cloudflare's own privacy policy. Actualic doesn't send it your IP address.</td></tr>
+          <tr><th scope="row">Listening milestones</th><td data-label="What's stored">The servers where you've asked for milestone announcements, and the highest milestone you've reached for each of your top artists and for your total scrobbles. No play counts or history are kept for this.</td><td data-label="When">Only after you opt in with milestonealerts on in a server. Actualic checks your Last.fm totals about every 30 minutes and only announces in servers that have chosen a channel.</td></tr>
+          <tr><th scope="row">Music</th><td data-label="What's stored">Your playlists and favourites. Your playback history, if you turn it on. Tracks added to a server's shared mixtape.</td><td data-label="When">When you save them. History is off until you turn it on.</td></tr>
+          <tr><th scope="row">Passport</th><td data-label="What's stored">The bio, colour, banner, favourites and privacy choices you set on your profile.</td><td data-label="When">When you edit your passport.</td></tr>
+          <tr><th scope="row">Media downloads</th><td data-label="What's stored">Nothing. The video passes through Actualic's own download server on its way to Discord and isn't kept. The reply links the original post and names who shared it.</td><td data-label="When">When the server has downloads turned on and you use <code>/download</code> on a public TikTok or Instagram link.</td></tr>
+          <tr><th scope="row">Scam link reports</th><td data-label="What's stored">The link you reported, your user ID and the time, and the moderator's decision. Links that moderators flag or allow are kept with the moderator's ID. Actualic never opens reported links.</td><td data-label="When">When you report a link, or staff review one. Reports are deleted after 90 days. Flagged links lapse after 90 days unless staff confirm them again; allowed links stay until staff remove them.</td></tr>
+          <tr><th scope="row">Giveaways</th><td data-label="What's stored">Who entered and who won.</td><td data-label="When">When you press Enter on a giveaway.</td></tr>
+          <tr><th scope="row">Birthdays</th><td data-label="What's stored">The day and month you save, never the year. Servers with birthdays on can show and announce it.</td><td data-label="When">Only when you save it with <code>?birthday set</code>.</td></tr>
+          <tr><th scope="row">Confessions</th><td data-label="What's stored">Your user ID and the confession's number, kept for 7 days so staff can block you by number. Nobody, including staff, can look up who wrote a confession. The text itself is only posted in Discord, without your name.</td><td data-label="When">Off by default. When the server turns confessions on and you send one.</td></tr>
+          <tr><th scope="row">Social notifications</th><td data-label="What's stored">The YouTube, Bluesky or Twitch accounts a server follows, the channel and role it posts to, and the IDs of recent posts so nothing is posted twice.</td><td data-label="When">When staff add a feed.</td></tr>
+          <tr><th scope="row">Polls and games</th><td data-label="What's stored">Votes and game progress.</td><td data-label="When">While a poll or game is running.</td></tr>
+          <tr><th scope="row">Dashboard</th><td data-label="What's stored">Your Discord user ID, and a sign-in session cookie that lasts an hour. Actualic only asks Discord who you are, using the basic "identify" permission, and doesn't keep Discord's access token.</td><td data-label="When">When you sign in to the dashboard.</td></tr>
+          <tr><th scope="row">Support</th><td data-label="What's stored">What you send us and your contact details.</td><td data-label="When">When you email us or ask for help in the support server.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>This website</h3>
+    <p>actualic.net sets no cookies and uses no analytics, advertising or tracking scripts. If you choose the light or dark theme, your choice is saved in your own browser and never sent to us. Like any website host, our hosting provider handles your IP address to deliver pages and protect the site from attacks.</p>
+
+    <h3>Technical logs</h3>
+    <p>Actualic keeps technical logs of errors and service events so we can keep it running and fix problems. The logs are limited in size, and older entries are replaced as new ones arrive.</p>
+
+    <h3>What Actualic doesn't do</h3>
+    <ul>
+      <li>It doesn't listen to, record or analyse voice channels. The music feature only plays audio.</li>
+      <li>It doesn't read your DMs with other people. It only sees messages sent to it or in channels it has access to.</li>
+      <li>It doesn't sell data, show ads, or build advertising profiles.</li>
+      <li>It doesn't use your messages to train AI models.</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="use">
+    <h2 id="use">4. How we use it</h2>
+    <p>We use this information to:</p>
+    <ul>
+      <li>run the features you and your server use, and show you the results;</li>
+      <li>keep servers safe, through moderation records, protection and filters;</li>
+      <li>prevent abuse of Actualic, such as spam or attempts to get around limits;</li>
+      <li>answer your questions and requests;</li>
+      <li>find and fix problems.</li>
+    </ul>
+    <p>If you're in the UK or the European Economic Area, data protection law needs a legal basis for each use. Ours are:</p>
+    <ul>
+      <li><strong>Legitimate interests:</strong> running the features servers choose, keeping communities safe and running a reliable service. Server moderation records come under this.</li>
+      <li><strong>Consent:</strong> the optional features you turn on yourself, such as message recovery, listening leaderboards, Last.fm linking and playback history. You can withdraw consent at any time, and we then delete the related data.</li>
+      <li><strong>Legal obligation:</strong> when the law requires us to keep or share something.</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="sharing">
+    <h2 id="sharing">5. Who we share it with</h2>
+    <p>We don't sell or rent personal information. We only share it with the services Actualic needs to work:</p>
+    <ul>
+      <li><strong>Discord</strong>, where Actualic runs and sends its replies.</li>
+      <li><strong>Last.fm</strong>, when you link your account or use Last.fm commands.</li>
+      <li><strong>SoundCloud</strong>, which receives your music searches and the tracks you play, through Actualic's own audio server.</li>
+      <li><strong>TikTok and Instagram</strong>, which receive the public link you ask Actualic to download, through Actualic's own download server.</li>
+      <li><strong>YouTube, Bluesky and Twitch</strong>, which receive the names of the accounts a server follows, when Actualic checks them for new posts.</li>
+      <li><strong>AudD</strong>, which receives the link to the clip when you ask Actualic to recognise a song.</li>
+      <li><strong>Lookup services</strong> such as Wikipedia, Fortnite-API, trivia, Bible and Quran services. These only receive the text you look up.</li>
+      <li><strong>Our hosting and network providers</strong>, which run the server and the websites for us. Cloudflare is one of them.</li>
+    </ul>
+    <p>We may also share information if the law requires it, or to protect people from serious harm.</p>
+    <p>Some of these services are based outside the UK and the European Economic Area, including in the United States. Their own terms and privacy policies cover how they handle your information.</p>
+  </section>
+
+  <section aria-labelledby="retention">
+    <h2 id="retention">6. How long we keep it</h2>
+    <div class="table-wrap">
+      <table class="data-table">
+        <caption class="ac-visually-hidden">How long each kind of information is kept</caption>
+        <thead>
+          <tr><th scope="col">Information</th><th scope="col">How long</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">Server settings</th><td data-label="How long">Until the server changes them. Deleted when Actualic leaves the server.</td></tr>
+          <tr><th scope="row">Voice room owners</th><td data-label="How long">Until the room closes, which happens when it empties. Deleted when Actualic leaves the server.</td></tr>
+          <tr><th scope="row">Moderation cases</th><td data-label="How long">Kept as part of the server's moderation history. They aren't deleted automatically, even if Actualic leaves the server, so staff can still review past decisions. Earlier versions of a changed reason are kept for 365 days. To ask for removal, see <a href="#rights">your rights</a>.</td></tr>
+          <tr><th scope="row">Staff records</th><td data-label="How long">For the server's chosen period, from 7 to 365 days (90 days by default).</td></tr>
+          <tr><th scope="row">XP</th><td data-label="How long">Until the server's inactivity limit removes it, if one is set. Deleted when Actualic leaves the server.</td></tr>
+          <tr><th scope="row">Daily activity counts</th><td data-label="How long">Up to 90 days.</td></tr>
+          <tr><th scope="row">Server insights</th><td data-label="How long">31 days. Cleared when the owner turns insights off or Actualic leaves the server.</td></tr>
+          <tr><th scope="row">Deleted-message snipe</th><td data-label="How long">From 1 to 60 minutes, as the server chooses, in memory only.</td></tr>
+          <tr><th scope="row">Message recovery copies</th><td data-label="How long">For the period the server chooses: up to 365 days, or with no time limit. Deleted straight away if you opt out, or edit or delete the message. Deleted when Actualic leaves the server.</td></tr>
+          <tr><th scope="row">Chat backup copies</th><td data-label="How long">The newest 500 messages per channel, each for up to 30 days. Edits update the copy and deleted messages are removed straight away. If the channel is deleted, its copies are kept for 7 days so it can be restored, then deleted. Deleted if you opt out, when the owner turns backup off, or when Actualic leaves the server.</td></tr>
+          <tr><th scope="row">Last.fm link, preferences, listening history, music library and passport</th><td data-label="How long">Until you delete them, unlink, opt out, or erase your profile.</td></tr>
+          <tr><th scope="row">Verification reviews</th><td data-label="How long">Reviews expire after 7 days. Actualic removes expired reviews when it next processes the queue. Verification links last 10 minutes, are held in memory only and work once. Deleted when you erase your profile or Actualic leaves the server.</td></tr>
+          <tr><th scope="row">Listening milestones</th><td data-label="How long">Until you opt out in every server, unlink Last.fm or erase your profile. A server's settings are deleted when Actualic leaves it.</td></tr>
+          <tr><th scope="row">Giveaway entries</th><td data-label="How long">Until 7 days after the giveaway ends. Deleted when Actualic leaves the server.</td></tr>
+          <tr><th scope="row">Birthday</th><td data-label="How long">Until you remove it or erase your profile.</td></tr>
+          <tr><th scope="row">Confession authors</th><td data-label="How long">7 days, or until you erase your profile. A block placed by staff stays until it ends or is lifted. Deleted when Actualic leaves the server.</td></tr>
+          <tr><th scope="row">Social feeds</th><td data-label="How long">Until staff remove the feed. Deleted when Actualic leaves the server.</td></tr>
+          <tr><th scope="row">Dashboard session</th><td data-label="How long">One hour. Sessions are lost when the bot restarts.</td></tr>
+          <tr><th scope="row">Backups</th><td data-label="How long">Automatic backups are kept for 7 days. We also copy the database before each update, so a failed update can be undone, and remove those copies once they're no longer needed. Deleted data can remain in a backup until it's removed.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section aria-labelledby="security">
+    <h2 id="security">7. How we protect it</h2>
+    <p>Last.fm keys and chat backup copies are stored encrypted. Only the people who run Actualic can reach its server and data. Moderation and staff records are shown only to the staff of the server they belong to, and to the member concerned when Actualic notifies them. Every staff action rechecks the person's current Discord permissions. The websites use HTTPS and restrict which scripts can run. The verification page allows Cloudflare Turnstile.</p>
+    <p>No system is perfectly secure. If a breach puts your information at risk, we'll tell you and the authorities where the law requires it.</p>
+  </section>
+
+  <section aria-labelledby="rights">
+    <h2 id="rights">8. Your choices and rights</h2>
+    <p>You can manage most of your data yourself:</p>
+    <ul>
+      <li><code>/mydata</code> sends you a private summary by DM, with buttons to export your data, clear your playback history or delete your profile.</li>
+      <li><code>?forgetprofile DELETE</code> erases your Last.fm link and preferences, listening history, music library, passport, birthday, message recovery copies, chat backup copies, XP, application answers, scam link reports and the link between you and any confessions. It also removes your ID from staff decisions on scam links; the decisions themselves stay.</li>
+      <li>You can opt out of message recovery and listening leaderboards at any time. Opting out deletes the saved data.</li>
+    </ul>
+    <p>Moderation records and staff records belong to the server's history, so they're not part of your profile. Ask the server's staff first. If that doesn't work, email us.</p>
+    <p>Depending on where you live, you may also have the right to:</p>
+    <ul>
+      <li>get a copy of your personal information;</li>
+      <li>have it corrected or deleted;</li>
+      <li>object to how it's used, or ask us to limit it;</li>
+      <li>receive it in a portable format.</li>
+    </ul>
+    <p>Email <a href="mailto:{{ email }}">{{ email }}</a> from any address, and include your Discord user ID. We may ask you to confirm the request from your Discord account. We'll reply within one month.</p>
+    <p>If you're in the UK and unhappy with how we handle your information, you can complain to the Information Commissioner's Office (ICO). In the European Economic Area, contact your local data protection authority. Please contact us first, so we can try to put it right.</p>
+  </section>
+
+  <section aria-labelledby="children">
+    <h2 id="children">9. Age requirement</h2>
+    <p>You must be at least 13, or the minimum age to use Discord in your country if that's higher. Where the law requires it, you also need a parent or guardian's permission. We don't knowingly collect information from anyone below that age. If you think we have, email us and we'll delete it.</p>
+  </section>
+
+  <section aria-labelledby="changes">
+    <h2 id="changes">10. Changes to this policy</h2>
+    <p>If we make a significant change, we'll update the date at the top and announce it in the <a href="{{ support_url }}">support server</a>. Previous versions are available on request.</p>
+  </section>
+
+  <section aria-labelledby="contact">
+    <h2 id="contact">11. Contact</h2>
+    <p>Email <a href="mailto:{{ email }}">{{ email }}</a>, or ask in the <a href="{{ support_url }}">support server</a>. Please don't post personal information in public channels.</p>
+  </section>
+</div>

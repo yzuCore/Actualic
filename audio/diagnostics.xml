@@ -1,0 +1,14 @@
+<configuration>
+  <appender name="diagnostics" class="ch.qos.logback.core.rolling.RollingFileAppender">
+    <file>../runtime/lavalink.log</file>
+    <rollingPolicy class="ch.qos.logback.core.rolling.FixedWindowRollingPolicy">
+      <fileNamePattern>../runtime/lavalink.%i.log</fileNamePattern>
+      <minIndex>1</minIndex><maxIndex>3</maxIndex>
+    </rollingPolicy>
+    <triggeringPolicy class="ch.qos.logback.core.rolling.SizeBasedTriggeringPolicy">
+      <maxFileSize>512KB</maxFileSize>
+    </triggeringPolicy>
+    <encoder><pattern>%date{ISO8601} %level %logger{48}%nopex%n</pattern></encoder>
+  </appender>
+  <root level="WARN"><appender-ref ref="diagnostics"/></root>
+</configuration>

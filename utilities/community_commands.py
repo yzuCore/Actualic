@@ -1,0 +1,394 @@
+import asyncio
+from collections import OrderedDict, deque
+from time import monotonic
+import html
+import re
+from urllib.parse import quote
+import random
+from urllib.parse import urlencode
+
+import aiohttp
+import discord
+from discord.ext import commands
+from discord.ui import Button, View
+
+from core import theme
+from core.application_emojis import prefix
+from core.command_input import MemberReference
+from core.command_ui import BriefUsageError, avatar_url, card, field, safe
+
+TRIVIA_FALLBACK = (
+    ("Which planet is known as the Red Planet?", "Mars"),
+    ("How many sides does an octagon have?", "Eight"),
+    ("What is the largest ocean on Earth?", "Pacific Ocean"),
+    ("Which element has the chemical symbol Au?", "Gold"),
+    ("What instrument typically has 88 keys?", "Piano"),
+)
+
+
+FACTS = (
+    ("A long day on Venus", "Venus takes longer to rotate once than it takes to orbit the Sun.",
+     "https://science.nasa.gov/venus/facts/"),
+    ("Moonlight", "The Moon shines by reflecting sunlight.",
+     "https://science.nasa.gov/moon/facts/"),
+    ("A giant among planets", "Jupiter is bigger than all the other planets in our solar system combined.",
+     "https://science.nasa.gov/jupiter/facts/"),
+    ("The only star in our solar system", "The Sun holds about 99.8% of our solar system’s mass.",
+     "https://science.nasa.gov/sun/facts/"),
+)
+
+
+async def public_json(url, *, params=None):
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=5), headers={
+        "User-Agent": "Actualic/1.0 (https://github.com/yzuCore/Actualic)",
+    }) as session:
+        async with session.get(url, params=params, allow_redirects=False) as response:
+            response.raise_for_status()
+            return await response.json()
+
+
+async def send_passage(ctx, title, text, translation, source):
+    if not isinstance(title, str) or not isinstance(text, str) or not text.strip():
+        raise BriefUsageError("No passage was returned. Check the reference and try again.")
+    if len(text) > 3500:
+        raise BriefUsageError("That passage is too long for one card. Try fewer verses.")
+    embed = card(safe(title, 200), safe(text.strip(), 4000), ctx=ctx)
+    field(embed, "Translation", translation, inline=False)
+    view = View()
+    view.add_item(Button(label="Source", url=source))
+    await ctx.send(embed=embed, view=view)
+
+
+class CommunityCommands(commands.Cog, name="Community"):
+    def __init__(self, bot=None):
+        self.bot = bot
+        self.trivia_questions = deque()
+        self.trivia_lock = asyncio.Lock()
+        self.trivia_retry_at = 0.0
+        self.away = OrderedDict()
+        self.away_notices = OrderedDict()
+
+    async def next_trivia(self):
+        async with self.trivia_lock:
+            if not self.trivia_questions and monotonic() >= self.trivia_retry_at:
+                try:
+                    async with aiohttp.ClientSession(
+                        timeout=aiohttp.ClientTimeout(total=5)
+                    ) as session:
+                        async with session.get(
+                            "https://opentdb.com/api.php?amount=10"
+                        ) as response:
+                            response.raise_for_status()
+                            data = await response.json()
+                    if isinstance(data, dict) and data.get("response_code") == 0:
+                        results = data.get("results")
+                        if isinstance(results, list):
+                            self.trivia_questions.extend(
+                                (
+                                    html.unescape(item["question"]),
+                                    html.unescape(item["correct_answer"]),
+                                )
+                                for item in results[:10]
+                                if isinstance(item, dict)
+                                and all(
+                                    isinstance(item.get(key), str) and item[key].strip()
+                                    for key in ("question", "correct_answer")
+                                )
+                            )
+                except (aiohttp.ClientError, TimeoutError, ValueError):
+                    pass
+                finally:
+                    self.trivia_retry_at = monotonic() + (
+                        5 if self.trivia_questions else 15
+                    )
+            if self.trivia_questions:
+                return (*self.trivia_questions.popleft(), True)
+            return (*random.choice(TRIVIA_FALLBACK), False)
+
+    @commands.command()
+    @commands.guild_only()
+    @commands.cooldown(2, 15, commands.BucketType.member)
+    async def afk(self, ctx, *, reason: str = ""):
+        """Mark yourself away in this server until you send your next regular message."""
+        key = (ctx.guild.id, ctx.author.id)
+        self.away[key] = monotonic() + 86400, reason.strip()[:100]
+        self.away.move_to_end(key)
+        while len(self.away) > 2048:
+            self.away.popitem(last=False)
+        description = "Your next regular message clears this status. It expires after `24 hours`."
+        if not ctx.channel.permissions_for(ctx.guild.me).embed_links:
+            await ctx.send("You're marked away. " + description)
+            return
+        embed = card(prefix("diag_uptime", "You're away"), description, colour=theme.COMMUNITY)
+        if reason.strip():
+            field(embed, "Away message", discord.utils.escape_mentions(safe(reason.strip()[:100])), inline=False)
+        await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+
+    @commands.Cog.listener()
+    async def on_message(self, message):
+        if message.guild is None or message.author.bot or not self.away:
+            return
+        guild_id = message.guild.id
+        key = guild_id, message.author.id
+        if key in self.away:
+            context = await self.bot.get_context(message)
+            if context.prefix is None:
+                self.away.pop(key, None)
+        now = monotonic()
+        lines = []
+        for member in message.mentions[:10]:
+            key = guild_id, member.id
+            entry = self.away.get(key)
+            if not entry:
+                continue
+            expiry, reason = entry
+            if expiry <= now:
+                self.away.pop(key, None)
+                continue
+            notice = (guild_id, message.channel.id, member.id)
+            if now - self.away_notices.get(notice, -60) < 30:
+                continue
+            self.away_notices[notice] = now
+            self.away_notices.move_to_end(notice)
+            while len(self.away_notices) > 2048:
+                self.away_notices.popitem(last=False)
+            name = discord.utils.escape_mentions(safe(member.display_name, 80))
+            reason = discord.utils.escape_mentions(safe(reason, 100)) if reason else ""
+            lines.append(name + " is away" + (f" · {reason}" if reason else "."))
+            if len(lines) == 3:
+                break
+        if lines:
+            try:
+                await message.channel.send("\n".join(lines), allowed_mentions=discord.AllowedMentions.none())
+            except discord.HTTPException:
+                pass
+
+    @commands.Cog.listener()
+    async def on_guild_remove(self, guild):
+        for collection in (self.away, self.away_notices):
+            for key in list(collection):
+                if key[0] == guild.id:
+                    collection.pop(key, None)
+
+    @commands.command()
+    async def search(self, ctx, *, query: str):
+        """Search Google for a query."""
+        url = "https://www.google.com/search?" + urlencode({"q": query})
+        if len(url) > 512:
+            await ctx.send("Try a shorter search.")
+            return
+        view = View()
+        view.add_item(Button(label="Open Google results", url=url))
+        await ctx.send(embed=card("Web search", safe(query, 2000), ctx=ctx), view=view)
+
+    @commands.command(aliases=["wikiroll"])
+    @commands.cooldown(2, 10, commands.BucketType.user)
+    async def randomwiki(self, ctx):
+        """Open a random English Wikipedia article."""
+        try:
+            data = await public_json(
+                "https://en.wikipedia.org/w/api.php",
+                params={"action": "query", "list": "random", "rnnamespace": 0,
+                        "rnlimit": 1, "format": "json", "formatversion": 2},
+            )
+            item = data["query"]["random"][0]
+            title = item["title"]
+            if type(item["id"]) is not int or item["id"] < 1 or not isinstance(title, str) or not title.strip():
+                raise ValueError("Invalid article")
+            url = f"https://en.wikipedia.org/?curid={item['id']}"
+            embed = card("Random Wikipedia article", safe(title, 240), ctx=ctx)
+        except (aiohttp.ClientError, TimeoutError, ValueError, KeyError, TypeError, IndexError):
+            url = "https://en.wikipedia.org/wiki/Special:Random"
+            embed = card("Random Wikipedia article", "Open a random article directly on Wikipedia.", ctx=ctx)
+        view = View()
+        view.add_item(Button(label="Open Wikipedia", url=url))
+        await ctx.send(embed=embed, view=view)
+
+    @commands.command(aliases=["flip"])
+    @commands.cooldown(3, 10, commands.BucketType.user)
+    async def coinflip(self, ctx):
+        """Flip a coin and get heads or tails."""
+        await ctx.send(embed=card("Coin flip", random.choice(("Heads", "Tails")), ctx=ctx))
+
+    @commands.command()
+    @commands.cooldown(2, 10, commands.BucketType.user)
+    async def fact(self, ctx):
+        """Get a short science or nature fact."""
+        title, message, source = random.choice(FACTS)
+        view = View()
+        view.add_item(Button(label="Read the source", url=source))
+        await ctx.send(embed=card(title, message, ctx=ctx), view=view)
+
+    @commands.command()
+    @commands.cooldown(2, 10, commands.BucketType.user)
+    async def bible(self, ctx, *, reference: str):
+        """Look up an English World English Bible passage, for example John 3:16–18."""
+        reference = reference.strip().replace("–", "-")
+        match = re.fullmatch(r"([1-3] ?)?([A-Za-z][A-Za-z ]{0,30}) ([1-9][0-9]{0,2}):([1-9][0-9]{0,2})(?:-([1-9][0-9]{0,2}))?", reference)
+        if not match or (match[5] and not 0 <= int(match[5]) - int(match[4]) < 7):
+            raise BriefUsageError(f"Use a verse or up to seven verses in one chapter, e.g. {ctx.clean_prefix}bible John 3:16-18.")
+        try:
+            data = await public_json("https://bible-api.com/" + quote(reference, safe=""), params={"translation": "web"})
+        except aiohttp.ClientResponseError as error:
+            if error.status == 404:
+                raise BriefUsageError("Couldn’t find that Bible passage.") from None
+            raise BriefUsageError("The Bible lookup service is unavailable.") from None
+        except (aiohttp.ClientError, TimeoutError, ValueError):
+            raise BriefUsageError("The Bible lookup service is unavailable.") from None
+        if not isinstance(data, dict) or data.get("translation_id") != "web":
+            raise BriefUsageError("The Bible lookup service did not return the requested translation.")
+        await send_passage(ctx, data.get("reference"), data.get("text"),
+                           "World English Bible (WEB) · Public domain", "https://ebible.org/eng-web/")
+
+    @commands.command()
+    @commands.cooldown(2, 10, commands.BucketType.user)
+    async def quran(self, ctx, reference: str):
+        """Look up an English Quran verse by surah and ayah, for example 2:255."""
+        match = re.fullmatch(r"([1-9][0-9]{0,2}):([1-9][0-9]{0,2})", reference)
+        if not match or int(match[1]) > 114:
+            raise BriefUsageError(f"Use a surah and ayah, e.g. {ctx.clean_prefix}quran 2:255.")
+        try:
+            data = await public_json(f"https://api.alquran.cloud/v1/ayah/{reference}/en.pickthall")
+            verse = data["data"]
+            if (verse["edition"]["identifier"] != "en.pickthall" or
+                    (verse["surah"]["number"], verse["numberInSurah"]) != tuple(map(int, match.groups()))):
+                raise ValueError("Unexpected translation")
+        except aiohttp.ClientResponseError as error:
+            if error.status == 404:
+                raise BriefUsageError("Couldn’t find that Quran verse.") from None
+            raise BriefUsageError("The Quran lookup service is unavailable.") from None
+        except (aiohttp.ClientError, TimeoutError, ValueError, KeyError, TypeError):
+            raise BriefUsageError("The Quran lookup service is unavailable.") from None
+        await send_passage(ctx, f"Quran {reference}", verse.get("text"),
+                           "Marmaduke Pickthall · The Meaning of the Glorious Koran",
+                           f"https://api.alquran.cloud/v1/ayah/{reference}/en.pickthall")
+
+    @commands.command()
+    async def joke(self, ctx):
+        """Get a random joke."""
+        fallback = (
+            ("Why did the bicycle fall over?", "It was two-tired."),
+            ("What do clouds wear under their shorts?", "Thunderwear."),
+            ("What did the ocean say to the beach?", "Nothing. It just waved."),
+        )
+        try:
+            async with aiohttp.ClientSession(
+                timeout=aiohttp.ClientTimeout(total=4)
+            ) as session:
+                async with session.get(
+                    "https://official-joke-api.appspot.com/random_joke"
+                ) as response:
+                    response.raise_for_status()
+                    data = await response.json()
+            setup, punchline = data["setup"], data["punchline"]
+            if not all(
+                isinstance(value, str) and value.strip() for value in (setup, punchline)
+            ):
+                raise ValueError("Invalid joke")
+        except (aiohttp.ClientError, TimeoutError, ValueError, KeyError, TypeError):
+            setup, punchline = random.choice(fallback)
+        embed = card("Joke", safe(setup, 2000), ctx=ctx)
+        field(embed, "Punchline", "||" + safe(punchline, 1000) + "||", inline=False)
+        await ctx.send(embed=embed)
+
+    @commands.command()
+    async def trivia(self, ctx):
+        """Answer a trivia question."""
+        question, answer, from_provider = await self.next_trivia()
+        embed = card("Trivia", safe(question, 2000), ctx=ctx)
+        field(
+            embed, "Reveal the answer", "||" + safe(answer, 1000) + "||", inline=False
+        )
+        if from_provider:
+            embed.set_footer(text="Open Trivia DB")
+        await ctx.send(embed=embed)
+
+    @commands.command()
+    async def roll(self, ctx, dice: str = "1d6"):
+        """Roll dice, for example 2d6."""
+        try:
+            rolls, limit = map(int, dice.lower().split("d"))
+            if not 1 <= rolls <= 100 or not 1 <= limit <= 1000000:
+                await ctx.send("Use 1–100 dice with 1–1,000,000 sides.")
+                return
+            results = [random.randint(1, limit) for _ in range(rolls)]
+            embed = card("Dice roll", f"**{rolls}d{limit}**", ctx=ctx)
+            field(embed, "Results", ", ".join(map(str, results)), inline=False)
+            field(embed, "Total", str(sum(results)))
+            await ctx.send(embed=embed)
+        except ValueError:
+            await ctx.send("Invalid dice format! Use NdN (e.g., 2d6).")
+
+    @commands.command()
+    async def eightball(self, ctx, *, question: str):
+        """Ask the magic 8-ball a question."""
+        responses = [
+            "It is certain.",
+            "It is decidedly so.",
+            "Without a doubt.",
+            "Yes – definitely.",
+            "You may rely on it.",
+            "As I see it, yes.",
+            "Most likely.",
+            "Outlook good.",
+            "Yes.",
+            "Signs point to yes.",
+            "Reply hazy, try again.",
+            "Ask again later.",
+            "Better not tell you now.",
+            "Cannot predict now.",
+            "Concentrate and ask again.",
+            "Don't count on it.",
+            "My reply is no.",
+            "My sources say no.",
+            "Outlook not so good.",
+            "Very doubtful.",
+        ]
+        embed = card("Magic 8-ball", safe(question, 2000), ctx=ctx)
+        field(embed, "Answer", random.choice(responses), inline=False)
+        await ctx.send(embed=embed)
+
+    async def animal(self, ctx, kind):
+        cat = kind == "cat"
+        try:
+            data = await public_json("https://api.thecatapi.com/v1/images/search" if cat else
+                                     "https://dog.ceo/api/breeds/image/random")
+            url = data[0]["url"] if cat else data["message"]
+            from urllib.parse import urlsplit
+
+            parsed = urlsplit(url)
+            if parsed.scheme != "https" or parsed.hostname != ("cdn2.thecatapi.com" if cat else "images.dog.ceo"):
+                raise ValueError("Unexpected image source")
+        except (aiohttp.ClientError, TimeoutError, ValueError, KeyError, TypeError, IndexError, AttributeError):
+            await ctx.send(f"Couldn’t fetch a {kind} picture right now.")
+            return
+        embed = card(f"A {kind} for your day", ctx=ctx)
+        embed.set_image(url=url)
+        await ctx.send(embed=embed)
+
+    @commands.command()
+    @commands.cooldown(2, 10, commands.BucketType.user)
+    async def cat(self, ctx):
+        """kitty cat"""
+        await self.animal(ctx, "cat")
+
+    @commands.command()
+    @commands.cooldown(2, 10, commands.BucketType.user)
+    async def dog(self, ctx):
+        """Get a random dog photo."""
+        await self.animal(ctx, "dog")
+
+    @commands.command()
+    async def avatar(self, ctx, user: MemberReference = None):
+        """View a member's avatar at full size."""
+        user = user or ctx.author
+        image = avatar_url(user)
+        embed = card(prefix("reply_info", f"{safe(user.display_name, 80)}’s avatar"), colour=theme.COMMUNITY)
+        if not image:
+            embed.description = "There’s no avatar available for this member."
+            await ctx.send(embed=embed)
+            return
+        embed.set_image(url=image)
+        view = View()
+        view.add_item(Button(label="Open original", url=image))
+        await ctx.send(embed=embed, view=view)

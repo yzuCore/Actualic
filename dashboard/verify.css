@@ -1,0 +1,17 @@
+/* verify.actualic.net. Uses the brand tokens; no external fonts. */
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px;
+  background: var(--ac-bg); color: var(--ac-text); font: 16px/1.55 var(--ac-font-sans); }
+.verify { width: 100%; max-width: 440px; padding: 32px; text-align: center; background: var(--ac-surface);
+  border: 1px solid var(--ac-border); border-radius: var(--ac-radius-md); }
+.verify img { display: block; margin: 0 auto 12px; }
+h1 { margin: 0 0 12px; font-size: 1.5rem; line-height: 1.25; }
+p { margin: 0 0 14px; color: var(--ac-text-secondary); }
+p strong { color: var(--ac-text); }
+form { display: grid; justify-items: center; gap: 16px; margin: 20px 0; }
+button { min-height: 44px; padding: 10px 22px; border: 0; border-radius: var(--ac-radius-md); cursor: pointer;
+  background: var(--ac-accent); color: var(--ac-accent-text); font: inherit; font-weight: 600; }
+button:hover { background: var(--ac-accent-hover); }
+button:focus-visible, a:focus-visible { outline: 2px solid var(--ac-accent-text); outline-offset: 2px; }
+a { color: var(--ac-text); }
+.small { margin: 18px 0 0; font-size: 0.875rem; }

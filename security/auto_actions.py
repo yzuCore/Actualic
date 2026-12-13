@@ -1,0 +1,144 @@
+"""Shared automatic punishments for detection features (scam links, honeypot).
+
+Every punishment is opt-in per server and rechecked against the member's current
+state immediately before it is applied: the server owner, administrators, members
+at or above Actualic's highest role, bots and protection exemptions are never
+punished automatically. Timeouts, kicks and bans go through the moderation
+intent journal, so they appear as cases and survive a restart; quarantine uses
+the existing quarantine records.
+"""
+
+import asyncio
+import logging
+import sqlite3
+from datetime import timedelta
+
+import discord
+from discord.ext import commands
+
+from core.paths import RUNTIME
+from database.data_manager import abandon_intent, confirm_intent, prepare_intent
+from security.action_notices import post
+
+log = logging.getLogger(__name__)
+
+ACTIONS = ("alert", "timeout", "kick", "ban", "quarantine")
+LABELS = {
+    "alert": "Alert staff only",
+    "timeout": "Time out",
+    "kick": "Kick",
+    "ban": "Ban",
+    "quarantine": "Quarantine",
+    "softban": "Softban (ban, delete 5 minutes of messages, unban)",
+}
+PERMISSIONS = {
+    "timeout": "moderate_members",
+    "kick": "kick_members",
+    "ban": "ban_members",
+    "softban": "ban_members",
+    "quarantine": "manage_roles",
+}
+TIMEOUT_DEFAULT = 86400
+TIMEOUT_MAX = 28 * 86400
+
+
+def choose(action, allowed=ACTIONS):
+    action = (action or "").strip().casefold().replace("none", "alert").replace("off", "alert")
+    if action not in allowed:
+        raise commands.BadArgument("Choose " + ", ".join(f"`{a}`" for a in allowed) + ".")
+    return action
+
+
+def missing_permission(guild, action):
+    """The permission Actualic lacks for an action, as Discord names it, or None."""
+    name = PERMISSIONS.get(action)
+    if name and not getattr(guild.me.guild_permissions, name, False):
+        return name.replace("_", " ").title()
+    return None
+
+
+def protected(guild, member, bot):
+    """Why a member can't be punished automatically, or None."""
+    if member.bot:
+        return "is a bot"
+    if member.id == guild.owner_id:
+        return "owns the server"
+    if member.guild_permissions.administrator:
+        return "is an administrator"
+    if member.top_role >= guild.me.top_role:
+        return "has a role at or above Actualic's"
+    protection = getattr(bot, "protection", None)
+    if protection is not None and protection.exempt(guild, member.id, member):
+        return "is exempt from protection"
+    return None
+
+
+async def journaled(guild, member, action, reason, counters, perform):
+    intent = await asyncio.to_thread(
+        prepare_intent, RUNTIME, guild_id=guild.id, member=member.id, moderator=guild.me.id,
+        severity="medium" if action != "mute" else "low", action=action, reason=reason, counters=counters,
+    )
+    try:
+        await perform(f"{reason} [Actualic:{intent.stem}]")
+    except (discord.Forbidden, discord.NotFound):
+        await asyncio.to_thread(abandon_intent, intent)
+        raise
+    await asyncio.to_thread(confirm_intent, intent)
+
+
+async def punish(bot, guild, member_id, action, reason, *, seconds=TIMEOUT_DEFAULT, source="automatic",
+                 still_authorized=None, channel=None, label=None):
+    """Apply one automatic punishment. Returns a short outcome for staff alerts.
+
+    With a channel and label, a mute or quarantine is also noted in that channel with an undo for staff."""
+    if action == "alert":
+        return "Alert only"
+    missing = missing_permission(guild, action)
+    if missing:
+        return f"Not applied: Actualic needs {missing}"
+    try:
+        member = await guild.fetch_member(member_id)
+    except discord.NotFound:
+        return "Not applied: the member already left"
+    except discord.HTTPException:
+        return "Not applied: Discord didn't return the member"
+    why = protected(guild, member, bot)
+    if why:
+        return f"Not applied: the member {why}"
+    if still_authorized is not None and not still_authorized():
+        return "Not applied: the setting changed"
+    reason = reason[:400]
+    try:
+        if action == "timeout":
+            seconds = max(60, min(int(seconds), TIMEOUT_MAX))
+            if member.is_timed_out():
+                return "Already timed out"
+            until = discord.utils.utcnow() + timedelta(seconds=seconds)
+            await journaled(guild, member, "mute", reason, ("mutes",),
+                            lambda audit: member.timeout(until, reason=audit))
+            if label:
+                await post(channel, member.id, "timeout", label)
+            return "Timed out"
+        if action == "kick":
+            await journaled(guild, member, "kick", reason, ("kicks",),
+                            lambda audit: guild.kick(member, reason=audit))
+            return "Kicked"
+        if action == "ban":
+            await journaled(guild, member, "ban", reason, ("bans",),
+                            lambda audit: guild.ban(member, reason=audit, delete_message_seconds=300))
+            return "Banned"
+        if action == "quarantine":
+            result = await bot.protection.quarantine.apply(
+                guild, member.id, reason, automatic=source, still_authorized=still_authorized)
+            record = bot.protection.quarantine.active(guild.id, member.id) or {}
+            if record.get("status") != "active":
+                return f"Quarantine needs review: {result}"
+            if label:
+                await post(channel, member.id, "quarantine", label)
+            return "Quarantined"
+    except discord.Forbidden:
+        return "Not applied: Discord refused (check Actualic's role position)"
+    except (discord.HTTPException, OSError, sqlite3.Error, RuntimeError, commands.CommandError, TimeoutError) as error:
+        log.warning("Automatic %s from %s needs review (%s).", action, source, type(error).__name__)
+        return "Needs review: the action didn't finish"
+    return "Alert only"

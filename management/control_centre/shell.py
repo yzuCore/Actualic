@@ -1,0 +1,676 @@
+"""The control centre's shell: typed commands for the bots, releases and modules.
+
+One registry serves two front ends: the panel inside the control centre (press :) and a plain
+line-based shell for SSH sessions and scripts (python -m management.control_centre --shell).
+Bot actions are the backend's own Actions, so typed confirmations (DEPLOY, ROLLBACK, STOP,
+RESTART, MAINTENANCE on production) stay exactly where they are. Nothing here skips them.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import re
+import shlex
+import subprocess
+import sys
+import threading
+import time
+from collections import Counter, deque
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Callable
+
+from rich.text import Text
+
+from management.control_centre.backend import Back, LogLine, failure_message
+from management.control_centre.status import LABELS, MAINTENANCE_MEANINGS, Mood, classify, duration, health_note, meaning, size
+
+TEXT, DIM, FAINT, PURPLE, AMBER, RED, GREEN, CYAN = (
+    "#d4cfe0", "#6f6884", "#433c55", "#9d8cd6", "#e8a547", "#ef5a6f", "#6fd08c", "#5ec8d8")
+MOOD_COLOURS = {Mood.ONLINE: GREEN, Mood.STARTING: PURPLE, Mood.MAINTENANCE: AMBER, Mood.TESTING: CYAN,
+                Mood.ERROR: RED, Mood.OFFLINE: DIM, Mood.LOST: RED}
+ALIASES = {"prod": "production", "production": "production", "beta": "beta", "dev": "beta",
+           "development": "beta", "local": "local", "pc": "local"}
+LEVELS = {"all": None, "warnings": {"WARNING", "ERROR", "CRITICAL"}, "errors": {"ERROR", "CRITICAL"}}
+TEST_TIMEOUT = 20 * 60
+
+def problem_key(text):
+    """One label per kind of problem: the command for command failures, else the message with numbers hidden."""
+    found = re.match(r"(Slash command|Command) failed: (\S+) \((\w+)\)", text)
+    if found:
+        return f"{'/' if found[1] == 'Slash command' else '?'}{found[2]}  {found[3]}"
+    return re.sub(r"\d+", "#", text)[:90]
+
+SUMMARIES = {
+    "start": "Start the bot", "stop": "Stop the bot", "restart": "Stop the bot and start it again",
+    "backup": "Take a backup now", "maintenance": "Switch maintenance mode, or show it",
+    "update": "Release the source folder to the bot", "deploy": "Release to the bot",
+    "rollback": "Go back to the previous release", "diagnostics": "Read-only health checks",
+    "servers": "List and manage servers", "export": "Export a source archive",
+    "vps": "Open the VPS control centre", "release": "Release menu", "badges": "Custom badges on beta",
+    "run-tests": "Run the regression tests",
+}
+
+
+def slug(label):
+    return label.lower().replace(" ", "-")
+
+
+@dataclass(frozen=True)
+class Command:
+    name: str
+    summary: str
+    run: Callable  # run(args) -> None; writes through the shell
+    usage: str = ""
+    group: str = "Bots"
+    aliases: tuple = ()
+    words: tuple = ()  # completions for the first argument
+
+
+class Shell:
+    def __init__(self, backend, host, root=None, runtime=None):
+        from core.paths import ROOT, RUNTIME
+
+        self.backend = backend
+        self.host = host
+        self.root = Path(root or ROOT)
+        self.runtime = Path(runtime or RUNTIME)
+        self.history = []
+        self.process = None
+        self.lock = threading.Lock()
+        self.commands = {}
+        self.names = {}
+        self.actions = {}
+        self._builtins()
+        for action in host.actions():
+            self._add_action(action)
+
+    # Output ------------------------------------------------------------------------------------
+
+    def say(self, text="", style=TEXT):
+        self.host.write(text if isinstance(text, Text) else Text(str(text), style=style))
+
+    def lines(self, rows, style=TEXT):
+        for row in rows:
+            self.say(row, style)
+
+    # Registry ----------------------------------------------------------------------------------
+
+    def add(self, command):
+        self.commands[command.name] = command
+        for name in (command.name, *command.aliases):
+            self.names[name] = command.name
+
+    def _add_action(self, action):
+        name = slug(action.label)
+        self.actions[name] = action
+        words = ("on", "off", "status") if name == "maintenance" else ()
+        aliases = {"update": ("deploy",), "deploy": ("update",)}.get(name, ())
+        aliases = tuple(alias for alias in aliases if alias not in self.names)
+        extra = f"  (type {action.confirm}" + (f" on {', '.join(action.confirm_on)})" if action.confirm_on else ")") \
+            if action.confirm else ""
+        usage = f"{name} [on|off|status] [@bot]" if words else f"{name} [@bot]"
+        self.add(Command(name, SUMMARIES.get(name, action.label) + extra,
+                         lambda args, a=action: self.run_action(a, args), usage, "Bots", aliases, words))
+
+    def resolve(self, word):
+        return self.commands.get(self.names.get(word.lower()))
+
+    # Running -----------------------------------------------------------------------------------
+
+    def execute(self, line):
+        line = line.strip()
+        if not line:
+            return
+        self.history.append(line)
+        try:
+            words = shlex.split(line, posix=True)
+        except ValueError:
+            self.say("Unbalanced quotes. Check the line and try again.", AMBER)
+            return
+        command = self.resolve(words[0])
+        if command is None:
+            self.say(f"No command called {words[0]}. Type help to list them.", AMBER)
+            return
+        try:
+            command.run(words[1:])
+        except Back:
+            self.say("Back without changes.", DIM)
+        except (KeyboardInterrupt, EOFError):
+            self.say("Interrupted.", AMBER)
+        except LookupError as error:  # a missing prerequisite with its own explanation
+            self.say(str(error), AMBER)
+        except Exception as error:
+            self.say(failure_message(command.name.capitalize(), error), RED)
+
+    def cancel(self):
+        with self.lock:
+            process = self.process
+        if process is not None and process.poll() is None:
+            process.terminate()
+            return True
+        return False
+
+    def complete(self, text):
+        """Candidates for the last word of a partly typed line."""
+        words = text.split(" ")
+        if len(words) == 1:
+            return sorted(name for name in self.names if name.startswith(words[0].lower()))
+        command = self.resolve(words[0])
+        if command is None:
+            return []
+        last = words[-1]
+        options = list(command.words) if len(words) == 2 else []
+        if (command.name == "preview" and len(words) == 2) or (
+                command.name == "module" and len(words) >= 3 and words[1] in ("preview", "check")):
+            options += self.module_names()
+        if command.group == "Bots" or command.name == "diff":
+            options += [f"@{name}" for name in self.backend.instances]
+        prefix = " ".join(words[:-1]) + " "
+        return sorted({prefix + option for option in options if option.startswith(last)})
+
+    def module_names(self):
+        try:
+            from core.modules import discover
+
+            return [module.name for module in discover()[0]]
+        except Exception:
+            return []
+
+    def target(self, args):
+        """The bot a command is for: @beta, a bare bot name, or the one the eye is on."""
+        rest, chosen = [], None
+        for word in args:
+            name = ALIASES.get(word.lstrip("@").lower())
+            if name in self.backend.instances and chosen is None and (word.startswith("@") or name == word.lower()):
+                chosen = name
+            else:
+                rest.append(word)
+        return chosen or self.host.selected(), rest
+
+    # Bot commands ------------------------------------------------------------------------------
+
+    def run_action(self, action, args):
+        instance, rest = self.target(args)
+        if instance not in action.instances:
+            self.say(f"{action.label} isn't available for {instance}.", AMBER)
+            return
+        if slug(action.label) == "maintenance" and rest:
+            if rest[0] not in ("on", "off", "status") or len(rest) > 1:
+                self.say("Use: maintenance on, maintenance off or maintenance status.", AMBER)
+                return
+            self.host.refresh()
+            snap = self.host.snapshot(instance)
+            on = bool(snap and snap.maintenance)
+            if rest[0] == "status" or (rest[0] == "on") == on:
+                if on:
+                    reason = MAINTENANCE_MEANINGS.get(snap.maintenance_reason, "maintenance mode")
+                    state = "on" + reason.removeprefix("maintenance mode")
+                else:
+                    state = "off"
+                already = "already " if rest[0] != "status" else ""
+                self.say(f"Maintenance on {instance} is {already}{state}.")
+                return
+        elif rest:
+            self.say(f"{action.label} takes no arguments here. Usage: {slug(action.label)} [@bot]", AMBER)
+            return
+        message = self.host.start_action(action, instance)
+        if message:
+            self.say(message, DIM)
+
+    def status(self, args):
+        names = self.backend.instances if not args or args[0] == "all" else [self.target(args)[0]]
+        self.host.refresh()
+        for name in names:
+            snap = self.host.snapshot(name)
+            if snap is None:
+                self.say(f"{name:<11} waiting for the first reading", DIM)
+                continue
+            mood = classify(snap)
+            row = Text()
+            row.append(f"{name:<11}", style=f"bold {PURPLE if name != 'beta' else AMBER}")
+            row.append(f"{LABELS[mood][0]:<16}", style=f"bold {MOOD_COLOURS[mood]}")
+            row.append(f"{meaning(snap, mood)}", style=TEXT)
+            self.say(row)
+            details = [f"release {snap.version or '-'}", f"up {duration(snap.uptime)}",
+                       f"ping {snap.latency_ms:.0f} ms" if snap.latency_ms is not None else "ping -",
+                       f"memory {size(snap.memory_bytes)}",
+                       f"cpu {snap.cpu_percent:.1f}%" if snap.cpu_percent is not None else "cpu -"]
+            self.say("           " + " · ".join(details), DIM)
+            note = snap.deploy_step or health_note(snap)
+            if note:
+                self.say(f"           ▲ {note}", AMBER)
+
+    def logs(self, args):
+        count, level, wanted, words = 30, None, None, []
+        for word in args:
+            if word.isdigit():
+                count = max(1, min(500, int(word)))
+            elif word in LEVELS:
+                level = LEVELS[word]
+            elif ALIASES.get(word.lstrip("@").lower()) in self.backend.instances and word.startswith("@"):
+                wanted = ALIASES[word.lstrip("@").lower()]
+            else:
+                words.append(word.lower())
+        rows = [line for line in self.host.log_lines()
+                if (level is None or line.level in level) and (wanted is None or line.instance in (None, wanted))
+                and all(word in line.text.lower() for word in words)][-count:]
+        if not rows:
+            self.say("No matching log lines yet.", DIM)
+        for line in rows:
+            colour = {"WARNING": AMBER, "ERROR": RED, "CRITICAL": RED}.get(line.level, DIM)
+            text = Text(f"{line.stamp} ", style=FAINT)
+            text.append(f"{line.level[:4]:<5}", style=colour)
+            if line.instance:
+                text.append(f"{'prod' if line.instance == 'production' else line.instance:<6}",
+                            style=AMBER if line.instance == "beta" else PURPLE)
+            text.append(line.text, style=TEXT if line.level == "INFO" else colour)
+            self.say(text)
+
+    def errors(self, args):
+        """Warnings and errors seen so far, grouped by command where the log names one."""
+        wanted = next((ALIASES[word.lstrip("@").lower()] for word in args
+                       if word.startswith("@") and ALIASES.get(word.lstrip("@").lower()) in self.backend.instances), None)
+        groups, latest = Counter(), {}
+        for line in self.host.log_lines():
+            if line.level not in LEVELS["warnings"] or (wanted and line.instance not in (None, wanted)):
+                continue
+            key = problem_key(line.text)
+            groups[(line.instance, key)] += 1
+            latest[(line.instance, key)] = line.stamp
+        if not groups:
+            self.say("No warnings or errors since the control centre opened.", GREEN)
+            return
+        self.say(f"{sum(groups.values())} warnings and errors since the control centre opened:", DIM)
+        for (instance, key), count in groups.most_common(15):
+            row = Text(f"{count:>5}  ", style=RED if count >= 5 else AMBER)
+            if instance:
+                row.append(f"{'prod' if instance == 'production' else instance:<6}",
+                           style=AMBER if instance == "beta" else PURPLE)
+            row.append(key, style=TEXT)
+            row.append(f"   last {latest[(instance, key)]}", style=FAINT)
+            self.say(row)
+        if len(groups) > 15:
+            self.say(f"…and {len(groups) - 15} more kinds. See them with logs warnings.", DIM)
+
+    def use(self, args):
+        if not args:
+            self.say(f"The eye is on {self.host.selected()}. Bots: {', '.join(self.backend.instances)}.")
+            return
+        name = ALIASES.get(args[0].lstrip("@").lower())
+        if name not in self.backend.instances:
+            self.say(f"No bot called {args[0]}. Bots: {', '.join(self.backend.instances)}.", AMBER)
+            return
+        self.host.select(name)
+        self.say(f"Commands now go to {name}.", DIM)
+
+    # Releases ----------------------------------------------------------------------------------
+
+    def doctor(self, args):
+        from management import doctor
+
+        self.say("Checking this machine…", DIM)
+        colours = {doctor.OK: GREEN, doctor.INFO: DIM, doctor.WARN: AMBER, doctor.FAIL: RED}
+        findings = doctor.run_checks()
+        for item in findings:
+            row = Text(f"{doctor.MARKS[item.level]} ", style=colours[item.level])
+            row.append(f"{item.area:<9} ", style=DIM)
+            row.append(item.message, style=TEXT)
+            self.say(row)
+            if item.fix and item.level != doctor.OK:
+                self.say(f"            → {item.fix}", DIM)
+        self.say(doctor.report(findings)[-1], DIM)
+
+    def diff(self, args):
+        from management import release_diff
+
+        live, folder = None, None
+        if args and args[0][:1].isdigit():
+            live = args[0]
+        else:
+            instance, _ = self.target(args)
+            self.host.refresh()
+            snap = self.host.snapshot(instance)
+            live = snap.version if snap else None
+            source = getattr(self.backend, "source_folder", None)
+            folder = source(instance) if source else None
+            if not live:
+                self.say(f"{instance}'s live version isn't known yet. Try diff <version>, e.g. diff 2026.12.12.8.",
+                         AMBER)
+                return
+        self.lines(release_diff.describe(release_diff.build(live, self.root, folder), limit=20))
+
+    def notes(self, args):
+        try:
+            data = json.loads((self.root / "config/release_notes.json").read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError):
+            self.say("config/release_notes.json is missing or isn't valid JSON.", RED)
+            return
+        self.say(f"{data.get('version')} · {data.get('title')}", f"bold {TEXT}")
+        if data.get("description"):
+            self.say(data["description"], DIM)
+        for section in data.get("sections", []):
+            self.say(section.get("name", ""), f"bold {PURPLE}")
+            self.say(f"  {section.get('value', '')}")
+
+    def git_lines(self, *args):
+        from management.release_diff import missing_checkout, repository
+
+        root = repository(self.root)
+        if root is None:
+            raise LookupError(missing_checkout(self.root))
+        result = subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, timeout=20,
+                                encoding="utf-8", errors="replace")
+        if result.returncode:
+            raise RuntimeError("git failed")
+        return result.stdout.splitlines()
+
+    def changes(self, args):
+        rows = self.git_lines("status", "--short", "--branch")
+        self.say(rows[0] if rows else "", f"bold {TEXT}")
+        for row in rows[1:41]:
+            self.say(row, AMBER if row.startswith(" M") else DIM)
+        if len(rows) > 41:
+            self.say(f"… and {len(rows) - 41} more", DIM)
+        if len(rows) == 1:
+            self.say("No uncommitted changes.", DIM)
+
+    def commits(self, args):
+        count = int(args[0]) if args and args[0].isdigit() else 10
+        for row in self.git_lines("log", "--format=%h %ad %s", "--date=short", f"-n{min(count, 100)}"):
+            sha, _, rest = row.partition(" ")
+            text = Text(sha + " ", style=PURPLE)
+            text.append(rest)
+            self.say(text)
+
+    def tests(self, args):
+        command = [sys.executable, "-B", "-m", "unittest"]
+        command += [name if name.startswith("tests.") else f"tests.{name}" for name in args] or \
+            ["discover", "-s", "tests", "-t", "."]
+        self.say(f"Running {'the full suite' if not args else ', '.join(args)} on this PC…", DIM)
+        started = time.monotonic()
+        with self.lock:
+            self.process = subprocess.Popen(
+                command, cwd=self.root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                encoding="utf-8", errors="replace", creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        process = self.process
+        keep = deque(maxlen=60)
+        try:
+            for row in process.stdout:
+                row = row.rstrip()
+                if row.startswith(("FAIL:", "ERROR:")):
+                    self.say(row, RED)
+                keep.append(row)
+            process.wait(timeout=TEST_TIMEOUT)
+        finally:
+            with self.lock:
+                self.process = None
+        elapsed = time.monotonic() - started
+        summary = [row for row in keep if row.startswith(("Ran ", "OK", "FAILED"))]
+        if process.returncode not in (0, 1) and not summary:
+            self.say(f"The test run stopped after {elapsed:.0f}s (exit {process.returncode}).", AMBER)
+            return
+        for row in summary:
+            self.say(row, GREEN if row.startswith("OK") else RED if row.startswith("FAILED") else TEXT)
+
+    # Modules -----------------------------------------------------------------------------------
+
+    def module(self, args):
+        if args[:1] == ["preview"]:
+            return self.preview(args[1:])
+        if not args or args[0] not in ("list", "check", "new"):
+            self.say("Use: module list, module check [name ...], module new <name> or module preview <name>.",
+                     AMBER)
+            return
+        from management import cli
+
+        out = io.StringIO()
+        with contextlib.redirect_stderr(out):
+            try:
+                cli.main(["module", *args], out)
+            except SystemExit:
+                pass
+        for row in out.getvalue().splitlines():
+            self.say(row, RED if row.startswith(("✗", "error")) else TEXT)
+
+    def modules(self, args):
+        self.module(["list"])
+
+    def preview(self, args):
+        from management import cli
+        from management.embed_preview import problems, render, summary
+
+        if not args:
+            self.say("Use: preview <module>. Type modules to list them.", AMBER)
+            return
+        module = next((m for m in cli.registry().modules if m.name == args[0]), None)
+        if module is None:
+            self.say(f"No module called {args[0]}. Type modules to list them.", AMBER)
+            return
+        built = cli.build_previews(module)
+        if isinstance(built, Exception):
+            self.say(f"{module.name}'s previews fail: {type(built).__name__}: {built}", RED)
+            return
+        if not built:
+            self.say(f"{module.name} has no previews yet.", DIM)
+            return
+        width = max(40, min(100, self.host.width() - 4))
+        for label, embed in built:
+            self.say("")
+            self.say(label, f"bold {PURPLE}")
+            for row in render(embed, width=width, colour=True):
+                self.say(Text.from_ansi(row))
+            self.say(f"  {summary(embed)}", RED if problems(embed) else DIM)
+
+    # Control centre ----------------------------------------------------------------------------
+
+    def help(self, args):
+        if args:
+            command = self.resolve(args[0])
+            if command is None:
+                self.say(f"No command called {args[0]}.", AMBER)
+                return
+            self.say(command.usage or command.name, f"bold {PURPLE}")
+            self.say(f"  {command.summary}")
+            if command.aliases:
+                self.say(f"  Also: {', '.join(command.aliases)}", DIM)
+            return
+        groups = {}
+        for command in self.commands.values():
+            groups.setdefault(command.group, []).append(command)
+        for group in ("Bots", "Releases", "Modules", "Control centre"):
+            if group not in groups:
+                continue
+            self.say(group, f"bold {TEXT}")
+            for command in groups[group]:
+                row = Text(f"  {command.name:<13}", style=PURPLE)
+                row.append(command.summary, style=DIM)
+                self.say(row)
+        self.say("Commands go to the bot the eye is on; add @beta or @production to choose. Tab completes.", DIM)
+
+    def show_history(self, args):
+        for number, line in enumerate(self.history[-30:], max(1, len(self.history) - 29)):
+            self.say(f"{number:>4}  {line}", DIM)
+
+    def recordings(self, args):
+        from management.control_centre.replay import folder
+
+        files = sorted(folder(self.runtime).glob("*.jsonl"), reverse=True)[:15]
+        if not files:
+            self.say("No recordings yet. Type record start in the control centre.", DIM)
+            return
+        for path in files:
+            self.say(f"{path.name}  {size(path.stat().st_size)}")
+        self.say("Play one: scripts\\control-centre.bat --replay <name>", DIM)
+
+    def _builtins(self):
+        add = self.add
+        add(Command("status", "Every bot's state, release, uptime and resources", self.status, "status [@bot|all]"))
+        add(Command("logs", "Recent log lines; filter by level, bot or words", self.logs,
+                    "logs [count] [warnings|errors] [@bot] [words]", words=tuple(LEVELS)))
+        add(Command("errors", "Warnings and errors so far, grouped by command or message", self.errors,
+                    "errors [@bot]"))
+        add(Command("use", "Point the eye and commands at a bot", self.use, "use <bot>", aliases=("focus",),
+                    words=tuple(self.backend.instances)))
+        add(Command("diff", "What a release would change compared with the live version", self.diff,
+                    "diff [@bot|version]", "Releases"))
+        add(Command("notes", "The release notes members will see", self.notes, "notes", "Releases"))
+        add(Command("doctor", "Check this machine's setup, with fixes", self.doctor, "doctor", "Releases"))
+        add(Command("tests", "Run the test suite on this PC (or named test files)", self.tests,
+                    "tests [test_file ...]", "Releases"))
+        add(Command("changes", "Uncommitted changes in this checkout", self.changes, "changes", "Releases"))
+        add(Command("commits", "Recent commits", self.commits, "commits [count]", "Releases"))
+        add(Command("modules", "Every module and whether it loads here", self.modules, "modules", "Modules"))
+        add(Command("module", "List, check, create or preview modules", self.module,
+                    "module list|check|new|preview ...", "Modules", words=("list", "check", "new", "preview")))
+        add(Command("preview", "Draw a module's sample embeds", self.preview, "preview <module>", "Modules"))
+        add(Command("record", "Record what the control centre shows, to replay later",
+                    lambda args: self.say(self.host.record(args[0] if args else "status")),
+                    "record start|stop|status", "Control centre", words=("start", "stop", "status")))
+        add(Command("recordings", "List saved recordings", self.recordings, "recordings", "Control centre"))
+        add(Command("alerts", "Desktop notifications when a bot needs attention",
+                    lambda args: self.say(self.host.alerts(args[0] if args else "status")),
+                    "alerts on|off|status|test", "Control centre", words=("on", "off", "status", "test")))
+        add(Command("history", "Commands typed this session", self.show_history, "history", "Control centre"))
+        add(Command("clear", "Clear the shell", lambda args: self.host.clear(), "clear", "Control centre",
+                    aliases=("cls",)))
+        add(Command("help", "List commands, or explain one", self.help, "help [command]", "Control centre",
+                    aliases=("?",)))
+        add(Command("exit", "Close the shell", lambda args: self.host.close(), "exit", "Control centre",
+                    aliases=("quit",)))
+
+
+# Plain shell -------------------------------------------------------------------------------------
+
+
+class ReplHost:
+    """For the line-based shell: asks for confirmation words with input() and runs actions in place."""
+
+    def __init__(self, backend, console, ask=input, interactive=True):
+        self.backend = backend
+        self.console = console
+        self.ask = ask
+        self.interactive = interactive
+        self.current = backend.instances[0]
+        self.snaps = {}
+        self.history = deque(maxlen=500)
+        self.open = True
+        self.ops = backend.actions()
+
+    def write(self, renderable):
+        self.console.print(renderable, highlight=False, soft_wrap=True)
+
+    def actions(self):
+        return self.ops
+
+    def refresh(self):
+        try:
+            self.snaps = self.backend.snapshots()
+        except Exception as error:
+            self.write(Text(f"Status check failed ({type(error).__name__}).", style=AMBER))
+
+    def snapshot(self, name):
+        if not self.snaps:
+            self.refresh()
+        snap = self.snaps.get(name)
+        decorate = getattr(self.backend, "action_status", None)
+        return decorate(snap) if decorate and snap is not None else snap
+
+    def selected(self):
+        return self.current
+
+    def select(self, name):
+        self.current = name
+
+    def log_lines(self):
+        try:
+            self.history.extend(self.backend.logs())
+        except Exception as error:
+            self.write(Text(f"Log check failed ({type(error).__name__}).", style=AMBER))
+        return list(self.history)
+
+    def width(self):
+        return self.console.width
+
+    def start_action(self, action, instance):
+        if action.needs_confirm(instance):
+            if not self.interactive:
+                return f"{action.label} needs {action.confirm} typed by a person. Run it in the shell or the control centre."
+            for line in (action.details(instance) if action.details else []):
+                self.write(Text(line, style=DIM))
+            if action.warning:
+                self.write(Text(action.warning, style=DIM))
+            answer = self.ask(f"Type {action.confirm} to {action.label.lower()} {instance}, or press Enter to cancel > ")
+            if answer.strip() != action.confirm:
+                return f"{action.label} cancelled; nothing changed."
+        self.write(Text(f"{action.label} · {instance}…", style=DIM))
+        try:
+            result = action.run(instance, lambda line: self.write(Text(str(line), style=DIM)))
+        except Back:
+            return f"{action.label}: back without changes."
+        except (Exception, SystemExit) as error:
+            return failure_message(action.label, error)
+        self.snaps = {}
+        return result or f"{action.label} finished."
+
+    def record(self, mode):
+        return "Recording works in the control centre, where the screen is drawn."
+
+    def alerts(self, mode):
+        return "Alerts work in the control centre, which keeps watching while it's open."
+
+    def clear(self):
+        self.console.clear()
+
+    def close(self):
+        self.open = False
+
+
+def repl(backend, commands=None, console=None, ask=input, interactive=None):
+    """Run commands from a list, or read them until exit. Returns 0."""
+    from rich.console import Console
+
+    console = console or Console(highlight=False)
+    # Scripted commands never answer a confirmation, whatever stdin is: Windows reports NUL as a terminal.
+    if interactive is None:
+        interactive = commands is None and sys.stdin.isatty()
+    host = ReplHost(backend, console, ask, interactive)
+    shell = Shell(backend, host)
+    if commands is not None:
+        for line in commands:
+            shell.execute(line)
+        return 0
+    console.print(Text(f"Actualic shell · {backend.title}. Type help for commands, exit to leave.", style=DIM))
+    shell.execute("status")
+    while host.open:
+        try:
+            line = ask(f"{host.current} > ")
+        except EOFError:
+            break
+        except KeyboardInterrupt:
+            console.print()
+            continue
+        shell.execute(line)
+    return 0
+
+
+def split_commands(text):
+    """'status; logs 5' -> ['status', 'logs 5'], keeping semicolons inside quotes."""
+    out, current, quote = [], [], None
+    for char in text:
+        if quote:
+            quote = None if char == quote else quote
+        elif char in "\"'":
+            quote = char
+        elif char == ";":
+            out.append("".join(current))
+            current = []
+            continue
+        current.append(char)
+    out.append("".join(current))
+    return [part.strip() for part in out if part.strip()]
+
+
+__all__ = ["Command", "LogLine", "ReplHost", "Shell", "repl", "split_commands"]

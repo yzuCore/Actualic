@@ -1,0 +1,809 @@
+import asyncio
+import copy
+import re
+from uuid import uuid4
+from datetime import datetime, timedelta
+import discord
+from discord.ext import commands
+from core import theme
+from core.application_emojis import prefix
+from core.command_ui import card, field, safe, OwnedView, UsageError
+
+
+def member_reason(reason):
+    """A short reason for the member; the full one, with audit IDs, stays in the staff record."""
+    reason = re.sub(r"\s*\[Actualic:[^\]]*\]", "", reason)
+    if "honeypot" in reason.casefold():
+        return "You posted in a channel that catches spam accounts."
+    if reason.startswith("Image scan"):
+        return "An image you posted was flagged by image scanning."
+    if reason.startswith("Raid threshold"):
+        return "Your new account joined during a raid."
+    if latest := re.search(r"latest: ([^,;]+)", reason):
+        return f"Anti-nuke stopped a {latest.group(1).strip()}."
+    if reason.startswith("Added a bot"):
+        return "You added a bot without approval."
+    if reason.startswith("Added a webhook"):
+        return "You created a webhook without approval."
+    if reason.startswith("Unapproved bot added"):
+        return "This bot was added without approval."
+    if staff := re.match(r"Administrator \d+: ?(.*)", reason, re.S):
+        text = staff.group(1).strip()
+        return safe(text, 300) if text else "A staff member placed you here."
+    return safe(reason, 300)
+from security.protection_common import (
+    StateFile,
+    administrator,
+    private_overwrites,
+    compatible_private_overwrites,
+)
+
+DANGEROUS = (
+    "administrator",
+    "manage_guild",
+    "manage_roles",
+    "manage_channels",
+    "ban_members",
+    "kick_members",
+    "manage_webhooks",
+    "moderate_members",
+)
+
+
+def synced_parent(channel):
+    if getattr(channel, "permissions_synced", False) is True:
+        return channel.category
+    return None
+
+
+def access_snapshot(channel, member):
+    overwrite = channel.overwrites_for(member)
+    return dict(
+        view=overwrite.view_channel,
+        send=overwrite.send_messages,
+        existed=member in channel.overwrites,
+    )
+
+
+def blocks_access(channel, member):
+    overwrite = channel.overwrites_for(member)
+    return overwrite.view_channel is False and overwrite.send_messages is False
+
+
+async def deny_access(channel, member):
+    overwrite = channel.overwrites_for(member)
+    if overwrite.view_channel is False and overwrite.send_messages is False:
+        return
+    overwrite.view_channel = False
+    overwrite.send_messages = False
+    await channel.set_permissions(
+        member, overwrite=overwrite, reason="Maintain Actualic quarantine access"
+    )
+
+
+class QuarantineManager:
+    def __init__(self, bot, root, settings):
+        self.bot, self.settings = bot, settings
+        self.state = StateFile(root / "quarantine_state.json")
+        self.guard = asyncio.Lock()
+        self.permission_slots = asyncio.Semaphore(4)
+        self.running = set()
+        self.releasing = set()
+
+    async def restrict_access(self, channel, member):
+        async with self.permission_slots:
+            await deny_access(channel, member)
+
+    def records(self, guild_id):
+        return self.state.data.get(str(guild_id), {}).get("members", {})
+
+    def active(self, guild_id, member_id):
+        return self.records(guild_id).get(str(member_id))
+
+    def validate(self, guild, member):
+        if not administrator(guild.me):
+            raise commands.CheckFailure(
+                "Quarantine requires Administrator for the bot to restrict and verify channel access."
+            )
+        cached_ids = {role.id for role in member.roles if role != guild.default_role}
+        raw_ids = set(getattr(member, "_roles", cached_ids))
+        if raw_ids != cached_ids:
+            raise commands.CheckFailure(
+                "Member roles are not fully cached. Quarantine was refused to avoid losing an incomplete role snapshot."
+            )
+        if (
+            member.id in (guild.owner_id, guild.me.id)
+            or member.top_role >= guild.me.top_role
+        ):
+            raise commands.CheckFailure(
+                "The owner, this bot, and members at or above the bot role cannot be quarantined."
+            )
+        if any(
+            getattr(guild.default_role.permissions, flag, False) for flag in DANGEROUS
+        ):
+            raise commands.CheckFailure(
+                "@everyone grants moderation powers that removing roles cannot contain. An administrator must fix that first."
+            )
+        if any(
+            role.managed
+            and any(getattr(role.permissions, flag, False) for flag in DANGEROUS)
+            for role in member.roles
+        ):
+            raise commands.CheckFailure(
+                "A managed role grants powers the bot cannot remove. Quarantine was refused; an administrator must intervene."
+            )
+
+    async def save_member(self, guild_id, member_id, record):
+        updated = copy.deepcopy(record)
+
+        def change(data):
+            data = data or {}
+            members = data.setdefault("members", {})
+            if updated is None:
+                members.pop(str(member_id), None)
+                return data
+            previous = members.get(str(member_id), {})
+            updated["overwrites"] = dict(
+                previous.get("overwrites", {}), **updated.get("overwrites", {})
+            )
+            members[str(member_id)] = updated
+            return data
+
+        await asyncio.to_thread(self.state.mutate, guild_id, change)
+
+    def check_requester(self, guild, actor, member):
+        if not administrator(actor):
+            raise commands.CheckFailure(
+                "You need Administrator to quarantine a member."
+            )
+        if actor.id == member.id or (
+            actor.id != guild.owner_id and member.top_role >= actor.top_role
+        ):
+            raise commands.CheckFailure(
+                "Choose a different member whose highest role is below yours."
+            )
+
+    async def apply(self, guild, member_id, reason, *, requester_id=None, still_authorized=None, automatic=None):
+        """automatic names an opt-in detection feature (honeypot, scam links) whose own
+        setting chose quarantine; anti-nuke still follows its own setting."""
+        key = (guild.id, member_id)
+        if key in self.running:
+            return "Quarantine is already being processed for this member."
+        self.running.add(key)
+        try:
+            return await self._apply(guild, member_id, reason, requester_id, still_authorized, automatic)
+        finally:
+            self.running.discard(key)
+
+    async def _apply(self, guild, member_id, reason, requester_id, still_authorized, automatic=None):
+        async with self.guard:
+            if self.active(guild.id, member_id):
+                return "A quarantine record already exists; review it before another attempt."
+            member = await guild.fetch_member(member_id)
+            if requester_id is not None:
+                actor = await guild.fetch_member(requester_id)
+                self.check_requester(guild, actor, member)
+            elif automatic is None and self.settings.config(guild.id)["antinuke"] != "quarantine":
+                return "Automatic quarantine was disabled; no action applied."
+            self.validate(guild, member)
+            if (requester_id != guild.owner_id and member_id in
+                    self.settings.config(guild.id).get("protected_members", ())):
+                raise commands.CheckFailure("Only the server owner can quarantine this protected member.")
+            if self.settings.exempt(guild, member_id, member):
+                return "This member is exempt; no quarantine applied."
+            data = copy.deepcopy(self.state.data.get(str(guild.id), {}))
+            if data.get("staff_pending"):
+                raise commands.CheckFailure(
+                    "A staff-access change is incomplete. Finish it before enabling more quarantines."
+                )
+            staff = [
+                guild.get_role(i)
+                for i in self.settings.config(guild.id).get("staff_roles", [])
+            ]
+            staff = [r for r in staff if r is not None and r != guild.default_role]
+            category_acl = private_overwrites(guild, staff)
+            category = guild.get_channel(data.get("category_id", 0))
+            if category:
+                category = await guild.fetch_channel(category.id)
+                if not isinstance(
+                    category, discord.CategoryChannel
+                ) or not compatible_private_overwrites(category, category_acl):
+                    raise commands.CheckFailure(
+                        "Quarantine category permissions changed. Review them before automatic containment can proceed."
+                    )
+            if category is None or len(category.channels) >= 50:
+                category = await guild.create_category(
+                    "Quarantine",
+                    overwrites=category_acl,
+                    reason="Actualic quarantine rooms",
+                )
+            role = guild.get_role(data.get("role_id", 0))
+            if role is None:
+                role = next(
+                    (
+                        r
+                        for r in guild.roles
+                        if r.name.casefold() == "quarantined"
+                        and not r.managed
+                        and r.permissions.value == 0
+                        and r < guild.me.top_role
+                    ),
+                    None,
+                )
+            if role is None:
+                role = await guild.create_role(
+                    name="Quarantined",
+                    permissions=discord.Permissions.none(),
+                    reason="Actualic quarantine marker",
+                )
+            if role.managed or role.permissions.value != 0 or role >= guild.me.top_role:
+                raise commands.CheckFailure(
+                    "The quarantine role is unsafe or above the bot. No member roles were changed."
+                )
+            resources = copy.deepcopy(self.state.data.get(str(guild.id), {}))
+            resources.update(category_id=category.id, role_id=role.id)
+            resources["category_ids"] = sorted(
+                set(resources.get("category_ids", [])) | {category.id}
+            )
+            self.state.put(guild.id, resources)
+            member = await guild.fetch_member(member_id)
+            if requester_id is not None:
+                actor = await guild.fetch_member(requester_id)
+                self.check_requester(guild, actor, member)
+            elif automatic is None and self.settings.config(guild.id)["antinuke"] != "quarantine":
+                return "Automatic quarantine was disabled; no action applied."
+            self.validate(guild, member)
+            if self.settings.exempt(guild, member_id, member):
+                return "This member became exempt; no quarantine applied."
+            if still_authorized is not None and not still_authorized():
+                return "Protection settings changed; no member roles were changed."
+            channels = list(guild.channels)
+            snapshot = {}
+            for channel in channels:
+                prior = access_snapshot(channel, member)
+                parent = synced_parent(channel)
+                if parent is not None:
+                    prior["parent"] = str(parent.id)
+                snapshot[str(channel.id)] = prior
+            record = {
+                "status": "prepared",
+                "reason": reason[:1000],
+                "requested_by": requester_id,
+                "roles": [
+                    r.id
+                    for r in member.roles
+                    if r != guild.default_role and not r.managed
+                ],
+                "overwrites": snapshot,
+                "room_id": None,
+                "role_id": role.id,
+            }
+            await self.save_member(guild.id, member_id, record)
+            if still_authorized is not None and not still_authorized():
+                await self.save_member(guild.id, member_id, None)
+                return "Protection settings changed; no member roles were changed."
+            # One member update removes assignable powers; managed roles are retained.
+            retained = [
+                r for r in member.roles if r.managed and r != guild.default_role
+            ]
+            await member.edit(
+                roles=retained + [role], reason="Actualic quarantine: " + reason[:400]
+            )
+            record["status"] = "roles_removed"
+            await self.save_member(guild.id, member_id, record)
+        try:
+            # Keep an immutable plan so category updates cannot change target selection.
+            categories = [c for c in channels if isinstance(c, discord.CategoryChannel)]
+            independent = [
+                c
+                for c in channels
+                if "parent" not in snapshot[str(c.id)]
+                and not isinstance(c, discord.CategoryChannel)
+            ]
+            for targets in (categories, independent):
+                for offset in range(0, len(targets), 4):
+                    results = await asyncio.gather(
+                        *(
+                            self.restrict_access(c, member)
+                            for c in targets[offset : offset + 4]
+                        ),
+                        return_exceptions=True,
+                    )
+                    for result in results:
+                        if isinstance(result, BaseException):
+                            raise result
+            if hasattr(guild, "fetch_channels"):
+                # Verify using Discord's current overwrites, including channels created mid-run.
+                repaired = False
+                for channel in await guild.fetch_channels():
+                    if blocks_access(channel, member):
+                        continue
+                    key = str(channel.id)
+                    prior = self.active(guild.id, member_id)["overwrites"].get(key)
+                    record["overwrites"][key] = dict(
+                        prior or access_snapshot(channel, member)
+                    )
+                    record["overwrites"][key].pop("parent", None)
+                    await self.save_member(guild.id, member_id, record)
+                    await self.restrict_access(channel, member)
+                    repaired = True
+                if repaired and any(
+                    not blocks_access(channel, member)
+                    for channel in await guild.fetch_channels()
+                ):
+                    raise RuntimeError(
+                        "Discord did not confirm all quarantine restrictions."
+                    )
+            room_acl = private_overwrites(guild, staff)
+            room_acl[member] = discord.PermissionOverwrite(
+                view_channel=True, send_messages=True, read_message_history=True
+            )
+            for other_id in self.records(guild.id):
+                other = guild.get_member(int(other_id))
+                if other is not None and other.id != member_id:
+                    room_acl[other] = discord.PermissionOverwrite(
+                        view_channel=False, send_messages=False
+                    )
+            slug = (
+                re.sub(r"[^a-z0-9-]+", "-", member.display_name.casefold()).strip("-")[
+                    :20
+                ]
+                or "member"
+            )
+            async with self.guard:
+                room = await guild.create_text_channel(
+                    f"q-{slug}-{str(member_id)[-4:]}",
+                    category=category,
+                    overwrites=room_acl,
+                    reason="Actualic private quarantine room",
+                )
+                registry = copy.deepcopy(self.state.data.get(str(guild.id), {}))
+                registry["room_ids"] = sorted(
+                    set(registry.get("room_ids", [])) | {room.id}
+                )
+                self.state.put(guild.id, registry)
+                record.update(room_id=room.id, status="active")
+                await self.save_member(guild.id, member_id, record)
+            embed = card(
+                prefix("security_panic", "You’re in quarantine", limit=256),
+                f"**{member_reason(reason)}**\n\n"
+                f"Your roles in **{safe(guild.name, 100)}** are saved and your access is paused "
+                f"while staff take a look. Talk to them in {room.mention}.",
+                colour=theme.SECURITY,
+            )
+            embed.remove_footer()
+            notice_failed = False
+            try:
+                await room.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+            except discord.HTTPException:
+                notice_failed = True
+            try:
+                await asyncio.wait_for(
+                    member.send(
+                        embed=embed, allowed_mentions=discord.AllowedMentions.none()
+                    ),
+                    5,
+                )
+            except discord.HTTPException, OSError, asyncio.TimeoutError:
+                pass
+            ops = getattr(self.bot, "staff_ops", None)
+            if ops and requester_id is not None:
+                await ops.incident(
+                    guild, "Quarantine applied", actor=requester_id, subject=member_id
+                )
+            result = f"Quarantined {member.mention}. Quarantine channel: {room.mention}."
+            return result + (" Could not post the notice." if notice_failed else "")
+        except discord.HTTPException, OSError, RuntimeError, asyncio.CancelledError:
+            # Never claim complete isolation after an interrupted multi-channel operation.
+            record["status"] = "partial"
+            await self.save_member(guild.id, member_id, record)
+            raise
+
+    async def release(self, ctx, member_id, *, expected_room=None, reviewed=False):
+        key = (ctx.guild.id, member_id)
+        async with self.guard:
+            if key in self.running:
+                raise commands.CheckFailure(
+                    "This member is being processed. Wait for completion before release."
+                )
+            self.running.add(key)
+            self.releasing.add(key)
+        try:
+            return await self._release(
+                ctx, member_id, expected_room=expected_room, reviewed=reviewed
+            )
+        except (
+            discord.HTTPException,
+            OSError,
+            commands.CheckFailure,
+            asyncio.CancelledError,
+        ) as error:
+            active = self.active(ctx.guild.id, member_id)
+            started = active and active.get("status") in {
+                "releasing",
+                "release_partial",
+            }
+            saved = False
+            if started:
+                try:
+                    await self.save_member(
+                        ctx.guild.id, member_id, {**active, "status": "release_partial"}
+                    )
+                    saved = True
+                except OSError:
+                    pass  # The prior releasing snapshot remains available.
+            if isinstance(error, (commands.CheckFailure, asyncio.CancelledError)):
+                raise
+            if started:
+                message = "Release is incomplete. Retry after checking Discord permissions and role hierarchy."
+                if not saved:
+                    message += " The release status could not be saved. The prior snapshot was retained."
+            else:
+                message = "Release could not start. Check Discord access or try again shortly."
+            raise UsageError(message) from None
+        finally:
+            self.running.discard(key)
+            self.releasing.discard(key)
+
+    async def _release(self, ctx, member_id, *, expected_room=None, reviewed=False):
+        guild = ctx.guild
+        actor = await guild.fetch_member(ctx.author.id)
+        if not administrator(actor) or not administrator(guild.me):
+            raise commands.CheckFailure(
+                "An administrator and a bot with Administrator are required."
+            )
+        data = copy.deepcopy(self.state.data.get(str(guild.id), {}))
+        members = dict(data.get("members", {}))
+        record = members.get(str(member_id))
+        if reviewed and record and record.get("room_id") != expected_room:
+            raise commands.CheckFailure(
+                "The quarantine changed. Open the records again before releasing."
+            )
+        if record is None:
+            return "No quarantine record was found."
+        member = await guild.fetch_member(member_id)
+        if (
+            member.id == guild.owner_id
+            or member.top_role >= guild.me.top_role
+            or (actor.id != guild.owner_id and member.top_role >= actor.top_role)
+        ):
+            raise commands.CheckFailure("Role hierarchy prevents this release.")
+        restored = [guild.get_role(i) for i in record["roles"]]
+        restored = [r for r in restored if r is not None and not r.managed]
+        for role in restored:
+            if role >= guild.me.top_role or (
+                actor.id != guild.owner_id and role >= actor.top_role
+            ):
+                raise commands.CheckFailure(
+                    "A saved role is above the requester or bot. No restoration was attempted."
+                )
+        record["status"] = "releasing"
+        await self.save_member(guild.id, member_id, record)
+        conflicts = set(record.get("release_conflicts", ()))
+        completed = set(record.get("release_channels", ()))
+
+        async def checkpoint(*steps):
+            completed.update(steps)
+            record["release_channels"] = sorted(completed)
+            record["release_conflicts"] = sorted(conflicts)
+            await self.save_member(guild.id, member_id, record)
+
+        # Snapshot sync state before restoring any category. Restore detached children first.
+        restores = []
+        for channel_id, prior in record["overwrites"].items():
+            if channel_id in completed:
+                continue
+            channel = guild.get_channel(int(channel_id))
+            if channel is None:
+                continue
+            parent = synced_parent(channel)
+            if parent is not None and prior.get("parent") == str(parent.id):
+                continue
+            restores.append((channel, prior))
+        restores.sort(key=lambda pair: isinstance(pair[0], discord.CategoryChannel))
+        async def restore_one(channel, prior):
+            overwrite = channel.overwrites_for(member)
+            before = overwrite.pair()
+            # Do not replace unrelated overwrites changed by another administrator.
+            for key, attr in (("view", "view_channel"), ("send", "send_messages")):
+                current = getattr(overwrite, attr)
+                if current is False or current == prior[key]:
+                    setattr(overwrite, attr, prior[key])
+                else:
+                    conflicts.add(channel.id)
+            if overwrite.pair() != before or (
+                overwrite.is_empty()
+                and not prior["existed"]
+                and member in channel.overwrites
+            ):
+                await channel.set_permissions(
+                    member,
+                    overwrite=(
+                        None
+                        if overwrite.is_empty() and not prior["existed"]
+                        else overwrite
+                    ),
+                    reason=f"Actualic quarantine release by {actor.id}",
+                )
+            return str(channel.id)
+
+        for categories in (False, True):
+            phase = [(channel, prior) for channel, prior in restores
+                     if isinstance(channel, discord.CategoryChannel) == categories]
+            for offset in range(0, len(phase), 4):
+                outcomes = await asyncio.gather(
+                    *(restore_one(*job) for job in phase[offset:offset + 4]),
+                    return_exceptions=True,
+                )
+                await checkpoint(*(step for step in outcomes if isinstance(step, str)))
+                for outcome in outcomes:
+                    if isinstance(outcome, BaseException):
+                        raise outcome
+        room = guild.get_channel(record.get("room_id", 0))
+        if room and "review_room" not in completed:
+            overwrite = room.overwrites_for(member)
+            before = overwrite.pair()
+            overwrite.view_channel = False
+            overwrite.send_messages = False
+            overwrite.read_message_history = False
+            if overwrite.pair() != before:
+                await room.set_permissions(
+                    member,
+                    overwrite=overwrite,
+                    reason="Keep quarantine channel available to staff",
+                )
+            await checkpoint("review_room")
+        member = await guild.fetch_member(member_id)
+        actor = await guild.fetch_member(ctx.author.id)
+        bot_member = await guild.fetch_member(guild.me.id)
+        if (
+            not administrator(actor)
+            or not administrator(bot_member)
+            or member.top_role >= bot_member.top_role
+            or (actor.id != guild.owner_id and member.top_role >= actor.top_role)
+        ):
+            raise commands.CheckFailure(
+                "Permissions changed during release. Review the saved record before retrying."
+            )
+        restored = [role for role_id in record["roles"]
+                    if (role := guild.get_role(role_id)) is not None and not role.managed]
+        for role in restored:
+            if role >= bot_member.top_role or (
+                actor.id != guild.owner_id and role >= actor.top_role
+            ):
+                raise commands.CheckFailure(
+                    "A saved role changed position during release. Retry after reviewing hierarchy."
+                )
+        current = [
+            r
+            for r in member.roles
+            if r != guild.default_role and r.id != record["role_id"]
+        ]
+        roles = {r.id: r for r in current + restored}
+        if set(roles) != {
+            role.id for role in member.roles if role != guild.default_role
+        }:
+            await member.edit(
+                roles=list(roles.values()),
+                reason=f"Actualic quarantine release by {actor.id}",
+            )
+        # The integration guard clears a quarantined bot's own role; releasing it gives those permissions back.
+        for role_id, value in record.get("managed_permissions", {}).items():
+            role = guild.get_role(int(role_id))
+            if role is not None and role.managed and role < bot_member.top_role:
+                await role.edit(permissions=discord.Permissions(value),
+                                reason=f"Actualic quarantine release by {actor.id}")
+
+        # Keep the original snapshot in a history record for manual recovery/audit.
+        archive_id = uuid4().hex
+
+        def finish(data):
+            snapshot = data["members"].pop(str(member_id))
+            data.setdefault("released", {})[archive_id] = {
+                **snapshot,
+                "member_id": member_id,
+                "status": "released",
+                "released_at": discord.utils.utcnow().isoformat(),
+            }
+            return self.retain_releases(data)
+
+        await asyncio.to_thread(self.state.mutate, guild.id, finish)
+        ops = getattr(self.bot, "staff_ops", None)
+        if ops:
+            await ops.incident(
+                guild, "Quarantine released", actor=actor.id, subject=member_id
+            )
+        return (
+            "Quarantine released. Available roles and permissions were restored. The quarantine channel is now staff-only."
+            + (
+                " Some manually changed overwrites were preserved; review them."
+                if conflicts
+                else ""
+            )
+        )
+
+    def retention_days(self, guild_id):
+        return self.state.data.get(str(guild_id), {}).get("release_retention_days", 0)
+
+    def retain_releases(self, data):
+        days = data.get("release_retention_days", 0)
+        if not isinstance(days, (int, float)) or not 0 < days <= 3650:
+            return data
+        cutoff = discord.utils.utcnow() - timedelta(days=days)
+        for key, record in list(data.get("released", {}).items()):
+            if not isinstance(record, dict) or record.get("status") != "released":
+                continue
+            try:
+                released = datetime.fromisoformat(record.get("released_at", ""))
+                if released.tzinfo is not None and released < cutoff:
+                    del data["released"][key]
+            except ValueError, TypeError:
+                continue
+        return data
+
+    async def prune_releases(self, guild_id, *, days=None):
+        if days is None and not self.retention_days(guild_id):
+            return
+
+        def update(data):
+            data = data or {}
+            if days is not None:
+                data["release_retention_days"] = days
+            return self.retain_releases(data)
+
+        await asyncio.to_thread(self.state.mutate, guild_id, update)
+
+    async def configure_staff(self, guild, role_ids):
+        async with self.guard:
+            if any(key[0] == guild.id for key in self.running):
+                raise commands.CheckFailure(
+                    "Wait for current quarantine operations to finish before changing staff access."
+                )
+            if not administrator(guild.me):
+                raise commands.BotMissingPermissions(["administrator"])
+            data = copy.deepcopy(self.state.data.get(str(guild.id), {}))
+            pending = data.get("staff_pending")
+            if pending and pending["new"] != role_ids:
+                raise commands.BadArgument(
+                    "Finish the pending staff-role change by retrying the same command first."
+                )
+            if pending is None:
+                pending = {
+                    "old": self.settings.config(guild.id)["staff_roles"],
+                    "new": role_ids,
+                }
+                data["staff_pending"] = pending
+                self.state.put(guild.id, data)
+            old_roles = [guild.get_role(i) for i in pending["old"]]
+            new_roles = [guild.get_role(i) for i in pending["new"]]
+            old_roles = [r for r in old_roles if r is not None]
+            new_roles = [r for r in new_roles if r is not None]
+            channel_ids = set(data.get("category_ids", [])) | set(
+                data.get("room_ids", [])
+            )
+            active_rooms = {
+                r.get("room_id"): int(uid)
+                for uid, r in data.get("members", {}).items()
+                if r["status"] not in {"releasing", "release_partial"}
+            }
+            for channel_id in channel_ids:
+                channel = guild.get_channel(channel_id)
+                if channel is None:
+                    continue
+                expected_old = private_overwrites(guild, old_roles)
+                expected_new = private_overwrites(guild, new_roles)
+                owner = guild.get_member(active_rooms.get(channel_id))
+                if owner is not None:
+                    allowed = discord.PermissionOverwrite(
+                        view_channel=True, send_messages=True, read_message_history=True
+                    )
+                    expected_old[owner] = allowed
+                    expected_new[owner] = allowed
+                if not (
+                    compatible_private_overwrites(channel, expected_old)
+                    or compatible_private_overwrites(channel, expected_new)
+                ):
+                    raise commands.CheckFailure(
+                        "A quarantine room has unexpected permission changes. Review it before retrying the staff change."
+                    )
+                overwrites = dict(channel.overwrites)
+                for role in old_roles:
+                    overwrites.pop(role, None)
+                for role in new_roles:
+                    overwrites[role] = discord.PermissionOverwrite(
+                        view_channel=True, send_messages=True, read_message_history=True
+                    )
+                await channel.edit(
+                    overwrites=overwrites,
+                    reason="Update configured quarantine staff access",
+                )
+            self.settings.update(guild.id, staff_roles=role_ids)
+            current = copy.deepcopy(self.state.data.get(str(guild.id), {}))
+            current.pop("staff_pending", None)
+            self.state.put(guild.id, current)
+
+    async def restrict_channel(self, channel):
+        """Restrict newly created channels; no atomic server-wide visibility switch exists."""
+        if not isinstance(
+            channel,
+            (
+                discord.TextChannel,
+                discord.VoiceChannel,
+                discord.CategoryChannel,
+                discord.ForumChannel,
+                discord.StageChannel,
+            ),
+        ):
+            return
+        async with self.guard:
+            data = copy.deepcopy(self.state.data.get(str(channel.guild.id), {}))
+            members = data.get("members", {})
+            for member_id, record in members.items():
+                if record["status"] in (
+                    "releasing",
+                    "prepared",
+                ) or channel.id == record.get("room_id"):
+                    continue
+                member = channel.guild.get_member(int(member_id))
+                if member is None:
+                    continue
+                key = str(channel.id)
+                if record["status"] == "release_partial" and key in record.get(
+                    "release_channels", ()
+                ):
+                    continue
+                if key not in record["overwrites"]:
+                    parent = synced_parent(channel)
+                    parent_key = str(parent.id) if parent is not None else None
+                    parent_prior = record["overwrites"].get(parent_key)
+                    if parent_prior is not None and blocks_access(channel, member):
+                        prior = {**parent_prior, "parent": parent_key}
+                    else:
+                        prior = access_snapshot(channel, member)
+                    record["overwrites"][key] = prior
+                    await self.save_member(channel.guild.id, int(member_id), record)
+                await self.restrict_access(channel, member)
+
+
+class ManualQuarantineView(OwnedView):
+    def __init__(self, ctx, manager, member, reason):
+        super().__init__(ctx)
+        self.manager, self.member_id, self.reason = manager, member.id, reason
+        self.used = False
+
+    async def consume(self, interaction):
+        if not await self.interaction_check(interaction):
+            return False
+        if self.used or self.is_finished():
+            await interaction.response.send_message(
+                "This confirmation has expired or was already used.", ephemeral=True
+            )
+            return False
+        self.used = True
+        self.stop()
+        for button in self.children:
+            button.disabled = True
+        await interaction.response.edit_message(view=self)
+        return True
+
+    @discord.ui.button(label="Quarantine member", style=discord.ButtonStyle.danger)
+    async def confirm(self, interaction, button):
+        if not await self.consume(interaction):
+            return
+        try:
+            reason = f"Administrator {interaction.user.id}: {self.reason}"
+            result = await self.manager.apply(
+                self.ctx.guild, self.member_id, reason, requester_id=interaction.user.id
+            )
+        except commands.CheckFailure as error:
+            result = str(error)
+        except discord.HTTPException, OSError, RuntimeError:
+            result = f"Could not finish quarantine. Review `?q status` and member `{self.member_id}` before retrying."
+        await interaction.followup.send(
+            result, allowed_mentions=discord.AllowedMentions.none()
+        )
+
+    @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary)
+    async def cancel(self, interaction, button):
+        if await self.consume(interaction):
+            await interaction.followup.send("Quarantine cancelled.", ephemeral=True)

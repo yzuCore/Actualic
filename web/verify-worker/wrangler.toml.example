@@ -1,0 +1,20 @@
+# Copy to wrangler.toml. Keep observability and Logpush off so no request data (including IPs) is kept.
+name = "actualic-verify"
+main = "worker.mjs"
+compatibility_date = "2026-12-12"
+workers_dev = false
+preview_urls = false
+
+[observability]
+enabled = false
+
+[[routes]]
+pattern = "verify.actualic.net"
+custom_domain = true
+
+# The same private connection to the bot as the dashboard Worker.
+[[vpc_services]]
+binding = "DASHBOARD"
+service_id = "REPLACE_WITH_THE_DASHBOARD_VPC_SERVICE_ID"
+
+# Secret, set with: wrangler secret put VERIFY_EDGE_KEY  (the same value as ACTUALIC_VERIFY_EDGE_KEY on the bot)

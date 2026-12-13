@@ -1,0 +1,4889 @@
+{
+  "source": "Generated from the Actualic bot's command registry by web/site/tools/export_commands.py.",
+  "prefix": "?",
+  "categories": [
+    "Music",
+    "Last.fm",
+    "Moderation",
+    "Staff & safety",
+    "Community",
+    "Server tools",
+    "Fun",
+    "Utilities"
+  ],
+  "total": 384,
+  "commands": [
+    {
+      "name": "about",
+      "description": "What Actualic does, its prefix here, and links to the website and support server.",
+      "usage": "?about",
+      "example": null,
+      "aliases": [
+        "botinfo",
+        "invite",
+        "support"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Server tools"
+    },
+    {
+      "name": "achievement",
+      "description": "Add text or reply to a message.",
+      "usage": "?achievement [text]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
+      "name": "activityretention",
+      "description": "Set how long inactive XP is kept.",
+      "usage": "?activityretention <days>",
+      "example": null,
+      "aliases": [],
+      "permissions": [
+        "Administrator"
+      ],
+      "owner_only": false,
+      "context": "server",
+      "slash": true,
+      "category": "Server tools"
+    },
+    {
+      "name": "afk",
+      "description": "Mark yourself away in this server until you send your next regular message.",
+      "usage": "?afk [reason]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Utilities"
+    },
+    {
+      "name": "antinuke",
+      "description": "Review anti-nuke or choose alerts, off, quarantine, light, medium or harsh.",
+      "usage": "?antinuke [status|off|alerts|quarantine]",
+      "example": "?antinuke quarantine",
+      "aliases": [],
+      "permissions": [
+        "Administrator"
+      ],
+      "owner_only": true,
+      "context": "server",
+      "slash": false,
+      "category": "Moderation"
+    },
+    {
+      "name": "antinuke-status",
+      "description": "Show the anti-nuke status.",
+      "usage": "?antinuke-status",
+      "example": null,
+      "aliases": [],
+      "permissions": [
+        "Administrator"
+      ],
+      "owner_only": true,
+      "context": "any",
+      "slash": false,
+      "category": "Server tools"
+    },
+    {
+      "name": "appeal",
+      "description": "DM Actualic with appeal SERVER_ID REASON to appeal your own active ban.",
+      "usage": "?appeal <guild_id> <reason>",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "dm",
+      "slash": false,
+      "category": "Staff & safety"
+    },
+    {
+      "name": "appeals",
+      "description": "Manage appeals or open the appeal inbox.",
+      "usage": "?appeals",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "subcommands": [
+        {
+          "name": "appeals channel",
+          "description": "Choose a private destination for appeal notifications.",
+          "usage": "?appeals channel <channel>",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "appeals inbox",
+          "description": "Receive recent ban appeals by DM.",
+          "usage": "?appeals inbox",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "appeals review",
+          "description": "Record an approval or denial for an appeal.",
+          "usage": "?appeals review <appeal ID> <approve|deny> <reason>",
+          "example": "?appeals review 42 deny Review complete",
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        }
+      ],
+      "category": "Staff & safety"
+    },
+    {
+      "name": "appealstatus",
+      "description": "DM Actualic with appealstatus SERVER_ID to check your latest appeal.",
+      "usage": "?appealstatus <guild_id>",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "dm",
+      "slash": false,
+      "category": "Staff & safety"
+    },
+    {
+      "name": "applications",
+      "description": "Open a private staff application.",
+      "usage": "?applications",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": true,
+      "subcommands": [
+        {
+          "name": "applications configure",
+          "description": "Enter up to five questions separated by |, or enter off.",
+          "usage": "?applications configure <form>",
+          "example": null,
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "applications inbox",
+          "description": "See the 15 most recent pending and decided applications privately.",
+          "usage": "?applications inbox",
+          "example": null,
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "applications review",
+          "description": "Open an application and its human review controls privately.",
+          "usage": "?applications review <reference>",
+          "example": null,
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "applications status",
+          "description": "See the status of your most recent application privately.",
+          "usage": "?applications status",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        }
+      ],
+      "category": "Staff & safety"
+    },
+    {
+      "name": "archivenuke",
+      "description": "Preserve this channel in an administrator-only archive and create a fresh copy. Requires confirmation; deletes no history.",
+      "usage": "?archivenuke",
+      "example": null,
+      "aliases": [],
+      "permissions": [
+        "Administrator"
+      ],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Moderation"
+    },
+    {
+      "name": "artist",
+      "description": "Explore an artist, your scrobbles and their top releases.",
+      "usage": "?artist [artist]",
+      "example": null,
+      "aliases": [
+        "fmartist"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Last.fm"
+    },
+    {
+      "name": "artistmilestone",
+      "description": "Show your indexed total and listening dates for an artist.",
+      "usage": "?artistmilestone [artist]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Last.fm"
+    },
+    {
+      "name": "automation",
+      "description": "Manage custom replies, keyword rules and join notices.",
+      "usage": "?automation",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "subcommands": [
+        {
+          "name": "automation action",
+          "description": "Change a rule to reply, send or alert. Send and alert need a destination.",
+          "usage": "?automation action <number> <action> [channel]",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "automation keyword",
+          "description": "Reply when a message contains a keyword. Quote a multiword keyword.",
+          "usage": "?automation keyword <keyword> <reply>",
+          "example": "?automation keyword \"server rules\" See the rules channel.",
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "automation list",
+          "description": "List stable rule IDs, triggers and actions.",
+          "usage": "?automation list",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "automation options",
+          "description": "Set an existing rule's minimum account age and cooldown in seconds.",
+          "usage": "?automation options <number> <min_days> <cooldown>",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "automation remove",
+          "description": "Remove a rule by the ID or number shown in automation list.",
+          "usage": "?automation remove <rule ID or number>",
+          "example": "?automation remove 1",
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "automation reply",
+          "description": "Create a custom prefix command that replies with a message.",
+          "usage": "?automation reply <command name> <reply>",
+          "example": "?automation reply rules Read the rules before posting.",
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "automation run",
+          "description": "Run a saved custom command, including names shared with built-in commands.",
+          "usage": "?automation run <name>",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "automation template",
+          "description": "Add the rules or welcome template. Welcome requires a channel.",
+          "usage": "?automation template <name> [channel]",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "automation welcome",
+          "description": "Send a fixed welcome message to a channel when a member joins.",
+          "usage": "?automation welcome <channel> <message>",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        }
+      ],
+      "category": "Staff & safety"
+    },
+    {
+      "name": "automod",
+      "description": "Set spam handling: off, alerts or delete. Defaults off; handles mention spam and repeated text.",
+      "usage": "?automod [status|off|alerts|delete]",
+      "example": "?automod delete",
+      "aliases": [],
+      "permissions": [
+        "Administrator"
+      ],
+      "owner_only": true,
+      "context": "server",
+      "slash": false,
+      "category": "Moderation"
+    },
+    {
+      "name": "autorole",
+      "description": "Give roles to members as soon as they join.",
+      "usage": "?autorole",
+      "example": null,
+      "aliases": [
+        "joinrole"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "subcommands": [
+        {
+          "name": "autorole add",
+          "description": "Give a role to everyone who joins from now on.",
+          "usage": "?autorole add <role>",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "autorole remove",
+          "description": "Stop giving a role to new members.",
+          "usage": "?autorole remove <role>",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        }
+      ],
+      "category": "Moderation"
+    },
+    {
+      "name": "autosetup",
+      "description": "Server owner: preview and apply a safe starter setup. Existing settings are kept.",
+      "usage": "?autosetup",
+      "example": null,
+      "aliases": [
+        "quicksetup"
+      ],
+      "permissions": [],
+      "owner_only": true,
+      "context": "server",
+      "slash": false,
+      "category": "Server tools"
+    },
+    {
+      "name": "avatar",
+      "description": "View a member's avatar at full size.",
+      "usage": "?avatar [user]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Utilities"
+    },
+    {
+      "name": "badwords",
+      "description": "Manage the tiered word filter and test rules privately.",
+      "usage": "?badwords",
+      "example": null,
+      "aliases": [],
+      "permissions": [
+        "Administrator"
+      ],
+      "owner_only": true,
+      "context": "server",
+      "slash": false,
+      "subcommands": [
+        {
+          "name": "badwords logging",
+          "description": "Set the shared private protection alert destination.",
+          "usage": "?badwords logging <channel>",
+          "example": null,
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": true,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "badwords mode",
+          "description": "Enable or disable the word filter.",
+          "usage": "?badwords mode <state>",
+          "example": null,
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": true,
+          "context": "server",
+          "slash": false
+        }
+      ],
+      "category": "Moderation"
+    },
+    {
+      "name": "ban",
+      "description": "Ban someone.",
+      "usage": "?ban <member mention, ID or exact name> [reason]",
+      "example": "?ban @Member Repeated harassment",
+      "aliases": [],
+      "permissions": [
+        "Ban Members"
+      ],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Moderation"
+    },
+    {
+      "name": "bible",
+      "description": "Look up an English World English Bible passage, for example John 3:16–18.",
+      "usage": "?bible <reference>",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Utilities"
+    },
+    {
+      "name": "birthday",
+      "description": "Save your birthday (day and month only) and see upcoming ones.",
+      "usage": "?birthday",
+      "example": null,
+      "aliases": [
+        "bday",
+        "birthdays"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "subcommands": [
+        {
+          "name": "birthday channel",
+          "description": "Manage Server: where birthdays are announced. Use off to stop.",
+          "usage": "?birthday channel <channel>",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "birthday remove",
+          "description": "Delete your saved birthday.",
+          "usage": "?birthday remove",
+          "example": null,
+          "aliases": [
+            "birthday clear",
+            "birthday delete"
+          ],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "birthday role",
+          "description": "Manage Server: a role given for the day. Use off to stop.",
+          "usage": "?birthday role <role>",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "birthday set",
+          "description": "Save your birthday, day and month only. Example: ?birthday set 14 March",
+          "usage": "?birthday set <date>",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        }
+      ],
+      "category": "Community"
+    },
+    {
+      "name": "brainrot",
+      "description": "Add text or reply to a message.",
+      "usage": "?brainrot [text]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
+      "name": "caption",
+      "description": "Add a caption and attach a PNG, JPEG or WebP, or reply to an image.",
+      "usage": "?caption [text]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
+      "name": "casefind",
+      "description": "Search moderation case reasons in this server.",
+      "usage": "?casefind <phrase>",
+      "example": null,
+      "aliases": [],
+      "permissions": [
+        "Manage Messages"
+      ],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Moderation"
+    },
+    {
+      "name": "casehistory",
+      "description": "DM the edit history for a case using MEMBER_ID/CASE_NUMBER. Administrator only.",
+      "usage": "?casehistory <reference>",
+      "example": null,
+      "aliases": [],
+      "permissions": [
+        "Administrator"
+      ],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Moderation"
+    },
+    {
+      "name": "casereason",
+      "description": "Update the reason on a case, using MEMBER_ID/CASE_NUMBER. The original reason is kept in the audit history.",
+      "usage": "?casereason <reference> <reason>",
+      "example": null,
+      "aliases": [],
+      "permissions": [
+        "Administrator"
+      ],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Moderation"
+    },
+    {
+      "name": "cases",
+      "description": "Review a member's recent moderation cases. ?warns @member shows only warnings, including image scan warns.",
+      "usage": "?cases <user> [before] [action]",
+      "example": null,
+      "aliases": [
+        "warns"
+      ],
+      "permissions": [
+        "Manage Messages"
+      ],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Moderation"
+    },
+    {
+      "name": "cat",
+      "description": "kitty cat",
+      "usage": "?cat",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
+      "name": "channelinfo",
+      "description": "View a text channel’s topic, slowmode and creation date.",
+      "usage": "?channelinfo [channel]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Server tools"
+    },
+    {
+      "name": "chatbackup",
+      "description": "Show which channels keep a restorable copy of their recent messages.",
+      "usage": "?chatbackup",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "subcommands": [
+        {
+          "name": "chatbackup autorestore",
+          "description": "Bring backed-up channels and their messages back whoever deletes them: on or off. Server owner only.",
+          "usage": "?chatbackup autorestore <mode>",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "chatbackup off",
+          "description": "Stop backing up a channel and delete its copies. Server owner only.",
+          "usage": "?chatbackup off [channel]",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "chatbackup on",
+          "description": "Back up a channel's recent messages. Server owner only.",
+          "usage": "?chatbackup on [channel]",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "chatbackup optin",
+          "description": "Allow your new messages to be backed up again in this server.",
+          "usage": "?chatbackup optin",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "chatbackup optout",
+          "description": "Keep your messages out of chat backups in this server and delete existing copies.",
+          "usage": "?chatbackup optout",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "chatbackup preview",
+          "description": "Check a chat restore and send the plan privately.",
+          "usage": "?chatbackup preview <old_channel_id> [channel]",
+          "example": null,
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "chatbackup restore",
+          "description": "Repost a deleted channel's backed-up messages into its restored channel.",
+          "usage": "?chatbackup restore <old_channel_id> [channel]",
+          "example": null,
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        }
+      ],
+      "category": "Utilities"
+    },
+    {
+      "name": "choose",
+      "description": "Pick between 2–10 options: ?choose pizza | pasta | burgers.",
+      "usage": "?choose <options>",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
+      "name": "clearqueue",
+      "description": "Remove queued tracks while keeping the current track.",
+      "usage": "?clearqueue",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Music"
+    },
+    {
+      "name": "coinflip",
+      "description": "Flip a coin and get heads or tails.",
+      "usage": "?coinflip",
+      "example": null,
+      "aliases": [
+        "flip"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
+      "name": "confessions",
+      "description": "Anonymous confessions. Staff: channel, reports, threads, block, unblock, delete.",
+      "usage": "?confessions",
+      "example": null,
+      "aliases": [
+        "confession"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "subcommands": [
+        {
+          "name": "confessions block",
+          "description": "Manage Server: block a confession's author without revealing them. Days: 1, 7, 30 or forever.",
+          "usage": "?confessions block <number> [days=forever]",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "confessions channel",
+          "description": "Manage Server: turn confessions on in a channel, or off.",
+          "usage": "?confessions channel <channel>",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "confessions delete",
+          "description": "Manage Server: delete a confession's message.",
+          "usage": "?confessions delete <number>",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "confessions reports",
+          "description": "Manage Server: where reported confessions go, or off.",
+          "usage": "?confessions reports <channel>",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "confessions threads",
+          "description": "Manage Server: open a thread under each confession (on or off).",
+          "usage": "?confessions threads <state>",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "confessions unblock",
+          "description": "Manage Server: unblock the author of a confession number.",
+          "usage": "?confessions unblock <number>",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        }
+      ],
+      "category": "Community"
+    },
+    {
+      "name": "connectfour",
+      "description": "Play connectfour.",
+      "usage": "?connectfour <opponent>",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
+      "name": "crowns",
+      "description": "See the crowns a member holds in this server.",
+      "usage": "?crowns [member]",
+      "example": null,
+      "aliases": [
+        "crown"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "subcommands": [
+        {
+          "name": "crowns history",
+          "description": "Recent crown changes in this server, optionally for one artist, album or track.",
+          "usage": "?crowns history [search]",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "crowns minimum",
+          "description": "Set how many plays a new crown needs (5 to 10,000).",
+          "usage": "?crowns minimum <plays>",
+          "example": null,
+          "aliases": [
+            "crowns threshold"
+          ],
+          "permissions": [
+            "Manage Server"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "crowns off",
+          "description": "Turn crowns off. Existing crowns are kept for when they're turned back on.",
+          "usage": "?crowns off",
+          "example": null,
+          "aliases": [],
+          "permissions": [
+            "Manage Server"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "crowns on",
+          "description": "Turn crowns on in this server.",
+          "usage": "?crowns on",
+          "example": null,
+          "aliases": [],
+          "permissions": [
+            "Manage Server"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "crowns top",
+          "description": "The members holding the most crowns in this server.",
+          "usage": "?crowns top",
+          "example": null,
+          "aliases": [
+            "crowns lb",
+            "crowns leaderboard"
+          ],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        }
+      ],
+      "category": "Last.fm"
+    },
+    {
+      "name": "deepfry",
+      "description": "Attach a PNG, JPEG or WebP, or reply to an image.",
+      "usage": "?deepfry [text]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
+      "name": "disconnect",
+      "description": "Disconnect Actualic from your voice channel.",
+      "usage": "?disconnect",
+      "example": null,
+      "aliases": [
+        "leavevoice"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Music"
+    },
+    {
+      "name": "discover",
+      "description": "Find artists you haven't played yet, based on your listening: ?discover [week|month|year|all]",
+      "usage": "?discover [period]",
+      "example": null,
+      "aliases": [
+        "fmdiscover"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Last.fm"
+    },
+    {
+      "name": "discoveries",
+      "description": "Show artists you recently discovered in your listening index.",
+      "usage": "?discoveries",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Last.fm"
+    },
+    {
+      "name": "discoverydate",
+      "description": "Show your first indexed listen for an artist.",
+      "usage": "?discoverydate [artist]",
+      "example": null,
+      "aliases": [
+        "dd"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Last.fm"
+    },
+    {
+      "name": "doctor",
+      "description": "Check server setup, service health and backup age.",
+      "usage": "?doctor",
+      "example": null,
+      "aliases": [],
+      "permissions": [
+        "Manage Server"
+      ],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Moderation"
+    },
+    {
+      "name": "dog",
+      "description": "Get a random dog photo.",
+      "usage": "?dog",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
+      "name": "download",
+      "description": "Download a public TikTok or Instagram post and share it here with a link to the original.",
+      "usage": "?download <link>",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": true,
+      "category": "Utilities"
+    },
+    {
+      "name": "eightball",
+      "description": "Ask the magic 8-ball a question.",
+      "usage": "?eightball <question>",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
+      "name": "emoji",
+      "description": "Add, copy, rename and remove server emojis.",
+      "usage": "?emoji",
+      "example": null,
+      "aliases": [
+        "emote"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "subcommands": [
+        {
+          "name": "emoji add",
+          "description": "Add one emoji from a link, a custom emoji or an attached image.",
+          "usage": "?emoji add <name> [source]",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "emoji bulk",
+          "description": "Add up to 20 emojis at once from custom emojis and image links.",
+          "usage": "?emoji bulk [sources...]",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "emoji copy",
+          "description": "Copy custom emojis from other servers by sending them in the command.",
+          "usage": "?emoji copy <emojis>",
+          "example": null,
+          "aliases": [
+            "emoji steal"
+          ],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "emoji remove",
+          "description": "Delete one of this server's emojis.",
+          "usage": "?emoji remove <emoji>",
+          "example": null,
+          "aliases": [
+            "emoji delete"
+          ],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "emoji rename",
+          "description": "Rename one of this server's emojis.",
+          "usage": "?emoji rename <emoji> <name>",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        }
+      ],
+      "category": "Moderation"
+    },
+    {
+      "name": "eventlog",
+      "description": "Show event logging or set a private staff channel and the events to log.",
+      "usage": "?eventlog <#private-channel> <events>",
+      "example": "?eventlog #staff-log edit delete",
+      "aliases": [],
+      "permissions": [
+        "Administrator"
+      ],
+      "owner_only": true,
+      "context": "server",
+      "slash": false,
+      "category": "Community"
+    },
+    {
+      "name": "fact",
+      "description": "Get a short science or nature fact.",
+      "usage": "?fact",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
+      "name": "fm",
+      "description": "Share your current Last.fm track and personal play counts.",
+      "usage": "?fm",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": true,
+      "category": "Last.fm"
+    },
+    {
+      "name": "fmalbum",
+      "description": "Look up an album with artist | album, or use your latest album.",
+      "usage": "?fmalbum [artist | album]",
+      "example": "?fmalbum Che | REST IN BASS: ENCORE",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": true,
+      "category": "Last.fm"
+    },
+    {
+      "name": "fmcollage",
+      "description": "Make an album or artist artwork grid. Example: ?fmcollage album month 3 art",
+      "usage": "?fmcollage [album|artist] [period] [2|3] [labelled|art]",
+      "example": "?fmcollage album month 3 art",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Last.fm"
+    },
+    {
+      "name": "fmcolour",
+      "description": "Show which colour setting your Last.fm cards currently use.",
+      "usage": "?fmcolour",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Last.fm"
+    },
+    {
+      "name": "fmcompare",
+      "description": "Compare music taste with a public Last.fm username or an opted-in Discord member.",
+      "usage": "?fmcompare <Last.fm username> [period]",
+      "example": "?fmcompare rj month",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Last.fm"
+    },
+    {
+      "name": "fmindex",
+      "description": "Opt in, opt out, or sync your indexed listening history: ?fmindex on|off|sync|status",
+      "usage": "?fmindex <on|off|sync|status>",
+      "example": "?fmindex status",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Last.fm"
+    },
+    {
+      "name": "fmlogin",
+      "description": "Authorise Last.fm privately to love/unlove tracks.",
+      "usage": "?fmlogin",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": true,
+      "category": "Last.fm"
+    },
+    {
+      "name": "fmlogout",
+      "description": "Forget your saved Last.fm authorisation; keep your username and settings.",
+      "usage": "?fmlogout",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Last.fm"
+    },
+    {
+      "name": "fmreport",
+      "description": "Show your Last.fm scrobbles for day, week, month, year or lifetime.",
+      "usage": "?fmreport [period=week]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": true,
+      "category": "Last.fm"
+    },
+    {
+      "name": "fmsettings",
+      "description": "Customise your Last.fm embeds: ?fmsettings [option] [value]",
+      "usage": "?fmsettings [option] [value]",
+      "example": null,
+      "aliases": [
+        "fmmode"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Last.fm"
+    },
+    {
+      "name": "fmshare",
+      "description": "Opt in or out of linked-account comparisons when someone uses fmcompare with your Discord mention.",
+      "usage": "?fmshare [mode=status]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Last.fm"
+    },
+    {
+      "name": "forgetprofile",
+      "description": "Delete your linked Last.fm profile, preferences and XP.",
+      "usage": "?forgetprofile [confirmation]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": true,
+      "category": "Server tools"
+    },
+    {
+      "name": "fortnite",
+      "description": "Look up Fortnite Battle Royale maps, cosmetics and news.",
+      "usage": "?fortnite",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "subcommands": [
+        {
+          "name": "fortnite drop",
+          "description": "Pick a named landing spot and reroll it with a button.",
+          "usage": "?fortnite drop",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "fortnite map",
+          "description": "Show the current Battle Royale map and named locations.",
+          "usage": "?fortnite map",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "fortnite news",
+          "description": "Read current Fortnite Battle Royale announcements.",
+          "usage": "?fortnite news",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "fortnite shop",
+          "description": "Browse today’s Fortnite item shop.",
+          "usage": "?fortnite shop",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "fortnite skin",
+          "description": "Find a Fortnite cosmetic by exact name, such as Peely.",
+          "usage": "?fortnite skin <cosmetic name>",
+          "example": "?fortnite skin Peely",
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "fortnite stats",
+          "description": "Look up public lifetime Battle Royale stats by Epic display name.",
+          "usage": "?fortnite stats <Epic display name>",
+          "example": "?fortnite stats PlayerName",
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        }
+      ],
+      "category": "Fun"
+    },
+    {
+      "name": "giveaway",
+      "description": "Run giveaways with a button to enter. Example: ?giveaway start 1d 1 Nitro",
+      "usage": "?giveaway",
+      "example": null,
+      "aliases": [
+        "giveaways",
+        "gw"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "subcommands": [
+        {
+          "name": "giveaway cancel",
+          "description": "Manage Server: cancel a giveaway without drawing winners.",
+          "usage": "?giveaway cancel <giveaway>",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "giveaway end",
+          "description": "Manage Server: end a giveaway now and draw the winners.",
+          "usage": "?giveaway end <giveaway>",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "giveaway list",
+          "description": "Show this server's running giveaways.",
+          "usage": "?giveaway list",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "giveaway require",
+          "description": "Manage Server: set a requirement. role @role, level 5, age 7 (days), stay 3 (days) or clear.",
+          "usage": "?giveaway require <giveaway> <kind> [value]",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "giveaway reroll",
+          "description": "Manage Server: draw new winners for an ended giveaway.",
+          "usage": "?giveaway reroll <giveaway> [winners]",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "giveaway start",
+          "description": "Manage Server: start a giveaway. Example: ?giveaway start 1d 2 Discord Nitro",
+          "usage": "?giveaway start <duration> <winners> <prize>",
+          "example": null,
+          "aliases": [],
+          "permissions": [
+            "Manage Server"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        }
+      ],
+      "category": "Community"
+    },
+    {
+      "name": "globalartist",
+      "description": "Worldwide all-time artist scrobbles: ?globalartist [artist]",
+      "usage": "?globalartist [artist]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Last.fm"
+    },
+    {
+      "name": "greeting",
+      "description": "Server owner: ?greeting welcome|goodbye #channel text|embed Your message with {user} and {server}.",
+      "usage": "?greeting <event> <channel> <style> <message>",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": true,
+      "context": "server",
+      "slash": false,
+      "category": "Community"
+    },
+    {
+      "name": "gwk",
+      "description": "Rank opted-in listeners across Actualic by indexed plays for an artist.",
+      "usage": "?gwk [query]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Last.fm"
+    },
+    {
+      "name": "gwka",
+      "description": "Rank opted-in Actualic-wide listeners by album. Example: ?gwka artist | title",
+      "usage": "?gwka [query]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Last.fm"
+    },
+    {
+      "name": "gwkt",
+      "description": "Rank opted-in Actualic-wide listeners by track. Example: ?gwkt artist | title",
+      "usage": "?gwkt [query]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Last.fm"
+    },
+    {
+      "name": "hangman",
+      "description": "Play hangman.",
+      "usage": "?hangman",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
+      "name": "help",
+      "description": "Browse categories or look up a command by name or alias.",
+      "usage": "?help [name]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Utilities"
+    },
+    {
+      "name": "higherlower",
+      "description": "Play higherlower.",
+      "usage": "?higherlower",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
+      "name": "honeypot",
+      "description": "Create a warned spam trap. Use ?honeypot status, ?honeypot off, or ?honeypot action <softban|ban|kick|timeout|quarantine|alert>.",
+      "usage": "?honeypot [setup|status|off]",
+      "example": "?honeypot status",
+      "aliases": [],
+      "permissions": [
+        "Administrator"
+      ],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Moderation"
+    },
+    {
+      "name": "imagescan",
+      "description": "Server owner: set up image checks: review channel, checked channels and threshold.",
+      "usage": "?imagescan",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": true,
+      "context": "server",
+      "slash": false,
+      "subcommands": [
+        {
+          "name": "imagescan action",
+          "description": "Server owner: what happens to the poster: alert, mute, mutewarn or quarantine. Example: ?imagescan action mutewarn 1h",
+          "usage": "?imagescan action <action> [duration]",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": true,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "imagescan add",
+          "description": "Server owner: check images in a channel, and post a monitoring notice there.",
+          "usage": "?imagescan add <channel>",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": true,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "imagescan off",
+          "description": "Server owner: turn image checks off. Channel choices are kept.",
+          "usage": "?imagescan off",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": true,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "imagescan on",
+          "description": "Server owner: turn image checks on. Optionally name the private review channel.",
+          "usage": "?imagescan on [review]",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": true,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "imagescan remove",
+          "description": "Server owner: stop checking images in a channel.",
+          "usage": "?imagescan remove <channel>",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": true,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "imagescan test",
+          "description": "Server owner, beta bot only: a channel where every image is checked and sent for review. Use off to stop.",
+          "usage": "?imagescan test [channel]",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": true,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "imagescan threshold",
+          "description": "Server owner: how confident the classifier must be before staff see a flag (70–99%).",
+          "usage": "?imagescan threshold <percent>",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": true,
+          "context": "server",
+          "slash": false
+        }
+      ],
+      "category": "Moderation"
+    },
+    {
+      "name": "incidentreview",
+      "description": "Read a security incident by DM. Add notes and resolve it in a restricted staff channel.",
+      "usage": "?incidentreview <incident_id> [decision=view] [text]",
+      "example": null,
+      "aliases": [],
+      "permissions": [
+        "Administrator"
+      ],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Moderation"
+    },
+    {
+      "name": "incidents",
+      "description": "Send a private timeline of recent moderation and security incidents.",
+      "usage": "?incidents [scope=all] [page=1]",
+      "example": null,
+      "aliases": [],
+      "permissions": [
+        "Administrator"
+      ],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Moderation"
+    },
+    {
+      "name": "insights",
+      "description": "Server owner: enable aggregate channel, member growth and approximate voice statistics, or turn them off and clear them.",
+      "usage": "?insights [mode=status]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": true,
+      "context": "server",
+      "slash": false,
+      "category": "Community"
+    },
+    {
+      "name": "inspirations",
+      "description": "Select the command to see its arguments.",
+      "usage": "?inspirations",
+      "example": null,
+      "aliases": [
+        "credits"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": true,
+      "category": "Utilities"
+    },
+    {
+      "name": "invert",
+      "description": "Attach a PNG, JPEG or WebP, or reply to an image.",
+      "usage": "?invert [text]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
+      "name": "join",
+      "description": "Connect Actualic to your voice channel.",
+      "usage": "?join",
+      "example": null,
+      "aliases": [
+        "joinvoice"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Music"
+    },
+    {
+      "name": "joke",
+      "description": "Get a random joke.",
+      "usage": "?joke",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
+      "name": "kick",
+      "description": "Remove a member from the server and attempt to DM the reason.",
+      "usage": "?kick <member> [reason]",
+      "example": "?kick @Member Repeated spam",
+      "aliases": [],
+      "permissions": [
+        "Kick Members"
+      ],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Moderation"
+    },
+    {
+      "name": "lastlistened",
+      "description": "Show your last indexed listen for an artist.",
+      "usage": "?lastlistened [artist]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Last.fm"
+    },
+    {
+      "name": "leaderboard",
+      "description": "Browse the top 100 members in this server by XP.",
+      "usage": "?leaderboard",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Community"
+    },
+    {
+      "name": "levelbackfill",
+      "description": "Preview giving a level's XP role to members who already reached it, then confirm.",
+      "usage": "?levelbackfill <level>",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": true,
+      "context": "server",
+      "slash": false,
+      "category": "Community"
+    },
+    {
+      "name": "levelcooldown",
+      "description": "Set the minimum time between XP awards per member (15–3600 seconds).",
+      "usage": "?levelcooldown <seconds>",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": true,
+      "context": "any",
+      "slash": false,
+      "category": "Community"
+    },
+    {
+      "name": "levelmessage",
+      "description": "Set the level-up message; supports {user} and {level}.",
+      "usage": "?levelmessage <message>",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": true,
+      "context": "any",
+      "slash": false,
+      "category": "Community"
+    },
+    {
+      "name": "levelreward",
+      "description": "Set a cosmetic reward role for a level, or omit the role to remove it.",
+      "usage": "?levelreward <level> [role]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": true,
+      "context": "any",
+      "slash": false,
+      "category": "Community"
+    },
+    {
+      "name": "levelrewards",
+      "description": "Show XP roles, whether Actualic can give each one, and how to fix any that it can't.",
+      "usage": "?levelrewards",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": true,
+      "context": "server",
+      "slash": false,
+      "category": "Community"
+    },
+    {
+      "name": "library",
+      "description": "Review personal playlists, favourites and playback history.",
+      "usage": "?library",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "subcommands": [
+        {
+          "name": "library delete",
+          "description": "Remove a personal playlist, or use favourites to clear that list.",
+          "usage": "?library delete <name>",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "library favourite",
+          "description": "Save the current track to your private favourites.",
+          "usage": "?library favourite",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "library history",
+          "description": "View private playback history, turn it on, or turn it off and erase it.",
+          "usage": "?library history [mode=status]",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "library play",
+          "description": "Add a private playlist or favourites to the current voice queue.",
+          "usage": "?library play <name>",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "library remove",
+          "description": "Remove one track by its number in your playlist.",
+          "usage": "?library remove <position> <name>",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "library rename",
+          "description": "Rename a private playlist. Quote names containing spaces.",
+          "usage": "?library rename <name> <new_name>",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "library save",
+          "description": "Save the current track and queued tracks as a private playlist.",
+          "usage": "?library save <name>",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        }
+      ],
+      "category": "Music"
+    },
+    {
+      "name": "lock",
+      "description": "Deny @everyone Send Messages in one text channel; saves the prior setting for ?unlock. Explicit role overrides still apply.",
+      "usage": "?lock [channel]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Server tools"
+    },
+    {
+      "name": "loop",
+      "description": "Set repeat mode to off, track, or queue.",
+      "usage": "?loop [query]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Music"
+    },
+    {
+      "name": "love",
+      "description": "Love a track on Last.fm: ?love [artist | track]",
+      "usage": "?love [query]",
+      "example": null,
+      "aliases": [
+        "heart"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Last.fm"
+    },
+    {
+      "name": "loved",
+      "description": "Your 10 latest loved tracks: ?loved [Last.fm username]",
+      "usage": "?loved [username]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Last.fm"
+    },
+    {
+      "name": "memory",
+      "description": "Play memory.",
+      "usage": "?memory",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
+      "name": "milestone",
+      "description": "Show milestones from your free Last.fm listening index.",
+      "usage": "?milestone [number]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Last.fm"
+    },
+    {
+      "name": "milestonealerts",
+      "description": "Opt in to announcements when you pass listening milestones in this server.",
+      "usage": "?milestonealerts",
+      "example": null,
+      "aliases": [
+        "fmmilestones"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "subcommands": [
+        {
+          "name": "milestonealerts channel",
+          "description": "Choose where milestones are announced, or leave it out to turn announcements off.",
+          "usage": "?milestonealerts channel [channel]",
+          "example": null,
+          "aliases": [],
+          "permissions": [
+            "Manage Server"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "milestonealerts off",
+          "description": "Stop announcing your milestones in this server.",
+          "usage": "?milestonealerts off",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "milestonealerts on",
+          "description": "Announce your milestones in this server.",
+          "usage": "?milestonealerts on",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        }
+      ],
+      "category": "Last.fm"
+    },
+    {
+      "name": "mixtape",
+      "description": "View the shared SoundCloud mixtape. Use open, add, play, close, remove or reset.",
+      "usage": "?mixtape [action=show] [position=0]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Music"
+    },
+    {
+      "name": "mock",
+      "description": "Add text or reply to a message.",
+      "usage": "?mock [text]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
+      "name": "modreconcile",
+      "description": "Review an interrupted action using its journal reference and Discord audit entry ID.",
+      "usage": "?modreconcile <operation> <audit_entry>",
+      "example": null,
+      "aliases": [],
+      "permissions": [
+        "Administrator"
+      ],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Moderation"
+    },
+    {
+      "name": "modstats",
+      "description": "Show your moderation statistics for this server.",
+      "usage": "?modstats [moderator]",
+      "example": null,
+      "aliases": [],
+      "permissions": [
+        "Timeout Members"
+      ],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Moderation"
+    },
+    {
+      "name": "modules",
+      "description": "Server owner: browse modules or enable and disable an individual feature.",
+      "usage": "?modules [feature on|off]",
+      "example": "?modules tickets on",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": true,
+      "context": "server",
+      "slash": false,
+      "category": "Community"
+    },
+    {
+      "name": "movequeue",
+      "description": "Move a queued track, for example movequeue 3 1.",
+      "usage": "?movequeue [query]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Music"
+    },
+    {
+      "name": "ms",
+      "description": "Show your moderation statistics for this server.",
+      "usage": "?ms [moderator]",
+      "example": null,
+      "aliases": [],
+      "permissions": [
+        "Timeout Members"
+      ],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Moderation"
+    },
+    {
+      "name": "music",
+      "description": "Play SoundCloud tracks in voice. Use shortcuts like ?play or ?queue.",
+      "usage": "?music [action] [song title by artist]",
+      "example": "?music play Stay by Rihanna",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Music"
+    },
+    {
+      "name": "musicdj",
+      "description": "Server owner: set the music DJ role, or omit the role to clear the restriction.",
+      "usage": "?musicdj [role]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Music"
+    },
+    {
+      "name": "musicfilter",
+      "description": "Set the audio preset to flat or bass.",
+      "usage": "?musicfilter [query]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Music"
+    },
+    {
+      "name": "musicguess",
+      "description": "Play musicguess.",
+      "usage": "?musicguess",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
+      "name": "mute",
+      "description": "Apply a timeout (for example 10m or 1h30m) and notify the member.",
+      "usage": "?mute <member> <duration> [reason]",
+      "example": "?mute @Member \"1 hour 30 minutes\" Repeated spam",
+      "aliases": [
+        "timeout"
+      ],
+      "permissions": [
+        "Timeout Members"
+      ],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Moderation"
+    },
+    {
+      "name": "mw",
+      "description": "Apply a severity warning: low 15m, med 25m, high 60m; severe bans. Requires the matching moderation permissions.",
+      "usage": "?mw <member> <severity>",
+      "example": null,
+      "aliases": [],
+      "permissions": [
+        "Manage Messages"
+      ],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Moderation"
+    },
+    {
+      "name": "mydata",
+      "description": "Select the command to see its arguments.",
+      "usage": "?mydata",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": true,
+      "category": "Utilities"
+    },
+    {
+      "name": "newyear",
+      "description": "Countdown to the New Year",
+      "usage": "?newyear",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
+      "name": "nickname",
+      "description": "Change your nickname with ?nick me NAME, or choose a member. Use reset to clear it.",
+      "usage": "?nickname <member> <new nickname|reset>",
+      "example": "?nick @Member New nickname",
+      "aliases": [
+        "nick"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Moderation"
+    },
+    {
+      "name": "nowplaying",
+      "description": "Show the current track and playback controls.",
+      "usage": "?nowplaying",
+      "example": null,
+      "aliases": [
+        "np"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Music"
+    },
+    {
+      "name": "nuke",
+      "description": "After confirmation, delete and recreate this channel. The existing message history is lost.",
+      "usage": "?nuke",
+      "example": null,
+      "aliases": [],
+      "permissions": [
+        "Administrator"
+      ],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Moderation"
+    },
+    {
+      "name": "ops",
+      "description": "Staff operations. Use without arguments for setup and examples.",
+      "usage": "?ops [action] [args]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Staff & safety"
+    },
+    {
+      "name": "outofsync",
+      "description": "Check Last.fm directly and show your latest track if playback looks out of sync.",
+      "usage": "?outofsync",
+      "example": null,
+      "aliases": [
+        "fmrefresh"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Last.fm"
+    },
+    {
+      "name": "panic",
+      "description": "Preview emergency protection before activating it.",
+      "usage": "?panic",
+      "example": null,
+      "aliases": [],
+      "permissions": [
+        "Administrator"
+      ],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "subcommands": [
+        {
+          "name": "panic exempt",
+          "description": "Add or remove a channel exemption.",
+          "usage": "?panic exempt <add|remove> <channel>",
+          "example": "?panic exempt add #staff",
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": true,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "panic off",
+          "description": "Restore panic changes and retry any incomplete recovery.",
+          "usage": "?panic off",
+          "example": null,
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "panic set",
+          "description": "Set lock/invites/raid on or off, slowmode 0–120s, or expiry like 15m or off.",
+          "usage": "?panic set <lock|invites|raid|slow|duration> <value>",
+          "example": "?panic set duration 15m",
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": true,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "panic status",
+          "description": "Show current emergency protection and pending restoration.",
+          "usage": "?panic status",
+          "example": null,
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        }
+      ],
+      "category": "Moderation"
+    },
+    {
+      "name": "passportmusic",
+      "description": "Share favourite music on your public Passport or use off to hide it. Example: ?passportmusic Artist | Album",
+      "usage": "?passportmusic [favourites]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Utilities"
+    },
+    {
+      "name": "pause",
+      "description": "Pause playback.",
+      "usage": "?pause",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Music"
+    },
+    {
+      "name": "permissiondoctor",
+      "description": "Scan roles, channels and safety settings for risky permissions. The report is sent by DM.",
+      "usage": "?permissiondoctor",
+      "example": null,
+      "aliases": [
+        "permdoctor",
+        "permscan"
+      ],
+      "permissions": [
+        "Administrator"
+      ],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Moderation"
+    },
+    {
+      "name": "permissions",
+      "description": "Explain a member’s effective permissions here or in a chosen channel.",
+      "usage": "?permissions [member] [channel]",
+      "example": null,
+      "aliases": [
+        "perms"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Server tools"
+    },
+    {
+      "name": "persona",
+      "description": "Server owner: give Actualic a different look in this server.",
+      "usage": "?persona [name]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": true,
+      "context": "server",
+      "slash": false,
+      "subcommands": [
+        {
+          "name": "persona preview",
+          "description": "Server owner: see a persona's artwork without applying it.",
+          "usage": "?persona preview <name>",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": true,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "persona seasonal",
+          "description": "Server owner: switch to Christmas, Halloween, New Year and April Fools looks on their dates, then back. Use on or off.",
+          "usage": "?persona seasonal [setting]",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": true,
+          "context": "server",
+          "slash": false
+        }
+      ],
+      "category": "Server tools"
+    },
+    {
+      "name": "ping",
+      "description": "Show the current Discord gateway latency.",
+      "usage": "?ping",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Utilities"
+    },
+    {
+      "name": "pixelate",
+      "description": "Attach a PNG, JPEG or WebP, or reply to an image.",
+      "usage": "?pixelate [text]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
+      "name": "play",
+      "description": "Search by song and artist and add a track to the queue.",
+      "usage": "?play <song title> [by artist]",
+      "example": "?play Stay by Rihanna",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Music"
+    },
+    {
+      "name": "poll",
+      "description": "Start a poll with 2–4 choices. Put a duration before the question, e.g. ?poll 30m | Lunch? | Pasta | Pizza. Default 10m.",
+      "usage": "?poll <text>",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
+      "name": "prefix",
+      "description": "Server owner: show or change the prefix. Mention Actualic if you forget it.",
+      "usage": "?prefix [value]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": true,
+      "context": "server",
+      "slash": false,
+      "category": "Community"
+    },
+    {
+      "name": "protection",
+      "description": "Configure opt-in anti-nuke, spam rules, alert channel and exemptions.",
+      "usage": "?protection",
+      "example": "?protection alerts #mod-alerts",
+      "aliases": [],
+      "permissions": [
+        "Administrator"
+      ],
+      "owner_only": true,
+      "context": "server",
+      "slash": false,
+      "subcommands": [
+        {
+          "name": "protection alerts",
+          "description": "Choose the channel for protection alerts.",
+          "usage": "?protection alerts <#channel>",
+          "example": "?protection alerts #mod-alerts",
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": true,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "protection approval",
+          "description": "Require a second moderator to approve bans and kicks through Actualic.",
+          "usage": "?protection approval [mode=status]",
+          "example": null,
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": true,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "protection dismiss",
+          "description": "Close a recovery case without creating another object.",
+          "usage": "?protection dismiss <old_id>",
+          "example": null,
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "protection exempt",
+          "description": "Add/remove a member or role exemption for both anti-nuke and spam rules.",
+          "usage": "?protection exempt <add|remove> <@Role or @Member>",
+          "example": "?protection exempt add @TrustedRole",
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": true,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "protection integrations",
+          "description": "Alerts and an optional guard for unapproved bots and webhooks.",
+          "usage": "?protection integrations [kind=status] [mode=status]",
+          "example": null,
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": true,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "protection protected",
+          "description": "Allow only the owner to moderate protected members with Actualic.",
+          "usage": "?protection protected [mode=status] [member]",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": true,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "protection quarantinecheck",
+          "description": "Check whether a quarantined member can see other channels.",
+          "usage": "?protection quarantinecheck <member>",
+          "example": null,
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "protection recovery",
+          "description": "Choose off, approval or auto. With no mode, show saved deletions and their IDs.",
+          "usage": "?protection recovery [off|approval|auto|status]",
+          "example": "?protection recovery approval",
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": true,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "protection restore",
+          "description": "Approve one saved deletion by its old ID from ?protection recovery.",
+          "usage": "?protection restore <old ID>",
+          "example": "?protection restore 123456789012345678",
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "protection spam",
+          "description": "Set mention limit (3–20), repeated messages (3–10) and repeat window (3–30 seconds).",
+          "usage": "?protection spam <mentions> <repeats> <seconds>",
+          "example": "?protection spam 6 4 8",
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": true,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "protection staff",
+          "description": "Choose roles allowed to view quarantine review rooms. Administrators always have access.",
+          "usage": "?protection staff <add|remove> <@Role>",
+          "example": "?protection staff add @Moderators",
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": true,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "protection status",
+          "description": "Show protection enforcement, thresholds and alert readiness.",
+          "usage": "?protection status",
+          "example": null,
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": true,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "protection threshold",
+          "description": "Set 1–10 destructive audit actions within 5–60 seconds. A threshold of 1 reacts to any single deletion/ban/kick.",
+          "usage": "?protection threshold <actions> <seconds>",
+          "example": "?protection threshold 3 15",
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": true,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "protection watch",
+          "description": "Optional alerts for permission grants, sustained moderation and server changes.",
+          "usage": "?protection watch [kind=status] [mode]",
+          "example": null,
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": true,
+          "context": "server",
+          "slash": false
+        }
+      ],
+      "category": "Moderation"
+    },
+    {
+      "name": "purge",
+      "description": "Delete 1–1,000 messages posted before this command.",
+      "usage": "?purge <count>",
+      "example": "?purge 20",
+      "aliases": [],
+      "permissions": [
+        "Manage Messages",
+        "Read Message History"
+      ],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Moderation"
+    },
+    {
+      "name": "quarantine",
+      "description": "Quarantine with ?q @member [reason]. Use ?q @member again or ?q release @member to release.",
+      "usage": "?quarantine <@member> <reason>",
+      "example": "?q @member repeated role deletions",
+      "aliases": [
+        "q"
+      ],
+      "permissions": [
+        "Administrator"
+      ],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "subcommands": [
+        {
+          "name": "quarantine release",
+          "description": "Restore a quarantined member’s saved roles and access.",
+          "usage": "?quarantine release <@member, name or ID>",
+          "example": "?q release @Member",
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "quarantine retention",
+          "description": "Set how long dated completed releases are kept. Off keeps them indefinitely.",
+          "usage": "?quarantine retention [days|off]",
+          "example": "?q retention 90",
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "quarantine status",
+          "description": "Review active quarantines in a private paginated list.",
+          "usage": "?quarantine status",
+          "example": null,
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        }
+      ],
+      "category": "Moderation"
+    },
+    {
+      "name": "queue",
+      "description": "See the queue, or search it: queue <title or uploader>.",
+      "usage": "?queue [query]",
+      "example": null,
+      "aliases": [
+        "qmusic"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Music"
+    },
+    {
+      "name": "quiz",
+      "description": "Play quiz.",
+      "usage": "?quiz",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
+      "name": "quote",
+      "description": "Add text or reply to a message.",
+      "usage": "?quote [text]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
+      "name": "quran",
+      "description": "Look up an English Quran verse by surah and ayah, for example 2:255.",
+      "usage": "?quran <reference>",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Utilities"
+    },
+    {
+      "name": "randomwiki",
+      "description": "Open a random English Wikipedia article.",
+      "usage": "?randomwiki",
+      "example": null,
+      "aliases": [
+        "wikiroll"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
+      "name": "rank",
+      "description": "Show activity XP and level for a member.",
+      "usage": "?rank [member]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Community"
+    },
+    {
+      "name": "reasons",
+      "description": "Saved moderation reasons for warn, kick, ban and timeout.",
+      "usage": "?reasons",
+      "example": null,
+      "aliases": [
+        "reasontemplates"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "subcommands": [
+        {
+          "name": "reasons add",
+          "description": "Save or replace a reason: ?reasons add spam Spam or flooding.",
+          "usage": "?reasons add <name> <text>",
+          "example": null,
+          "aliases": [
+            "reasons edit",
+            "reasons set"
+          ],
+          "permissions": [
+            "Manage Server"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "reasons remove",
+          "description": "Delete a saved reason. Past cases keep the text they were given.",
+          "usage": "?reasons remove <name>",
+          "example": null,
+          "aliases": [
+            "reasons delete",
+            "reasons rm"
+          ],
+          "permissions": [
+            "Manage Server"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        }
+      ],
+      "category": "Moderation"
+    },
+    {
+      "name": "recent",
+      "description": "Your 10 recent scrobbles: ?recent [Last.fm username]",
+      "usage": "?recent [username]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Last.fm"
+    },
+    {
+      "name": "recovermessages",
+      "description": "Save your own selected messages for private recovery after a channel is restored.",
+      "usage": "?recovermessages",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "subcommands": [
+        {
+          "name": "recovermessages auto",
+          "description": "Opt in to automatic saving of your own future text in eligible channels.",
+          "usage": "?recovermessages auto <mode>",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "recovermessages availability",
+          "description": "Keep recovery available indefinitely, or pause new saves.",
+          "usage": "?recovermessages availability <mode>",
+          "example": null,
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "recovermessages category",
+          "description": "Override a category. Zero excludes it. Use -1 to inherit.",
+          "usage": "?recovermessages category <category> <days>",
+          "example": null,
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "recovermessages configure",
+          "description": "Set channel retention, forever, inherit or exclude.",
+          "usage": "?recovermessages configure <channel> <days>",
+          "example": null,
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "recovermessages forget",
+          "description": "Delete your saved message copies from this server.",
+          "usage": "?recovermessages forget",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "recovermessages read",
+          "description": "Send your latest saved text from a restored channel by DM.",
+          "usage": "?recovermessages read [old_channel_id]",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "recovermessages save",
+          "description": "Select the command to see its arguments.",
+          "usage": "?recovermessages save",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "recovermessages server",
+          "description": "Set default retention for eligible channels. Zero disables inheritance.",
+          "usage": "?recovermessages server <days>",
+          "example": null,
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "recovermessages status",
+          "description": "Review your recoverable copies and, for administrators, channel settings.",
+          "usage": "?recovermessages status",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        }
+      ],
+      "category": "Server tools"
+    },
+    {
+      "name": "remove",
+      "description": "Remove a queued track by its queue position.",
+      "usage": "?remove [query]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Music"
+    },
+    {
+      "name": "response",
+      "description": "Server owner: ?response COMMAND text|embed|title|colour|reaction|emoji VALUE. For moderation receipts use fields all, none or a comma-separated list, or ?response COMMAND reset. Use {user}, {server}, {command}.",
+      "usage": "?response <command> <style> [value]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": true,
+      "context": "server",
+      "slash": false,
+      "category": "Community"
+    },
+    {
+      "name": "resume",
+      "description": "Resume playback.",
+      "usage": "?resume",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Music"
+    },
+    {
+      "name": "riddle",
+      "description": "Play riddle.",
+      "usage": "?riddle",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
+      "name": "role",
+      "description": "Give a member a role or confirm removing a role they already have.",
+      "usage": "?role [member] [selected]",
+      "example": null,
+      "aliases": [],
+      "permissions": [
+        "Manage Roles"
+      ],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "subcommands": [
+        {
+          "name": "role add",
+          "description": "Give a member a role by mention, exact name or ID.",
+          "usage": "?role add <member> <role>",
+          "example": "?role add @Member @Events",
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "role remove",
+          "description": "Remove a role from a member by mention, exact name or ID.",
+          "usage": "?role remove <member> <role>",
+          "example": "?role remove @Member @Events",
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        }
+      ],
+      "category": "Moderation"
+    },
+    {
+      "name": "roleinfo",
+      "description": "View a role’s colour, position and granted permissions.",
+      "usage": "?roleinfo <role>",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Server tools"
+    },
+    {
+      "name": "rolepanel",
+      "description": "Publish cosmetic role controls: ?rolepanel button|dropdown @Role [@Role ...], or ?rolepanel reaction EMOJI @Role",
+      "usage": "?rolepanel <button|dropdown|reaction> <roles or emoji and role>",
+      "example": "?rolepanel button @Events",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": true,
+      "context": "any",
+      "slash": false,
+      "category": "Community"
+    },
+    {
+      "name": "roll",
+      "description": "Roll dice, for example 2d6.",
+      "usage": "?roll [dice=1d6]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
+      "name": "rps",
+      "description": "Play rps.",
+      "usage": "?rps <opponent>",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
+      "name": "s",
+      "description": "Show the last deleted message in this channel.",
+      "usage": "?s",
+      "example": null,
+      "aliases": [],
+      "permissions": [
+        "Read Message History"
+      ],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Server tools"
+    },
+    {
+      "name": "scam",
+      "description": "Open phishing protection setup and current settings.",
+      "usage": "?scam",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "subcommands": [
+        {
+          "name": "scam allow",
+          "description": "Moderators: never flag an exact link or a domain in this server.",
+          "usage": "?scam allow <url|domain> <link or domain>",
+          "example": "?scam allow domain partner.example.test",
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "scam approve",
+          "description": "Moderators: approve a report. Choose url (exact link) or domain.",
+          "usage": "?scam approve <report number> [url|domain]",
+          "example": "?scam approve 3 url",
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "scam block",
+          "description": "Moderators: flag an exact link, or a whole domain you name, for 90 days.",
+          "usage": "?scam block <url|domain> <link or domain>",
+          "example": "?scam block url https://scam.example.test/login",
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "scam channel",
+          "description": "Choose a private staff alert channel.",
+          "usage": "?scam channel <channel>",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "scam disallow",
+          "description": "Moderators: remove a link or domain from the allowlist.",
+          "usage": "?scam disallow <url|domain> <link or domain>",
+          "example": "?scam disallow domain partner.example.test",
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "scam feed",
+          "description": "Check phishing feed freshness and availability.",
+          "usage": "?scam feed",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "scam list",
+          "description": "Moderators: this server's reviewed links, allowlist and pending reports.",
+          "usage": "?scam list",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "scam mode",
+          "description": "Choose alert only or remove exact feed matches.",
+          "usage": "?scam mode <alert|delete>",
+          "example": "?scam mode alert",
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "scam punish",
+          "description": "Owner or admin: what happens to members who post scam links (alert, timeout, kick, ban or quarantine).",
+          "usage": "?scam punish <action> [duration=1d]",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "scam reject",
+          "description": "Moderators: reject a report without flagging anything.",
+          "usage": "?scam reject <report number>",
+          "example": "?scam reject 3",
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "scam report",
+          "description": "Report a suspicious link for moderators to review. Actualic doesn't open it.",
+          "usage": "?scam report <link>",
+          "example": "?scam report https://scam.example.test/gift",
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "scam test",
+          "description": "Run a local simulation without opening links or enforcing rules.",
+          "usage": "?scam test",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "scam trust",
+          "description": "Add or remove an exact trusted hostname.",
+          "usage": "?scam trust <add|remove> <hostname>",
+          "example": "?scam trust add example.com",
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "scam unblock",
+          "description": "Moderators: stop flagging a link or domain.",
+          "usage": "?scam unblock <url|domain> <link or domain>",
+          "example": "?scam unblock domain scam.example.test",
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        }
+      ],
+      "category": "Staff & safety"
+    },
+    {
+      "name": "scramble",
+      "description": "Play scramble.",
+      "usage": "?scramble",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
+      "name": "search",
+      "description": "Search Google for a query.",
+      "usage": "?search <query>",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Utilities"
+    },
+    {
+      "name": "security",
+      "description": "Server security dashboard, audit, raid settings and setup.",
+      "usage": "?security",
+      "example": null,
+      "aliases": [],
+      "permissions": [
+        "Administrator"
+      ],
+      "owner_only": true,
+      "context": "server",
+      "slash": false,
+      "subcommands": [
+        {
+          "name": "security audit",
+          "description": "Review privileged roles, channel overrides and protection settings.",
+          "usage": "?security audit",
+          "example": null,
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": true,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "security dashboard",
+          "description": "Show protection modes and recommended actions.",
+          "usage": "?security dashboard",
+          "example": null,
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": true,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "security raid",
+          "description": "Join alerts: ?security raid alerts 8 30, off, or status.",
+          "usage": "?security raid [mode=status] [count] [seconds]",
+          "example": null,
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": true,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "security setup",
+          "description": "Choose a moderator channel and preview alerts-only setup.",
+          "usage": "?security setup",
+          "example": null,
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": true,
+          "context": "server",
+          "slash": false
+        }
+      ],
+      "category": "Moderation"
+    },
+    {
+      "name": "seek",
+      "description": "Jump to a point in the current track, for example 1:30.",
+      "usage": "?seek [query]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Music"
+    },
+    {
+      "name": "serveractivity",
+      "description": "Compare aggregate server XP activity over 7, 30 and 90 days.",
+      "usage": "?serveractivity",
+      "example": null,
+      "aliases": [],
+      "permissions": [
+        "Manage Server"
+      ],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Community"
+    },
+    {
+      "name": "serverinfo",
+      "description": "View this server’s creation date, membership and channel counts.",
+      "usage": "?serverinfo",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Server tools"
+    },
+    {
+      "name": "serverwrapped",
+      "description": "See this month’s community activity milestones from the Levels module.",
+      "usage": "?serverwrapped",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Community"
+    },
+    {
+      "name": "setfm",
+      "description": "Link your Last.fm account through Last.fm.",
+      "usage": "?setfm <lastfm_username>",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Last.fm"
+    },
+    {
+      "name": "setguild-antinuke",
+      "description": "Setup anti-nuke for your server.",
+      "usage": "?setguild-antinuke",
+      "example": null,
+      "aliases": [],
+      "permissions": [
+        "Administrator"
+      ],
+      "owner_only": true,
+      "context": "any",
+      "slash": false,
+      "category": "Server tools"
+    },
+    {
+      "name": "setup",
+      "description": "Open the guided server configuration centre.",
+      "usage": "?setup",
+      "example": null,
+      "aliases": [],
+      "permissions": [
+        "Manage Server"
+      ],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Server tools"
+    },
+    {
+      "name": "setup-antinuke",
+      "description": "Setup anti-nuke settings for your server.",
+      "usage": "?setup-antinuke",
+      "example": null,
+      "aliases": [],
+      "permissions": [
+        "Administrator"
+      ],
+      "owner_only": true,
+      "context": "any",
+      "slash": false,
+      "category": "Server tools"
+    },
+    {
+      "name": "shazam",
+      "description": "Identify a song from a given link, video, or replied message.",
+      "usage": "?shazam [link]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Last.fm"
+    },
+    {
+      "name": "shuffle",
+      "description": "Switch queue shuffle on or off.",
+      "usage": "?shuffle",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Music"
+    },
+    {
+      "name": "skip",
+      "description": "Skip the current track.",
+      "usage": "?skip",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Music"
+    },
+    {
+      "name": "snipe",
+      "description": "Show the last deleted message in this channel.",
+      "usage": "?snipe",
+      "example": null,
+      "aliases": [],
+      "permissions": [
+        "Read Message History"
+      ],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Server tools"
+    },
+    {
+      "name": "snipecapture",
+      "description": "Enable or disable deleted-message capture for this server.",
+      "usage": "?snipecapture <enabled>",
+      "example": null,
+      "aliases": [],
+      "permissions": [
+        "Administrator"
+      ],
+      "owner_only": false,
+      "context": "server",
+      "slash": true,
+      "category": "Server tools"
+    },
+    {
+      "name": "snipepolicy",
+      "description": "Set message capture retention and excluded channels.",
+      "usage": "?snipepolicy <seconds> [excluded_channels]",
+      "example": null,
+      "aliases": [],
+      "permissions": [
+        "Administrator"
+      ],
+      "owner_only": false,
+      "context": "server",
+      "slash": true,
+      "category": "Server tools"
+    },
+    {
+      "name": "social",
+      "description": "Post new YouTube videos, Bluesky posts and Twitch streams in a channel.",
+      "usage": "?social",
+      "example": null,
+      "aliases": [
+        "feeds",
+        "socials"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "subcommands": [
+        {
+          "name": "social add",
+          "description": "Manage Server: add a feed. Example: ?social add youtube UC... #videos @Fans",
+          "usage": "?social add <platform> <account> <channel> [role]",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "social remove",
+          "description": "Manage Server: remove a feed. Example: ?social remove bluesky name.bsky.social",
+          "usage": "?social remove <platform> <account>",
+          "example": null,
+          "aliases": [
+            "social delete"
+          ],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        }
+      ],
+      "category": "Community"
+    },
+    {
+      "name": "staff",
+      "description": "Open staff setup. Manage notes, infractions and staff activity.",
+      "usage": "?staff",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "subcommands": [
+        {
+          "name": "staff audit",
+          "description": "Receive the settings change history by DM.",
+          "usage": "?staff audit",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "staff configlog",
+          "description": "Privately compare recent safe staff settings and restore a reviewed record.",
+          "usage": "?staff configlog [record_id] [confirmation]",
+          "example": null,
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "staff expiry",
+          "description": "Set how many days new infractions are kept.",
+          "usage": "?staff expiry <days>",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "staff grant",
+          "description": "Set a role's delegated scopes. Omit scopes to remove its grant.",
+          "usage": "?staff grant <@role> [scope ...]",
+          "example": "?staff grant @Moderators staff_read staff_write",
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "staff incidents",
+          "description": "Receive security incidents by DM, or switch incident history on or off.",
+          "usage": "?staff incidents [state]",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "staff infraction",
+          "description": "Record a staff infraction without applying a Discord punishment.",
+          "usage": "?staff infraction <@member> <reason>",
+          "example": "?staff infraction @Member Missed assigned review",
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "staff leaderboard",
+          "description": "Receive staff activity and moderation cases by DM.",
+          "usage": "?staff leaderboard",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "staff module",
+          "description": "Turn a staff or safety module on or off.",
+          "usage": "?staff module <module> <state>",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "staff note",
+          "description": "Save a private staff note in a restricted staff channel.",
+          "usage": "?staff note <@member> <note>",
+          "example": "?staff note @Member Confirmed account recovery",
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "staff permissions",
+          "description": "Open the staff permissions setup and toggle delegation.",
+          "usage": "?staff permissions",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "staff purge",
+          "description": "Remove this server's staff-operation records for a member or departed-member ID.",
+          "usage": "?staff purge <member ID> <DELETE>",
+          "example": "?staff purge 123456789012345678 DELETE",
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "staff records",
+          "description": "Receive recent private staff records by DM.",
+          "usage": "?staff records",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "staff restrict",
+          "description": "Require delegated moderation scopes as well as native Discord permissions.",
+          "usage": "?staff restrict <state>",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "staff retention",
+          "description": "Keep new staff records for 7–365 days.",
+          "usage": "?staff retention <days>",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "staff scopes",
+          "description": "List available delegated staff and moderation permissions.",
+          "usage": "?staff scopes",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "staff strike",
+          "description": "Record a private staff strike.",
+          "usage": "?staff strike <member> [reason=No reason provided.]",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "staff suspension",
+          "description": "Record a staff suspension handled outside Actualic.",
+          "usage": "?staff suspension <member> [reason=No reason provided.]",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "staff termination",
+          "description": "Record a staff termination handled outside Actualic.",
+          "usage": "?staff termination <member> [reason=No reason provided.]",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        }
+      ],
+      "category": "Staff & safety"
+    },
+    {
+      "name": "starboard",
+      "description": "Server owner: ?starboard #destination emoji count. Highlights public text channels only.",
+      "usage": "?starboard <#channel> <emoji> <count>",
+      "example": "?starboard #highlights ⭐ 3",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": true,
+      "context": "any",
+      "slash": false,
+      "category": "Community"
+    },
+    {
+      "name": "stickymessage",
+      "description": "Manage sticky messages. Use the set or clear subcommand.",
+      "usage": "?stickymessage",
+      "example": null,
+      "aliases": [
+        "stickymessages"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "subcommands": [
+        {
+          "name": "stickymessage clear",
+          "description": "Remove the saved sticky message for a channel.",
+          "usage": "?stickymessage clear [channel]",
+          "example": null,
+          "aliases": [],
+          "permissions": [
+            "Manage Messages"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "stickymessage set",
+          "description": "Save a sticky message in the specified channel.",
+          "usage": "?stickymessage set [channel] <message>",
+          "example": null,
+          "aliases": [],
+          "permissions": [
+            "Manage Messages"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        }
+      ],
+      "category": "Server tools"
+    },
+    {
+      "name": "suggest",
+      "description": "Post an idea to the server's suggestions channel: ?suggest your idea",
+      "usage": "?suggest <idea>",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Community"
+    },
+    {
+      "name": "suggestion",
+      "description": "Staff: ?suggestion planned|considering|declined|done|open <number> [note]. Anyone: ?suggestion withdraw <number> for their own.",
+      "usage": "?suggestion <action> <number> [note]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Community"
+    },
+    {
+      "name": "suggestions",
+      "description": "Where suggestions go in this server, and how to post one.",
+      "usage": "?suggestions",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "subcommands": [
+        {
+          "name": "suggestions channel",
+          "description": "Choose the channel suggestions are posted in.",
+          "usage": "?suggestions channel <channel>",
+          "example": null,
+          "aliases": [],
+          "permissions": [
+            "Manage Server"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "suggestions off",
+          "description": "Stop taking new suggestions. Posted ones and their votes stay.",
+          "usage": "?suggestions off",
+          "example": null,
+          "aliases": [],
+          "permissions": [
+            "Manage Server"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        }
+      ],
+      "category": "Community"
+    },
+    {
+      "name": "ticket",
+      "description": "Manage a ticket from inside its channel.",
+      "usage": "?ticket <action> [@member ...]",
+      "example": "?ticket access @Member1 @Member2",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Community"
+    },
+    {
+      "name": "ticketpanel",
+      "description": "Publish a ticket panel here: ?ticketpanel CATEGORY STAFF_ROLE Your panel text",
+      "usage": "?ticketpanel <category name or ID> <@staff role> <message>",
+      "example": "?ticketpanel \"Support Tickets\" @Support Open a private ticket below.",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": true,
+      "context": "any",
+      "slash": false,
+      "category": "Community"
+    },
+    {
+      "name": "tickettypes",
+      "description": "Offer ticket types on a panel in this channel: ?tickettypes PANEL_MESSAGE_ID Support, Bug report, Partnership. Use off for one button again.",
+      "usage": "?tickettypes <panel_id> <types>",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": true,
+      "context": "any",
+      "slash": false,
+      "category": "Community"
+    },
+    {
+      "name": "tictactoe",
+      "description": "Play tictactoe.",
+      "usage": "?tictactoe <opponent>",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
+      "name": "timeoutlist",
+      "description": "Lists all members currently muted",
+      "usage": "?timeoutlist",
+      "example": null,
+      "aliases": [],
+      "permissions": [
+        "Timeout Members"
+      ],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Moderation"
+    },
+    {
+      "name": "timestamp",
+      "description": "Create a Discord timestamp from an ISO date/time with timezone, e.g. ?timestamp 2026-12-25T18:00+00:00.",
+      "usage": "?timestamp <when>",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Utilities"
+    },
+    {
+      "name": "topalbums",
+      "description": "Top albums: ?topalbums [period] [username]",
+      "usage": "?topalbums [period=7day] [username]",
+      "example": null,
+      "aliases": [
+        "talbums"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Last.fm"
+    },
+    {
+      "name": "topartists",
+      "description": "Top artists: ?topartists [7day/1month/3month/6month/12month/overall] [username]",
+      "usage": "?topartists [period=7day] [username]",
+      "example": null,
+      "aliases": [
+        "ta"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Last.fm"
+    },
+    {
+      "name": "toptracks",
+      "description": "Top tracks: ?toptracks [7day/1month/3month/6month/12month/overall] [username]",
+      "usage": "?toptracks [period=7day] [username]",
+      "example": null,
+      "aliases": [
+        "tt"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Last.fm"
+    },
+    {
+      "name": "track",
+      "description": "Track details: ?track [artist | track]",
+      "usage": "?track [query]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Last.fm"
+    },
+    {
+      "name": "trivia",
+      "description": "Answer a trivia question.",
+      "usage": "?trivia",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
+      "name": "ui",
+      "description": "Select the command to see its arguments.",
+      "usage": "?ui [member]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Utilities"
+    },
+    {
+      "name": "unban",
+      "description": "Unban someone.",
+      "usage": "?unban <user_id>",
+      "example": null,
+      "aliases": [],
+      "permissions": [
+        "Ban Members"
+      ],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Moderation"
+    },
+    {
+      "name": "unlock",
+      "description": "Restore a channel’s saved @everyone Send Messages setting after ?lock.",
+      "usage": "?unlock [channel]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Server tools"
+    },
+    {
+      "name": "unlove",
+      "description": "Unlove a track on Last.fm: ?unlove [artist | track]",
+      "usage": "?unlove [query]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Last.fm"
+    },
+    {
+      "name": "unmute",
+      "description": "Remove a member's timeout and notify them.",
+      "usage": "?unmute <member> [reason=No reason provided.]",
+      "example": null,
+      "aliases": [
+        "untimeout"
+      ],
+      "permissions": [
+        "Timeout Members"
+      ],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Moderation"
+    },
+    {
+      "name": "updates",
+      "description": "Get the most recent updates",
+      "usage": "?updates",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Utilities"
+    },
+    {
+      "name": "uptime",
+      "description": "Show how long the current bot process has been running.",
+      "usage": "?uptime",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Utilities"
+    },
+    {
+      "name": "userinfo",
+      "description": "View a member’s server profile, badges, roles and avatar.",
+      "usage": "?userinfo [member]",
+      "example": null,
+      "aliases": [
+        "passport"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Utilities"
+    },
+    {
+      "name": "uwuify",
+      "description": "Add text or reply to a message.",
+      "usage": "?uwuify [text]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
+      "name": "verification",
+      "description": "Configure account-age verification. Members use verify.",
+      "usage": "?verification",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "subcommands": [
+        {
+          "name": "verification channel",
+          "description": "Choose a private destination for verification logs.",
+          "usage": "?verification channel <channel>",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "verification extra",
+          "description": "Give up to 5 more roles when someone verifies, such as Member. Use none to clear them.",
+          "usage": "?verification extra [roles...]",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "verification lobby",
+          "description": "Hide the channel with the Verify button or ?verify from verified members. Use off to stop.",
+          "usage": "?verification lobby <channel>",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "verification logs",
+          "description": "Receive recent verification events by DM.",
+          "usage": "?verification logs",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "verification method",
+          "description": "Verify with the command (account age only) or the website (check, sign-in and reviews).",
+          "usage": "?verification method <method>",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "verification panel",
+          "description": "Post a Verify button for website verification in the channel new members can see.",
+          "usage": "?verification panel <channel>",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "verification review",
+          "description": "Choose what sends a website verification to staff review: young, spammer, rejoin, default_avatar, raid. Use none for no reviews.",
+          "usage": "?verification review [rules...]",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "verification setup",
+          "description": "Set minimum account age, a dedicated role and at least one gate channel.",
+          "usage": "?verification setup <days> <@role> <#gate> [#gate ...]",
+          "example": "?verification setup 7 @Verified #members",
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        }
+      ],
+      "category": "Staff & safety"
+    },
+    {
+      "name": "verify",
+      "description": "Verify your account age and receive the server verification role.",
+      "usage": "?verify",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Staff & safety"
+    },
+    {
+      "name": "verifyfm",
+      "description": "Prove you own the account by approving Actualic on Last.fm.",
+      "usage": "?verifyfm",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Last.fm"
+    },
+    {
+      "name": "voice",
+      "description": "Show your voice room, or manage it with the subcommands.",
+      "usage": "?voice",
+      "example": null,
+      "aliases": [
+        "vc"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": true,
+      "subcommands": [
+        {
+          "name": "voice block",
+          "description": "Stop a member seeing or joining your room, and disconnect them.",
+          "usage": "?voice block <member>",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "voice claim",
+          "description": "Take over a room whose owner has left.",
+          "usage": "?voice claim",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "voice disable",
+          "description": "Server owner: remove the Join to create channel and controls. Existing rooms close when empty.",
+          "usage": "?voice disable",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": true,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "voice disconnect",
+          "description": "Disconnect a member from your room.",
+          "usage": "?voice disconnect <member>",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "voice hide",
+          "description": "Hide your room from everyone you haven't let in.",
+          "usage": "?voice hide",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "voice limit",
+          "description": "Set how many members can join your room, from 0 (no limit) to 99.",
+          "usage": "?voice limit <count>",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "voice lock",
+          "description": "Only members you let in can join your room.",
+          "usage": "?voice lock",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "voice permit",
+          "description": "Let a member see and join your room, even when it's locked or hidden.",
+          "usage": "?voice permit <member>",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "voice rename",
+          "description": "Rename your room. Discord allows two renames every ten minutes.",
+          "usage": "?voice rename <name>",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "voice reveal",
+          "description": "Make your room visible again.",
+          "usage": "?voice reveal",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "voice setup",
+          "description": "Server owner: post the controls in a channel. Rooms go in its category, or the one you name.",
+          "usage": "?voice setup <panel> [category]",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": true,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "voice template",
+          "description": "Server owner: set the name for new rooms. {user} is the creator's display name.",
+          "usage": "?voice template <name>",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": true,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "voice transfer",
+          "description": "Give your room to another member in it.",
+          "usage": "?voice transfer <member>",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "voice unlock",
+          "description": "Let anyone who can see your room join it.",
+          "usage": "?voice unlock",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        }
+      ],
+      "category": "Community"
+    },
+    {
+      "name": "volume",
+      "description": "Set playback volume from 0 to 100.",
+      "usage": "?volume [query]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Music"
+    },
+    {
+      "name": "voteskip",
+      "description": "Vote to skip the current track. Server staff: voteskip quorum 25-100 sets the share of listeners needed.",
+      "usage": "?voteskip [setting] [value]",
+      "example": null,
+      "aliases": [
+        "vs"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Music"
+    },
+    {
+      "name": "warn",
+      "description": "Record a warning and DM the reason to the member.",
+      "usage": "?warn <member> [reason]",
+      "example": "?warn @Member Follow the channel rules",
+      "aliases": [],
+      "permissions": [
+        "Manage Messages"
+      ],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Moderation"
+    },
+    {
+      "name": "weeklyartists",
+      "description": "Weekly artist chart: ?weeklyartists [artist] [| Last.fm username]",
+      "usage": "?weeklyartists [query]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Last.fm"
+    },
+    {
+      "name": "wk",
+      "description": "Rank opted-in members by indexed plays for an artist in this server.",
+      "usage": "?wk [query]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Last.fm"
+    },
+    {
+      "name": "wka",
+      "description": "Rank opted-in server listeners by album. Example: ?wka artist | title",
+      "usage": "?wka [query]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Last.fm"
+    },
+    {
+      "name": "wkt",
+      "description": "Rank opted-in server listeners by track. Example: ?wkt artist | title",
+      "usage": "?wkt [query]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Last.fm"
+    },
+    {
+      "name": "wl",
+      "description": "Manage the legacy user/role whitelist, respected by opt-in protection modes.",
+      "usage": "?wl <action> <target>",
+      "example": null,
+      "aliases": [],
+      "permissions": [
+        "Administrator"
+      ],
+      "owner_only": true,
+      "context": "any",
+      "slash": false,
+      "category": "Server tools"
+    },
+    {
+      "name": "wouldyourather",
+      "description": "Play wouldyourather.",
+      "usage": "?wouldyourather",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
+      "name": "wrapped",
+      "description": "Get a private Last.fm recap for a week, month, year or all time.",
+      "usage": "?wrapped [period=week]",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Last.fm"
+    }
+  ],
+  "app_commands": [
+    {
+      "name": "Download media",
+      "type": "message",
+      "description": ""
+    },
+    {
+      "name": "Quote message",
+      "type": "message",
+      "description": ""
+    },
+    {
+      "name": "Save for channel recovery",
+      "type": "message",
+      "description": ""
+    },
+    {
+      "name": "activityretention",
+      "type": "slash",
+      "description": "Set inactive XP retention in days. Zero keeps existing and future XP indefinitely."
+    },
+    {
+      "name": "applications",
+      "type": "slash",
+      "description": "Open a private staff application."
+    },
+    {
+      "name": "disable_snipe",
+      "type": "slash",
+      "description": "Disable the snipe command"
+    },
+    {
+      "name": "download",
+      "type": "slash",
+      "description": "Download a public TikTok or Instagram post."
+    },
+    {
+      "name": "enable_snipe",
+      "type": "slash",
+      "description": "Enable the snipe command"
+    },
+    {
+      "name": "fm",
+      "type": "slash",
+      "description": "Share your current track, album artwork and personal scrobble counts."
+    },
+    {
+      "name": "fmalbum",
+      "type": "slash",
+      "description": "Look up an album with artist | album, or use your latest album."
+    },
+    {
+      "name": "fmartist",
+      "type": "slash",
+      "description": "Explore an artist, your scrobbles and their top releases."
+    },
+    {
+      "name": "fmlogin",
+      "type": "slash",
+      "description": "Authorise Last.fm privately to love/unlove tracks."
+    },
+    {
+      "name": "fmreport",
+      "type": "slash",
+      "description": "Show your Last.fm scrobbles for day, week, month, year or lifetime."
+    },
+    {
+      "name": "forgetprofile",
+      "type": "slash",
+      "description": "Delete your Actualic profile, including Last.fm, music library, recovery copies and XP."
+    },
+    {
+      "name": "inspirations",
+      "type": "slash",
+      "description": "See which bots inspired Actualic and what it's built with."
+    },
+    {
+      "name": "mydata",
+      "type": "slash",
+      "description": "Get a private summary of your Actualic profile data."
+    },
+    {
+      "name": "snipecapture",
+      "type": "slash",
+      "description": "Enable or disable deleted-message capture in this server."
+    },
+    {
+      "name": "snipepolicy",
+      "type": "slash",
+      "description": "Set snipe retention and excluded channels. Enable capture separately with /enable_snipe."
+    },
+    {
+      "name": "voice",
+      "type": "slash",
+      "description": "Show your voice room, or manage it with the subcommands."
+    }
+  ]
+}

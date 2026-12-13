@@ -1,0 +1,17 @@
+[Unit]
+Description=Publish Actualic production bot connectivity
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=actualic-prod
+StateDirectory=actualic-pulse-production
+StateDirectoryMode=0700
+LoadCredential=publish-token:/etc/actualic-pulse-production/publish-token
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+TimeoutStartSec=25s
+ExecStart=/usr/bin/python3 -B /opt/actualic-pulse-production/sample.py
