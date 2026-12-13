@@ -1779,7 +1779,7 @@
     },
     {
       "name": "inspirations",
-      "description": "Select the command to see its arguments.",
+      "description": "See which bots inspired Actualic and what it's built with.",
       "usage": "?inspirations",
       "example": null,
       "aliases": [
@@ -2313,7 +2313,7 @@
     },
     {
       "name": "mydata",
-      "description": "Select the command to see its arguments.",
+      "description": "Get a private summary of your Actualic profile data.",
       "usage": "?mydata",
       "example": null,
       "aliases": [],
@@ -3111,7 +3111,7 @@
         },
         {
           "name": "recovermessages save",
-          "description": "Select the command to see its arguments.",
+          "description": "Save your own replied-to message for recovery after channel deletion.",
           "usage": "?recovermessages save",
           "example": null,
           "aliases": [],
@@ -4252,7 +4252,7 @@
     },
     {
       "name": "ui",
-      "description": "Select the command to see its arguments.",
+      "description": "View a member’s server profile, roles and avatar.",
       "usage": "?ui [member]",
       "example": null,
       "aliases": [],

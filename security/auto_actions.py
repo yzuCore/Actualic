@@ -134,7 +134,7 @@ async def punish(bot, guild, member_id, action, reason, *, seconds=TIMEOUT_DEFAU
             if record.get("status") != "active":
                 return f"Quarantine needs review: {result}"
             if label:
-                await post(channel, member.id, "quarantine", label)
+                await post(channel, member.id, "quarantine", label, room_id=record.get("room_id"))
             return "Quarantined"
     except discord.Forbidden:
         return "Not applied: Discord refused (check Actualic's role position)"

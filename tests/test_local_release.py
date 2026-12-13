@@ -23,7 +23,7 @@ class ManifestNameTests(unittest.TestCase):
         # A module missing here is left out of the release, and the bot fails to import it on the VPS.
         root = Path(__file__).resolve().parents[1]
         shipped = set((root / "management/source-manifest.txt").read_text(encoding="utf-8-sig").split())
-        owner_tools = {"management/release_diff.py", "management/release_record.py", "management/public_export.py"}
+        owner_tools = {"management/release_diff.py", "management/release_record.py"}
         missing = [
             path.relative_to(root).as_posix()
             for folder in ("audio", "community", "core", "database", "lastfm", "moderation", "security", "utilities")

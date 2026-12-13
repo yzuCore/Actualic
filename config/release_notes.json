@@ -1,11 +1,15 @@
 {
-  "version": "2026.12.13.2",
-  "title": "Automatic actions you can see and undo",
-  "description": "When Actualic mutes or quarantines someone automatically, it says so in the channel.",
+  "version": "2026.12.13.4",
+  "title": "Clearer help and quarantine controls",
+  "description": "Help explains more commands, and quarantine notices give staff Release and Ban buttons.",
   "sections": [
     {
-      "name": "Protection",
-      "value": "Mutes and quarantines from the word filter, scam links, the honeypot and image scan post a short note in the channel. Moderators can unmute from the note, and administrators can unquarantine."
+      "name": "Help",
+      "value": "See plain descriptions for inspirations, mydata, recovermessages save and ui."
+    },
+    {
+      "name": "Quarantine",
+      "value": "Release restores access. Ban opens a private confirmation and checks moderation permissions."
     }
   ]
 }

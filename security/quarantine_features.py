@@ -372,11 +372,18 @@ class QuarantineManager:
                 colour=theme.SECURITY,
             )
             embed.remove_footer()
+            from security.action_notices import notice_view
+
             notice_failed = False
+            view = notice_view("quarantine", member_id, room.id)
+            room_embed = embed.copy()
+            room_embed.description += "\n\n**Release** restores saved access. **Ban** opens a confirmation."
             try:
-                await room.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+                await room.send(embed=room_embed, view=view, allowed_mentions=discord.AllowedMentions.none())
             except discord.HTTPException:
                 notice_failed = True
+            finally:
+                view.stop()
             try:
                 await asyncio.wait_for(
                     member.send(

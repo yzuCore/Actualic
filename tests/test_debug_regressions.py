@@ -20,6 +20,33 @@ class DebugRegressionTests(unittest.IsolatedAsyncioTestCase):
         await botmod.on_command_error(ctx, error)
         self.assertEqual(ctx.send.await_count, 1)
 
+    async def test_unknown_user_id_has_specific_guidance(self):
+        ctx = context()
+        ctx.command = botmod.ban
+        for discord_code, expected, text in (
+            (10013, "ACT-006", "Copy the user’s ID again or use a mention"),
+            (10003, "ACT-008", "That Discord item is no longer available"),
+        ):
+            with self.subTest(discord_code=discord_code):
+                ctx.send.reset_mock()
+                error = discord.NotFound(NS(status=404, reason="Not Found"), {"code": discord_code})
+                await botmod.ban_error(ctx, commands.CommandInvokeError(error))
+                reply = ctx.send.await_args.args[0]
+                self.assertIn(expected, reply)
+                self.assertIn(text, reply)
+
+    async def test_unknown_user_id_in_slash_response_stays_private(self):
+        from core.command_input import send_slash_error
+
+        send = AsyncMock()
+        interaction = NS(response=NS(is_done=lambda: False, send_message=send))
+        await send_slash_error(
+            interaction, discord.NotFound(NS(status=404, reason="Not Found"), {"code": 10013})
+        )
+        self.assertTrue(send.await_args.kwargs["ephemeral"])
+        self.assertIn("ACT-006", send.await_args.kwargs["content"])
+        self.assertIn("Copy the user’s ID", send.await_args.kwargs["content"])
+
     async def test_cooldown_has_retry_guidance(self):
         ctx = context()
         ctx.command = botmod.fm
