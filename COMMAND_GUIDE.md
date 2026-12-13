@@ -1,5 +1,9 @@
 # Actualic command guide
 
+Browse by topic below, or use `?help <command>` in Discord for the options available on your server.
+
+[First steps](#start-in-a-new-server) · [Server setup](#configure-a-server-from-discord) · [Protection](#user-install-and-protection-presets) · [Recovery and roles](#message-recovery-and-member-roles) · [Music](#listen-together) · [Community](#giveaways-birthdays-confessions-and-social-notifications) · [Error codes](#error-codes)
+
 ## Giveaways, birthdays, confessions and social notifications
 
 Staff commands below need Manage Server.

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1200 224" width="1200" height="224" role="img" aria-labelledby="title description">
+  <title id="title">Explore Actualic</title>
+  <desc id="description">Protection and recovery, music and Last.fm, and community tools.</desc>
+<g font-family="system-ui, Segoe UI, sans-serif" font-size="27" font-weight="650" fill="#f3f0f8">
+    <g>
+      <rect x="1" y="1" rx="20" width="382" height="222" fill="#16131f" stroke="#373044" stroke-width="2"/>
+      <path d="M136 50v48c0 24 35 42 56 50 21-8 56-26 56-50V50l-56-16Z" fill="#352354" stroke="#ba9cf3" stroke-width="2"/>
+      <path d="M174 92l13 13 25-26" fill="none" stroke="#ba9cf3" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M86 81h26m-26 36h42m144-36h26m-43 36h43" fill="none" stroke="#373044" stroke-width="2" stroke-linecap="round"/>
+      <text x="192" y="191" text-anchor="middle">Protection &amp; recovery</text>
+    </g>
+    <g transform="translate(408)">
+      <rect x="1" y="1" rx="20" width="382" height="222" fill="#16131f" stroke="#373044" stroke-width="2"/>
+      <rect x="101" y="48" rx="13" width="182" height="89" fill="#352354" stroke="#ba9cf3" stroke-width="2"/>
+      <path d="M124 94h17l10-14 14 28 15-40 14 48 16-37 12 22 11-7h27" fill="none" stroke="#ba9cf3" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="192" y="191" text-anchor="middle">Music &amp; Last.fm</text>
+    </g>
+    <g transform="translate(816)">
+      <rect x="1" y="1" rx="20" width="382" height="222" fill="#16131f" stroke="#373044" stroke-width="2"/>
+      <rect x="123" y="43" rx="12" width="138" height="101" fill="#352354" stroke="#ba9cf3" stroke-width="2"/>
+      <path d="M123 69h138m-96 0v75" fill="none" stroke="#ba9cf3" stroke-width="2"/>
+      <path d="M181 88h60m-60 17h60m-60 17h42m-103-67h11" fill="none" stroke="#ba9cf3" stroke-width="2" stroke-linecap="round"/>
+      <text x="192" y="191" text-anchor="middle">Community &amp; dashboard</text>
+    </g>
+  </g>
+</svg>
