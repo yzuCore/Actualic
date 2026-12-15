@@ -57,6 +57,18 @@ def finding(level, title, detail, fix):
     return {"level": level, "title": title, "detail": detail, "fix": fix}
 
 
+def channel_overrides(guild):
+    """(channel, target, its server-wide permissions, override) for each role and member still in the server.
+
+    Discord keeps overrides for people who left, as a bare ID with no permissions to compare against.
+    """
+    for channel in guild.channels:
+        for target, overwrite in channel.overwrites.items():
+            base = getattr(target, "guild_permissions", getattr(target, "permissions", None))
+            if base is not None and not base.administrator:
+                yield channel, target, base, overwrite
+
+
 def scan(guild, protection=None):
     """Return the scan as plain data, shared by ?permissiondoctor and the dashboard."""
     found = []
@@ -133,18 +145,10 @@ def scan(guild, protection=None):
                 "still brings backed-up channels back."))
 
     overrides = {}
-    for channel in guild.channels:
-        for target, overwrite in channel.overwrites.items():
-            allowed = [flag for flag, value in overwrite if value is True and flag in CHANNEL_RISKS]
-            if not allowed:
-                continue
-            role = not hasattr(target, "guild_permissions")
-            base = target.permissions if role else target.guild_permissions
-            if base.administrator:
-                continue
-            for flag in allowed:
-                if getattr(base, flag, False):
-                    continue
+    for channel, target, base, overwrite in channel_overrides(guild):
+        role = not hasattr(target, "guild_permissions")
+        for flag, value in overwrite:
+            if value is True and flag in CHANNEL_RISKS and not getattr(base, flag, False):
                 key = ("@everyone" if target == everyone else "@" + target.name if role else target.display_name, flag)
                 overrides.setdefault(key, []).append(channel.name)
     for (who, flag), channels in sorted(overrides.items(), key=lambda item: (item[0][0] != "@everyone", item[0])):
@@ -234,15 +238,10 @@ def plan(guild, actor, protection=None):
                     role=role.id)
 
     overrides = {}
-    for channel in guild.channels:
-        for target, overwrite in channel.overwrites.items():
-            role = not hasattr(target, "guild_permissions")
-            base = target.permissions if role else target.guild_permissions
-            if base.administrator:
-                continue
-            for flag, value in overwrite:
-                if value is True and flag in CHANNEL_RISKS and not getattr(base, flag, False):
-                    overrides.setdefault((target, flag), []).append(channel)
+    for channel, target, base, overwrite in channel_overrides(guild):
+        for flag, value in overwrite:
+            if value is True and flag in CHANNEL_RISKS and not getattr(base, flag, False):
+                overrides.setdefault((target, flag), []).append(channel)
     for (target, flag), channels in overrides.items():
         who = "@everyone" if target == everyone else "@" + target.name if not hasattr(target, "guild_permissions") \
             else target.display_name
