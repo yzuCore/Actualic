@@ -5,7 +5,7 @@ import asyncio
 import aiohttp
 
 from lastfm.artwork import ranked_covers
-from lastfm.lastfm_features import objects, text_value
+from lastfm.account_views import objects, text_value
 
 
 def recent_tracks(result):

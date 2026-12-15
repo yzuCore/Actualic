@@ -66,7 +66,7 @@ def shop_pages(data):
         if name and type(price) is int and price >= 0:
             rows.append(f"**{safe(name, 90)}** · {price:,} V-Bucks")
     if not rows:
-        raise BriefUsageError("Fortnite-API hasn’t published shop listings yet. Try again shortly.")
+        raise BriefUsageError("Today's shop isn't out yet. Try again in a few minutes.")
     return [game_card("Fortnite item shop", "\n".join(rows[start:start + 10]))
             for start in range(0, len(rows), 10)]
 
@@ -114,22 +114,22 @@ class Fortnite(commands.Cog):
                         if response.status == 404:
                             raise BriefUsageError("No match found. Check the spelling and try again.")
                         if response.status == 403 and key:
-                            raise BriefUsageError("Stats are unavailable for this account or the provider denied access.")
+                            raise BriefUsageError("That player's stats are private, or can't be looked up.")
                         if response.status == 429:
                             self.retry_at = monotonic() + 30
-                            raise BriefUsageError("Fortnite-API is rate limiting requests. Try again in 30 seconds.")
+                            raise BriefUsageError("Too many people are looking up Fortnite right now. Try again in 30 seconds.")
                         if response.status != 200:
-                            raise BriefUsageError("Fortnite-API is temporarily unavailable.")
+                            raise BriefUsageError("Fortnite information isn't loading right now. Try again in a few minutes.")
                         body = bytearray()
                         async for chunk in response.content.iter_chunked(65536):
                             body.extend(chunk)
                             if len(body) > 5_000_000:
-                                raise BriefUsageError("Fortnite-API returned too much data. Try again shortly.")
+                                raise BriefUsageError("Fortnite information didn't load properly. Try again in a minute.")
                 data = json.loads(body)["data"]
                 if not isinstance(data, dict):
                     raise ValueError("Invalid data")
             except (aiohttp.ClientError, TimeoutError, ValueError, KeyError, TypeError):
-                raise BriefUsageError("Fortnite-API didn’t return usable data. Try again shortly.") from None
+                raise BriefUsageError("Fortnite information didn't load properly. Try again in a minute.") from None
         if ttl:
             self.cache[token] = (monotonic() + ttl, data)
             self.cache.move_to_end(token)
@@ -150,7 +150,7 @@ class Fortnite(commands.Cog):
         embed = game_card("Battle Royale map", f"{len(locations)} named locations" if locations else None)
         image(embed, (data.get("images") or {}).get("pois"))
         if not embed.image.url:
-            raise BriefUsageError("A current map image is unavailable.")
+            raise BriefUsageError("The current map isn't available right now.")
         await ctx.send(embed=embed)
 
     @fortnite.command(help="Pick a named landing spot and reroll it with a button.")
@@ -159,7 +159,7 @@ class Fortnite(commands.Cog):
         data = await self.fetch("/v1/map", ttl=900)
         locations = named_locations(data)
         if not locations:
-            raise BriefUsageError("Fortnite-API hasn’t published named locations for this map yet.")
+            raise BriefUsageError("The places on this map aren't listed yet.")
         view = DropView(ctx, data, locations)
         view.message = await ctx.send(embed=view.embed(), view=view)
 
@@ -202,7 +202,7 @@ class Fortnite(commands.Cog):
     async def stats(self, ctx, *, name: str):
         key = os.getenv("ACTUALIC_FORTNITE_API_KEY")
         if not key:
-            raise BriefUsageError("Player stats need the bot operator to configure a Fortnite-API key.")
+            raise BriefUsageError("Player stats aren't set up on this copy of Actualic. The person who runs it can add them.")
         name = name.strip()
         if not 1 <= len(name) <= 32:
             raise BriefUsageError("Enter an Epic display name of 1–32 characters.")
@@ -214,5 +214,5 @@ class Fortnite(commands.Cog):
             if type(value) is int and value >= 0:
                 field(embed, label, f"{value:,}")
         if not embed.fields:
-            raise BriefUsageError("No public Battle Royale statistics were returned for that account.")
+            raise BriefUsageError("That player has no public Battle Royale stats.")
         await ctx.send(embed=embed)

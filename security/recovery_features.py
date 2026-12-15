@@ -307,7 +307,7 @@ class Recovery:
                 for k in acl
             ):
                 raise UsageError(
-                    "A category permission role is unavailable. Review that role first."
+                    "A role this category used has been deleted. Restore that role first."
                 )
         else:
             for item in data["overwrites"]:
@@ -511,7 +511,7 @@ class Recovery:
             and isinstance(obj, discord.TextChannel)
             and not obj.is_nsfw()
         ):
-            from security.message_recovery import transfer_policy
+            from security.recovery_store import transfer_policy
 
             async with message_recovery.guild_guard(guild.id):
                 await asyncio.to_thread(
@@ -548,7 +548,7 @@ def install_recovery(bot, root, service, protection):
                 service.validate_alert_channel(guild)
                 if not administrator(guild.me):
                     raise commands.BotMissingPermissions(["administrator"])
-            service.update(guild.id, recovery=mode)
+            await service.change(guild.id, {"recovery": mode})
         elif mode != "status":
             raise UsageError("Choose `?protection recovery approval`, `auto` or `off`.")
         records = list(reversed(recovery.records(guild).items()))
@@ -603,7 +603,7 @@ def install_recovery(bot, root, service, protection):
         )
         cog = bot.get_cog("MessageRecovery")
         if cog:
-            from security.message_recovery import configure as configure_messages
+            from security.recovery_store import configure as configure_messages
 
             async with cog.guild_guard(ctx.guild.id):
                 await asyncio.to_thread(

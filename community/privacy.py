@@ -10,7 +10,7 @@ from core.paths import RUNTIME
 from core.command_ui import OwnedView
 from database.storage import _connection, update_record
 from lastfm.listening import clear_index
-from security.message_recovery import prepare as prepare_message_recovery
+from security.recovery_store import prepare as prepare_message_recovery
 from security.chat_backup import author_counts as chat_backup_counts, author_messages as chat_backup_messages
 from security.chat_backup import forget_author as forget_chat_backup
 from security.web_verification import forget_member as forget_verification_reviews
@@ -56,7 +56,7 @@ def erase_profile(root, uid):
 
 
 def profile_summary(root, uid):
-    from security.message_recovery import prepare
+    from security.recovery_store import prepare
     from time import time
 
     with _connection(root) as db:
@@ -362,7 +362,7 @@ class Privacy(commands.Cog):
             from database.configuration import Configuration
 
             for name in ("birthdays.json", "confessions.json"):
-                await asyncio.to_thread(Configuration(RUNTIME / name).invalidate)
+                await asyncio.to_thread(lambda path: Configuration(path).invalidate(), RUNTIME / name)
             self.bot.forget_user_snipes(user_id)
 
     @commands.Cog.listener()

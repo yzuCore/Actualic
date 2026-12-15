@@ -67,7 +67,7 @@ This private repository contains source and tests. Actualic Sessions has its own
 
 ## Offline apps
 
-Run [Actualic Studio](ecosystem/README.md) on your own machine: seven offline tools in one terminal app, from outage rehearsals to a listening-history explorer. Start it with `python -m ecosystem`.
+Run [Actualic Studio](ecosystem/README.md) on your own machine: eight tools in one terminal app, from outage rehearsals to a listening-history explorer. Start it with `python -m ecosystem`.
 
 ## Where things are
 

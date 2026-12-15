@@ -104,7 +104,7 @@ def search_player_type(lavalink):
 
         async def play(self, track=None, *args, **kwargs):
             if track is not None and not soundcloud_track(track):
-                raise UsageError("Playback supports SoundCloud recordings only.")
+                raise UsageError("Actualic can only play songs from SoundCloud.")
             self.queue[:] = [entry for entry in self.queue if soundcloud_track(entry)]
             if self.current is not None and not soundcloud_track(self.current):
                 self.current = None
@@ -112,7 +112,7 @@ def search_player_type(lavalink):
 
         async def play_track(self, track, *args, **kwargs):
             if not soundcloud_track(track):
-                raise UsageError("Playback supports SoundCloud recordings only.")
+                raise UsageError("Actualic can only play songs from SoundCloud.")
             return await super().play_track(track, *args, **kwargs)
 
         async def set_pause(self, pause):

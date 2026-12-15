@@ -104,7 +104,7 @@ class PersonaTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("nick", self.me.edit.await_args.kwargs)
         self.assertIn("Change Nickname", notes[0])
 
-    def test_wait_text(self):
+    def test_wait_time_is_written_in_seconds_or_rounded_up_minutes(self):
         self.assertEqual([ps.wait_text(n) for n in (1, 30, 60, 61, 300)],
                          ["1 second", "30 seconds", "1 minute", "2 minutes", "5 minutes"])
 
@@ -169,7 +169,7 @@ class SeasonalPersonaTests(unittest.IsolatedAsyncioTestCase):
 
         return patch.object(ps, "datetime", Fixed)
 
-    def test_season_dates(self):
+    def test_each_seasonal_persona_starts_and_ends_on_the_right_day(self):
         d = self.date
         self.assertEqual(ps.season_on(d(2026, 12, 25)), ("christmas", "christmas-2026"))
         self.assertEqual(ps.season_on(d(2026, 12, 31)), ("newyear", "newyear-2026"))
@@ -305,7 +305,7 @@ class AlbumPersonaTests(unittest.IsolatedAsyncioTestCase):
         guild = NS(id=10, owner_id=1, me=me, get_member=lambda uid: NS(id=uid), fetch_member=AsyncMock())
         info = {"album": {"image": [{"#text": "https://lastfm.freetls.fastly.net/i/u/300x300/abc.png"}]}}
         with patch.object(cog, "top_album", AsyncMock(return_value=("AURORA", "The Gods We Can Touch"))), \
-                patch("lastfm.music_profiles.optional_data", AsyncMock(return_value=info)):
+                patch("lastfm.profile_cards.optional_data", AsyncMock(return_value=info)):
             await cog.apply(guild, 1, "now playing")
         sent = me.edit.await_args.kwargs
         self.assertIn("The Gods We Can Touch by AURORA", sent["bio"])

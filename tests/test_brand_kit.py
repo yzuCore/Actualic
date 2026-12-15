@@ -150,7 +150,7 @@ class AssetTests(unittest.TestCase):
                 clear = pixels[..., 3] == 0
                 self.assertEqual(int(pixels[clear][:, :3].max(initial=0)), 0)
 
-    def test_icon_sizes(self):
+    def test_icons_have_the_expected_sizes(self):
         expected = {
             "favicon-32.png": (32, 32),
             "apple-touch-icon.png": (180, 180),
@@ -187,7 +187,7 @@ class ContentSecurityPolicyTests(unittest.TestCase):
         names = {path.name for path in self.FILES}
         self.assertTrue({"tokens.css", "base.css", "logo.css", "loader.css", "logo.js", "index.html"} <= names)
 
-    def test_no_external_resources(self):
+    def test_brand_files_load_nothing_from_other_sites(self):
         for path in self.FILES:
             with self.subTest(path=path.relative_to(BRAND).as_posix()):
                 text = path.read_text(encoding="utf-8")

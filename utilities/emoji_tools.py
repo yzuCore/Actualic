@@ -105,9 +105,9 @@ class EmojiTools(commands.Cog):
         try:
             return await guild.create_custom_emoji(name=name, image=data, reason=f"Added by {actor} ({actor.id})")
         except discord.Forbidden:
-            raise UsageError("Discord refused: Actualic needs Manage Expressions.") from None
-        except discord.HTTPException as error:
-            raise UsageError(f"Discord didn't accept that emoji ({error.text or 'invalid image'}).") from None
+            raise UsageError("Discord didn't allow that. Actualic needs **Manage Expressions**.") from None
+        except discord.HTTPException:
+            raise UsageError("Discord didn't accept that emoji. Check the name, or try a smaller PNG or GIF.") from None
 
     @commands.group(name="emoji", aliases=["emote"], invoke_without_command=True)
     @commands.guild_only()

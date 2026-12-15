@@ -1,3 +1,4 @@
+"""The welcome message and setup for a new server."""
 import unittest
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, Mock
@@ -198,7 +199,7 @@ class MentionTests(unittest.IsolatedAsyncioTestCase):
         await self.cog.on_message(message)
         message.reply.assert_not_awaited()
 
-    def test_owner_check(self):
+    def test_setup_refuses_administrators_who_are_not_the_owner(self):
         with self.assertRaises(UsageError):
             onboarding.owner_check(NS(owner_id=5), NS(id=6, guild_permissions=NS(administrator=True)))
 

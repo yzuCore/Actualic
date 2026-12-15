@@ -1,3 +1,4 @@
+"""Posting release notes once, in the right channel."""
 import asyncio
 import json
 from pathlib import Path
@@ -128,13 +129,13 @@ class AnnouncerTests(unittest.IsolatedAsyncioTestCase):
         await self.announcer().publish()
         self.client.fetch_channel.assert_awaited_once_with(123)
 
-    async def test_wrong_guild_rejected(self):
+    async def test_update_is_not_posted_in_the_wrong_server(self):
         self.channel.guild.id = 999
         with self.assertRaises(ValueError):
             await self.announcer().publish()
         self.channel.send.assert_not_awaited()
 
-    async def test_wrong_channel_rejected(self):
+    async def test_update_is_not_posted_in_the_wrong_channel(self):
         self.channel.id = 999
         with self.assertRaises(ValueError):
             await self.announcer().publish()

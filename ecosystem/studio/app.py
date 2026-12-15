@@ -9,12 +9,12 @@ from textual.binding import Binding
 from textual.containers import Horizontal
 from textual.widgets import ContentSwitcher, DataTable, OptionList
 
-from .parts import AskScreen, ChoiceScreen, HelpScreen, KeyBar, Masthead, Rail, SettingsScreen
+from .parts import AskScreen, ChoiceScreen, HelpScreen, KeyBar, Masthead, Rail, SettingsScreen, SourceScreen
 from .style import BG, TEXT, theme
 
-ORDER = ("laboratory", "atlas", "blueprint", "archive", "frequencies", "composer", "timeline")
+ORDER = ("laboratory", "atlas", "blueprint", "archive", "frequencies", "composer", "timeline", "museum")
 NARROW = 100
-DIALOGS = (AskScreen, ChoiceScreen, HelpScreen, SettingsScreen)
+DIALOGS = (AskScreen, ChoiceScreen, HelpScreen, SettingsScreen, SourceScreen)
 
 
 class Studio(App):
@@ -37,7 +37,7 @@ class Studio(App):
         Binding("o", "open", "Open file"),
         Binding("s", "settings", "Settings"),
         Binding("escape", "rail", "Room list", show=False),
-        *(Binding(str(n), f"room({n})", show=False) for n in range(8)),
+        *(Binding(str(n), f"room({n})", show=False) for n in range(9)),
     ]
 
     def __init__(self, rooms, home, start="home", sources=None):

@@ -213,7 +213,7 @@ def install(bot):
             or not channel.permissions_for(actor).view_channel
             or set(selected) - events
         ):
-            raise UsageError("Choose a staff-only channel and supported events.")
+            raise UsageError("Choose a channel only staff can see, then the events to log, such as `edit delete`.")
         permissions = channel.permissions_for(ctx.guild.me)
         missing = [name for name in ("view_channel", "send_messages", "embed_links") if not getattr(permissions, name)]
         if missing:

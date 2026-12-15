@@ -15,7 +15,7 @@ from ecosystem.workflows import composer
 
 from ..parts import Box, ChoiceScreen, PathScreen
 from ..style import AMBER_HEX, DIM, FAINT, GREEN, RED, TEXT, chip, plural
-from .base import Room
+from .base import DatabaseRoom
 
 BLUE = "#6aa9f0"
 TRIGGERS = (("Command", "command"), ("Keyword", "keyword"), ("Member joins", "join"))
@@ -61,7 +61,7 @@ def number(value):
     return int(value) if value.isascii() and value.isdecimal() and len(value) <= 6 else value
 
 
-class Composer(Room):
+class Composer(DatabaseRoom):
     key = "composer"
     title = "Composer"
     accent = BLUE
@@ -170,15 +170,6 @@ class Composer(Room):
         self.redraw(form=True, event=True, json_text=True)
 
     # Live ----------------------------------------------------------------------------------------
-
-    def connect(self, sources):
-        super().connect(sources)
-        database = sources.database()
-        if database is None:
-            self.hint = "press s to point Studio at the bot's database"
-            self.announce()
-            return
-        self.run_worker(self.read_database(database), exclusive=True, group="rules", exit_on_error=False)
 
     async def read_database(self, database):
         from ecosystem.studio.sources import bot_rules

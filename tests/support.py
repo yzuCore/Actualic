@@ -1,3 +1,4 @@
+"""A stand-in Discord server, with members, roles and channels, for tests that need one."""
 import copy
 from unittest.mock import AsyncMock, Mock
 
@@ -165,3 +166,22 @@ class Guild:
         if parent:
             parent.channels.append(c)
         return c
+
+
+def off_loop_database():
+    """Fail the test if a database connection opens on the event loop, where it would hold up the bot."""
+    import asyncio
+    from unittest.mock import patch
+
+    from database import storage
+
+    connection = storage._connection
+
+    def checked(root):
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            return connection(root)
+        raise AssertionError("The database was used on the event loop.")
+
+    return patch.object(storage, "_connection", checked)

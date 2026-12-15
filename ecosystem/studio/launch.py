@@ -16,6 +16,7 @@ def build(start="home", payload=None, *, root, store=None, compare=None, export=
     from .rooms.frequencies import Frequencies
     from .rooms.home import Home
     from .rooms.laboratory import Laboratory
+    from .rooms.museum import Museum
     from .rooms.timeline import Timeline
 
     def given(name):
@@ -34,6 +35,7 @@ def build(start="home", payload=None, *, root, store=None, compare=None, export=
         Frequencies(given("frequencies") if given("frequencies") is not None else samples.node_report()),
         Composer(given("composer") if given("composer") is not None else samples.workflow(), export),
         Timeline(given("timeline") if given("timeline") is not None else samples.events()),
+        Museum(samples.museum()),
     ]
     if payload is not None or (start == "archive" and store is not None):
         next(room for room in rooms if room.key == start).source = source or (store.name if store else "your file")

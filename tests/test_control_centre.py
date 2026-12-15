@@ -1,3 +1,4 @@
+"""The Control Centre: its eye, bot states, live data and actions."""
 import importlib.util
 import io
 import json
@@ -123,7 +124,7 @@ class EyeTests(unittest.TestCase):
             frame = eye.render(80, 30, look, 2.0, aspect=2.4)
             self.assertTrue(set(frame.chars.ravel()) <= set(eye.GLYPHS) | set("#%&$/\\|=+<>"))
 
-    def test_pupil_stays_dark(self):
+    def test_centre_of_the_eye_stays_dark(self):
         from management.control_centre import eye
 
         frame = eye.render(124, 46, eye.Look(), 0.0)
@@ -312,11 +313,9 @@ class AppTests(unittest.TestCase):
 
         asyncio.run(run())
 
-    def test_running_action_tracks_confirmed_instance_and_prevents_leaving(self):
-        import asyncio
+    def slow_restart(self):
+        """A Restart action that waits until released, then times out. Returns the app and its controls."""
         from threading import Event
-
-        from textual.widgets import Input
 
         from management.control_centre.app import ControlCentre
         from management.control_centre.backend import Action
@@ -341,17 +340,36 @@ class AppTests(unittest.TestCase):
                         raise subprocess.TimeoutExpired(["ssh.exe"], 1)
                     return self.jobs.run(instance, "Restarting", work, restarts=True)
                 return [Action("r", "Restart", restart, confirm="RESTART")]
+        return ControlCentre(ActionBackend(), reduced_motion=True, quality="low"), entered, release, seen
+
+    def test_action_does_not_run_until_the_exact_word_is_typed(self):
+        import asyncio
+
+        from textual.widgets import Input
+
+        app, _, _, seen = self.slow_restart()
 
         async def run():
-            app = ControlCentre(ActionBackend(), reduced_motion=True, quality="low")
             async with app.run_test(size=(140, 46)) as pilot:
-                notice = mock.Mock(wraps=app.notice)
-                app.notice = notice
                 await pilot.press("b", "r")
                 app.screen.query_one(Input).value = "wrong"
                 await pilot.press("enter")
                 self.assertFalse(seen)
-                await pilot.press("r")
+
+        asyncio.run(run())
+
+    def test_running_action_tracks_confirmed_instance_and_prevents_leaving(self):
+        import asyncio
+
+        from textual.widgets import Input
+
+        app, entered, release, seen = self.slow_restart()
+
+        async def run():
+            async with app.run_test(size=(140, 46)) as pilot:
+                notice = mock.Mock(wraps=app.notice)
+                app.notice = notice
+                await pilot.press("b", "r")
                 app.screen.query_one(Input).value = "RESTART"
                 await pilot.press("enter")
                 try:

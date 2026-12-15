@@ -1,11 +1,11 @@
 {
-  "version": "2026.12.15.1",
-  "title": "Redesigned command replies",
-  "description": "Everyday commands now lead with the answer, with less text around it.",
+  "version": "2026.12.15.3",
+  "title": "Clearer errors, tidier profiles, right artist pictures",
+  "description": "Error messages say what went wrong in plain English, and profile and listening cards have been tidied up.",
   "sections": [
-    {"name": "Fun and utilities", "value": "Dice, coin flip, 8-ball, choose, joke, trivia, ping, uptime and timestamp have new cards. Dice show every roll, and timestamp lists each format ready to copy."},
-    {"name": "Last.fm", "value": "`fmindex` is now a progress card and shows your status on its own. `fmsettings`, weekly artists and global artist totals are easier to read. Your now-playing card is unchanged."},
-    {"name": "Moderation and safety", "value": "Failed bans, kicks, timeouts and unbans say what to check. Lock, unlock and panic have clearer cards, and panic lists each step before you confirm."},
-    {"name": "Birthdays", "value": "Saving, removing and setting up birthdays now confirm with a card."}
+    {"name": "Clearer errors", "value": "If a command is typed wrong, the reply says what's missing and shows an example that works. Every command with options has an example in `help` too."},
+    {"name": "Profiles", "value": "`ui` shows a coloured status (🟢 🌙 🔴 ⚫), and its title stays the same when you switch tabs."},
+    {"name": "Artist pictures", "value": "`wk` and `gwk` for an artist now show that artist's top album, not the song you're playing. `artist` has a picture too."},
+    {"name": "Safer saves", "value": "Quarantine, honeypot and protection settings save one at a time, so two changes at once can't lose each other. Saving no longer holds up other commands."}
   ]
 }

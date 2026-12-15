@@ -50,7 +50,7 @@ def apply_record(db, guild, applicant, expected, answers):
 def decide_record(db, guild, reference, reviewer, decision, note):
     record = load_application(db, guild, reference)
     if not record or record[1] != PENDING:
-        raise BriefUsageError("That application has already been reviewed or is unavailable.")
+        raise BriefUsageError("That application has already been reviewed, or it has expired.")
     applicant, _, data = record
     if applicant == reviewer:
         raise BriefUsageError("A different administrator must review your application.")
@@ -169,7 +169,7 @@ class Applications(commands.Cog):
     def service(self):
         service = getattr(self.bot, "staff_ops", None)
         if service is None:
-            raise BriefUsageError("Staff applications are temporarily unavailable.")
+            raise BriefUsageError("Staff applications aren't working right now. Try again in a few minutes.")
         return service
 
     @commands.hybrid_group(invoke_without_command=True, fallback="apply")
@@ -235,11 +235,11 @@ class Applications(commands.Cog):
         """Open an application and its human review controls privately."""
         service = self.service()
         if not 0 < reference < 2**63:
-            raise BriefUsageError("Enter a valid application reference.")
+            raise BriefUsageError("That isn't an application reference. `?applications inbox` lists them.")
         loaded = await service.store.read(lambda db: load_application(db, ctx.guild.id, reference))
         actor = await ctx.guild.fetch_member(ctx.author.id)
         if not loaded or not actor.guild_permissions.administrator:
-            raise BriefUsageError("That application is unavailable.")
+            raise BriefUsageError("There's no application with that reference here.")
         applicant, kind, record = loaded
         embed = card(f"Application #{reference}", f"<@{applicant}> · {record.get('decision', 'pending').title()}")
         for question, answer in record["answers"]:

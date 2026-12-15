@@ -1,8 +1,8 @@
 # Actualic Studio
 
-Actualic Studio is one terminal app with seven rooms of tools for running and understanding Actualic. Rooms read live data where Studio can reach it (the bot's database, your Last.fm history, the Lavalink node and your Discord server) and fall back to built-in sample data where it can't. You can also open your own file in any room that reads one. Studio only ever reads: it never changes the bot, its database or your server.
+Actualic Studio is one terminal app with eight rooms of tools for running and understanding Actualic. Rooms read live data where Studio can reach it (the bot's database, your Last.fm history, the Lavalink node and your Discord server) and fall back to built-in sample data where it can't. You can also open your own file in any room that reads one. Studio only ever reads: it never changes the bot, its database or your server.
 
-Install the base and optional console requirements described in [self-hosting](../SELF_HOSTING.md), then run Studio from the source checkout:
+Install the base and optional console requirements described in [self-hosting](../SELF_HOSTING.md), then run Studio from the source checkout. On Windows you can double-click `apps\Studio.bat` or `apps\Museum.bat` instead:
 
 ~~~sh
 python -m ecosystem            # the start screen
@@ -21,12 +21,13 @@ python -m ecosystem --sample   # sample data only, nothing live
 | 5 | Frequencies | operators | Check a saved Lavalink report: versions, sources, plugins, load and the queue. |
 | 6 | Composer | server admins | Build automation rules with a form, rehearse them against a made-up event and see why each rule fires or not. Edit the JSON directly on its own tab, and export to a new file. |
 | 7 | Timeline | operators | Step through daily counts of moderation, configuration, recovery and availability events. |
+| 8 | Museum | everyone | Browse old versions of the bot: what each one added, when a command first appeared, and the code itself. |
 
 ## Keys
 
 | Key | Does |
 | --- | --- |
-| `1`–`7`, `0` | Open a room, or the start screen |
+| `1`–`8`, `0` | Open a room, or the start screen |
 | `↑` `↓`, `Enter` | Move through the room list and open a room |
 | `Tab` | Move between controls in a room |
 | `Esc` | Back to the room list |
@@ -35,7 +36,7 @@ python -m ecosystem --sample   # sample data only, nothing live
 | `?` | Help for the current room |
 | `q` | Quit |
 
-Each room lists its own keys along the bottom: `u` and `r` choose a Last.fm user and sync in Archive, `g` picks a server in Atlas and Composer, `r` takes a new Atlas snapshot or reconnects Frequencies, `r` reruns the Laboratory rehearsals, `[` and `]` step through Timeline's days and reorder Composer's rules, `a`, `x` and `e` add, delete and export rules in Composer, and `/` searches Blueprint. Room keys also work while the room list has focus. On a terminal narrower than 100 columns the room list hides, and `Esc` returns to the start screen instead.
+Each room lists its own keys along the bottom: `u` and `r` choose a Last.fm user and sync in Archive, `g` picks a server in Atlas and Composer, `r` takes a new Atlas snapshot or reconnects Frequencies, `r` reruns the Laboratory rehearsals, `[` and `]` step through Timeline's days and reorder Composer's rules, `a`, `x` and `e` add, delete and export rules in Composer, `/` searches Blueprint and the Museum, and `c` compares two versions in the Museum. Room keys also work while the room list has focus. On a terminal narrower than 100 columns the room list hides, and `Esc` returns to the start screen instead.
 
 ## Opening your own files
 
@@ -55,6 +56,12 @@ python -m ecosystem blueprint --compare development
 - `--reduced-motion` keeps the eye still. Setting `ACTUALIC_REDUCED_MOTION=1` does the same, as it does for the Control Centre.
 
 The masthead shows where the current room's data came from: a green **LIVE** badge and its source, **SAMPLE DATA** for the built-in samples, or the name of the file you opened. The room list shows each room's current state, such as `8/8 ✓`, `2.4k` plays or `offline`.
+
+## Museum
+
+The Museum finds old versions near the checkout: version tags in Git, folders beside it that hold a `bot.py` (other than Git checkouts), and ZIP files beside it or one folder down. Press `o` to open a ZIP file kept anywhere else. Identical copies are shown once.
+
+Old versions are never run, imported or unpacked. ZIP files are read in memory. Only source files are listed: databases, `.env` files, JSON data and runtime folders are counted but never shown. Tokens, passwords, webhooks and email addresses left in old code are replaced with `[hidden]`. Everything stays on your PC, and the Museum can't be exported to HTML.
 
 ## Live data
 

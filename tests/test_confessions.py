@@ -1,3 +1,4 @@
+"""Anonymous confessions and who can trace them."""
 import tempfile
 import time
 import unittest
@@ -60,7 +61,7 @@ class ConfessionTests(unittest.IsolatedAsyncioTestCase):
             await self.cog.submit(again, "again")
             self.assertIn("again in", again.response.send_message.await_args.args[0])
 
-    async def test_word_filter_applies(self):
+    async def test_confession_with_a_blocked_word_is_not_posted(self):
         self.badwords = NS(config=lambda _g: {"enabled": True, "normal": {"words": ["banana"]}})
         attempt = self.interaction(1)
         await self.cog.submit(attempt, "BANANA time")
@@ -89,7 +90,7 @@ class ConfessionTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(commands.MissingPermissions):
             await c.Confessions.block.callback(self.cog, ctx, "1", "7")
 
-    async def test_author_link_expires(self):
+    async def test_confession_author_is_forgotten_after_the_retention_period(self):
         await self.cog.submit(self.interaction(7), "old one")
         self.cog.forget_old_authors(now=time.time() + (c.AUTHOR_DAYS + 1) * 86400)
         self.assertIsNone(self.cog.store.data["entry:10:1"]["author"])

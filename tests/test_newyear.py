@@ -1,3 +1,4 @@
+"""The New Year message."""
 from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -6,7 +7,7 @@ import unittest
 from unittest.mock import AsyncMock, patch
 
 import discord
-from tests.test_actualic import context
+from tests.fixtures import context
 from utilities import service_commands as service
 
 

@@ -1,3 +1,4 @@
+"""Giveaways: entering, drawing, rerolling and restarts."""
 import datetime as dt
 import tempfile
 import time
@@ -144,7 +145,7 @@ class GiveawayTests(unittest.IsolatedAsyncioTestCase):
         await restarted.expire.coro(restarted)
         self.assertTrue(restarted.store.data["1500000000000000500"]["ended"])
 
-    async def test_start_validates_input(self):
+    async def test_giveaway_refuses_bad_durations_winner_counts_and_long_prizes(self):
         ctx = NS(guild=self.guild, channel=self.channel, author=NS(id=99), message=NS(delete=AsyncMock()),
                  clean_prefix="?")
         for duration, winners, prize in (("10s", 1, "x"), ("1d", 0, "x"), ("1d", 21, "x"), ("1d", 1, "x" * 201)):
@@ -172,6 +173,6 @@ class GiveawayTests(unittest.IsolatedAsyncioTestCase):
 
     def test_giveaway_is_registered_with_its_aliases(self):
         import bot as actualic  # noqa: F401  (imports the help categories)
-        from core.command_ui import CATEGORIES
+        from core.help_catalogue import CATEGORIES
 
         self.assertIn("giveaway", CATEGORIES["Community"])

@@ -1,3 +1,4 @@
+"""Saving messages so that a deleted channel can be recovered."""
 import asyncio
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -9,7 +10,7 @@ import discord
 
 from community.music_library import packed
 from core.command_ui import UsageError
-from security import message_recovery as recovery
+from security import message_recovery as recovery, recovery_store
 
 
 class MessageRecoveryTests(IsolatedAsyncioTestCase):
@@ -112,9 +113,9 @@ class MessageRecoveryTests(IsolatedAsyncioTestCase):
         self.assertEqual(recovery.read_saved(self.root, 1, 2, 4, int(now.timestamp())), [])
 
     def test_forever_capture_rotates_oldest_and_leaves_other_guild_alone(self):
-        with patch.object(recovery, "GUILD_MESSAGE_LIMIT", 2), patch.object(recovery, "GUILD_BYTE_LIMIT", 10):
+        with patch.object(recovery_store, "GUILD_MESSAGE_LIMIT", 2), patch.object(recovery_store, "GUILD_BYTE_LIMIT", 10):
             for guild in (1, 7):
-                recovery.scope_policy(self.root, guild, 0, recovery.FOREVER)
+                recovery.scope_policy(self.root, guild, 0, recovery_store.FOREVER)
                 self.assertTrue(recovery.remember(self.root, guild, 2, 1, 4, "older", 1, "live"))
             self.assertTrue(recovery.remember(self.root, 1, 2, 2, 4, "first", 2, "live"))
             self.assertTrue(recovery.remember(self.root, 1, 2, 3, 4, "newer", 3, "live"))
@@ -144,7 +145,7 @@ class MessageRecoveryTests(IsolatedAsyncioTestCase):
         recovery.confirm_channel_loss(self.root, 1, 2, "online")
         self.assertEqual(recovery.read_saved(self.root, 1, 2, 4, 1), [("text",)])
         recovery.configure(self.root, 1, 2, 1)
-        self.assertFalse(recovery.read_saved(self.root, 1, 2, 4, recovery.DAY))
+        self.assertFalse(recovery.read_saved(self.root, 1, 2, 4, recovery_store.DAY))
 
     async def test_intentional_delete_and_edit_remove_saved_copy(self):
         cog = recovery.MessageRecovery(None, self.root)
@@ -182,7 +183,7 @@ class MessageRecoveryTests(IsolatedAsyncioTestCase):
         with self.assertRaises(UsageError):
             await player.play_track(blocked)
 
-    def test_artwork_dimension_validation(self):
+    def test_tiny_or_broken_artwork_is_rejected(self):
         from io import BytesIO
         from PIL import Image
         from lastfm.artwork import valid_dimensions
@@ -210,7 +211,7 @@ class MessageRecoveryTests(IsolatedAsyncioTestCase):
         bot = SimpleNamespace(intents=discord.Intents.all(), get_prefix=AsyncMock(return_value=["?"]),
                               protection=SimpleNamespace(recovery=manager))
         cog = recovery.MessageRecovery(bot, self.root)
-        recovery.scope_policy(self.root, 1, 0, recovery.FOREVER)
+        recovery.scope_policy(self.root, 1, 0, recovery_store.FOREVER)
         time = discord.utils.utcnow()
 
         def message(mid, content):
@@ -233,18 +234,18 @@ class MessageRecoveryTests(IsolatedAsyncioTestCase):
         self.assertFalse(recovery.read_saved(self.root, 1, 2, 99, int(time.timestamp())))
 
     def test_forever_preserves_privacy_and_limits(self):
-        recovery.scope_policy(self.root, 1, 0, recovery.FOREVER)
+        recovery.scope_policy(self.root, 1, 0, recovery_store.FOREVER)
         recovery.scope_policy(self.root, 1, 50, 0)
         self.assertFalse(recovery.remember(self.root, 1, 3, 1, 4, "Excluded", 1, "current", category=50))
         self.assertTrue(recovery.remember(self.root, 1, 2, 1, 4, "Confirmed", 1, "current"))
         self.assertTrue(recovery.remember(self.root, 1, 6, 1, 4, "Unconfirmed", 1, "old"))
         recovery.confirm_channel_loss(self.root, 1, 2, "current", 2)
-        later = 30 * recovery.DAY
+        later = 30 * recovery_store.DAY
         recovery.expire(self.root, later, "current")
         self.assertEqual(recovery.read_saved(self.root, 1, 2, 4, later), [("Confirmed",)])
         _, count, _, _ = recovery.recovery_status(self.root, 1, 4, later)
         self.assertEqual(count, 1)
-        self.assertTrue(recovery.test_roundtrip(recovery.FOREVER))
+        self.assertTrue(recovery_store.test_roundtrip(recovery_store.FOREVER))
 
     async def test_admin_member_and_personal_controls_fit_discord_rows(self):
         ctx = SimpleNamespace(author=SimpleNamespace(id=1))

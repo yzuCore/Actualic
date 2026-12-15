@@ -1,3 +1,4 @@
+"""Voting to skip a track."""
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,7 +9,8 @@ import discord
 from discord.ext import commands
 
 from community import music
-from community.music import Voice, queue_matches, skip_listeners, vote_bar, votes_needed
+from community.music import Voice
+from community.player_controls import queue_matches, skip_listeners, vote_bar, votes_needed
 from community.settings import Community
 from core.command_ui import UsageError
 from tests.support import Guild

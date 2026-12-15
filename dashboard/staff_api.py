@@ -19,6 +19,8 @@ from security.ops_policy import (
     snowflake,
 )
 
+from security.web_verification import configured as website_ready
+
 
 async def staff_api(req, guild, actor, service):
     permitted = [name for name in MODULES if service.allowed(guild, actor, name)]
@@ -122,6 +124,7 @@ async def staff_api(req, guild, actor, service):
                 "can_review": service.allowed(guild, actor, "appeals"),
                 "can_staff": service.allowed(guild, actor, "staff_write"),
                 "can_verify": service.allowed(guild, actor, "verification"),
+                "website": website_ready(),
             }
         )
     try:
@@ -150,6 +153,9 @@ async def staff_api(req, guild, actor, service):
                     {"message": "Saved.", "revision": config_revision(updated)}
                 )
             await service.configure(guild, actor, section, value)
+            cog = service.bot.get_cog("WebVerification") if section == "verification" and "panel" in value else None
+            if cog is not None:
+                return web.json_response({"message": await cog.refresh_message(guild)})
         elif action == "review":
             await service.review(
                 guild,

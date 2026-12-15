@@ -117,6 +117,7 @@ async def collect():
     with contextlib.redirect_stdout(io.StringIO()):
         import bot as botmod
     from core import command_ui as ui
+    from core.help_catalogue import CATEGORIES
     import discord
 
     bot = botmod.bot
@@ -140,7 +141,7 @@ async def collect():
     app_commands.sort(key=lambda item: (item["type"], item["name"].casefold()))
     slash_names = {item["name"] for item in app_commands if item["type"] == "slash"}
 
-    category_of = {name: category for category, names in ui.CATEGORIES.items() for name in names}
+    category_of = {name: category for category, names in CATEGORIES.items() for name in names}
     commands = []
     for command in sorted(bot.commands, key=lambda command: command.name):
         if not ui.public_command(command):
@@ -155,7 +156,7 @@ async def collect():
     return {
         "source": "Generated from the Actualic bot's command registry by web/site/tools/export_commands.py.",
         "prefix": "?",
-        "categories": list(ui.CATEGORIES),
+        "categories": list(CATEGORIES),
         "total": count(commands),
         "commands": commands,
         "app_commands": app_commands,

@@ -1,3 +1,4 @@
+"""Last.fm crowns and who holds them."""
 import tempfile
 import unittest
 from pathlib import Path
@@ -26,7 +27,7 @@ class CrownStorageTests(unittest.TestCase):
     def claim(self, *pairs, kind="artist", key="radiohead", now=1000):
         return crowns.claim(self.root, G, kind, key, "Radiohead", rows(*pairs), now=now)
 
-    def test_off_by_default(self):
+    def test_crowns_are_off_until_a_server_turns_them_on(self):
         self.assertIsNone(self.claim(("1", 500)))
         self.assertEqual(crowns.settings(self.root, G), (False, crowns.DEFAULT_MINIMUM))
         self.assertEqual(crowns.held_by(self.root, G, 1), [])
@@ -70,7 +71,7 @@ class CrownStorageTests(unittest.TestCase):
         self.assertEqual(crowns.leaders(self.root, G), [])
         self.assertEqual(crowns.settings(self.root, G), (False, crowns.DEFAULT_MINIMUM))
 
-    def test_crown_line_wording(self):
+    def test_crown_line_says_who_holds_it_and_who_lost_it(self):
         name = {"1": "Ana", "2": "Ben"}.get
         self.assertIsNone(crowns.crown_line(None, name))
         self.assertIn("nobody yet", crowns.crown_line({"holder": None, "minimum": 30}, name))
@@ -124,7 +125,7 @@ class CrownCommandTests(unittest.IsolatedAsyncioTestCase):
         await self.cog.crowns.callback(self.cog, ctx)
         self.assertIn("**12** plays", str(self.sent(ctx).to_dict()))
 
-    async def test_minimum_is_bounded(self):
+    async def test_crown_minimum_refuses_values_that_are_too_low(self):
         with self.assertRaises(crowns.UsageError):
             await self.cog.minimum.callback(self.cog, self.ctx(), 4)
         await self.cog.minimum.callback(self.cog, self.ctx(), 25)

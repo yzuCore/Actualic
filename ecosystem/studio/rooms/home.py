@@ -17,9 +17,9 @@ class Home(Room):
     title = "Studio"
     accent = PURPLE
     summary = "Start here"
-    about = ("Seven tools for running and understanding Actualic. Rooms read live data where Studio can "
+    about = ("Eight rooms for running and understanding Actualic. Rooms read live data where Studio can "
              "reach it, and fall back to sample data where it can't. Studio only ever reads.")
-    HINTS = (("1-7", "rooms"),)
+    HINTS = (("1-8", "rooms"),)
 
     DEFAULT_CSS = """
     Home Horizontal { height: 1fr; }

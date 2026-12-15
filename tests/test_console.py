@@ -1,3 +1,4 @@
+"""The operator console, its log filters and its Lavalink version check."""
 from contextlib import closing
 from datetime import date
 import logging

@@ -1,6 +1,5 @@
 import asyncio
 import os
-import re
 import time
 from weakref import WeakValueDictionary
 
@@ -25,279 +24,24 @@ from community.music_library import (
 from core.command_ui import PagesView, UsageError, card, safe
 from community.music_ui import PlaybackControls, music_card, refresh_playback_card
 from community.music_voice import Voice, search_player_type
-
-
-def move_queued_track(queue, query):
-    parts = query.split()
-    if len(parts) != 2 or any(
-        not token.isascii() or not token.isdecimal() or len(token) > 3
-        for token in parts
-    ):
-        raise UsageError("Enter two queue positions, such as 3 1.")
-    start, end = map(int, parts)
-    if not 1 <= start <= len(queue) or not 1 <= end <= len(queue):
-        raise UsageError("Both positions must refer to tracks in the queue.")
-    track = queue.pop(start - 1)
-    queue.insert(end - 1, track)
-    return track, end
-
-
-def identifier(query):
-    query = query.strip()
-    if not query or len(query) > 500:
-        raise UsageError(
-            "Enter a song title and optionally its artist (up to 500 characters)."
-        )
-    if any(ord(ch) < 32 for ch in query) or "\\" in query:
-        raise UsageError("Invalid song search.")
-    if re.search(
-        r"(?:[a-z][a-z0-9+.-]*://|www\.|(?:youtu\.be|youtube\.com|soundcloud\.com)/)",
-        query,
-        re.I,
-    ) or query.startswith("//"):
-        raise UsageError(
-            "Experimental music accepts song searches only. Enter the title and artist."
-        )
-    return "scsearch:" + query
-
-
-def source_problem(error):
-    detail = " ".join(
-        str(getattr(error, k, "") or "")
-        for k in ("message", "cause", "cause_stacktrace")
-    ).lower()
-    if any(
-        x in detail
-        for x in ("supported formats", "unsupported format", "unsupported codec")
-    ):
-        return "The source offered no audio format this player supports."
-    if any(
-        x in detail
-        for x in (
-            "private track",
-            "geo-block",
-            "country",
-            "age-restricted",
-            "login required",
-            "not available in your region",
-        )
-    ):
-        return "The source restricts access to this track."
-    if "429" in detail or "too many requests" in detail:
-        return "The audio provider is temporarily rate-limiting playback."
-    if "403" in detail:
-        return "The source denied the audio server access to this track."
-    if "404" in detail or "track not found" in detail:
-        return "The source could not find that track."
-    return "The audio backend reported an error while loading this track."
-
-
-async def select_track(client, query):
-    from lavalink.errors import LavalinkError
-
-    search = identifier(query)
-    tracks = []
-    problem = None
-    try:
-        result = await client.get_tracks(search)
-    except (LavalinkError, aiohttp.ClientError, TimeoutError):
-        problem = "SoundCloud search is unavailable. Try again shortly."
-    else:
-        if getattr(result, "error", None):
-            problem = source_problem(result.error)
-        tracks = result.tracks[:25]
-    try:
-        if tracks:
-            return rank_tracks(query, tracks)
-    except UsageError:
-        pass
-    segments = re.split(r"\s+by\s+", query.strip(), flags=re.I)
-    title, artist = (
-        (" by ".join(segments[:-1]), segments[-1:])
-        if len(segments) > 1
-        else (query, [])
-    )
-    if artist and title and artist[0]:
-        try:
-            result = await client.get_tracks("scsearch:" + title)
-            if result.tracks:
-                # Keep the original artist constraint when ranking the broader search.
-                return rank_tracks(query, [*tracks, *result.tracks[:25]])
-            if result.error:
-                problem = source_problem(result.error)
-        except (LavalinkError, aiohttp.ClientError, TimeoutError):
-            pass
-    if problem:
-        raise ServiceError(problem)
-    raise UsageError("No close match. Check the title and artist or try the exact upload name.")
-
-
-def words(text):
-    return set(re.findall(r"\w+", text.casefold()))
-
-
-def rank_tracks(query, tracks):
-    tracks = [track for track in tracks if soundcloud_track(track)]
-    query = query.strip()
-    literal = [track for track in tracks if words(track.title) == words(query)]
-    parts = re.split(r"\s+by\s+", query, flags=re.I)
-    if len(parts) > 2:
-        parts = [" by ".join(parts[:-1]), parts[-1]]
-    if literal and len(parts) == 2 and not any(
-        words(parts[1]) <= words(track.author) and words(parts[0]) <= words(track.title)
-        for track in tracks if track not in literal
-    ):
-        parts = [query]
-    if len(parts) == 1 and not re.search(r"\s+by\s+", query, flags=re.I):
-        tokens = query.split()
-        for index in range(len(tokens) - 1, max(0, len(tokens) - 5), -1):
-            title, uploader = " ".join(tokens[:index]), " ".join(tokens[index:])
-            if words(uploader) and any(
-                words(track.title) == words(title) and words(uploader) <= words(track.author)
-                for track in tracks
-            ):
-                parts = [title, uploader]
-                break
-    wanted = words(parts[0])
-    artist = words(parts[1]) if len(parts) == 2 else set()
-    ranked = []
-    seen = set()
-    for track in tracks:
-        title = words(track.title)
-        author = words(getattr(track, "author", ""))
-        overlap = wanted & title
-        covered = wanted & (title | author)
-        if not overlap or len(covered) < 0.75 * len(wanted):
-            continue
-        credited_match = bool(artist and artist <= (author | title) and wanted <= title)
-        if not credited_match and len(overlap) < 0.5 * len(title) and title - wanted - {
-            "official",
-            "audio",
-            "video",
-            "lyrics",
-        }:
-            continue
-        if artist and not artist <= (author | title):
-            continue
-        # Ignore presentation labels when grouping alternate uploads of a recording.
-        artist_words = author - {"vevo", "topic"}
-        artist_words = {word.removesuffix("vevo") for word in artist_words}
-        recording = re.sub(
-            r"\s*[\[(](?:official (?:music )?(?:video|audio)|lyrics? video)[\])]",
-            "",
-            track.title,
-            flags=re.I,
-        )
-        key = (
-            frozenset(words(recording) - artist_words) or frozenset(title),
-            frozenset(artist_words),
-        )
-        identity = getattr(track, "uri", None) or key
-        if identity in seen:
-            continue
-        seen.add(identity)
-        score = (
-            artist <= author,
-            covered == wanted,
-            len(covered),
-            not bool((title - wanted) & {"cover", "remix", "flip", "slowed", "sped", "nightcore", "karaoke"}),
-            -len(title - wanted),
-        )
-        ranked.append((score, key, track))
-    if not ranked:
-        raise UsageError(
-            "No close match. Try the song title followed by ‘by’ and the artist."
-        )
-    ranked.sort(key=lambda row: row[0], reverse=True)
-    choices = {}
-    for _, key, track in ranked:
-        if key in choices:
-            first = choices[key]
-            if hasattr(first, "extra"):
-                alternatives = first.extra.setdefault("alternatives", [])
-                if len(alternatives) < 3:
-                    alternatives.append(track)
-        else:
-            choices[key] = track
-    best_score, best_key, best = ranked[0]
-    tied = any(score == best_score and key != best_key for score, key, _ in ranked)
-    extra_title = (
-        words(best.title) - wanted - artist - {"official", "audio", "video", "lyrics"}
-    )
-    if len(choices) == 1 and best_score[0] and best_score[1] and not extra_title and not tied:
-        return choices[best_key]
-    return list(choices.values())[:5]
-
-
-class TrackPicker(discord.ui.View):
-    def __init__(self, requester, tracks):
-        super().__init__(timeout=45)
-        self.requester = requester
-        self.track = None
-        menu = discord.ui.Select(
-            placeholder="Choose a recording",
-            options=[
-                discord.SelectOption(
-                    label=t.title[:100],
-                    description=(t.author or "Unknown artist")[:100],
-                    value=str(i),
-                )
-                for i, t in enumerate(tracks)
-            ],
-        )
-
-        async def choose(interaction):
-            if interaction.user.id != requester:
-                await interaction.response.send_message(
-                    "Only the requester can choose.", ephemeral=True
-                )
-                return
-            choice = tracks[int(interaction.data["values"][0])]
-            await interaction.response.defer()
-            if self.track is None and not self.is_finished():
-                self.track = choice
-                self.stop()
-
-        menu.callback = choose
-        self.add_item(menu)
+from community.track_search import source_problem, select_track
+from community.player_controls import (
+    move_queued_track,
+    skip_listeners,
+    votes_needed,
+    vote_bar,
+    queue_matches,
+    player_revision,
+    signal_player,
+    skip_track,
+    set_audio_filter,
+    choose_recording,
+    PlaybackStartError,
+    skip_card,
+)
 
 
 VOTE_QUORUM = 50  # percent of listeners a vote skip needs unless the server sets another
-
-
-def skip_listeners(channel):
-    """Members whose vote counts: people, not bots, who can hear the music."""
-    return {
-        member.id for member in channel.members
-        if not member.bot and not (member.voice and (member.voice.self_deaf or member.voice.deaf))
-    }
-
-
-def votes_needed(listeners, quorum):
-    return max(1, -(-len(listeners) * quorum // 100))
-
-
-def vote_bar(votes, needed):
-    return "▰" * min(votes, needed) + "▱" * max(0, needed - votes)
-
-
-def queue_matches(queue, search):
-    """(position, track) for queued tracks whose title or uploader contains the search."""
-    words = search.casefold().split()
-    matches = []
-    for position, track in enumerate(queue, 1):
-        label = f"{track.title} {track.author}".casefold()
-        if all(word in label for word in words):
-            matches.append((position, track))
-    return matches
-
-
-def player_revision(player, tracks):
-    from hashlib import sha256
-
-    identity = [id(player), id(player.current), id(getattr(player, "_next", None)), player.paused]
-    identity.extend(id(track) for track in tracks)
-    return sha256(repr(identity).encode()).hexdigest()[:24]
 
 
 def install(bot):
@@ -308,11 +52,6 @@ def install(bot):
     bot.music_retry_pickers = retry_pickers
     library_path = RUNTIME / LIBRARY
     mixtapes = RUNTIME / "guild_mixtape.json"
-
-    def signal_player(player):
-        wake = player.fetch("card_wake")
-        if wake is not None:
-            wake.set()
 
     async def track_changed(event):
         signal_player(event.player)
@@ -398,11 +137,11 @@ def install(bot):
                 import lavalink
             except ImportError:
                 raise UsageError(
-                    "Music requires the optional Lavalink client."
+                    "Music isn't installed on this copy of Actualic. The person who runs it can add it."
                 ) from None
             password = os.getenv("LAVALINK_PASSWORD")
             if not password:
-                raise UsageError("Configure the local Lavalink server first.")
+                raise UsageError("Music isn't set up on this copy of Actualic. The person who runs it needs to start the music server.")
 
             bot.audio = lavalink.Client(
                 bot.user.id, player=search_player_type(lavalink)
@@ -457,7 +196,7 @@ def install(bot):
             if bot.audio.node_manager.available_nodes:
                 return bot.audio
             await asyncio.sleep(0.1)
-        raise ServiceError("The audio server is unavailable. Try again shortly.")
+        raise ServiceError("Music isn't working right now. Try again in a minute.")
 
     @tasks.loop(seconds=30)
     async def sweep():
@@ -494,11 +233,11 @@ def install(bot):
             or member.voice.channel != voice
         ):
             raise UsageError(
-                "Music must be enabled and you must still be in the same voice channel."
+                "That didn't play, because music was turned off or you left the voice channel. Join it and try again."
             )
         vc = guild.voice_client
         if vc and (not isinstance(vc, Voice) or vc.channel != voice):
-            raise UsageError("Join Actualic’s current voice channel.")
+            raise UsageError("Join the voice channel Actualic is in, then try again.")
         return vc
 
     def require_dj(guild, member):
@@ -512,16 +251,16 @@ def install(bot):
             )
         ):
             raise UsageError(
-                "Playback changes require a configured DJ role or Manage Server."
+                "Only members with this server's DJ role, or with Manage Server, can change the music."
             )
 
     async def library_voice(ctx, action, name, *, shared=None):
         guild = ctx.guild
         voice = ctx.author.voice.channel if ctx.author.voice else None
         if not isinstance(voice, discord.VoiceChannel):
-            raise UsageError("Join Actualic’s voice channel first.")
+            raise UsageError("Join the voice channel Actualic is in, then try again.")
         if not validate_voice(guild, ctx.author, voice):
-            raise UsageError("Join Actualic’s active voice session first.")
+            raise UsageError("Join the voice channel Actualic is in, then try again.")
         client = await backend()
         user = ctx.author.id
         # Resolve all recordings before acquiring the voice lock.
@@ -534,7 +273,7 @@ def install(bot):
                 else saved.get("queues", {}).get(name, [])
             )
             if not rows:
-                raise UsageError("That playlist is empty or unavailable.")
+                raise UsageError("That playlist is empty, or it doesn't exist. `?library` lists yours.")
             from lavalink.errors import LavalinkError
 
             try:
@@ -549,15 +288,15 @@ def install(bot):
             skipped = len(rows) - len(tracks)
             if not tracks:
                 raise UsageError(
-                    "This library entry has no playable SoundCloud tracks. Your saved recordings were kept."
+                    "None of those tracks can be played from SoundCloud right now. They're still saved in your library."
                 )
         async with locks.setdefault(guild.id, asyncio.Lock()):
             member = guild.get_member(user)
             if member is None or not validate_voice(guild, member, voice):
-                raise UsageError("Join Actualic’s active voice session first.")
+                raise UsageError("Join the voice channel Actualic is in, then try again.")
             player = client.player_manager.get(guild.id)
             if not player:
-                raise UsageError("The player is unavailable.")
+                raise UsageError("Nothing is playing right now. Start a song with `?play`.")
             if action == "play":
                 require_dj(guild, member)
                 if len(player.queue) + len(tracks) > 100:
@@ -574,7 +313,7 @@ def install(bot):
             elif action == "favourite":
                 item = packed(player.current)
                 if not item:
-                    raise UsageError("No recordable track is playing.")
+                    raise UsageError("There's no song playing that can be saved. Play one first.")
                 await asyncio.to_thread(add_favourite, library_path, user, item)
                 reply = "Track saved to your favourites."
             else:
@@ -588,7 +327,7 @@ def install(bot):
                 items = [item for track in entries if (item := packed(track))]
                 if not items or len(items) != len(entries):
                     raise UsageError(
-                        "The current queue contains unavailable or unsaveable tracks."
+                        "Some songs in the queue can't be saved. Remove them, then try again."
                     )
                 await asyncio.to_thread(save_queue, library_path, user, name, items)
                 reply = f"Saved {len(items)} tracks to your private library."
@@ -610,7 +349,7 @@ def install(bot):
                 offered.update(panel.get("roles", []))
             if role.is_default() or role.id in offered:
                 raise UsageError(
-                    "Choose a dedicated DJ role outside self-service panels and level rewards."
+                    "Choose a different role for DJs. Members can get that one from a role panel or by levelling up."
                 )
         await asyncio.to_thread(
             bot.community.change, ctx.guild.id, music_dj_roles=[role.id] if role else []
@@ -620,17 +359,6 @@ def install(bot):
             if role
             else "Playback is available to members in the same voice channel."
         )
-
-    async def skip_track(player):
-        if player._next is not None:
-            raise UsageError("The track is starting. Try skipping again in a moment.")
-        previous = player.loop
-        if previous == 1:
-            player.set_loop(0)
-        try:
-            await player.skip()
-        finally:
-            player.set_loop(previous)
 
     def dashboard_controls(guild, actor):
         voice = actor.voice.channel if actor.voice else None
@@ -645,16 +373,16 @@ def install(bot):
     async def dashboard_playback(guild, actor, action, expected, index=None):
         async with locks.setdefault(guild.id, asyncio.Lock()):
             if bot.get_guild(guild.id) is not guild or guild.unavailable or guild.owner_id != actor.id:
-                raise UsageError("Server access changed.")
+                raise UsageError("You can't control the music in that server any more.")
             if bot.feature_state.data.get("maintenance") or not dashboard_controls(guild, actor):
-                raise UsageError("Join Actualic’s active voice channel to use playback controls.")
+                raise UsageError("Join the voice channel Actualic is in, then try again.")
             audio = vars(bot).get("audio")
             player = audio.player_manager.get(guild.id) if audio else None
             if not player or not player.is_connected:
-                raise UsageError("The player is unavailable.")
+                raise UsageError("Nothing is playing right now. Start a song with `?play`.")
             tracks = [track for track in player.queue if soundcloud_track(track)]
             if player_revision(player, tracks) != expected:
-                raise UsageError("Playback changed. Refresh and try again.")
+                raise UsageError("The song or queue changed while you were choosing. Refresh, then try again.")
             if action == "toggle":
                 await player.set_pause(not player.paused)
             elif action == "skip":
@@ -670,22 +398,11 @@ def install(bot):
                 else:
                     player.queue.pop(raw_index)
             else:
-                raise UsageError("Choose a valid playback action.")
+                raise UsageError("Choose one of the playback buttons.")
             signal_player(player)
 
     bot.dashboard_playback = dashboard_playback
     bot.dashboard_music_controls = dashboard_controls
-
-    async def set_audio_filter(player, preset):
-        from lavalink import Equalizer
-
-        if preset == "flat":
-            await player.remove_filter(Equalizer)
-        elif preset == "bass":
-            await player.set_filter(Equalizer([0.15, 0.12, 0.08] + [0.0] * 12))
-        else:
-            raise UsageError("Choose flat or bass.")
-        return f"SoundCloud audio preset set to {preset}."
 
     control_limits = commands.CooldownMapping.from_cooldown(
         5, 10, lambda i: (i.guild_id, i.user.id)
@@ -717,11 +434,11 @@ def install(bot):
                     if interaction.guild_id != guild.id or (
                         guard and guard.data.get("maintenance")
                     ):
-                        raise UsageError("Playback controls are unavailable here.")
+                        raise UsageError("These buttons don't work any more. Run `?nowplaying` for new ones.")
                     member = guild.get_member(interaction.user.id)
                     if member is None or not validate_voice(guild, member, voice):
                         raise UsageError(
-                            "Join Actualic’s voice channel to control playback."
+                            "Join the voice channel Actualic is in, then try again."
                         )
                     require_dj(guild, member)
                     if (
@@ -762,12 +479,12 @@ def install(bot):
         action = action.casefold()
         guild = ctx.guild
         if not bot.community.enabled(guild.id, "music"):
-            raise UsageError("Enable Music to use mixtapes.")
+            raise UsageError("Mixtapes use music, which is turned off in this server. An administrator can turn it on with `?modules music on`.")
         saved = await asyncio.to_thread(get_record, mixtapes, guild.id) or {}
         if action == "suggest":
             voice = ctx.author.voice.channel if ctx.author.voice else None
             if voice is None or not validate_voice(guild, ctx.author, voice):
-                raise UsageError("Join Actualic’s active voice channel first.")
+                raise UsageError("Join the voice channel Actualic is in, then try again.")
             participants = [member.id for member in voice.members if not member.bot][:30]
             results = await asyncio.gather(*(asyncio.to_thread(
                 get_record, RUNTIME / "passport.json", user) for user in participants))
@@ -807,7 +524,7 @@ def install(bot):
             player = client.player_manager.get(guild.id) if client else None
             track = packed(player.current) if player else None
             if track is None:
-                raise UsageError("There’s no recordable SoundCloud track playing.")
+                raise UsageError("There's no song playing that can be saved. Play one first.")
         def change(record):
             record = record or {"tracks": []}
             if action == "reset":
@@ -860,7 +577,7 @@ def install(bot):
             raise UsageError("Enter a song title. Add the artist if you know it.")
         guild = ctx.guild
         if not bot.community.enabled(guild.id, "music"):
-            raise UsageError("The music module is disabled.")
+            raise UsageError("Music is turned off in this server. An administrator can turn it on with `?modules music on`.")
         voice = ctx.author.voice.channel if ctx.author.voice else None
         if not isinstance(voice, discord.VoiceChannel):
             raise UsageError("Join a voice channel first.")
@@ -888,29 +605,6 @@ def install(bot):
         else:
             await run_music(ctx, action, query, guild, voice)
 
-    async def choose_recording(ctx, tracks, description="Choose an upload within 45 seconds. Check the uploader and version before playing."):
-        picker = TrackPicker(ctx.author.id, tracks)
-        prompt = await ctx.send(
-            embed=card(
-                "Choose a track",
-                description,
-                ctx=ctx,
-                colour=theme.MUSIC,
-            ),
-            view=picker,
-        )
-        try:
-            return None if await picker.wait() else picker.track
-        finally:
-            picker.stop()
-            try:
-                await prompt.edit(view=None)
-            except discord.HTTPException:
-                pass
-
-    class PlaybackStartError(ServiceError):
-        pass
-
     async def run_music(ctx, action, query, guild, voice, track=None):
         live_track = None
         async with locks.setdefault(guild.id, asyncio.Lock()):
@@ -918,7 +612,7 @@ def install(bot):
                 member = guild.get_member(ctx.author.id)
                 guard = getattr(bot, "feature_state", None)
                 if member is None or (guard and guard.data.get("maintenance")):
-                    raise UsageError("Playback is unavailable. Open a new search when music is available.")
+                    raise UsageError("Music isn't working right now. Search again in a minute.")
             else:
                 member = ctx.author
             vc = validate_voice(guild, member, voice)
@@ -968,7 +662,7 @@ def install(bot):
             if not vc:
                 perms = voice.permissions_for(guild.me)
                 if not perms.connect or not perms.speak:
-                    raise UsageError("Actualic needs Connect and Speak.")
+                    raise UsageError("Actualic can't join that voice channel. Ask staff to give it **Connect** and **Speak** there.")
             player = client.player_manager.create(guild.id)
             if not vc:
                 vc = await voice.connect(cls=Voice, self_deaf=True, self_mute=False)
@@ -994,16 +688,16 @@ def install(bot):
                             rejected = player._next
                             player._next = None
                             if rejected is not track:
-                                raise ServiceError("The audio server rejected the next queued track.") from None
+                                raise ServiceError("The next song in the queue wouldn't play.") from None
                             raise PlaybackStartError(
                                 "This recording could not be started. Try another upload."
                             ) from None
                         raise ServiceError(
-                            "The audio server rejected playback. Try again shortly."
+                            "That song wouldn't play. Try again, or choose another version."
                         ) from None
                     except (LavalinkError, aiohttp.ClientError, TimeoutError):
                         raise ServiceError(
-                            "SoundCloud playback could not be confirmed. Check the queue, then try another recording."
+                            "Actualic can't tell whether that song started. Check the queue, then try another version."
                         ) from None
                     message = (
                         "Starting track"
@@ -1027,7 +721,7 @@ def install(bot):
                     or len(query) > 3
                     or not 1 <= int(query) <= len(player.queue)
                 ):
-                    raise UsageError("Choose a queue position from the queue command.")
+                    raise UsageError("Choose a track number from `?queue`.")
                 removed = player.queue.pop(int(query) - 1)
                 message = f"Removed {removed.title[:130]} from the queue."
             elif action == "movequeue":
@@ -1046,7 +740,7 @@ def install(bot):
                     )
                     or (len(parts) == 2 and int(parts[-1]) >= 60)
                 ):
-                    raise UsageError("Enter seconds or minutes:seconds, such as 1:30.")
+                    raise UsageError("Type a time such as `1:30`, or a number of seconds.")
                 seconds = int(parts[-1]) + (
                     60 * int(parts[0]) if len(parts) == 2 else 0
                 )
@@ -1058,7 +752,7 @@ def install(bot):
                     or seconds * 1000 >= current.duration
                 ):
                     raise UsageError(
-                        "Pick a time within the current track. Live streams can’t be seeked."
+                        "Pick a time before the end of the song. You can't skip around in a live stream."
                     )
                 await player.seek(seconds * 1000)
                 message = f"Seeked to {seconds//60}:{seconds%60:02}."
@@ -1207,11 +901,6 @@ def install(bot):
 
     skip_votes = {}  # guild id -> (track, voter ids); a different track starts a fresh vote
 
-    def skip_card(heading, text, colour=theme.MUSIC):
-        from core import application_emojis as icons
-
-        return card(icons.prefix("music_skip", heading, limit=256), text, colour=colour)
-
     @bot.command(
         name="voteskip",
         aliases=["vs"],
@@ -1225,7 +914,7 @@ def install(bot):
             if not (ctx.author.id == guild.owner_id or ctx.author.guild_permissions.manage_guild):
                 raise commands.MissingPermissions(["manage_guild"])
             if not value.isascii() or not value.isdecimal() or not 25 <= int(value) <= 100:
-                raise UsageError("Choose a quorum from 25 to 100 percent.")
+                raise UsageError("Choose how many listeners have to agree, from 25 to 100 percent.")
             await asyncio.to_thread(bot.community.change, guild.id, music_vote_quorum=int(value))
             await ctx.send(embed=skip_card(
                 "Vote skip quorum set",
@@ -1236,7 +925,7 @@ def install(bot):
         if setting:
             raise UsageError(f"Use `{ctx.clean_prefix}voteskip`, or `{ctx.clean_prefix}voteskip quorum <25-100>`.")
         if not bot.community.enabled(guild.id, "music"):
-            raise UsageError("The music module is disabled.")
+            raise UsageError("Music is turned off in this server. An administrator can turn it on with `?modules music on`.")
         voice = ctx.author.voice.channel if ctx.author.voice else None
         if not isinstance(voice, discord.VoiceChannel):
             raise UsageError("Join Actualic's voice channel to vote.")

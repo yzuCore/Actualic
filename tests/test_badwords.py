@@ -1,3 +1,4 @@
+"""The blocked word filter."""
 import unittest
 from types import SimpleNamespace as NS
 
@@ -13,7 +14,7 @@ class BadWordTests(unittest.IsolatedAsyncioTestCase):
         self.assertLessEqual(len(panel.children), 25)
         self.assertIn("Disabled", panel.embed().description)
 
-    def test_priority_and_exemptions(self):
+    def test_priority_words_win_and_exempt_roles_and_channels_are_skipped(self):
         cfg = {
             "normal": {"words": ["violet"], "roles": [3]},
             "priority": {"words": ["violet"], "channels": [7], "substitutions": True},

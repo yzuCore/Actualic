@@ -16,7 +16,7 @@ DOMAIN = re.compile(
 def domain(value):
     value = value.rstrip(".").encode("idna").decode("ascii").lower()
     if not DOMAIN.fullmatch(value) or len(value) > 253:
-        raise ValueError("Enter an exact DNS hostname such as example.com.")
+        raise ValueError("Type a website address such as example.com, without https:// or anything after it.")
     return value
 
 

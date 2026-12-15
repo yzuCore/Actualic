@@ -14,13 +14,13 @@ from ecosystem.history import EVENT_KINDS, event_rows
 
 from ..parts import Box, Panel
 from ..style import DIM, FAINT, SPARK, TEXT, bar, plural, tint
-from .base import Room
+from .base import DatabaseRoom
 
 CORAL = "#ee8a63"
 LANES = {"moderation": "#ee8a63", "configuration": "#6aa9f0", "recovery": "#6fd39a", "availability": "#e8a547"}
 
 
-class Timeline(Room):
+class Timeline(DatabaseRoom):
     key = "timeline"
     title = "Timeline"
     accent = CORAL
@@ -69,15 +69,6 @@ class Timeline(Room):
         self.rows = event_rows(payload)
         self.live = False
         self.refilter(last=True)
-
-    def connect(self, sources):
-        super().connect(sources)
-        database = sources.database()
-        if database is None:
-            self.hint = "press s to point Studio at the bot's database"
-            self.announce()
-            return
-        self.run_worker(self.read_database(database), exclusive=True, group="events", exit_on_error=False)
 
     async def read_database(self, database):
         from ecosystem.studio.sources import bot_events

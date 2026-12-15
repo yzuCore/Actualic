@@ -12,6 +12,7 @@ from core.command_ui import card, safe
 from database.storage import _connection
 from lastfm.lastfm_client import LastFmError
 from lastfm.artwork import placeholder_artwork, trusted_artwork
+from lastfm.profile_cards import artist_art
 from lastfm.sync_checkpoints import (
     PAGE_SIZES, UNIT, SyncCheckpoints, lane_position, prepare_cursors, request_page,
 )
@@ -109,7 +110,7 @@ def reported_total(result):
 def parse_page(result, page, start, end, *, strict=False, size=PAGE_SIZE, names=None):
     data = result.get("recenttracks")
     if not isinstance(data, dict) or not isinstance(data.get("@attr"), dict):
-        raise LastFmError("Last.fm did not return public listening history.")
+        raise LastFmError("Last.fm didn't share your listening history. Check it isn't hidden in your Last.fm privacy settings.")
     try:
         attrs = data["@attr"]
         total = int(attrs["totalPages"])
@@ -158,7 +159,7 @@ def parse_page(result, page, start, end, *, strict=False, size=PAGE_SIZE, names=
             raise ValueError
     except (KeyError, ValueError, TypeError, AttributeError) as error:
         raise LastFmError(
-            "Last.fm returned invalid history pagination. The checkpoint was kept."
+            "Last.fm sent back broken history pages. Your progress so far is saved, so try again later."
         ) from error
     return counts, page < total, expected
 
@@ -231,7 +232,7 @@ class ListeningIndex:
                         (username, str(user)),
                     ).fetchone():
                         raise LastFmError(
-                            "This Last.fm account already participates through another Discord account."
+                            "That Last.fm account is already being used by another Discord account."
                         )
                     db.execute(
                         "INSERT OR IGNORE INTO fm_participants(member,username,generation) VALUES(?,?,?)",
@@ -252,11 +253,11 @@ class ListeningIndex:
 
     async def _sync(self, user, pages):
         if self.retry_until > time.time():
-            raise LastFmError("Listening sync is paused after a Last.fm rate limit.")
+            raise LastFmError("Last.fm asked Actualic to slow down, so your history update is paused for now. It carries on by itself.")
         record = self.service.users().get(str(user), {})
         state = await asyncio.to_thread(self.read_participant, user)
         if not record.get("authenticated") or not state:
-            raise LastFmError("Opt in with fmindex on before syncing.")
+            raise LastFmError("Turn on your listening history first with `?fmindex on`.")
         username = record["lastfm_username"]
         now = int(time.time()) - 1
         checkpoint = await asyncio.to_thread(
@@ -311,7 +312,7 @@ class ListeningIndex:
                     async with self.service.write_lock:
                         if self.service.users().get(str(user)) is not record:
                             raise LastFmError(
-                                "Your linked profile changed while syncing. Start a fresh sync."
+                                "You linked a different Last.fm account while this was running. Start it again."
                             )
                         resized = await asyncio.to_thread(
                             self.checkpoints.resize_lane, checkpoint, lane,
@@ -319,7 +320,7 @@ class ListeningIndex:
                         )
                     if resized is None:
                         raise LastFmError(
-                            "Last.fm returned invalid history pagination. The checkpoint was kept."
+                            "Last.fm sent back broken history pages. Your progress so far is saved, so try again later."
                         )
                     checkpoint = resized
                     if not usable:
@@ -327,7 +328,7 @@ class ListeningIndex:
                     size = reported
                 elif reported is not None and reported != size:
                     raise LastFmError(
-                        "Last.fm returned invalid history pagination. The checkpoint was kept."
+                        "Last.fm sent back broken history pages. Your progress so far is saved, so try again later."
                     )
                 counts, more, expected = parse_page(
                     result, number, start, end, strict=lane == "review", size=size, names=names
@@ -346,7 +347,7 @@ class ListeningIndex:
             async with self.service.write_lock:
                 if self.service.users().get(str(user)) is not record:
                     raise LastFmError(
-                        "Your linked profile changed while syncing. Start a fresh sync."
+                        "You linked a different Last.fm account while this was running. Start it again."
                     )
                 checkpoint, published = await asyncio.to_thread(
                     self.checkpoints.commit_page,
@@ -451,17 +452,18 @@ class ListeningIndex:
             latest = tracks[0]
             artist = text(latest.get("artist"))
             title = text(latest.get("album" if kind == "album" else "name"))
-            cover = next(
-                (
-                    text(item)
-                    for item in reversed(latest.get("image", []))
-                    if text(item)
-                ),
-                None,
-            )
+            if kind != "artist":  # this is the song's cover, so it says nothing about the artist
+                cover = next(
+                    (
+                        text(item)
+                        for item in reversed(latest.get("image", []))
+                        if text(item)
+                    ),
+                    None,
+                )
         if not artist or kind != "artist" and not title:
             raise LastFmError(
-                "Enter an artist, or use artist | title for tracks and albums."
+                "Type an artist, or `artist | title` for a track or album."
             )
         request = {"artist": artist, "autocorrect": 1}
         if kind != "artist":
@@ -485,7 +487,9 @@ class ListeningIndex:
         if not trusted_artwork(cover) or placeholder_artwork(cover):
             cover = None
         if not artist or not info.get("name"):
-            raise LastFmError("Last.fm could not resolve that artist, track or album.")
+            raise LastFmError("Last.fm doesn't know that artist, track or album. Check the spelling.")
+        if cover is None and kind == "artist":
+            cover, _ = await artist_art(self.service, artist, [])
         colour = await self.service.artwork_colours.get(cover)
         snapshot = await asyncio.to_thread(self.totals, artist, title, kind, submitted)
         async with self.service.write_lock:

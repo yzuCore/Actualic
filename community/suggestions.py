@@ -205,7 +205,7 @@ class Suggestions(commands.Cog):
     async def cast(self, interaction, value):
         guild = interaction.guild
         if guild is None or interaction.message is None:
-            return await interaction.response.send_message("This suggestion is unavailable.", ephemeral=True)
+            return await interaction.response.send_message("That suggestion no longer exists.", ephemeral=True)
         # Acknowledge first: on a busy board, votes queue for the lock and Discord allows 3 seconds.
         await interaction.response.defer()
         async with self.lock(guild.id):

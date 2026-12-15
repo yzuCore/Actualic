@@ -1,3 +1,4 @@
+"""Moving older JSON data into SQLite."""
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory

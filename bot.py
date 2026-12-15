@@ -19,6 +19,7 @@ from utilities.community_commands import CommunityCommands
 from utilities.service_commands import newyear, shazam
 from security.security_tools import show_security
 from utilities.utility_features import maintenance_notice, panel
+from core.clear_errors import problem_embed
 from core.command_input import (
     MemberOrRoleReference,
     MemberReference,
@@ -28,12 +29,9 @@ from core.command_input import (
 )
 from core.command_ui import (
     ActualicContext,
-    coded,
     UsageError,
     ProfileView,
-    HelpLayout,
     PagesView,
-    search_help_pages,
     card,
     field,
     safe,
@@ -41,6 +39,7 @@ from core.command_ui import (
     RestrictedView,
     send_embed_pages,
 )
+from core.help_ui import HelpLayout, search_help_pages
 from moderation.authorization import check_target, require_moderation_scope
 from moderation.commands import (
     CASE_LABELS,
@@ -69,7 +68,7 @@ from moderation.commands import (
     warn,
     warn_error,
 )
-from core.modules import Registry, add_feature_cog
+from core.modules import Registry
 from discord.ext import commands
 import re
 import aiohttp
@@ -158,27 +157,6 @@ class ActualicBot(commands.Bot):
         return await super().get_context(origin, cls=cls)
 
     async def setup_features(self, runtime=BASE_DIR, *, offline=False):
-        from security.ops_cog import StaffOperations
-
-        if self.get_cog("StaffOperations") is None:
-            self.staff_ops_unavailable = True
-            self.staff_ops = None
-            try:
-                from security.staff_commands import StaffCommands
-
-                implementation = StaffOperations(self, runtime)
-                await add_feature_cog(self, implementation, offline=offline)
-                try:
-                    await self.add_cog(StaffCommands(implementation))
-                except Exception:
-                    await self.remove_cog("StaffOperations")
-                    raise
-                self.staff_ops_unavailable = False
-            except OSError, RuntimeError, ValueError:
-                self.staff_ops = None
-                logging.getLogger(__name__).exception(
-                    "Optional staff operations could not start."
-                )
         if getattr(self, "module_registry", None) is None:
             self.module_registry = Registry.discover()
         await self.module_registry.setup_all(self, runtime, offline=offline)
@@ -363,9 +341,10 @@ async def on_command_error(ctx, error):
             return
         prefix = ctx.clean_prefix
         options = " · ".join(f"`{prefix}{match}`" for match in matches)
-        await ctx.send(
-            coded("001", f"Command not found. Did you mean {options}? Browse commands with `{prefix}help`.")
-        )
+        await ctx.send(embed=problem_embed(
+            "I don’t know that command", f"Did you mean {options}?\n-# See every command with `{prefix}help`.",
+            prefix=prefix, example=False,
+        ))
         return
     await send_command_error(ctx, error)
 
@@ -402,7 +381,7 @@ user_data = load_user_data()
 )
 @commands.cooldown(2, 60, commands.BucketType.user)
 async def setfm(ctx, lastfm_username):
-    from lastfm.lastfm_features import username_value
+    from lastfm.account_views import username_value
 
     try:
         await lastfm_features.login(ctx, expected=username_value(lastfm_username))
@@ -497,7 +476,7 @@ async def send_fm(ctx, *, fresh=False):
             return
     except aiohttp.ClientError, asyncio.TimeoutError, ValueError:
         raise UsageError(
-            "Last.fm is temporarily unavailable. Try again shortly."
+            "Last.fm isn't responding right now. Try again in a minute."
         ) from None
 
     async def track_details():
@@ -624,7 +603,7 @@ async def passportmusic(ctx, *, favourites: str = ""):
         return
     items = [item.strip() for item in value.split("|")]
     if len(items) > 2 or any(not item or len(item) > 100 for item in items):
-        raise UsageError("Enter a favourite artist and optionally an album, up to 100 characters each.")
+        raise UsageError("Type an artist, and an album if you like, with up to 100 characters each.")
     await asyncio.to_thread(
         update_record, BASE_DIR / "passport.json", ctx.author.id,
         lambda current: dict(current or {}, artist=items[0], album=items[1] if len(items) == 2 else ""),
@@ -884,7 +863,7 @@ bot.add_command(unban)
 async def updates(ctx):
     if bot.update_announcer is None:
         await ctx.send(
-            "Update announcements are unavailable. Ask the bot owner to check the update configuration."
+            "There are no update notes to show right now."
         )
         return
     await ctx.send(
@@ -954,7 +933,7 @@ bot.add_command(ms)
 @bot.command(name="wl", help="Manage the whitelist (add/remove users or roles).")
 @commands.has_permissions(administrator=True)
 async def whitelist(ctx, action: str, target: MemberOrRoleReference):
-    from security.security_features import exemption_command
+    from security.protection_rules import exemption_command
 
     await exemption_command(ctx, ctx.bot.protection, action, target)
 

@@ -1,3 +1,4 @@
+"""Importing and exporting blocked word lists."""
 from copy import deepcopy
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import AsyncMock
@@ -8,6 +9,7 @@ import discord
 from core.command_ui import UsageError
 from security.badwords import FilterPanel, normalise
 from security.word_import import ImportWords, apply_words, parse_words, word_file
+import unittest
 
 
 class WordImportTests(IsolatedAsyncioTestCase):
@@ -27,7 +29,7 @@ class WordImportTests(IsolatedAsyncioTestCase):
         with self.assertRaises(UsageError):
             apply_words(cfg, result, expected, replace=False)
 
-    def test_export_round_trip(self):
+    def test_exported_words_import_back_unchanged(self):
         file = word_file(
             {"normal": {"words": ["yes/no"]}, "priority": {"words": ["cool"]}}
         )
@@ -62,3 +64,15 @@ class ImportFormTimeoutTests(IsolatedAsyncioTestCase):
         from security.word_import import ImportWords
 
         self.assertGreaterEqual(ImportWords(panel=None).timeout, 600)
+
+
+class WordFileFormatTests(unittest.IsolatedAsyncioTestCase):
+    def test_escape_round_trip_and_legacy_continuation(self):
+        slash = chr(92)
+        phrases = ["a/b", slash + "/", "abc" + slash, "a" + slash * 2 + "b"]
+        file = word_file({"normal": {"words": phrases}})
+        self.addCleanup(file.close)
+        result = parse_words(file.fp.read().decode(), normalise)
+        self.assertEqual(result.words["normal"], phrases)
+        result = parse_words("normal: hello" + slash + "\npriority: cool", normalise)
+        self.assertEqual(result.words, {"normal": ["hello"], "priority": ["cool"]})

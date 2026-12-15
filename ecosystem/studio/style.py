@@ -3,8 +3,19 @@
 from rich.text import Text
 from textual.theme import Theme
 
-from management.control_centre.app import AMBER_HEX, BG, DIM, FAINT, LINE, LINE_HI, PANEL, PURPLE, RED, TEXT
-from management.control_centre.app import mood_colour
+from management.control_centre.widgets import (
+    AMBER_HEX,
+    BG,
+    DIM,
+    FAINT,
+    LINE,
+    LINE_HI,
+    PANEL,
+    PURPLE,
+    RED,
+    TEXT,
+)
+from management.control_centre.widgets import mood_colour
 from management.control_centre.status import Mood
 
 GREEN = mood_colour(Mood.ONLINE)

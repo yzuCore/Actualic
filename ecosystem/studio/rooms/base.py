@@ -69,3 +69,19 @@ class Room(Vertical):
     def load_path(self, path):
         """Open a file that isn't JSON (Archive databases). Return False to fall back to JSON."""
         return False
+
+
+class DatabaseRoom(Room):
+    """A room that can show data from the bot's database, read in the background."""
+
+    def connect(self, sources):
+        super().connect(sources)
+        database = sources.database()
+        if database is None:
+            self.hint = "press s to point Studio at the bot's database"
+            self.announce()
+            return
+        self.run_worker(self.read_database(database), exclusive=True, group=f"{self.key}-database", exit_on_error=False)
+
+    async def read_database(self, database):
+        raise NotImplementedError

@@ -71,7 +71,7 @@ class Honeypot:
             return
         if action == "off":
             if record:
-                self.settings.put(guild.id, {**record, "armed": False})
+                await asyncio.to_thread(self.settings.put, guild.id, {**record, "armed": False})
                 if channel and record.get("armed"):
                     try:
                         warning = await channel.fetch_message(record["warning"])
@@ -112,22 +112,22 @@ class Honeypot:
                 topic=WARNING,
                 reason=f"Honeypot setup by {ctx.author.id}",
             )
-            self.settings.put(guild.id, {"channel": channel.id, "armed": False})
+            await asyncio.to_thread(self.settings.put, guild.id, {"channel": channel.id, "armed": False})
         perms = channel.permissions_for(guild.me)
         if not (
             perms.view_channel and perms.send_messages and perms.read_message_history
         ):
             await ctx.send(
-                "Grant Actualic View Channel, Send Messages and Read Message History in the honeypot, then retry."
+                "Give Actualic **View Channel**, **Send Messages** and **Read Message History** in the honeypot, then try again."
             )
             return
         text = warning_text(record)
         if channel.topic != text:
             await channel.edit(topic=text)
         warning = await channel.send(text)
-        self.settings.put(
-            guild.id, {**{k: record[k] for k in ("action", "seconds") if k in record},
-                       "armed": True, "channel": channel.id, "warning": warning.id}
+        await asyncio.to_thread(
+            self.settings.put, guild.id, {**{k: record[k] for k in ("action", "seconds") if k in record},
+                                          "armed": True, "channel": channel.id, "warning": warning.id}
         )
         await ctx.send(
             f"Armed in {channel.mention}. Disable from another channel with `{ctx.clean_prefix}honeypot off`."
@@ -160,7 +160,7 @@ class Honeypot:
             except discord.HTTPException:
                 await ctx.send("Couldn't update the channel warning, so the action wasn't changed.")
                 return
-        self.settings.put(ctx.guild.id, updated)
+        await asyncio.to_thread(self.settings.put, ctx.guild.id, updated)
         missing = missing_permission(ctx.guild, action)
         await ctx.send(f"Honeypot action set to **{LABELS[action]}**."
                        + (f" Actualic needs **{missing}** to do this." if missing else ""))
@@ -173,7 +173,7 @@ class Honeypot:
                 await guild.unban(user, reason="Actualic honeypot softban complete")
         except discord.NotFound:
             pass
-        self.pending.remove(key)
+        await asyncio.to_thread(self.pending.remove, key)
 
     async def report_failure(self, guild, user_id):
         log.warning(
@@ -257,7 +257,11 @@ class Honeypot:
                 )
                 return True
             record = {"guild": guild.id, "user": user_id, "reason": reason}
-            self.pending.put(key, record)
+            await asyncio.to_thread(self.pending.put, key, record)
+            if self.settings.data.get(str(guild.id)) != config:
+                # An administrator changed or disarmed the honeypot while the record was saving.
+                await asyncio.to_thread(self.pending.remove, key)
+                return True
             await guild.ban(member, reason=reason, delete_message_seconds=300)
             await self.finish(guild, key, record)
             await self.bot.protection.alert(
@@ -292,7 +296,7 @@ def install_honeypot(bot, root):
     @commands.has_guild_permissions(administrator=True)
     async def honeypot(ctx, action: str = "setup", choice: str = "", duration: str = "1d"):
         if ctx.guild.id in trap.setup_busy:
-            await ctx.send("Honeypot configuration is already in progress.")
+            await ctx.send("Someone is already setting up the honeypot. Give it a moment.")
             return
         trap.setup_busy.add(ctx.guild.id)
         try:

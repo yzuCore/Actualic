@@ -64,7 +64,7 @@ TEMPLATES = {
 }
 FIELDS = {
     "scam": {"enabled", "mode", "trusted", "channel", "punish", "punish_seconds"},
-    "verification": {"enabled", "min_days", "role", "channel", "gates", "method", "review", "extra", "lobby"},
+    "verification": {"enabled", "min_days", "role", "channel", "gates", "method", "review", "extra", "lobby", "panel", "posted"},
     "staff": {"enabled", "infraction_days"},
     "appeals": {"enabled", "channel"},
     "incidents": {"enabled"},
@@ -98,7 +98,7 @@ def access(guild, member, scope, settings):
 
 def require(guild, member, scope, settings):
     if not access(guild, member, scope, settings):
-        raise UsageError("You lack the required staff permission for this server.")
+        raise UsageError("Your role doesn't have staff access for that here. Ask an administrator.")
 
 
 def integer(value, low, high):
@@ -110,7 +110,7 @@ def integer(value, low, high):
     ):
         value = int(value)
     if type(value) is not int or not low <= value <= high:
-        raise ValueError(f"Enter a whole number from {low} to {high}.")
+        raise ValueError(f"Choose a whole number from {low} to {high}.")
     return value
 
 
@@ -156,13 +156,13 @@ def rule_position(rules, reference):
         index for index, rule in enumerate(rules) if automation_rule_id(rule) == value
     ]
     if len(positions) != 1:
-        raise ValueError("Choose an unambiguous rule ID from automation list.")
+        raise ValueError("Choose a rule's ID or number from `?automation list`.")
     return positions[0]
 
 
 def aliases(values):
     if not isinstance(values, list) or len(values) > 12:
-        raise ValueError("Provide up to 12 automation rules.")
+        raise ValueError("You can have up to 12 automatic replies. Remove one first.")
     result = []
     names = set()
     ids = set()
@@ -178,7 +178,7 @@ def aliases(values):
             "cooldown",
             "template",
         }:
-            raise ValueError("Invalid automation rule fields.")
+            raise ValueError("Part of that automatic reply isn't right. Run `?automation` to set it up step by step.")
         if "template" in rule:
             if (
                 not isinstance(rule["template"], str)
@@ -204,7 +204,7 @@ def aliases(values):
             or not re.fullmatch(r"[a-z][a-z0-9_-]{0,23}", match)
             or match in names
         ):
-            raise ValueError("Each custom command needs its own lowercase name.")
+            raise ValueError("Choose a lowercase name that isn't already used by another custom command.")
         if trigger == "command":
             names.add(match)
         if trigger == "keyword":
@@ -216,7 +216,7 @@ def aliases(values):
             or trigger == "join"
             and action == "reply"
         ):
-            raise ValueError("Choose a destination for send, alert or join.")
+            raise ValueError("Choose a channel for `send`, `alert` or `join`.")
         result.append(
             dict(
                 trigger=trigger,
@@ -232,7 +232,7 @@ def aliases(values):
         if key is not None and (
             not isinstance(key, str) or not re.fullmatch(r"[a-f0-9]{12}", key)
         ):
-            raise ValueError("Invalid automation rule ID.")
+            raise ValueError("That isn't one of the rule IDs. `?automation list` shows them.")
         if key is None:
             key = automation_rule_id(result[-1])
             while key in ids:
@@ -253,7 +253,7 @@ def normalize(section, patch):
         or not patch
         or set(patch) - FIELDS[section]
     ):
-        raise ValueError("Unknown module or configuration field.")
+        raise ValueError("There's no staff setting with that name. Run `?ops` on its own to see them.")
     out = {}
     for key, value in patch.items():
         match key:
@@ -286,11 +286,20 @@ def normalize(section, patch):
                     or len(value) > 100
                     or any(not isinstance(v, str) for v in value)
                 ):
-                    raise ValueError("Provide up to 100 hostname strings.")
+                    raise ValueError("You can trust up to 100 websites. Remove one first.")
                 value = sorted(set(map(domain, value)))
+            case "panel":
+                from security.verify_message import clean
+
+                value = clean(value)
+            case "posted":
+                if value is not None:
+                    if not isinstance(value, dict) or set(value) != {"channel", "message"}:
+                        raise ValueError("Post the verify message again.")
+                    value = {name: str(snowflake(item)) for name, item in value.items()}
             case "method":
                 if value not in ("command", "web"):
-                    raise ValueError("Choose command or web.")
+                    raise ValueError("Choose `website` or `command`.")
             case "review":
                 from security.web_verification import RULES
 
@@ -299,7 +308,7 @@ def normalize(section, patch):
                 value = [rule for rule in RULES if rule in value]
             case "gates":
                 if not isinstance(value, list) or len(value) > 100:
-                    raise ValueError("Choose up to 100 verification gate channels.")
+                    raise ValueError("Choose up to 100 channels for verified members.")
                 value = sorted({str(snowflake(channel)) for channel in value})
             case "rules":
                 value = aliases(value)
@@ -308,12 +317,12 @@ def normalize(section, patch):
                         rule["channel"] = str(rule["channel"])
             case "grants":
                 if not isinstance(value, dict) or len(value) > 50:
-                    raise ValueError("Provide up to 50 role grants.")
+                    raise ValueError("Up to 50 roles can have staff access. Remove one first.")
                 for scopes in value.values():
                     if not isinstance(scopes, list) or any(
                         not isinstance(v, str) or v not in SCOPES for v in scopes
                     ):
-                        raise ValueError("Unknown delegated scope.")
+                        raise ValueError("That isn't one of the staff permissions. `?staff scopes` lists them.")
                 value = {
                     str(snowflake(role)): sorted(set(scopes))
                     for role, scopes in value.items()

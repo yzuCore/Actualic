@@ -162,6 +162,13 @@ def stats():
             stats = info.get("metrics", {}).get(name, {})
             if stats:
                 rows[label] = f"{stats['p95_ms']} ms · {stats['samples']} samples"
+        delay = info.get("metrics", {}).get("loop_delay", {})
+        if delay:
+            rows["Event loop delay"] = f"{delay['p95_ms']} ms p95 · {delay['max_ms']} ms longest"
+        memory = info.get("metrics", {}).get("memory", {})
+        if memory:
+            first, peak = (memory[key] / 1048576 for key in ("first", "peak"))
+            rows["Memory since start"] = f"{first:.1f} MiB at start · {peak:.1f} MiB highest"
         for key, label in (
             ("antinuke", "Anti-nuke"),
             ("automod", "Automod"),

@@ -57,7 +57,7 @@ def install_nickname(bot, root):
             if (
                 staff.id != target.id and blocked_target(guild, staff, target)
             ):
-                raise UsageError("That member is outside your nickname moderation hierarchy.")
+                raise UsageError("That member's role is as high as yours or higher, so you can't change their nickname.")
             return target
 
         try:

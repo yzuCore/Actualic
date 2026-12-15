@@ -1,3 +1,4 @@
+"""Tickets with more than one type."""
 import tempfile
 import unittest
 from pathlib import Path
@@ -14,7 +15,7 @@ from tests.support import Guild
 
 
 class TicketTypeHelperTests(unittest.TestCase):
-    def test_slug_and_parsing(self):
+    def test_ticket_type_lists_are_parsed_and_bad_lists_refused(self):
         self.assertEqual(panels.ticket_slug("Bug report!"), "bug-report")
         self.assertEqual(panels.ticket_slug("💬"), "ticket")
         self.assertEqual(panels.ticket_slug(None), "ticket")
@@ -63,11 +64,11 @@ class TicketTypeTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_ticket_creation_refusal_replaces_the_private_thinking_reply(self):
         view = panels.Panel(self.svc, "ticket", types=["Support", "Bug report"])
-        for error, status, code, expected in (
-            (discord.Forbidden, 403, "ACT-003", "Manage Channels"),
-            (discord.HTTPException, 500, "ACT-008", "Discord"),
+        for error, status, expected in (
+            (discord.Forbidden, 403, "Manage Channels"),
+            (discord.HTTPException, 500, "Try again in a moment"),
         ):
-            with self.subTest(code=code):
+            with self.subTest(status=status):
                 self.guild.create_text_channel.side_effect = error(NS(status=status, reason=""), "refused")
                 click = self.interaction()
                 click.edit_original_response = AsyncMock()
@@ -75,18 +76,18 @@ class TicketTypeTests(unittest.IsolatedAsyncioTestCase):
                 click.response.defer.assert_awaited_once_with(ephemeral=True, thinking=True)
                 click.edit_original_response.assert_awaited_once()
                 reply = click.edit_original_response.await_args.kwargs["content"]
-                self.assertIn(code, reply)
+                self.assertNotIn("ACT-", reply)
                 self.assertIn(expected, reply)
                 click.followup.send.assert_not_awaited()
                 self.assertFalse(self.svc.config(self.guild.id).get("tickets"))
 
     async def test_ticket_creation_refusal_replaces_the_private_thinking_reply(self):
         view = panels.Panel(self.svc, "ticket", types=["Support", "Bug report"])
-        for error, status, code, expected in (
-            (discord.Forbidden, 403, "ACT-003", "Manage Channels"),
-            (discord.HTTPException, 500, "ACT-008", "Discord"),
+        for error, status, expected in (
+            (discord.Forbidden, 403, "Manage Channels"),
+            (discord.HTTPException, 500, "Try again in a moment"),
         ):
-            with self.subTest(code=code):
+            with self.subTest(status=status):
                 self.guild.create_text_channel.side_effect = error(NS(status=status, reason=""), "refused")
                 click = self.interaction()
                 click.edit_original_response = AsyncMock()
@@ -94,7 +95,7 @@ class TicketTypeTests(unittest.IsolatedAsyncioTestCase):
                 click.response.defer.assert_awaited_once_with(ephemeral=True, thinking=True)
                 click.edit_original_response.assert_awaited_once()
                 reply = click.edit_original_response.await_args.kwargs["content"]
-                self.assertIn(code, reply)
+                self.assertNotIn("ACT-", reply)
                 self.assertIn(expected, reply)
                 click.followup.send.assert_not_awaited()
                 self.assertFalse(self.svc.config(self.guild.id).get("tickets"))

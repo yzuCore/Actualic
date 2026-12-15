@@ -138,3 +138,32 @@ def events(days=30, end=date(2026, 12, 14), seed=3):
             if count:
                 rows.append({"date": day, "kind": kind, "count": count})
     return rows
+
+
+def museum():
+    """Three made-up old versions, read by the same code as real ones."""
+    from io import BytesIO
+    import zipfile
+
+    from ecosystem.museum import ZipShelf, collect
+
+    def command(name, *rest):
+        return f'@bot.command(name="{name}")\nasync def {name}(ctx):\n    await ctx.send("{name}")\n' + "\n".join(rest)
+
+    def packed(day, files):
+        stream = BytesIO()
+        with zipfile.ZipFile(stream, "w") as archive:
+            for name, text in files.items():
+                archive.writestr(zipfile.ZipInfo(name, (*day, 12, 0, 0)), text)
+        return ZipShelf(stream.getvalue)
+
+    first = command("ping") + "\n" + command("fm")
+    places = [
+        ("first-bot.zip", packed((2025, 2, 4), {"corgi.py": first}), None),
+        ("summer.zip", packed((2026, 6, 20), {
+            "bot.py": first + "\n" + command("ban"), "lastfm.py": command("wk"), ".env": "EXAMPLE=1"}), "2026.06.20.1"),
+        ("winter.zip", packed((2026, 12, 14), {
+            "bot.py": command("ping") + "\n" + command("ban"), "lastfm/listening.py": command("fm") + "\n" + command("wk"),
+            "community/giveaways.py": command("giveaway"), "runtime/actualic.sqlite3": "sample"}), "2026.12.14.1"),
+    ]
+    return collect(places)[0]

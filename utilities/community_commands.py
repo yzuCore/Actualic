@@ -49,7 +49,7 @@ async def public_json(url, *, params=None):
 
 async def send_passage(ctx, title, text, translation, source):
     if not isinstance(title, str) or not isinstance(text, str) or not text.strip():
-        raise BriefUsageError("No passage was returned. Check the reference and try again.")
+        raise BriefUsageError("Nothing was found for that. Check the book, chapter and verse.")
     if len(text) > 3500:
         raise BriefUsageError("That passage is too long for one card. Try fewer verses.")
     embed = card(safe(title, 200), safe(text.strip(), 4000), ctx=ctx)
@@ -264,11 +264,11 @@ class CommunityCommands(commands.Cog, name="Community"):
         except aiohttp.ClientResponseError as error:
             if error.status == 404:
                 raise BriefUsageError("Couldn’t find that Bible passage.") from None
-            raise BriefUsageError("The Bible lookup service is unavailable.") from None
+            raise BriefUsageError("Bible lookup isn't working right now. Try again in a minute.") from None
         except (aiohttp.ClientError, TimeoutError, ValueError):
-            raise BriefUsageError("The Bible lookup service is unavailable.") from None
+            raise BriefUsageError("Bible lookup isn't working right now. Try again in a minute.") from None
         if not isinstance(data, dict) or data.get("translation_id") != "web":
-            raise BriefUsageError("The Bible lookup service did not return the requested translation.")
+            raise BriefUsageError("That passage isn't available in this translation. Try another one.")
         await send_passage(ctx, data.get("reference"), data.get("text"),
                            "World English Bible (WEB) · Public domain", "https://ebible.org/eng-web/")
 
@@ -288,9 +288,9 @@ class CommunityCommands(commands.Cog, name="Community"):
         except aiohttp.ClientResponseError as error:
             if error.status == 404:
                 raise BriefUsageError("Couldn’t find that Quran verse.") from None
-            raise BriefUsageError("The Quran lookup service is unavailable.") from None
+            raise BriefUsageError("Quran lookup isn't working right now. Try again in a minute.") from None
         except (aiohttp.ClientError, TimeoutError, ValueError, KeyError, TypeError):
-            raise BriefUsageError("The Quran lookup service is unavailable.") from None
+            raise BriefUsageError("Quran lookup isn't working right now. Try again in a minute.") from None
         await send_passage(ctx, f"Quran {reference}", verse.get("text"),
                            "Marmaduke Pickthall · The Meaning of the Glorious Koran",
                            f"https://api.alquran.cloud/v1/ayah/{reference}/en.pickthall")
@@ -339,9 +339,9 @@ class CommunityCommands(commands.Cog, name="Community"):
         try:
             rolls, limit = map(int, dice.lower().split("d"))
         except ValueError:
-            raise BriefUsageError(f"Write dice as NdN, for example `{ctx.clean_prefix}roll 2d6`.") from None
+            raise BriefUsageError(f"Write how many dice, then `d`, then how many sides each has. Two six-sided dice are `{ctx.clean_prefix}roll 2d6`.") from None
         if not 1 <= rolls <= 100 or not 1 <= limit <= 1000000:
-            raise BriefUsageError("Use 1–100 dice with 1–1,000,000 sides.")
+            raise BriefUsageError("Roll 1 to 100 dice, with up to 1,000,000 sides each.")
         results = [random.randint(1, limit) for _ in range(rolls)]
         classic = card("Dice roll", f"**{rolls}d{limit}**")
         field(classic, "Results", ", ".join(map(str, results)), inline=False)

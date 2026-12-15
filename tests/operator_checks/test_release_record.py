@@ -1,3 +1,4 @@
+"""Recording a finished production release."""
 import io
 import json
 import subprocess

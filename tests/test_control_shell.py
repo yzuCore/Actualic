@@ -137,7 +137,7 @@ class ShellTests(unittest.TestCase):
         quiet.execute("errors")
         self.assertIn("No warnings or errors", out.getvalue())
 
-    def test_target_selection(self):
+    def test_commands_run_on_the_chosen_bot_and_refuse_unknown_ones(self):
         shell, bots, out = plain_shell(interactive=False)
         shell.execute("use dev")
         shell.execute("start")
@@ -215,7 +215,7 @@ class ShellTests(unittest.TestCase):
         self.assertIn("Commits timed out.", out.getvalue())
         self.assertIn("production ONLINE", out.getvalue())
 
-    def test_completion(self):
+    def test_tab_completion_suggests_commands_and_bots(self):
         shell, _, _ = plain_shell()
         self.assertEqual(shell.complete("res"), ["restart"])
         self.assertIn("maintenance on", shell.complete("maintenance o"))
@@ -223,7 +223,7 @@ class ShellTests(unittest.TestCase):
         self.assertIn("record start", shell.complete("record st"))
         self.assertEqual(shell.complete("zzz x"), [])
 
-    def test_split_commands(self):
+    def test_semicolons_separate_commands_except_inside_quotes(self):
         from management.control_centre.shell import split_commands
 
         self.assertEqual(split_commands("status; logs 5 ;; notes"), ["status", "logs 5", "notes"])

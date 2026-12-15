@@ -1,3 +1,4 @@
+"""The owner's limited diagnostic queries."""
 import unittest
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, Mock, patch
@@ -53,14 +54,14 @@ class DiagnosticTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("True", await self.run_query("gateway.ready"))
         with self.assertLogs("actualic.diagnostics", level="WARNING") as audit:
             self.assertIn(
-                "unavailable", await self.run_query("__import__('private_secret')")
+                "isn't one of the checks", await self.run_query("__import__('private_secret')")
             )
         self.assertNotIn("private_secret", str(audit.output))
         self.assertIn("Wait", await self.run_query("gateway.ready"))
         self.assertIn("disabled", await self.run_query("off"))
         self.bot.is_ready.assert_called_once()
 
-    async def test_timeout_is_handled(self):
+    async def test_slow_diagnostic_query_reports_a_timeout(self):
         await self.run_query("enable")
 
         async def timeout(future, **kwargs):

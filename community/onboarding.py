@@ -16,7 +16,7 @@ from discord.ext import commands
 from core import theme
 from core.application_emojis import icon
 from core.command_input import is_server_owner
-from core.command_ui import OwnedView, UsageError, card, coded, field
+from core.command_ui import OwnedView, UsageError, card, field
 
 log = logging.getLogger(__name__)
 
@@ -326,7 +326,7 @@ class AutoSetupView(OwnedView):
     @discord.ui.button(label="Apply setup", style=discord.ButtonStyle.success)
     async def apply(self, interaction, button):
         if self.busy:
-            await interaction.response.send_message(coded("005", "Setup is already being saved."), ephemeral=True)
+            await interaction.response.send_message("Setup is already being saved.", ephemeral=True)
             return
         self.busy = True
         await interaction.response.defer()
@@ -337,12 +337,12 @@ class AutoSetupView(OwnedView):
                 raise UsageError("Only the server owner can run automatic setup.")
             done = await apply_plan(self.ctx.bot, guild, actor, self.steps)
         except (UsageError, commands.CommandError) as error:
-            await interaction.followup.send(coded("006", str(error)), ephemeral=True)
+            await interaction.followup.send(str(error), ephemeral=True)
             self.busy = False
             return
         except discord.HTTPException:
             await interaction.followup.send(
-                coded("006", "Discord refused part of the setup. Check Actualic's permissions and try again."),
+                "Discord refused part of the setup. Check Actualic's permissions and try again.",
                 ephemeral=True)
             self.busy = False
             return
@@ -390,7 +390,7 @@ async def open_autosetup(interaction):
     try:
         owner_check(interaction.guild, interaction.user)
     except UsageError as error:
-        await interaction.response.send_message(coded("004", str(error)), ephemeral=True)
+        await interaction.response.send_message(str(error), ephemeral=True)
         return
     ctx = InteractionContext(interaction)
     steps = plan(interaction.client, interaction.guild)

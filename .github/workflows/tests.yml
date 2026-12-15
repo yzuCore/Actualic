@@ -59,4 +59,36 @@ jobs:
       - name: Install console dependencies
         run: python -m pip install -r config/requirements.txt -r config/requirements-console.txt
       - name: Run control centre tests
-        run: python -B -m unittest tests.test_control_centre tests.test_control_shell tests.test_eye_themes tests.operator_checks.test_replay tests.test_ecosystem_terminal tests.test_ecosystem_native
+        run: python -B -m unittest tests.test_control_centre tests.test_control_shell tests.test_eye_themes tests.operator_checks.test_replay tests.test_ecosystem_terminal tests.test_ecosystem_native tests.test_ecosystem_studio tests.test_ecosystem_studio_live
+
+  coverage:
+    # The regression job leaves the console packages out on purpose, so it skips the tests that need them.
+    # This job installs everything, runs every test and shows how much of the code they reach.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - name: Install every dependency
+        run: python -m pip install -r config/requirements.txt -r config/requirements-music.txt -r config/requirements-console.txt coverage==7.18.0
+      - name: Check the dependencies work together
+        run: python -m pip check
+      - name: Run every test with coverage
+        run: |
+          mkdir -p runtime/coverage
+          python -B -m coverage run -m unittest discover -s tests -t .
+      - name: Show the coverage report
+        if: ${{ !cancelled() }}
+        run: |
+          {
+            echo "## Test coverage"
+            echo "The least tested files come first."
+            echo
+            python -m coverage report --format=markdown --fail-under=0
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Stop coverage from falling
+        run: python -m coverage report --format=total

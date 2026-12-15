@@ -182,7 +182,7 @@ class Dashboard(DashboardAuth):
             return await dashboard_tools(self.bot, req, guild, uid, ops)
         if not write:
             config = self.bot.community.config(guild.id)
-            from community.levels import activity_summary
+            from community.activity_insights import activity_summary
 
             history, activity = await asyncio.gather(
                 asyncio.to_thread(cases.read, RUNTIME, guild.id, limit=50),

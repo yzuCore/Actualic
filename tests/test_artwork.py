@@ -5,6 +5,8 @@ from unittest.mock import AsyncMock, Mock, patch
 
 from PIL import Image
 from lastfm.artwork import ArtworkColours, MAX_BYTES, dominant_colour, trusted_artwork
+import asyncio
+from lastfm.artwork import cover_variants
 
 
 def png(colour, size=(20, 20)):
@@ -78,3 +80,74 @@ class ArtworkTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(await colours.get(url))
             self.assertIsNone(await colours.get(url))
         session.get.assert_called_once_with(url, allow_redirects=False)
+
+
+class CoverResolutionTests(unittest.IsolatedAsyncioTestCase):
+    async def test_artwork_uses_measured_resolution_and_rejects_corrupt_original(self):
+        source = "https://lastfm.freetls.fastly.net/i/u/300x300/" + "a" * 32 + ".png"
+        original, larger = cover_variants(source)
+        data = {original: b"corrupt", larger: png((0, 0, 0, 255), (770, 770)),
+                source: png((0, 0, 0, 255), (300, 300))}
+        with patch("lastfm.artwork.download_artwork", AsyncMock(side_effect=data.get)) as download:
+            artwork = ArtworkColours()
+            self.assertEqual(await artwork.best([source]), (larger, 770))
+            self.assertEqual(await artwork.best([source]), (larger, 770))
+            self.assertEqual(download.await_count, 3)
+        self.assertEqual(cover_variants(source + "?url=other"), ())
+
+    async def test_simultaneous_size_palette_and_bytes_share_one_decode(self):
+        import lastfm.artwork as artwork_module
+
+        url = "https://lastfm.freetls.fastly.net/i/u/cover.png"
+        data = png((15, 30, 45, 255), (32, 32))
+        with patch.object(artwork_module, "download_artwork", AsyncMock(return_value=data)) as fetch, \
+             patch.object(artwork_module, "inspect_artwork", wraps=artwork_module.inspect_artwork) as decode:
+            artwork = ArtworkColours()
+            self.assertEqual(await asyncio.gather(artwork.download(url), artwork.resolution(url), artwork.get(url)),
+                             [data, 32, 0x0F1E2D])
+        self.assertEqual(fetch.await_count, 1)
+        self.assertEqual(decode.call_count, 1)
+
+    async def test_best_returns_available_cover_when_another_candidate_stalls(self):
+        artwork = ArtworkColours()
+        host = "https://lastfm.freetls.fastly.net/i/u/"
+
+        async def size(url):
+            if url.endswith("slow.png"):
+                await asyncio.Event().wait()
+            return 300
+
+        with patch.object(artwork, "resolution", side_effect=size):
+            self.assertEqual(await artwork.best([host + "slow.png", host + "good.png"], timeout=0.02),
+                             (host + "good.png", 300))
+
+    async def test_collages_and_colour_extraction_share_download_budget(self):
+        artwork = ArtworkColours()
+        url = "https://lastfm-img.freetls.fastly.net/i/u/300x300/example.png"
+        started = asyncio.Event()
+        release = asyncio.Event()
+        calls = 0
+
+        async def download(_):
+            nonlocal calls
+            calls += 1
+            if calls == 4:
+                started.set()
+            await release.wait()
+            return None
+
+        with patch("lastfm.artwork.download_artwork", side_effect=download):
+            tasks = [asyncio.create_task(artwork.get(url))]
+            tasks += [
+                asyncio.create_task(artwork.download(url + f"?image={n}"))
+                for n in range(7)
+            ]
+            try:
+                await asyncio.wait_for(started.wait(), timeout=2)
+                await asyncio.sleep(0)
+                self.assertEqual(calls, 4)
+            finally:
+                release.set()
+                await asyncio.gather(*tasks)
+            await artwork.download(url)
+        self.assertEqual(calls, 8)

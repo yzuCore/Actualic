@@ -1,3 +1,4 @@
+"""Encrypted chat backups, their commands and their dashboard page."""
 import asyncio
 import os
 import tempfile
@@ -240,7 +241,7 @@ class CogTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_without_an_encryption_key_backup_stays_off(self):
         self.cog.cipher = None
-        with self.assertRaisesRegex(UsageError, "encryption key"):
+        with self.assertRaisesRegex(UsageError, "isn't set up"):
             await self.cog.turn_on.callback(self.cog, self.ctx(), self.channel)
         self.channel.send.assert_not_awaited()
 

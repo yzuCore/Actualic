@@ -1,8 +1,7 @@
 """Feature modules: each feature describes itself once.
 
 The bot loads modules from this description, and help, the website's command list, the release
-manifest and profile deletion read it, so a new feature is registered in one place. Features that
-haven't moved to a module yet keep their existing registration in bot.py.
+manifest and profile deletion read it, so every feature is registered in one place.
 """
 
 from __future__ import annotations
@@ -16,7 +15,7 @@ import re
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Callable
+from typing import TYPE_CHECKING, Awaitable, Callable
 
 if TYPE_CHECKING:
     from discord.ext.commands import Bot, Cog
@@ -36,6 +35,7 @@ class Module:
     summary: str = ""
     cogs: tuple[Callable[[ModuleContext], Cog | None], ...] = ()  # factory(ctx) -> Cog, added in setup_hook
     install: Callable[[ModuleContext], object] | None = None  # install(ctx), called while the bot is built
+    setup: Callable[[ModuleContext], Awaitable] | None = None  # await setup(ctx), for a module that adds its own cogs
     requires: tuple[str, ...] = ()  # modules that must load first; checked, not reordered
     needs: tuple[str, ...] = ()  # "env:NAME" or "import:package"; missing means skipped, not failed
     optional: bool = False  # an error while loading is logged and the bot carries on
@@ -201,11 +201,13 @@ class Registry:
         from core.help_catalogue import add_to_category
 
         for module in self.modules:
-            if not module.cogs or not self.ready(module):
+            if not (module.cogs or module.setup) or not self.ready(module):
                 continue
             added = []
             command_names = []
             try:
+                if module.setup is not None:
+                    await module.setup(self.context(bot, runtime, offline=offline))
                 for factory in module.cogs:
                     cog = factory(self.context(bot, runtime, offline=offline))
                     if cog is None or bot.get_cog(cog.qualified_name) is not None:

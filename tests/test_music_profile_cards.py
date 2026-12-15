@@ -1,0 +1,183 @@
+"""Album, artist, comparison and collage cards."""
+import unittest
+from datetime import datetime, timezone
+from io import BytesIO
+from types import SimpleNamespace as NS
+from unittest.mock import AsyncMock, Mock
+
+from PIL import Image
+
+from lastfm.music_profiles import register_profiles
+from lastfm.profile_cards import chart_image, choose_art
+
+
+class MusicProfileCardTests(unittest.IsolatedAsyncioTestCase):
+    async def test_artwork_falls_back_and_accepts_black_image_colour(self):
+        base = "https://lastfm-img.freetls.fastly.net/i/u/300x300/"
+        urls = [base + "small.jpg", base + "bad.jpg", "https://invalid.example/no.jpg"]
+        colour = AsyncMock(side_effect=[None, 0])
+        result = await choose_art(
+            NS(artwork_colours=NS(get=colour)), [{"#text": u} for u in urls]
+        )
+        self.assertEqual(result, (urls[0], 0))
+        self.assertEqual(
+            [call.args[0] for call in colour.call_args_list], [urls[1], urls[0]]
+        )
+
+    def test_collage_counts_failed_render_and_leaves_unused_cells_blank(self):
+        source = BytesIO()
+        Image.new("RGB", (40, 40), "white").save(source, format="PNG")
+        output, missing = chart_image(
+            [source.getvalue(), b"invalid"],
+            3,
+            "#AF4120",
+            labelled=False,
+            with_status=True,
+        )
+        self.assertEqual(missing, 1)
+        with Image.open(output) as img:
+            self.assertEqual(img.size, (450, 228))
+            self.assertEqual(img.getpixel((20, 20)), (255, 255, 255))
+            self.assertEqual(img.getpixel((240, 20)), (175, 65, 32))
+
+    async def test_comparison_discloses_empty_charts_and_distinguishes_zero_overlap(
+        self,
+    ):
+        callbacks = {}
+
+        def register(name, *args, **kwargs):
+            def store(callback):
+                callbacks[name] = callback
+                return callback
+
+            return store
+
+        service = NS(
+            account=lambda _: "first",
+            generation=lambda _: object(),
+            request=AsyncMock(),
+            settings=lambda _: {},
+            embed_colour=lambda _: 0xAF4120,
+            require_generation=Mock(),
+        )
+        register_profiles(register, service)
+        ctx = NS(author=NS(id=1), send=AsyncMock())
+        chart = lambda name: {
+            "topartists": {"artist": [{"name": name}] if name else []}
+        }
+        service.request.side_effect = [chart("Artist A"), chart(None)]
+        await callbacks["fmcompare"](ctx, "second")
+        embed = ctx.send.await_args.kwargs["embed"]
+        self.assertEqual(embed.title, "first × second")
+        self.assertIn("No chart entries for second", embed.description)
+        self.assertNotIn("0%", embed.description)
+        service.request.side_effect = [chart("Artist A"), chart("Artist B")]
+        await callbacks["fmcompare"](ctx, "second")
+        embed = ctx.send.await_args.kwargs["embed"]
+        self.assertIn("0% overlap", embed.description)
+        self.assertEqual(len(embed.fields), 2)
+
+    async def show_album(self):
+        """Runs ?fmalbum against made-up Last.fm replies. Returns the context, the reply and every alias."""
+        import asyncio
+
+        callbacks = {}
+        aliases = {}
+
+        def register(name, *args, **kwargs):
+            def store(callback):
+                callbacks[name] = callback
+                aliases[name] = kwargs.get("aliases", ())
+                return callback
+
+            return store
+
+        async def request(method, **kwargs):
+            if method == "album.getInfo":
+                return {
+                    "album": {
+                        "artist": "Example",
+                        "name": "Record",
+                        "userplaycount": "12",
+                        "releasedate": "1 Jan 2022",
+                        "label": "Label",
+                        "wiki": {"summary": "A description."},
+                        "tracks": {"track": [{"name": "Song", "duration": "180"}]},
+                    }
+                }
+            if method == "user.getInfo":
+                return {"user": {"playcount": "120"}}
+            return {
+                "recenttracks": {
+                    "@attr": {"total": "400"},
+                    "track": [
+                        {
+                            "artist": {"#text": "Example"},
+                            "album": {"#text": "Record"},
+                            "name": "Song",
+                            "date": {
+                                "uts": str(
+                                    int(datetime.now(timezone.utc).timestamp()) - 30
+                                )
+                            },
+                        }
+                    ],
+                }
+            }
+
+        service = NS(
+            account=lambda _: "tester",
+            generation=lambda _: object(),
+            request=request,
+            settings=lambda _: {},
+            embed_colour=lambda *args: 0xAF4120,
+            require_generation=Mock(),
+            write_lock=asyncio.Lock(),
+        )
+        register_profiles(register, service)
+        ctx = NS(author=NS(id=1), guild=None, send=AsyncMock())
+        await callbacks["fmalbum"](ctx, query="Example | Record")
+        payload = ctx.send.await_args.kwargs
+        self.addCleanup(payload["view"].stop)
+        return ctx, payload, aliases
+
+    async def test_album_card_only_displays_provided_metadata_and_labels_estimates(self):
+        _, payload, aliases = await self.show_album()
+        self.assertIn("album", aliases["fmalbum"])
+        fields = {field.name: field.value for field in payload["embed"].fields}
+        self.assertIn("1 Jan 2022 · Label", payload["embed"].description)
+        self.assertIn("At least `1`", fields["Your listening"])
+        self.assertIn("10.0%", fields["Your listening"])
+        self.assertRegex(fields["Your listening"], r"~.+ listened")
+        self.assertIsNone(payload["embed"].footer.text)
+        self.assertIsNone(payload["embed"].timestamp)
+        self.assertEqual(
+            [item.label for item in payload["view"].children],
+            ["Tracks", "Cover", "Listeners"],
+        )
+
+    async def test_album_tracks_button_lists_tracks_privately(self):
+        ctx, payload, _ = await self.show_album()
+        interaction = NS(user=ctx.author, response=NS(defer=AsyncMock()), followup=NS(send=AsyncMock()))
+        await payload["view"].send_entries(interaction, "tracks")
+        tracks = interaction.followup.send.await_args.kwargs
+        self.assertTrue(tracks["ephemeral"])
+        self.assertEqual(tracks["embed"].author.name, "Album tracks")
+        self.assertIn("`01`  Song · `3:00`", tracks["embed"].description)
+        self.assertEqual(tracks["embed"].url, "https://www.last.fm/music/Example/Record")
+
+    def test_rank_label_is_drawn_over_bright_artwork(self):
+        source = BytesIO()
+        Image.new("RGB", (144, 144), "white").save(source, format="PNG")
+        with Image.open(chart_image([source.getvalue()], 2, "#AF4120")) as collage:
+            self.assertEqual(collage.getpixel((60, 45)), (255, 255, 255))
+            pixels = set(collage.crop((12, 13, 50, 34)).get_flattened_data())
+            self.assertIn((20, 16, 16), pixels)
+            self.assertTrue(any(r > 225 and g > 225 and b > 225 for r, g, b in pixels))
+
+    def test_collage_handles_missing_and_invalid_covers(self):
+        from PIL import Image
+
+        with Image.open(chart_image([None, b"invalid"], 2, "#AF4120")) as image:
+            self.assertEqual(image.size, (450, 228))
+            self.assertEqual(image.getpixel((7, 7)), (175, 65, 32))

@@ -166,7 +166,7 @@ PAGES = (
         "support",
         "/support",
         "Support · Actualic",
-        "Get help with Actualic in the support server or by email, check error codes and request your data.",
+        "Get help with Actualic in the support server or by email, look up an error reference and request your data.",
         source="support.html",
     ),
     Page(

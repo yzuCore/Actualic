@@ -79,7 +79,7 @@ async def load_offline(modules):
 
 
 def module_check(args, out):
-    from core.command_ui import CATEGORIES
+    from core.help_catalogue import CATEGORIES
 
     reg = registry()
     chosen = [module for module in reg.modules if not args.names or module.name in args.names]
@@ -257,7 +257,7 @@ COLOURS = {"Music": "MUSIC", "Community": "COMMUNITY", "Moderation": "WARNING", 
 
 
 def module_new(args, out):
-    from core.command_ui import CATEGORIES
+    from core.help_catalogue import CATEGORIES
 
     name = args.name
     if not NAME.fullmatch(name):

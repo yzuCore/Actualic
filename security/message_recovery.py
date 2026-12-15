@@ -4,8 +4,6 @@ import asyncio
 import logging
 import io
 import sqlite3
-from pathlib import Path
-from tempfile import TemporaryDirectory
 from threading import Event
 from uuid import uuid4
 from weakref import WeakValueDictionary
@@ -15,700 +13,32 @@ import discord
 from discord.ext import commands, tasks
 from discord import app_commands
 
-from core import application_emojis as icons, metrics
-from core.command_input import (
-    CategoryReference,
-    TextChannelReference,
-    duration_label,
-    retention_days,
+from core import metrics
+from core.command_input import CategoryReference, TextChannelReference
+from core.command_ui import UsageError, card, safe
+from security.recovery_store import (
+    CHANNEL_LIMIT,
+    RECOVERY_CHOICES,
+    GUILD_MESSAGE_LIMIT,
+    GUILD_BYTE_LIMIT,
+    finish_capture_io,
+    recovery_retention,
+    retention_text,
+    configure,
+    scope_policy,
+    consent,
+    remember,
+    read_saved,
+    confirm_channel_loss,
+    recovery_status,
+    scope_status,
+    forget,
+    expire,
+    recording_details,
 )
-from core.command_ui import OwnedView, UsageError, card, safe
-from database.storage import _connection
+from security.recovery_views import RecoveryStatusView
 
 log = logging.getLogger(__name__)
-DAY = 86400
-CHANNEL_LIMIT = 100
-RECOVERY_CHOICES = 25
-GUILD_MESSAGE_LIMIT = 2000
-GUILD_BYTE_LIMIT = 4 * 1024 * 1024
-FOREVER = -2
-NO_EXPIRY = 2**63 - 1
-
-
-async def finish_capture_io(operation, invalidated):
-    # A cancelled waiter cannot stop SQLite's worker thread. Hold the guild guard
-    # through completion so deletes and policy changes cannot overtake the write.
-    worker = asyncio.create_task(operation)
-    interrupted = False
-    while True:
-        try:
-            await asyncio.shield(worker)
-            return interrupted
-        except asyncio.CancelledError:
-            if worker.cancelled():
-                raise
-            interrupted = True
-            invalidated.set()
-
-
-def recovery_retention(value, *, inherit=False):
-    if str(value).strip().casefold() in {"forever", "indefinite", "never"}:
-        return FOREVER
-    return retention_days(value, maximum=365, inherit=inherit)
-
-
-def retention_text(days):
-    return "No time limit" if days == FOREVER else duration_label(days * DAY) if days > 0 else "Excluded"
-
-
-def prepare(db):
-    if db.execute(
-        "SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='recovery_forget_policy'"
-    ).fetchone():
-        return
-    db.execute("""CREATE TABLE IF NOT EXISTS recovery_message_channels (
-        guild INTEGER, channel INTEGER, days INTEGER NOT NULL,
-        PRIMARY KEY(guild,channel)) WITHOUT ROWID""")
-    if not any(
-        column[1] == "retire_at"
-        for column in db.execute("PRAGMA table_info(recovery_message_channels)")
-    ):
-        db.execute("ALTER TABLE recovery_message_channels ADD COLUMN retire_at INTEGER")
-    db.execute("""CREATE TABLE IF NOT EXISTS recovery_message_scopes (
-        guild INTEGER, scope INTEGER, days INTEGER NOT NULL,
-        PRIMARY KEY(guild,scope)) WITHOUT ROWID""")
-    db.execute("""CREATE TABLE IF NOT EXISTS recovery_message_consent (
-        guild INTEGER, author INTEGER, since INTEGER NOT NULL,
-        PRIMARY KEY(guild,author)) WITHOUT ROWID""")
-    db.execute("""CREATE TABLE IF NOT EXISTS recovery_messages (
-        guild INTEGER, channel INTEGER, message INTEGER, author INTEGER NOT NULL,
-        observed INTEGER NOT NULL, expires INTEGER NOT NULL, content TEXT NOT NULL, epoch TEXT NOT NULL,
-        PRIMARY KEY(guild,channel,message)) WITHOUT ROWID""")
-    if not any(
-        column[1] == "epoch"
-        for column in db.execute("PRAGMA table_info(recovery_messages)")
-    ):
-        db.execute(
-            "ALTER TABLE recovery_messages ADD COLUMN epoch TEXT NOT NULL DEFAULT 'unverified'"
-        )
-    db.execute(
-        "CREATE INDEX IF NOT EXISTS recovery_message_expiry ON recovery_messages(expires)"
-    )
-    db.execute(
-        "CREATE INDEX IF NOT EXISTS recovery_message_author ON recovery_messages(author,guild,channel)"
-    )
-
-    db.execute("""CREATE TABLE IF NOT EXISTS recovery_capture_policy (
-        guild INTEGER, channel INTEGER, message INTEGER, scope INTEGER NOT NULL,
-        PRIMARY KEY(guild,channel,message)) WITHOUT ROWID""")
-    db.execute(
-        """CREATE TRIGGER IF NOT EXISTS recovery_forget_policy AFTER DELETE ON recovery_messages
-        BEGIN DELETE FROM recovery_capture_policy WHERE guild=OLD.guild AND channel=OLD.channel AND message=OLD.message; END"""
-    )
-
-
-def configure(root, guild, channel, days):
-    with _connection(root) as db:
-        db.execute("BEGIN IMMEDIATE")
-        prepare(db)
-        if days == -1:
-            db.execute(
-                "DELETE FROM recovery_message_channels WHERE guild=? AND channel=?",
-                (guild, channel),
-            )
-            return
-        if not days:
-            db.execute(
-                "DELETE FROM recovery_messages WHERE guild=? AND channel=?",
-                (guild, channel),
-            )
-        db.execute(
-            "INSERT OR REPLACE INTO recovery_message_channels(guild,channel,days) VALUES (?,?,?)",
-            (guild, channel, days),
-        )
-        if days > 0:
-            db.execute(
-                "UPDATE recovery_messages SET expires=min(expires, observed+?) WHERE guild=? AND channel=?",
-                (round(days * DAY), guild, channel),
-            )
-
-
-def scope_policy(root, guild, scope, days):
-    with _connection(root) as db:
-        db.execute("BEGIN IMMEDIATE")
-        prepare(db)
-        if days is None:
-            db.execute(
-                "DELETE FROM recovery_message_scopes WHERE guild=? AND scope=?",
-                (guild, scope),
-            )
-        else:
-            db.execute(
-                "INSERT OR REPLACE INTO recovery_message_scopes VALUES (?,?,?)",
-                (guild, scope, days),
-            )
-        # Only shorten copies captured under the policy being changed.
-        if days is not None and days > 0 and scope >= 0:
-            db.execute(
-                """UPDATE recovery_messages SET expires=min(expires,observed+?)
-                   WHERE guild=? AND (channel,message) IN (
-                     SELECT channel,message FROM recovery_capture_policy WHERE guild=? AND scope=?
-                   )""",
-                (round(days * DAY), guild, guild, scope),
-            )
-
-
-def consent(root, guild, author, enabled, now):
-    with _connection(root) as db:
-        prepare(db)
-        if enabled:
-            db.execute(
-                "INSERT OR IGNORE INTO recovery_message_consent VALUES (?,?,?)",
-                (guild, author, now),
-            )
-        else:
-            db.execute(
-                "DELETE FROM recovery_message_consent WHERE guild=? AND author=?",
-                (guild, author),
-            )
-            db.execute(
-                "DELETE FROM recovery_messages WHERE guild=? AND author=?",
-                (guild, author),
-            )
-
-
-def capture_policy(db, guild, channel, category):
-    if db.execute(
-        "SELECT 1 FROM recovery_message_scopes WHERE guild=? AND scope=-1 AND days=0", (guild,)
-    ).fetchone():
-        return 0, 0
-    override = db.execute(
-        "SELECT days,retire_at FROM recovery_message_channels WHERE guild=? AND channel=?", (guild, channel)
-    ).fetchone()
-    if override is not None and override[1] is not None:
-        return 0, channel
-    if override is not None:
-        return override[0], channel
-    return db.execute(
-        "SELECT days,scope FROM recovery_message_scopes WHERE guild=? AND scope IN (0,?) ORDER BY scope DESC LIMIT 1",
-        (guild, category or 0),
-    ).fetchone() or (3, 0)
-
-
-def remember(
-    root,
-    guild,
-    channel,
-    message,
-    author,
-    content,
-    now,
-    epoch,
-    *,
-    category=None,
-    automatic=False,
-    invalidated=None,
-):
-    with _connection(root) as db:
-        db.execute("BEGIN IMMEDIATE")
-        prepare(db)
-        if (
-            automatic
-            and not db.execute(
-                "SELECT 1 FROM recovery_message_consent WHERE guild=? AND author=? AND since<=?",
-                (guild, author, now),
-            ).fetchone()
-        ):
-            return False
-        days, applied_scope = capture_policy(db, guild, channel, category)
-        if not days or (invalidated and invalidated.is_set()):
-            return False
-        content_size = len(content.encode())
-        if content_size > GUILD_BYTE_LIMIT:
-            return False
-        db.execute("DELETE FROM recovery_messages WHERE guild=? AND expires<=?", (guild, now))
-        db.execute(
-            "INSERT OR REPLACE INTO recovery_messages VALUES (?,?,?,?,?,?,?,?)",
-            (
-                guild, channel, message, author, now,
-                NO_EXPIRY if days == FOREVER else now + round(days * DAY),
-                content, epoch,
-            ),
-        )
-        db.execute(
-            """DELETE FROM recovery_messages WHERE guild=? AND channel=? AND message IN (
-            SELECT message FROM recovery_messages WHERE guild=? AND channel=?
-            ORDER BY observed DESC,message DESC LIMIT -1 OFFSET ?)""",
-            (guild, channel, guild, channel, CHANNEL_LIMIT),
-        )
-        if not db.execute(
-            "SELECT 1 FROM recovery_messages WHERE guild=? AND channel=? AND message=?",
-            (guild, channel, message),
-        ).fetchone():
-            return False
-        count, size = db.execute(
-            """SELECT count(*),coalesce(sum(length(CAST(content AS BLOB))),0)
-             FROM recovery_messages WHERE guild=? AND expires>?""",
-            (guild, now),
-        ).fetchone()
-        if count > GUILD_MESSAGE_LIMIT or size > GUILD_BYTE_LIMIT:
-            evicted = []
-            for old_channel, old_message, old_size in db.execute(
-                """SELECT channel,message,length(CAST(content AS BLOB)) FROM recovery_messages
-                   WHERE guild=? AND NOT (channel=? AND message=?)
-                   ORDER BY observed,message,channel""",
-                (guild, channel, message),
-            ):
-                evicted.append((guild, old_channel, old_message))
-                count -= 1
-                size -= old_size
-                if count <= GUILD_MESSAGE_LIMIT and size <= GUILD_BYTE_LIMIT:
-                    break
-            db.executemany(
-                "DELETE FROM recovery_messages WHERE guild=? AND channel=? AND message=?", evicted
-            )
-        db.execute(
-            "INSERT OR REPLACE INTO recovery_capture_policy VALUES (?,?,?,?)",
-            (guild, channel, message, applied_scope),
-        )
-        if invalidated and invalidated.is_set():
-            db.rollback()
-            return False
-        return True
-
-
-def read_saved(root, guild, channel, author, now):
-    with _connection(root) as db:
-        prepare(db)
-        return db.execute(
-            """SELECT content FROM recovery_messages
-            WHERE guild=? AND channel=? AND author=? AND expires>? AND epoch=''
-            ORDER BY message DESC LIMIT 100""",
-            (guild, channel, author, now),
-        ).fetchall()
-
-
-def confirm_channel_loss(root, guild, channel, epoch, now=None):
-    with _connection(root) as db:
-        prepare(db)
-        stamp = int(time()) if now is None else now
-        db.execute(
-            """INSERT INTO recovery_message_channels(guild,channel,days,retire_at)
-            VALUES (?,?,-1,?) ON CONFLICT(guild,channel) DO UPDATE SET retire_at=excluded.retire_at""",
-            (guild, channel, stamp + 7 * DAY),
-        )
-        db.execute(
-            "UPDATE recovery_messages SET epoch='' WHERE guild=? AND channel=? AND epoch=?",
-            (guild, channel, epoch),
-        )
-
-
-def transfer_policy(root, guild, original, replacement=None):
-    with _connection(root) as db:
-        db.execute("BEGIN IMMEDIATE")
-        prepare(db)
-        row = db.execute(
-            "SELECT days FROM recovery_message_channels WHERE guild=? AND channel=?",
-            (guild, original),
-        ).fetchone()
-        if not row:
-            return
-        if replacement is not None and row[0] != -1:
-            db.execute(
-                "INSERT OR IGNORE INTO recovery_message_channels(guild,channel,days) VALUES (?,?,?)",
-                (guild, replacement, row[0]),
-            )
-        db.execute(
-            "DELETE FROM recovery_message_channels WHERE guild=? AND channel=?",
-            (guild, original),
-        )
-
-
-def recovery_status(root, guild, author, now):
-    with _connection(root) as db:
-        prepare(db)
-        configs = db.execute(
-            "SELECT channel,days FROM recovery_message_channels WHERE guild=? ORDER BY channel",
-            (guild,),
-        ).fetchall()
-        total, size = db.execute(
-            "SELECT count(*),coalesce(sum(length(CAST(content AS BLOB))),0) FROM recovery_messages WHERE guild=? AND expires>?",
-            (guild, now),
-        ).fetchone()
-        mine = db.execute(
-            """SELECT channel,count(*) FROM recovery_messages
-            WHERE guild=? AND author=? AND expires>? AND epoch='' GROUP BY channel ORDER BY max(observed) DESC LIMIT 20""",
-            (guild, author, now),
-        ).fetchall()
-        return configs, total, size, mine
-
-
-def scope_status(root, guild, author):
-    with _connection(root) as db:
-        prepare(db)
-        policies = db.execute(
-            "SELECT scope,days FROM recovery_message_scopes WHERE guild=? ORDER BY scope LIMIT 30",
-            (guild,),
-        ).fetchall()
-        enabled = db.execute(
-            "SELECT 1 FROM recovery_message_consent WHERE guild=? AND author=?",
-            (guild, author),
-        ).fetchone()
-    return policies, bool(enabled)
-
-
-def forget(root, guild, channel=None, messages=None, author=None):
-    with _connection(root) as db:
-        prepare(db)
-        if messages is not None:
-            db.executemany(
-                "DELETE FROM recovery_messages WHERE guild=? AND channel=? AND message=?",
-                ((guild, channel, message) for message in messages),
-            )
-        elif author is not None:
-            db.execute(
-                "DELETE FROM recovery_message_consent WHERE guild=? AND author=?",
-                (guild, author),
-            )
-            db.execute(
-                "DELETE FROM recovery_messages WHERE guild=? AND author=?",
-                (guild, author),
-            )
-        else:
-            db.execute("DELETE FROM recovery_messages WHERE guild=?", (guild,))
-            db.execute("DELETE FROM recovery_message_channels WHERE guild=?", (guild,))
-            db.execute("DELETE FROM recovery_message_scopes WHERE guild=?", (guild,))
-            db.execute("DELETE FROM recovery_message_consent WHERE guild=?", (guild,))
-
-
-def expire(root, now, epoch=None):
-    with _connection(root) as db:
-        prepare(db)
-        db.execute("DELETE FROM recovery_messages WHERE expires<=?", (now,))
-        if epoch is not None:
-            db.execute(
-                """DELETE FROM recovery_messages WHERE expires=? AND epoch NOT IN ('', ?)
-                   AND observed<=?""",
-                (NO_EXPIRY, epoch, now - 7 * DAY),
-            )
-        db.execute("DELETE FROM recovery_message_channels WHERE retire_at<=?", (now,))
-
-
-def recording_details(root, guild, author, now, channel_id, category_id):
-    with _connection(root) as db:
-        prepare(db)
-        days, _ = capture_policy(db, guild, channel_id, category_id)
-        people = db.execute("SELECT count(*) FROM recovery_message_consent WHERE guild=?", (guild,)).fetchone()[0]
-        latest = db.execute(
-            "SELECT max(observed) FROM recovery_messages WHERE guild=? AND expires>? AND (? IS NULL OR author=?)",
-            (guild, now, author, author),
-        ).fetchone()[0]
-        return days, people, latest
-
-
-def test_roundtrip(days):
-    with TemporaryDirectory(prefix="actualic-recovery-test-") as folder:
-        root = Path(folder)
-        text = "Actualic synthetic recovery check"
-        scope_policy(root, 1, 0, days)
-        consent(root, 1, 4, True, 1)
-        if not remember(root, 1, 2, 5, 4, text, 2, "test", automatic=True):
-            return False
-        if read_saved(root, 1, 2, 4, 3):
-            return False
-        confirm_channel_loss(root, 1, 2, "test", 3)
-        return read_saved(root, 1, 2, 4, 3) == [(text,)] and not read_saved(root, 1, 2, 6, 3)
-
-
-class RecoveryStatusView(OwnedView):
-    def __init__(self, ctx, service, choices, *, admin=False, personal=False, available=True, auto=False):
-        super().__init__(ctx)
-        self.service = service
-        self.test.emoji = icons.icon("recovery_restore", "🔎")
-        if not personal:
-            self.remove_item(self.auto_on)
-            self.remove_item(self.auto_off)
-            self.remove_item(self.erase)
-            if not admin:
-                self.remove_item(self.retention)
-                self.remove_item(self.enable)
-                self.remove_item(self.disable)
-            else:
-                self.enable.disabled = available
-                self.disable.disabled = not available
-                select = discord.ui.ChannelSelect(
-                    placeholder="Channel and category settings",
-                    row=2,
-                    channel_types=[
-                        discord.ChannelType.text,
-                        discord.ChannelType.news,
-                        discord.ChannelType.category,
-                    ],
-                )
-
-                async def edit_scope(interaction):
-                    target = select.values[0]
-                    await interaction.response.send_modal(
-                        RecoverySettings(self, target.id, target.type)
-                    )
-
-                select.callback = edit_scope
-                self.add_item(select)
-        else:
-            self.remove_item(self.personal)
-            self.remove_item(self.retention)
-            self.remove_item(self.enable)
-            self.remove_item(self.disable)
-            self.auto_on.disabled = auto
-            self.auto_off.disabled = not auto
-            if choices:
-                selector = discord.ui.Select(
-                    placeholder="Retrieve from a restored channel",
-                    options=choices,
-                    row=0,
-                )
-                selector.callback = lambda interaction: self.retrieve(
-                    interaction, selector
-                )
-                self.add_item(selector)
-
-    async def interaction_check(self, interaction):
-        if not await super().interaction_check(interaction):
-            return False
-        if self.is_finished() or interaction.guild_id != self.ctx.guild.id:
-            await interaction.response.send_message("Open a fresh recovery panel in this server.", ephemeral=True)
-            return False
-        if self.service.bot.feature_state.data.get("maintenance"):
-            await interaction.response.send_message("Actualic is undergoing maintenance.", ephemeral=True)
-            return False
-        return True
-
-    @discord.ui.button(label="My recovery", row=1, style=discord.ButtonStyle.primary)
-    async def personal(self, interaction, button):
-        await interaction.response.defer(ephemeral=True, thinking=True)
-        if self.is_finished() or interaction.guild_id != self.ctx.guild.id:
-            await interaction.followup.send(
-                "Open this panel in the server where you used the command.",
-                ephemeral=True,
-            )
-            return
-        await self.service.show_status(self.ctx, personal=interaction)
-
-    async def update_switch(self, interaction, mode):
-        await interaction.response.defer(ephemeral=True, thinking=True)
-        guild = self.service.bot.get_guild(self.ctx.guild.id)
-        if guild is None or interaction.guild_id != guild.id or self.is_finished():
-            await interaction.followup.send("Open a fresh recovery panel in this server.", ephemeral=True)
-            return
-        try:
-            actor = await guild.fetch_member(interaction.user.id)
-            if mode == "auto":
-                if not self.service.bot.intents.message_content:
-                    raise UsageError("Automatic saving requires Discord Message Content access.")
-                async with self.service.guild_guard(guild.id):
-                    await asyncio.to_thread(consent, self.service.root, guild.id, actor.id, True, int(time()))
-            else:
-                await self.service.change_availability(guild, actor, mode == "enable")
-        except (UsageError, discord.HTTPException, sqlite3.Error, OSError):
-            await interaction.followup.send("This setting could not be changed. Check your permissions and Discord Message Content access.", ephemeral=True)
-            return
-        if mode == "auto":
-            await self.service.show_status(self.ctx, personal=interaction)
-        else:
-            await interaction.followup.send("Message recovery enabled." if mode == "enable" else "New captures are paused.", ephemeral=True)
-            if self.message:
-                await self.service.show_status(self.ctx, message=self.message)
-
-    @discord.ui.button(label="Enable auto-save", style=discord.ButtonStyle.success, row=1)
-    async def auto_on(self, interaction, button):
-        await self.update_switch(interaction, "auto")
-
-    @discord.ui.button(label="Disable auto-save", row=1)
-    async def auto_off(self, interaction, button):
-        await interaction.response.send_modal(RecoverySettings(self, -3))
-
-    @discord.ui.button(label="Erase my copies", style=discord.ButtonStyle.danger, row=1)
-    async def erase(self, interaction, button):
-        await interaction.response.send_modal(RecoverySettings(self, -3))
-
-    @discord.ui.button(label="Default retention", row=1)
-    async def retention(self, interaction, button):
-        await interaction.response.send_modal(RecoverySettings(self, 0))
-
-    @discord.ui.button(label="Enable", style=discord.ButtonStyle.success, row=0)
-    async def enable(self, interaction, button):
-        await self.update_switch(interaction, "enable")
-
-    @discord.ui.button(label="Disable", row=0)
-    async def disable(self, interaction, button):
-        await self.update_switch(interaction, "disable")
-
-    @discord.ui.button(label="Test recovery", row=3)
-    async def test(self, interaction, button):
-        await interaction.response.defer(ephemeral=True, thinking=True)
-        if self.is_finished() or interaction.guild_id != self.ctx.guild.id:
-            await interaction.followup.send("Open a fresh recovery panel.", ephemeral=True)
-            return
-        channel = interaction.channel
-        if not isinstance(channel, discord.TextChannel) or channel.is_nsfw():
-            await interaction.followup.send("Try this test in an eligible text channel.", ephemeral=True)
-            return
-        guild = interaction.guild
-        days, _, _ = await asyncio.to_thread(recording_details, self.service.root, guild.id,
-                                             interaction.user.id, int(time()), channel.id, channel.category_id)
-        problem = self.service.recording_block(guild, channel, days)
-        try:
-            passed = await asyncio.to_thread(test_roundtrip, days or 3)
-        except (sqlite3.Error, OSError):
-            passed = False
-        detail = "Capture, storage and author-only retrieval passed in an isolated test." if passed else "The recovery storage test failed."
-        if problem:
-            detail += f"\nRecording in this channel: {problem}"
-        else:
-            detail += "\nThis channel can capture opted-in messages."
-        await interaction.followup.send(detail + "\nNo Discord message or saved copy was changed.", ephemeral=True)
-
-    async def retrieve(self, interaction, selector):
-        await interaction.response.defer(ephemeral=True, thinking=True)
-        source, destination = map(int, selector.values[0].split(":"))
-        guild = self.service.bot.get_guild(self.ctx.guild.id)
-        if guild is None:
-            await interaction.followup.send(
-                "This server is unavailable.", ephemeral=True
-            )
-            return
-
-        class RetrievalContext:
-            author = interaction.user
-            channel = discord.Object(id=destination)
-
-            async def send(self, text):
-                await interaction.followup.send(text, ephemeral=True)
-
-        ctx = RetrievalContext()
-        ctx.guild = guild
-        try:
-            await self.service.read.callback(self.service, ctx, str(source))
-        except (UsageError, discord.HTTPException) as error:
-            await interaction.followup.send(
-                (
-                    str(error)
-                    if isinstance(error, UsageError)
-                    else "Could not verify access or deliver your copies."
-                ),
-                ephemeral=True,
-            )
-
-
-class RecoverySettings(discord.ui.Modal, title="Message recovery settings"):
-    value = discord.ui.TextInput(label="Value", max_length=32)
-
-    def __init__(self, view, scope, channel_type=None):
-        super().__init__(timeout=90)
-        self.view, self.scope, self.channel_type = view, scope, channel_type
-        self.value.label = (
-            "Type ERASE to turn auto-save off and purge"
-            if scope == -3
-            else (
-                "Type on or off (off erases your copies)"
-                if scope == -2
-                else (
-                    "Type on or off"
-                    if scope == -1
-                    else (
-                        "Retention, e.g. 7d, 30d or forever"
-                        if scope == 0
-                        else "Retention, forever, exclude or inherit"
-                    )
-                )
-            )
-        )
-
-    async def on_submit(self, interaction):
-        await interaction.response.defer(ephemeral=True, thinking=True)
-        guild = self.view.service.bot.get_guild(self.view.ctx.guild.id)
-        if (
-            guild is None
-            or interaction.guild_id != guild.id
-            or interaction.user.id != self.view.ctx.author.id
-        ):
-            return
-        service = self.view.service
-        if self.view.is_finished() or service.bot.feature_state.data.get("maintenance"):
-            await interaction.followup.send(
-                "Reopen the recovery panel when available.", ephemeral=True
-            )
-            return
-        value = self.value.value.strip().casefold()
-        try:
-            actor = await guild.fetch_member(interaction.user.id)
-            if self.scope >= -1 and not actor.guild_permissions.administrator:
-                raise UsageError("Administrator permission is required.")
-            async with service.guild_guard(guild.id):
-                if self.scope in {-3, -2}:
-                    if (self.scope == -3 and value != "erase") or (
-                        self.scope == -2 and value not in {"on", "off"}
-                    ):
-                        raise UsageError("Enter the requested confirmation.")
-                    if value == "on" and not service.bot.intents.message_content:
-                        raise UsageError(
-                            "Automatic saving requires Message Content access."
-                        )
-                    await asyncio.to_thread(
-                        consent,
-                        service.root,
-                        guild.id,
-                        actor.id,
-                        value == "on",
-                        int(time()),
-                    )
-                elif self.scope == -1:
-                    if value not in {"on", "off"}:
-                        raise UsageError("Choose on or off.")
-                    await asyncio.to_thread(
-                        scope_policy, service.root, guild.id, -1, int(value == "on")
-                    )
-                else:
-                    days = recovery_retention(value, inherit=self.scope != 0)
-                    if self.scope == 0:
-                        await asyncio.to_thread(
-                            scope_policy, service.root, guild.id, 0, days
-                        )
-                    else:
-                        target = await guild.fetch_channel(self.scope)
-                        if isinstance(target, discord.CategoryChannel):
-                            await asyncio.to_thread(
-                                scope_policy,
-                                service.root,
-                                guild.id,
-                                target.id,
-                                None if days == -1 else days,
-                            )
-                        elif isinstance(target, discord.TextChannel) and (
-                            days in {-1, 0} or not target.is_nsfw()
-                        ):
-                            await asyncio.to_thread(
-                                configure, service.root, guild.id, target.id, days
-                            )
-                        else:
-                            raise UsageError("Choose an eligible channel or category.")
-        except (UsageError, discord.HTTPException, sqlite3.Error, OSError) as error:
-            await interaction.followup.send(
-                (
-                    str(error)
-                    if isinstance(error, UsageError)
-                    else "Could not save the recovery setting."
-                ),
-                ephemeral=True,
-            )
-            return
-        await interaction.followup.send(
-            "Recovery settings saved.", ephemeral=True
-        )
-        if self.scope == -3:
-            await service.show_status(self.view.ctx, personal=interaction)
-        elif self.view.message:
-            await service.show_status(self.view.ctx, message=self.view.message)
 
 
 class MessageRecovery(commands.Cog):
@@ -764,7 +94,7 @@ class MessageRecovery(commands.Cog):
         """Set channel retention, forever, inherit or exclude."""
         days = recovery_retention(days, inherit=True)
         if days not in {-1, 0} and channel.is_nsfw():
-            raise UsageError("Choose a non-age-restricted text channel.")
+            raise UsageError("Choose a text channel that isn't age-restricted.")
         actor = await ctx.guild.fetch_member(ctx.author.id)
         if not actor.guild_permissions.administrator:
             raise UsageError(
@@ -801,7 +131,7 @@ class MessageRecovery(commands.Cog):
 
     async def change_availability(self, guild, actor, enabled):
         if not actor.guild_permissions.administrator:
-            raise UsageError("Administrator access is required.")
+            raise UsageError("You need Administrator to do that.")
         async with self.guild_guard(guild.id):
             await asyncio.to_thread(scope_policy, self.root, guild.id, -1, int(enabled))
 
@@ -823,7 +153,7 @@ class MessageRecovery(commands.Cog):
         days = recovery_retention(days, inherit=scope != 0)
         actor = await ctx.guild.fetch_member(ctx.author.id)
         if not actor.guild_permissions.administrator:
-            raise UsageError("Administrator permission is required.")
+            raise UsageError("You need Administrator to do that.")
         async with self.guild_guard(ctx.guild.id):
             await asyncio.to_thread(
                 scope_policy,
@@ -841,11 +171,11 @@ class MessageRecovery(commands.Cog):
         mode = mode.casefold()
         if mode not in {"on", "off"}:
             raise UsageError(
-                "Use on to opt in or off to revoke consent and clear your saved copies."
+                "Type `on` to save your messages, or `off` to stop and delete your saved copies."
             )
         if mode == "on" and not self.bot.intents.message_content:
             raise UsageError(
-                "Automatic saving requires Discord Message Content access."
+                "This copy of Actualic isn't allowed to read messages, so it can't save them automatically."
             )
         async with self.guild_guard(ctx.guild.id):
             await asyncio.to_thread(
@@ -958,7 +288,7 @@ class MessageRecovery(commands.Cog):
             or message.channel.is_nsfw()
         ):
             await interaction.followup.send(
-                "Choose a text message in an eligible server channel.", ephemeral=True
+                "Choose a message with text, in a channel that message recovery covers.", ephemeral=True
             )
             return
         if (
@@ -997,7 +327,7 @@ class MessageRecovery(commands.Cog):
             await interaction.followup.send(str(error), ephemeral=True)
         except (sqlite3.Error, OSError):
             await interaction.followup.send(
-                "Saved-message storage is temporarily unavailable.", ephemeral=True
+                "Saved messages can't be opened right now. Try again in a few minutes.", ephemeral=True
             )
         else:
             await interaction.followup.send(
@@ -1035,7 +365,7 @@ class MessageRecovery(commands.Cog):
             )
         if not saved:
             raise UsageError(
-                "This channel is excluded from recovery or storage is full."
+                "That wasn't saved. Message recovery doesn't cover this channel, or there's no space left."
             )
 
     @recovermessages.command()
@@ -1179,7 +509,7 @@ class MessageRecovery(commands.Cog):
             ]
             if len(sources) != 1:
                 raise UsageError(
-                    "Open the recovered channel or choose a source from recovery status."
+                    "Run this in the restored channel, or add the old channel's ID from `?recovermessages status`."
                 )
             old_channel_id = sources[0]
         if (
@@ -1187,22 +517,22 @@ class MessageRecovery(commands.Cog):
             or not old_channel_id.isdecimal()
             or len(old_channel_id) > 20
         ):
-            raise UsageError("Use the original channel ID from the recovery record.")
+            raise UsageError("Use the deleted channel's ID. `?recovermessages status` shows it.")
         if not 0 < int(old_channel_id) < 2**63:
-            raise UsageError("Use a valid channel ID.")
+            raise UsageError("That isn't a channel ID. `?recovermessages status` shows the ones you can use.")
         recovery = self.bot.protection.recovery
         case = recovery.records(ctx.guild).get(
             str(int(old_channel_id)), {}
         )
         if case.get("state") != "restored" or recovery.replacement(ctx.guild, int(old_channel_id)) != ctx.channel.id:
             raise UsageError(
-                "Run this in the replacement channel from a completed recovery."
+                "Run this in the channel that was restored."
             )
         member = await ctx.guild.fetch_member(ctx.author.id)
         channel = await ctx.guild.fetch_channel(ctx.channel.id)
         if not isinstance(channel, discord.TextChannel) or channel.is_nsfw():
             raise UsageError(
-                "Message recovery requires a non-age-restricted text channel."
+                "Message recovery only works in text channels that aren't age-restricted."
             )
         permissions = channel.permissions_for(member)
         if not permissions.view_channel or not permissions.read_message_history:
@@ -1219,7 +549,7 @@ class MessageRecovery(commands.Cog):
                 or self.bot.protection.recovery.mode(ctx.guild) == "off"
             ):
                 raise UsageError(
-                    "Channel recovery must be active and the replacement must remain listed."
+                    "Channel recovery is turned off, or this channel is no longer on its list."
                 )
             rows = await asyncio.to_thread(
                 read_saved,

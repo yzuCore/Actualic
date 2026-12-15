@@ -1,3 +1,4 @@
+"""Saved reasons for moderation commands."""
 import tempfile
 import unittest
 from pathlib import Path
@@ -55,7 +56,7 @@ class ReasonTemplateTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(UsageError):
             await self.cog.remove.callback(self.cog, self.ctx(manage_guild=True), "spam")
 
-    async def test_validation_and_limit(self):
+    async def test_saved_reasons_check_names_text_and_the_limit_of_25(self):
         for name, text in (("x", "Too short a name"), ("1abc", "Starts with a digit"), ("ok", "no")):
             with self.assertRaises(UsageError):
                 await self.save(name, text)
@@ -77,7 +78,7 @@ class ReasonTemplateTests(unittest.IsolatedAsyncioTestCase):
         self.assertLessEqual(len(embed), 6000)
         self.assertIn("Use one", embed.description)
 
-    async def test_permissions(self):
+    async def test_saved_reasons_need_moderation_permissions(self):
         with self.assertRaises(commands.MissingPermissions):
             await self.cog.reasons.callback(self.cog, self.ctx())
         for command in (self.cog.add, self.cog.remove):

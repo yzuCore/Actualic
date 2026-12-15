@@ -38,7 +38,15 @@ def installer(name, title, path, callback="install", args=("bot", "root")):
                   files=(path.replace(".", "/") + ".py",))
 
 
+async def staff_operations(ctx):
+    from security.ops_cog import start_staff_operations
+
+    await start_staff_operations(ctx.bot, ctx.runtime, offline=ctx.offline)
+
+
 BUILTIN = (
+    Module(name="staff-operations", title="Staff operations", configurable=False, setup=staff_operations,
+           files=("security/ops_cog.py", "security/staff_commands.py")),
     installer("offline-games", "Offline games", "utilities.offline_games", "install_games", ("bot",)),
     installer("service-commands", "Countdowns and sound recognition", "utilities.service_commands"),
     installer("community-settings", "Community settings", "community.settings"),
@@ -50,7 +58,7 @@ BUILTIN = (
     installer("utilities", "Utility commands", "utilities.utility_features", "install_utility_commands"),
     installer("diagnostics", "Operator diagnostics", "utilities.diagnostic_eval", "install_diagnostics", ("bot",)),
     installer("message-archive", "Message archive", "moderation.archive_features", "install_archive_command"),
-    installer("protection", "Protection", "security.security_features", "install_protection"),
+    installer("protection", "Protection", "security.protection_commands", "install_protection"),
     installer("panic", "Panic lockdown", "security.panic", "install_panic"),
     installer("nickname", "Nickname", "moderation.nickname", "install_nickname"),
     installer("member-roles", "Member roles", "moderation.member_roles"),

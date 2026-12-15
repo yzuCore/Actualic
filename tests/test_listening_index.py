@@ -13,6 +13,22 @@ from lastfm.lastfm_client import LastFmError
 from database.storage import _connection
 
 
+def scrobble(name, stamp):
+    return {"artist": {"#text": "Artist"}, "name": name, "album": {"#text": "Album"}, "date": {"uts": str(stamp)}}
+
+
+def paged_history(tracks):
+    """A stand-in for Last.fm that serves the tracks in pages of 100."""
+    async def provider(method, **args):
+        rows = [item for item in tracks if args["from"] < int(item["date"]["uts"]) < args["to"]]
+        page = args["page"]
+        return {"recenttracks": {
+            "@attr": {"totalPages": str((len(rows) + 99) // 100), "page": str(page)},
+            "track": rows[(page - 1) * 100 : page * 100],
+        }}
+    return provider
+
+
 class ListeningTests(unittest.IsolatedAsyncioTestCase):
     async def test_empty_review_requires_two_matching_scans_and_clears_only_window(self):
         from lastfm.listening import PAGE_SIZE, parse_page, prepare
@@ -111,34 +127,8 @@ class ListeningTests(unittest.IsolatedAsyncioTestCase):
         # Same-second duplicates straddle the fourth and fifth page.
         stamps = [now - 1 - offset for offset in range(600)]
         stamps[400] = stamps[399]
-        tracks = [
-            {
-                "artist": {"#text": "Artist"},
-                "name": "Track",
-                "album": {"#text": "Album"},
-                "date": {"uts": str(stamp)},
-            }
-            for stamp in stamps
-        ]
-
-        async def provider(method, **args):
-            rows = [
-                item
-                for item in tracks
-                if args["from"] < int(item["date"]["uts"]) < args["to"]
-            ]
-            page = args["page"]
-            return {
-                "recenttracks": {
-                    "@attr": {
-                        "totalPages": str((len(rows) + 99) // 100),
-                        "page": str(page),
-                    },
-                    "track": rows[(page - 1) * 100 : page * 100],
-                }
-            }
-
-        self.service.request.side_effect = provider
+        tracks = [scrobble("Track", stamp) for stamp in stamps]
+        self.service.request.side_effect = paged_history(tracks)
         await self.index.participation(7, True)
         with _connection(self.root) as db:
             db.execute(
@@ -151,13 +141,7 @@ class ListeningTests(unittest.IsolatedAsyncioTestCase):
             )
         with patch("lastfm.listening.time.time", return_value=now):
             self.assertEqual(await self.index.sync(7), (0, True))
-            late = {
-                "artist": {"#text": "Artist"},
-                "name": "Late Track",
-                "album": {"#text": "Album"},
-                "date": {"uts": str(now - 2)},
-            }
-            tracks.insert(2, late)
+            tracks.insert(2, scrobble("Late Track", now - 2))
             restarted = ListeningIndex(self.service)
             for _ in range(8):
                 _, pending = await restarted.sync(7)
@@ -167,15 +151,7 @@ class ListeningTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await restarted.sync(7), (0, False))
             self.assertEqual(restarted.totals("Artist", "Track", "track")[0][2], 600)
             self.assertEqual(restarted.totals("Artist", "Late Track", "track")[0][2], 1)
-        tracks.insert(
-            0,
-            {
-                "artist": {"#text": "Artist"},
-                "name": "Track",
-                "album": {"#text": "Album"},
-                "date": {"uts": str(now + 1)},
-            },
-        )
+        tracks.insert(0, scrobble("Track", now + 1))
         with patch("lastfm.listening.time.time", return_value=now + 3):
             self.assertEqual(await restarted.sync(7), (1, False))
             self.assertEqual(await restarted.sync(7), (0, False))
@@ -300,6 +276,44 @@ class ListeningTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Display Name (tester)", embed.description)
         self.assertIn("Some histories are incomplete", embed.footer.text)
         self.assertFalse(any(field.name == "Indexed lead" for field in embed.fields))
+
+    async def picture(self, kind, query=None, *, albums=True, artist_photo=None):
+        """The thumbnail on a Who knows card while another artist's song is playing."""
+        host = "https://lastfm.freetls.fastly.net/i/u/300x300/"
+        star = [{"size": "large", "#text": host + "2a96cbd8b46e442fc41c2b86b821562f.png"}]
+
+        def art(name):
+            return [{"size": "large", "#text": f"{host}{name}.jpg"}]
+
+        async def request(method, **params):
+            if method == "user.getRecentTracks":
+                return {"recenttracks": {"track": [{"artist": {"#text": "Artist"}, "name": "Song",
+                                                    "album": {"#text": "Record"}, "image": art("playing")}]}}
+            if method == "artist.getTopAlbums":
+                self.assertEqual(params["artist"], "Artist")
+                return {"topalbums": {"album": [{"image": star}, {"image": art("top")}]}} if albums else {}
+            kind = method.partition(".")[0]
+            return {kind: {"name": "Artist" if kind == "artist" else "Song", "artist": {"#text": "Artist"},
+                           "image": art(artist_photo) if artist_photo else star}}
+
+        ctx = await self.leaderboard_fixture()
+        service = self.index.service
+        service.request = AsyncMock(side_effect=request)
+        service.account = lambda _: "tester"
+        service.artwork_colours.get = AsyncMock(side_effect=lambda url: 0x123456 if url else None)
+        await self.index.report(ctx, kind, False, query)
+        url = ctx.send.await_args.kwargs["embed"].thumbnail.url
+        return url and url.rpartition("/")[2].removesuffix(".jpg")
+
+    async def test_artist_cards_show_the_artist_not_the_song_playing(self):
+        self.assertEqual(await self.picture("artist"), "top")
+        self.assertEqual(await self.picture("artist", "Artist"), "top")
+        self.assertEqual(await self.picture("artist", artist_photo="photo"), "photo")
+        self.assertIsNone(await self.picture("artist", albums=False))
+
+    async def test_track_and_album_cards_keep_the_cover_of_the_song(self):
+        self.assertEqual(await self.picture("track"), "playing")
+        self.assertEqual(await self.picture("album"), "playing")
 
     async def test_pending_report_drops_revoked_snapshot(self):
         ctx = await self.leaderboard_fixture()

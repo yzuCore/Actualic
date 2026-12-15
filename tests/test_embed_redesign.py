@@ -13,7 +13,8 @@ from community.birthdays import notice
 from core import theme
 from community.settings import COMMON_TITLES
 from core.command_ui import ActualicContext, card
-from lastfm.lastfm_features import DEFAULT_SETTINGS, index_card, settings_card
+from lastfm.lastfm_features import DEFAULT_SETTINGS, index_card
+from lastfm.account_views import settings_card
 from management.embed_preview import problems
 from security.panic import lockdown_notice, panic_preview
 from tests import test_utility_features

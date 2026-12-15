@@ -15,15 +15,15 @@ from community.roles import role_problems, safe_role
 from community.settings import Community
 from core.command_ui import UsageError
 from database.storage import _connection
-from tests import test_community
+from tests.fixtures import CommunityCase
 from tests.support import Guild, Role
 
 
 class XpRoleTests(unittest.IsolatedAsyncioTestCase):
     # Reuse the levels fixture without collecting CommunityTests a second time.
-    setUp = test_community.CommunityTests.setUp
-    level_fixture = test_community.CommunityTests.level_fixture
-    pending_rewards = test_community.CommunityTests.pending_rewards
+    setUp = CommunityCase.setUp
+    level_fixture = CommunityCase.level_fixture
+    pending_rewards = CommunityCase.pending_rewards
 
     def fixture(self, *, xp=90):
         guild, user, role, message = self.level_fixture(xp=xp)
@@ -120,7 +120,7 @@ class XpRoleTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((preview["count"], preview["sample"]), (1, [user.display_name]))
         user.add_roles.assert_not_awaited()  # A preview changes nothing.
         self.assertEqual(self.pending_rewards(), [])
-        with self.assertRaisesRegex(UsageError, "Preview the backfill again"):
+        with self.assertRaisesRegex(UsageError, "for a new"):
             await service.confirm(guild, guild.owner_id, "wrong")
         with self.assertRaises(levels.RewardAccessError):
             await service.confirm(guild, 5, preview["token"])
@@ -134,14 +134,14 @@ class XpRoleTests(unittest.IsolatedAsyncioTestCase):
         user.add_roles.assert_awaited_once_with(role, reason="Activity level 1")
         other.add_roles.assert_not_awaited()
         self.assertEqual(self.pending_rewards(), [])
-        with self.assertRaisesRegex(UsageError, "Preview the backfill again"):
+        with self.assertRaisesRegex(UsageError, "for a new"):
             await service.confirm(guild, guild.owner_id, preview["token"])  # Single use.
 
     async def test_backfill_preview_is_cancelled_by_a_mapping_change(self):
         guild, _, role, _, service = self.fixture(xp=250)
         preview = await service.preview(guild, guild.owner_id, 1)
         await service.set(guild, guild.owner_id, 1, None)
-        with self.assertRaisesRegex(UsageError, "Preview the backfill again"):
+        with self.assertRaisesRegex(UsageError, "for a new"):
             await service.confirm(guild, guild.owner_id, preview["token"])
 
     async def test_dashboard_uses_the_same_service_and_checks(self):

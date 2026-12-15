@@ -26,7 +26,7 @@
   <section class="support__section" aria-labelledby="self-help" data-reveal>
     <h2 id="self-help">Check it yourself first</h2>
     <ol class="steps">
-      <li><span class="steps__number">1</span><div><h3>Read the reply</h3><p>Actualic's error replies say what's wrong and usually how to fix it. Note the <code>ACT</code> code if there is one.</p></div></li>
+      <li><span class="steps__number">1</span><div><h3>Read the reply</h3><p>Actualic's error replies say what's wrong and usually how to fix it. Note the reference if there is one.</p></div></li>
       <li><span class="steps__number">2</span><div><h3>Run <code>?doctor</code></h3><p>With Manage Server, you get a private setup report by DM, with an explanation for each check.</p></div></li>
       <li><span class="steps__number">3</span><div><h3>Check permissions</h3><p><code>?permissions</code> explains what a member can do in a channel. Channel and category overrides often hide the cause.</p></div></li>
       <li><span class="steps__number">4</span><div><h3>Look up the command</h3><p><code>?help</code> followed by a command name shows its arguments and an example. Or search the <a href="/commands">command directory</a>.</p></div></li>
@@ -38,27 +38,24 @@
     <p>Tell us:</p>
     <ul class="ticks">
       <li>{{ icon:check }}What you ran, and what you expected to happen</li>
-      <li>{{ icon:check }}The reply you got, including any <code>ACT</code> code</li>
+      <li>{{ icon:check }}The reply you got, including any <code>ACT</code> reference</li>
       <li>{{ icon:check }}Roughly when it happened</li>
     </ul>
     <p class="note">{{ icon:lock }}Leave out passwords, tokens and other people's personal information. We'll never ask for your Discord password.</p>
   </section>
 
   <section class="support__section" id="error-codes" aria-labelledby="codes-title" data-reveal>
-    <h2 id="codes-title">Error codes</h2>
+    <h2 id="codes-title">Error references</h2>
+    <p>If you type a command wrongly or a permission is missing, the reply says so and shows an example. You won't see a code.</p>
+    <p>If something breaks, the reply ends with a reference such as <code>ACT-MUSIC-02</code> and a longer number. Send us both. The middle part is the feature, and the ending says what happened:</p>
     <div class="table-wrap">
       <table class="codes">
-        <thead><tr><th scope="col">Code</th><th scope="col">What it means</th></tr></thead>
+        <thead><tr><th scope="col">Ending</th><th scope="col">What it means</th></tr></thead>
         <tbody>
-          <tr><td><code>ACT-001</code></td><td>Unknown command, but there's a close match. Try the suggestion or open help.</td></tr>
-          <tr><td><code>ACT-002</code></td><td>You're missing a Discord permission. The reply names the one you need.</td></tr>
-          <tr><td><code>ACT-003</code></td><td>Actualic is missing a Discord permission. Check its role and the channel's overrides.</td></tr>
-          <tr><td><code>ACT-004</code></td><td>The server, command or control restricts who can use it. Check owner, staff or channel rules.</td></tr>
-          <tr><td><code>ACT-005</code></td><td>Slow down, or wait for an action that's already in progress.</td></tr>
-          <tr><td><code>ACT-006</code></td><td>An argument, target or setting needs attention.</td></tr>
-          <tr><td><code>ACT-007</code></td><td>A panel expired, the selection changed or an interaction couldn't finish. Open it again.</td></tr>
-          <tr><td><code>ACT-008</code></td><td>Discord rejected the request, or the target no longer exists. Check the result before retrying.</td></tr>
-          <tr><td><code>ACT-009</code></td><td>Actualic couldn't complete the action. Check the result, and include the code if it keeps happening.</td></tr>
+          <tr><td><code>-01</code></td><td>Something Actualic relies on, such as Last.fm or music playback, didn't answer.</td></tr>
+          <tr><td><code>-02</code></td><td>Discord didn't finish the request.</td></tr>
+          <tr><td><code>-03</code></td><td>Actualic couldn't finish the command. This one is ours to fix.</td></tr>
+          <tr><td><code>-04</code></td><td>Actualic couldn't save the change.</td></tr>
         </tbody>
       </table>
     </div>

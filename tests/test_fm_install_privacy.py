@@ -1,8 +1,13 @@
+"""Using /fm as a personal app, and who can see the reply."""
 import unittest
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, patch
 import discord
 import bot as app
+import asyncio
+import tempfile
+from pathlib import Path
+from tests.test_artwork import png
 
 
 class UserInstallTests(unittest.IsolatedAsyncioTestCase):
@@ -62,3 +67,58 @@ class UserInstallTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(app.fm_reply_is_private(ctx, interaction))
         interaction.guild_id = None
         self.assertFalse(app.fm_reply_is_private(ctx, interaction))
+
+
+class FmReplyTests(unittest.IsolatedAsyncioTestCase):
+    def test_default_channel_deny_overrides_effective_allow_for_fm(self):
+        # Restored from production 2026.12.05.2 (lost in 2026.12.06.1).
+        guild = NS(default_role=object())
+        channel = NS(overwrites_for=lambda role: discord.PermissionOverwrite(use_external_apps=False))
+        interaction = NS(guild_id=1, channel=channel, permissions=discord.Permissions(use_external_apps=True))
+        self.assertTrue(app.fm_reply_is_private(NS(guild=guild), interaction))
+        interaction.guild_id = None
+        self.assertFalse(app.fm_reply_is_private(NS(guild=guild), interaction))
+
+    async def test_four_concurrent_cold_fm_calls_keep_their_advertised_covers(self):
+        from lastfm.lastfm_features import LastFmFeatures
+
+        covers = [f"https://lastfm.freetls.fastly.net/i/u/300x300/{i:032x}.png" for i in range(4)]
+        real_covers = set(covers)
+        data = png((15, 30, 45, 255), (300, 300))
+        started, active, peak, queued = [], 0, 0, 0
+        secondaries_started = asyncio.Event()
+        finish_secondaries = asyncio.Event()
+
+        async def fetch(url):
+            nonlocal active, peak, queued
+            started.append(url)
+            queued = max(queued, len(service.artwork_colours.inflight))
+            active += 1
+            peak = max(peak, active)
+            try:
+                if url in real_covers:
+                    await asyncio.sleep(0.05)
+                    return data
+                secondaries_started.set()
+                await finish_secondaries.wait()
+            finally:
+                active -= 1
+
+        with tempfile.TemporaryDirectory() as directory:
+            service = LastFmFeatures(None, Path(directory), NS(), AsyncMock(), dict, None)
+            tracks = [dict(song="Song", artist="Artist", album="Album", cover=url,
+                           covers=[url, url.replace("300x300", "174s"), url.replace("300x300", "64s")])
+                      for url in covers]
+            with patch("lastfm.artwork.download_artwork", side_effect=fetch):
+                requests = asyncio.gather(*(service.track_colour(i + 1, item) for i, item in enumerate(tracks)))
+                try:
+                    await asyncio.wait_for(secondaries_started.wait(), 1)
+                    self.assertEqual(set(started[:4]), real_covers)
+                    self.assertEqual(await asyncio.wait_for(requests, 3.5), [0x0F1E2D] * 4)
+                    self.assertEqual([item["cover"] for item in tracks], covers)
+                    self.assertEqual(peak, 4)
+                    self.assertLessEqual(queued, 16)
+                    self.assertEqual(len(service.artwork_colours.inflight), 16)
+                finally:
+                    finish_secondaries.set()
+                    await asyncio.gather(*service.artwork_colours.inflight.values())

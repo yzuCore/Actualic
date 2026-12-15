@@ -1,0 +1,30 @@
+name: Dependency check
+
+# Known security problems in the packages Actualic uses. It runs weekly and when a requirements file
+# changes, separately from the tests, so a newly published problem never blocks unrelated work.
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  push:
+    branches: [development]
+    paths: ["config/requirements*.txt", ".github/workflows/dependencies.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - name: Install the audit tool
+        run: python -m pip install pip-audit==2.10.1
+      - name: Look up known problems
+        run: python -m pip_audit --desc off -r config/requirements.txt -r config/requirements-music.txt -r config/requirements-console.txt

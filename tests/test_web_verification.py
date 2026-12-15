@@ -67,7 +67,7 @@ class StoreTests(unittest.TestCase):
         wv.forget_guild(self.root, 1)
         self.assertEqual(wv.reviews(self.root, 1), [])
 
-    def test_old_reviews_expire(self):
+    def test_old_verification_reviews_are_removed(self):
         wv.save_review(self.root, 1, 2, ["young"])
         from database.storage import _connection
 
@@ -105,7 +105,7 @@ class PolicyTests(unittest.TestCase):
                          dict(young=True, spammer=True, rejoin=True, default_avatar=True, raid=True))
         self.assertEqual(set(wv.signals(member(), 7, False).values()), {False})
 
-    def test_settings_are_validated(self):
+    def test_verification_settings_refuse_unknown_methods_and_rules(self):
         self.assertEqual(normalize("verification", {"method": "web", "review": ["raid", "young"]})["review"],
                          ["young", "raid"])
         for bad in ({"method": "email"}, {"review": ["ip"]}, {"review": "young"}):
@@ -205,7 +205,8 @@ class FlowTests(unittest.IsolatedAsyncioTestCase):
         interaction = NS(guild=self.guild, user=self.member, response=NS(send_message=AsyncMock()))
         for _ in range(wv.LINKS_PER_MEMBER + 1):
             await self.cog.button(interaction)
-        self.assertEqual(interaction.response.send_message.await_args.args[0], "You're already verified.")
+        self.assertEqual(interaction.response.send_message.await_args.kwargs["embed"].description,
+                         "You're already verified here, so there's nothing to do.")
         self.assertEqual((len(self.cog.tickets.items), len(self.cog.tickets.issued)), (0, 0))
         self.member.roles = []
         await self.cog.button(interaction)
@@ -413,7 +414,7 @@ class ExtraRoleAndLobbyTests(unittest.IsolatedAsyncioTestCase):
         self.gate = Channel(81, self.guild)
         self.guild.get_channel = {80: self.lobby, 81: self.gate}.get
 
-    def test_settings_shape(self):
+    def test_extra_roles_are_deduplicated_and_limited(self):
         self.assertEqual(normalize("verification", {"extra": [60, "60", 61], "lobby": 80}),
                          {"extra": ["60", "61"], "lobby": "80"})
         with self.assertRaises(ValueError):
@@ -430,7 +431,7 @@ class ExtraRoleAndLobbyTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.ops.verification_roles(self.guild, self.roles[50], cfg), [self.roles[50], self.roles[60]])
 
     @patch("discord.TextChannel", Channel)
-    def test_lobby_checks(self):
+    def test_lobby_problems_are_explained(self):
         self.assertIsNone(self.ops.lobby_problem(self.guild, self.lobby, {"81"}))
         self.assertIn("gate", self.ops.lobby_problem(self.guild, self.gate, {"81"}))
         self.lobby.everyone = False

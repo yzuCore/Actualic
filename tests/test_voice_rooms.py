@@ -1,3 +1,4 @@
+"""Voice rooms that members create for themselves."""
 import asyncio
 import tempfile
 import unittest

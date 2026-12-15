@@ -1,3 +1,4 @@
+"""The inspirations and credits menu."""
 import unittest
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock
@@ -39,7 +40,7 @@ class InspirationsTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("GPL-3.0", values["DizzyBot (john-9474)"])
         self.assertIn("MIT", values["discord.py"])
 
-    def test_menu_matches_pages(self):
+    def test_every_inspirations_page_has_a_menu_label_and_icon(self):
         self.assertEqual(len(ins.LABELS), len(ins.pages()))
         self.assertEqual(len(ins.ICONS), len(ins.pages()))
 

@@ -1,0 +1,31 @@
+# Test coverage: which lines of Actualic the regression tests actually run.
+#   python -m coverage run -m unittest discover -s tests -t .
+#   python -m coverage report
+[run]
+source =
+    audio
+    bot
+    community
+    core
+    dashboard
+    database
+    ecosystem
+    lastfm
+    management
+    moderation
+    security
+    utilities
+    web
+data_file = runtime/coverage/data
+
+[report]
+skip_empty = True
+sort = Cover
+# The total may go up but not down. Raise it when coverage improves; don't lower it to get a passing run.
+fail_under = 73
+exclude_also =
+    if TYPE_CHECKING:
+    if __name__ == .__main__.:
+
+[html]
+directory = runtime/coverage/html

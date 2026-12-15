@@ -21,7 +21,7 @@ def check_protected_member(ctx, target_id):
 async def check_target(ctx, member):
     if blocked_target(ctx.guild, ctx.author, member):
         await ctx.send(
-            "This action is blocked by the member's identity or role hierarchy."
+            "You can't do that to this member. They're you, Actualic, the server owner, or have a role that's too high."
         )
         return False
     return True
@@ -35,21 +35,21 @@ def require_moderation_scope(ctx, command, actor):
     current_bot = getattr(ctx, "bot", None)
     if getattr(current_bot, "staff_ops_unavailable", False) is True:
         raise UsageError(
-            "Moderation commands are paused because staff permissions could not be loaded."
+            "Moderation is paused, because Actualic couldn't load this server's staff permissions. Try again in a minute."
         )
     ops = getattr(current_bot, "staff_ops", None)
     if ops is not None and not moderation_allowed(
         ctx.guild, actor, command, ops.config(ctx.guild)
     ):
         raise UsageError(
-            "Your role lacks this server's delegated moderation permission."
+            "This server chooses which staff can use each moderation command, and your role can't use this one. Ask an administrator."
         )
 
 
 def check_timeout_target(member):
     if getattr(getattr(member, "guild_permissions", None), "administrator", False):
         raise UsageError(
-            "Discord does not allow timeouts on members with Administrator."
+            "Discord doesn't let anyone time out a member who has Administrator."
         )
 
 
@@ -70,16 +70,16 @@ async def recheck_removal(ctx, target, command, *, severity_warning=False):
     permission = {"ban": "ban_members", "kick": "kick_members"}[command]
     if not getattr(actor.guild_permissions, permission):
         raise UsageError(
-            "Your Discord moderation permission changed before this action."
+            "You no longer have permission to do that, so nothing was done."
         )
     if severity_warning:
         if not actor.guild_permissions.manage_messages:
-            raise UsageError("You no longer have Manage Messages.")
+            raise UsageError("You no longer have Manage Messages, so nothing was done.")
         require_moderation_scope(ctx, "mw", actor)
     require_moderation_scope(ctx, command, actor)
     if member and blocked_target(guild, actor, member):
         raise UsageError(
-            "This action is blocked by the member's current role hierarchy."
+            "That member's role is too high for you or Actualic to act on, so nothing was done."
         )
 
 
@@ -132,7 +132,7 @@ async def approve_removal(ctx, target, action, reason):
                     if not channel.permissions_for(approver).view_channel:
                         raise UsageError("You need permission to view the private approval channel.")
                     if not protection.config(guild.id).get("independent_removal"):
-                        raise UsageError("The approval policy changed. Run the command again.")
+                        raise UsageError("The approval setting changed. Run the command again.")
                     if self.is_finished():
                         raise UsageError("This request expired.")
                 except (UsageError, discord.HTTPException) as error:
@@ -153,7 +153,7 @@ async def approve_removal(ctx, target, action, reason):
             + safe(reason, 400)), view=view, allowed_mentions=discord.AllowedMentions.none())
         await view.wait()
         if view.approver is None:
-            raise UsageError("Approval expired. No action was sent.")
+            raise UsageError("Nobody approved this in time, so nothing was done.")
         return view.approver
     finally:
         view.stop()

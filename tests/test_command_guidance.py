@@ -1,3 +1,4 @@
+"""Help that people get when they use a command wrongly."""
 import tempfile
 import unittest
 from pathlib import Path
@@ -7,7 +8,8 @@ import discord
 from discord.ext import commands
 import bot as app
 from core.command_ui import UsageError
-from security.security_features import install_protection
+from security.protection_commands import install_protection
+from tests.fixtures import shown
 from tests.support import Guild
 
 
@@ -36,7 +38,7 @@ class GuidanceTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(UsageError) as raised:
             await self.ctx.command.callback(self.ctx, *args)
         await app.on_command_error(self.ctx, raised.exception)
-        return self.ctx.send.call_args.args[0]
+        return shown(self.ctx.send)
 
     async def test_missing_alert_channel_explains_exact_setup_and_does_not_enable(self):
         message = await self.report("antinuke", "quarantine")
@@ -70,7 +72,7 @@ class GuidanceTests(unittest.IsolatedAsyncioTestCase):
         )
         message = await self.report("automod", "delete")
         self.assertIn("Embed Links", message)
-        self.assertIn("configured protection alert channel", message)
+        self.assertIn("private alert channel", message)
         self.assertEqual(self.service.config(self.guild.id)["automod"], "off")
 
     async def test_invalid_mode_has_examples(self):
@@ -84,7 +86,7 @@ class GuidanceTests(unittest.IsolatedAsyncioTestCase):
             self.ctx.command.clean_params["channel"]
         )
         await app.on_command_error(self.ctx, error)
-        message = self.ctx.send.call_args.args[0]
+        message = shown(self.ctx.send)
         self.assertIn("**channel**", message)
         self.assertIn("?protection alerts #mod-alerts", message)
 
@@ -92,9 +94,9 @@ class GuidanceTests(unittest.IsolatedAsyncioTestCase):
         await app.on_command_error(
             self.ctx, commands.BadArgument("PRIVATE_VALUE_DO_NOT_ECHO")
         )
-        message = self.ctx.send.call_args.args[0]
+        message = shown(self.ctx.send)
         self.assertNotIn("PRIVATE_VALUE", message)
-        self.assertIn("Usage:", message)
+        self.assertIn("For example", message)
 
     async def test_bot_and_requester_permissions_are_distinct(self):
         await app.on_command_error(
@@ -103,13 +105,13 @@ class GuidanceTests(unittest.IsolatedAsyncioTestCase):
         embed = self.ctx.send.call_args.kwargs["embed"]
         self.assertIn("Actualic needs permission", embed.title)
         self.assertIn("**View Audit Log**", embed.description)
-        self.assertEqual(embed.footer.text, "ACT-003")
+        self.assertIsNone(embed.footer.text)
         await app.on_command_error(
             self.ctx, commands.MissingPermissions(["administrator"])
         )
         embed = self.ctx.send.call_args.kwargs["embed"]
         self.assertIn("You need **Administrator**", embed.description)
-        self.assertEqual(embed.footer.text, "ACT-002")
+        self.assertIsNone(embed.footer.text)
 
     async def test_threshold_error_has_limits_and_example(self):
         message = await self.report("protection threshold", 0, 15)
@@ -136,7 +138,7 @@ class FinalUIRegressionTests(unittest.IsolatedAsyncioTestCase):
             await app.on_command_error(ctx, commands.CommandNotFound())
         invoke.assert_not_awaited()
         ctx.send.assert_awaited_once()
-        self.assertIn("`.ban`", ctx.send.await_args.args[0])
+        self.assertIn("`.ban`", shown(ctx.send))
         self.assertIs(app.bot.get_command("MUTE"), app.mute)
 
     async def test_matching_names_require_explicit_selection_without_action(self):
@@ -169,7 +171,7 @@ class FinalUIRegressionTests(unittest.IsolatedAsyncioTestCase):
         view.stop()
 
     async def test_v2_help_navigation_renders_and_checks_owner(self):
-        from core.command_ui import HelpLayout, search_help_pages
+        from core.help_ui import HelpLayout, search_help_pages
 
         ctx = NS(clean_prefix=".", author=NS(id=7))
         view = HelpLayout(ctx, app.bot)
@@ -191,7 +193,7 @@ class FinalUIRegressionTests(unittest.IsolatedAsyncioTestCase):
 
 
     def test_help_accepts_a_slash_command_name_with_a_custom_prefix(self):
-        from core.command_ui import search_help_pages
+        from core.help_ui import search_help_pages
 
         ctx = NS(clean_prefix="!")
         pages = search_help_pages(ctx, app.bot, " /fm ")
@@ -213,8 +215,8 @@ class PermissionErrorTests(unittest.IsolatedAsyncioTestCase):
         from core.command_input import send_command_error
         from core.theme import ERROR
 
-        for kind, expected, code in ((commands.MissingPermissions, "Permission needed", "ACT-002"),
-                                     (commands.BotMissingPermissions, "Actualic needs permission", "ACT-003")):
+        for kind, expected in ((commands.MissingPermissions, "Permission needed"),
+                                     (commands.BotMissingPermissions, "Actualic needs permission")):
             ctx = NS(send=AsyncMock())
             with patch("core.application_emojis.icon", return_value="<:reply_error:123>") as icon:
                 await send_command_error(ctx, kind(["moderate_members"]))
@@ -224,4 +226,4 @@ class PermissionErrorTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("**Moderate Members**", embed.description)
             self.assertEqual(embed.colour.value, ERROR)
             self.assertIsNone(embed.timestamp)
-            self.assertEqual(embed.footer.text, code)
+            self.assertIsNone(embed.footer.text)

@@ -10,7 +10,7 @@ from core.command_ui import OwnedView, card, field, safe
 from database.storage import _connection
 from lastfm.lastfm_client import LastFmError
 from lastfm.listening import display_names, prepare
-from lastfm.music_profiles import art_urls, optional_data, report_start
+from lastfm.profile_cards import art_urls, optional_data, report_start
 
 
 def summarize(root, member, start, end):
@@ -294,7 +294,7 @@ class WrappedView(OwnedView):
         self.service.require_generation(self.ctx.author.id, self.generation)
         participant = await asyncio.to_thread(self.service.index.read_participant, self.ctx.author.id)
         if not participant or participant[4] != self.data["generation"]:
-            raise LastFmError("Your listening participation changed. Start a fresh recap.")
+            raise LastFmError("Your listening history settings changed while this was open. Run `?wrapped` again.")
 
     async def choose(self, interaction):
         page = self.picker.values[0]
