@@ -6,6 +6,7 @@ from discord.ext import commands
 
 from core import application_emojis
 from core.command_ui import BriefUsageError, OwnedView, card, field, safe
+from core.permissions import confirm_permission, has_permission
 from database.ops_store import event
 
 PENDING = "application_pending"
@@ -131,7 +132,7 @@ class ReviewNote(discord.ui.Modal, title="Review application"):
         guild = panel.ctx.guild
         try:
             reviewer = await guild.fetch_member(interaction.user.id)
-            if not reviewer.guild_permissions.administrator or guild.unavailable:
+            if not has_permission(reviewer, "administrator") or guild.unavailable:
                 raise BriefUsageError("You no longer have access to review applications.")
             await panel.service.store.write(lambda db: decide_record(
                 db, guild.id, panel.reference, reviewer.id, self.decision, self.note.value.strip()))
@@ -193,9 +194,8 @@ class Applications(commands.Cog):
         service = self.service()
         config = {"enabled": False} if form.strip().casefold() == "off" else {"enabled": True, "questions": form_questions(form)}
         guild = ctx.guild
-        actor = await guild.fetch_member(ctx.author.id)
-        if not actor.guild_permissions.administrator:
-            raise BriefUsageError("Administrator is required to change the form.")
+        actor = await confirm_permission(guild, ctx.author.id, "administrator",
+                                         BriefUsageError("Administrator is required to change the form."))
         await service.store.configure(guild.id, actor.id, "applications", config, lambda _: None)
         await ctx.send("Staff applications are open." if config["enabled"] else "Staff applications are closed.",
                        ephemeral=bool(ctx.interaction))
@@ -221,9 +221,8 @@ class Applications(commands.Cog):
         """See the 15 most recent pending and decided applications privately."""
         service = self.service()
         rows = await service.store.records(ctx.guild.id, (PENDING, DECIDED), limit=15)
-        actor = await ctx.guild.fetch_member(ctx.author.id)
-        if not actor.guild_permissions.administrator:
-            raise BriefUsageError("Administrator is required to read applications.")
+        await confirm_permission(ctx.guild, ctx.author.id, "administrator",
+                                 BriefUsageError("Administrator is required to read applications."))
         lines = [f"**#{row['id']}** · {row['details'].get('decision', 'pending').title()} · <t:{row['created']}:R>" for row in rows]
         await private_reply(ctx, embed=card("Application history", "\n".join(lines) or "No recent applications."))
 
@@ -238,7 +237,7 @@ class Applications(commands.Cog):
             raise BriefUsageError("That isn't an application reference. `?applications inbox` lists them.")
         loaded = await service.store.read(lambda db: load_application(db, ctx.guild.id, reference))
         actor = await ctx.guild.fetch_member(ctx.author.id)
-        if not loaded or not actor.guild_permissions.administrator:
+        if not loaded or not has_permission(actor, "administrator"):
             raise BriefUsageError("There's no application with that reference here.")
         applicant, kind, record = loaded
         embed = card(f"Application #{reference}", f"<@{applicant}> · {record.get('decision', 'pending').title()}")

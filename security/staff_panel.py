@@ -240,7 +240,7 @@ class VerificationSetup(discord.ui.Modal, title="Set up verification"):
         self.panel = panel
         self.role = discord.ui.RoleSelect()
         self.gates = discord.ui.ChannelSelect(
-            channel_types=[discord.ChannelType.text], min_values=1, max_values=10
+            channel_types=[discord.ChannelType.text], min_values=1, max_values=25
         )
         self.days = discord.ui.TextInput(max_length=4, placeholder="7")
         self.add_item(discord.ui.Label(text="Verified role", description="Members get this when they verify.", component=self.role))

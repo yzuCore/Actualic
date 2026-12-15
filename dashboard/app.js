@@ -113,7 +113,7 @@ function renderSettings() {
     Logging: ["eventlog"],
     Levels: ["rewards", "level_message", "xp_cooldown"],
     Greetings: ["welcome", "goodbye"],
-    Starboard: ["starboard"],
+    Starboard: ["starboard", "clownboard"],
     Privacy: ["snipe_seconds", "snipe_exclusions", "activity_days"],
   };
   const settings =

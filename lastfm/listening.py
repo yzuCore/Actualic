@@ -44,6 +44,8 @@ def clear_index(db, user_id):
     from lastfm.crowns import forget_member
 
     forget_member(db, user_id)
+    if db.execute("SELECT 1 FROM sqlite_master WHERE name='fm_whosong'").fetchone():
+        db.execute("DELETE FROM fm_whosong WHERE member=?", (str(user_id),))
     if db.execute("SELECT 1 FROM sqlite_master WHERE name='fm_milestone_members'").fetchone():
         for table in ("fm_milestone_members", "fm_milestone_marks", "fm_milestone_seen",
                       "fm_milestone_outbox", "fm_milestone_backoff"):

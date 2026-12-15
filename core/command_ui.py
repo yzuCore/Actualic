@@ -7,6 +7,7 @@ from discord.ext import commands
 from core.theme import ERROR, PRIMARY, SUCCESS, WARNING as WARNING
 from core import metrics
 from core.command_examples import EXAMPLES, SIGNATURES
+from core.permissions import has_permission
 from core.help_catalogue import DESCRIPTIONS, add_to_category as add_to_category
 
 
@@ -99,6 +100,7 @@ READABLE_TITLES = {
     "activityretention": "Activity retention",
     "snipecapture": "Snipe capture",
     "snipepolicy": "Snipe settings",
+    "snipeaccess": "Snipe access",
     "forgetprofile": "Delete profile",
     "ticketpanel": "Ticket panel",
     "rolepanel": "Role panel",
@@ -379,8 +381,7 @@ class RestrictedView(discord.ui.View):
             )
             allowed = (
                 allowed
-                and member is not None
-                and getattr(member.guild_permissions, self.permission, False)
+                and has_permission(member, self.permission)
             )
         if not allowed:
             await interaction.response.send_message(

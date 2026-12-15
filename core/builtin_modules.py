@@ -17,11 +17,18 @@ def make_cog(path, name, args, ctx):
     return getattr(import_module(path), name)(*(values[arg] for arg in args))
 
 
-def cog(name, title, path, cls, *, args=("bot",), background=False):
+def hook(path, name):
+    """A function in a module that's only imported when it's called."""
+    return lambda *args: getattr(import_module(path), name)(*args)
+
+
+def cog(name, title, path, cls, *, args=("bot",), background=False, forgets=False):
     return Module(
         name=name, title=title, configurable=False,
         cogs=(partial(make_cog, path, cls, args),), background=background,
         files=(path.replace(".", "/") + ".py",),
+        forget_member=hook(path, "forget_member") if forgets else None,
+        forget_guild=hook(path, "forget_guild") if forgets else None,
     )
 
 
@@ -68,7 +75,8 @@ BUILTIN = (
     installer("setup-doctor", "Setup doctor", "security.doctor", args=("bot", "root", "lastfm_client")),
     installer("database-backups", "Database backups", "database.database_backups", "install_backups"),
     cog("applications", "Applications", "security.applications", "Applications"),
-    cog("community", "Community commands", "utilities.community_commands", "CommunityCommands"),
+    cog("community", "Community commands", "utilities.community_commands", "CommunityCommands",
+        args=("bot", "root"), background=True, forgets=True),
     cog("fortnite", "Fortnite", "utilities.fortnite", "Fortnite", args=()),
     cog("message-effects", "Message effects", "utilities.message_effects", "MessageEffects"),
     cog("bad-words", "Bad Words", "security.badwords", "BadWords"),
@@ -94,6 +102,11 @@ BUILTIN = (
     cog("crowns", "Crowns", "lastfm.crowns", "Crowns", args=("bot", "root")),
     "community.suggestions",
     "moderation.reason_templates",
+    "moderation.uwulock",
+    "moderation.fake_permissions",
+    "utilities.fun_commands",
+    "utilities.fun_games",
+    "community.families",
     cog("giveaways", "Giveaways", "community.giveaways", "Giveaways", args=("bot", "root"), background=True),
     cog("birthdays", "Birthdays", "community.birthdays", "Birthdays", args=("bot", "root")),
     cog("confessions", "Confessions", "community.confessions", "Confessions", args=("bot", "root"), background=True),

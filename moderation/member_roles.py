@@ -8,12 +8,12 @@ from core import application_emojis as icons
 from core.command_ui import BriefUsageError, OwnedView, card
 from core.theme import SUCCESS, WARNING
 from database.data_manager import abandon_intent, confirm_intent, prepare_intent
-from moderation.authorization import check_protected_member, require_moderation_scope
+from moderation.authorization import check_protected_member, has_access, require_moderation_scope, staff_permissions
 from security.security_tools import SENSITIVE
 
 
-def check_roles(guild, actor, target, bot_member, role):
-    if not actor.guild_permissions.manage_roles:
+def check_roles(guild, actor, target, bot_member, role, *, bot=None):
+    if not has_access(bot, guild, actor, "manage_roles", "role"):
         raise commands.MissingPermissions(["manage_roles"])
     if not bot_member.guild_permissions.manage_roles:
         raise commands.BotMissingPermissions(["manage_roles"])
@@ -29,6 +29,9 @@ def check_roles(guild, actor, target, bot_member, role):
             raise BriefUsageError("Only the server owner can manage an Administrator role through Actualic.")
     elif any(getattr(role.permissions, permission) for permission in (*SENSITIVE, "moderate_members")):
         raise BriefUsageError("Manage roles that grant powerful permissions directly in Discord.")
+    access = vars(bot).get("fake_permissions") if bot is not None else None
+    if access is not None and actor.id != guild.owner_id and role.id in access.role_ids(guild.id):
+        raise BriefUsageError("That role carries fake permissions, so only the server owner can give or remove it here.")
     if actor.id != guild.owner_id and (target.top_role >= actor.top_role or role >= actor.top_role):
         raise BriefUsageError("Both the member and the role must be below your highest role.")
     if role >= bot_member.top_role or (not owner_self and target.top_role >= bot_member.top_role):
@@ -42,7 +45,7 @@ def role_signature(role):
 def install(bot, root):
     @bot.group(case_insensitive=True, invoke_without_command=True, help="Give a member a role or confirm removing a role they already have.")
     @commands.guild_only()
-    @commands.has_guild_permissions(manage_roles=True)
+    @staff_permissions("role", manage_roles=True)
     async def role(ctx, member: MemberReference = None, selected: RoleReference = None):
         if member is None or selected is None:
             await ctx.send(f"Use `{ctx.clean_prefix}role @Member @Role`.")
@@ -114,7 +117,7 @@ def install(bot, root):
         chosen = live[selected.id]
         require_moderation_scope(ctx, "role", actor)
         check_protected_member(ctx, target.id)
-        check_roles(guild, actor, target, bot_member, chosen)
+        check_roles(guild, actor, target, bot_member, chosen, bot=bot)
         return target, chosen
 
 

@@ -16,6 +16,7 @@ from core.application_emojis import prefix
 from core.command_input import TextChannelReference
 from core.command_ui import UsageError, card, safe
 from core.modules import Module
+from core.permissions import has_permission
 from database.storage import _connection
 
 MAX_LENGTH = 1000
@@ -300,7 +301,7 @@ class Suggestions(commands.Cog):
     @commands.guild_only()
     async def suggestion(self, ctx, action: str, number: int, *, note: str = None):
         action = ALIASES.get(action.casefold(), action.casefold())
-        staff = ctx.author.id == ctx.guild.owner_id or ctx.author.guild_permissions.manage_guild
+        staff = has_permission(ctx.author, "manage_guild")
         async with self.lock(ctx.guild.id):
             record = await asyncio.to_thread(load, self.root, ctx.guild.id, number=number)
             if record is None:

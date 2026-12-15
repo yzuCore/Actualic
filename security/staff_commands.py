@@ -17,6 +17,7 @@ from core.command_input import (
     TextChannelReference,
 )
 from core.command_ui import UsageError, card, field, safe
+from core.permissions import confirm_permission
 from security.ops_policy import (
     MODULES,
     SCOPES,
@@ -222,9 +223,8 @@ class StaffCommands(commands.Cog):
 
         records = await self.ops.store.records(ctx.guild.id, ("audit",))
         records = [row for row in records if row["details"].get("after")]
-        actor = await ctx.guild.fetch_member(ctx.author.id)
-        if not actor.guild_permissions.administrator:
-            raise UsageError("You need Administrator to see past settings changes.")
+        actor = await confirm_permission(ctx.guild, ctx.author.id, "administrator",
+                                         UsageError("You need Administrator to see past settings changes."))
         if record_id is not None and confirmation == "RESTORE":
             row = next((item for item in records if item["id"] == record_id), None)
             if not row:

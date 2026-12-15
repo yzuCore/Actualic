@@ -815,6 +815,9 @@ def install_lastfm_commands(bot, service):
     from lastfm.discovery import register_discovery
 
     register_discovery(register, service)
+    from lastfm.music_games import register_music_games
+
+    register_music_games(register, service)
 
     @register(
         "globalartist", "Worldwide all-time artist scrobbles: ?globalartist [artist]"

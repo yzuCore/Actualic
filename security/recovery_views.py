@@ -8,6 +8,7 @@ import discord
 
 from core import application_emojis as icons
 from core.command_ui import OwnedView, UsageError
+from core.permissions import has_permission
 from security.recovery_store import (
     recovery_retention,
     configure,
@@ -103,8 +104,7 @@ class RecoveryStatusView(OwnedView):
             if mode == "auto":
                 if not self.service.bot.intents.message_content:
                     raise UsageError("This copy of Actualic isn't allowed to read messages, so it can't save them automatically.")
-                async with self.service.guild_guard(guild.id):
-                    await asyncio.to_thread(consent, self.service.root, guild.id, actor.id, True, int(time()))
+                await self.service.set_auto(guild.id, actor.id, True)
             else:
                 await self.service.change_availability(guild, actor, mode == "enable")
         except (UsageError, discord.HTTPException, sqlite3.Error, OSError):
@@ -240,56 +240,50 @@ class RecoverySettings(discord.ui.Modal, title="Message recovery settings"):
         value = self.value.value.strip().casefold()
         try:
             actor = await guild.fetch_member(interaction.user.id)
-            if self.scope >= -1 and not actor.guild_permissions.administrator:
+            if self.scope >= -1 and not has_permission(actor, "administrator"):
                 raise UsageError("You need Administrator to do that.")
-            async with service.guild_guard(guild.id):
-                if self.scope in {-3, -2}:
-                    if (self.scope == -3 and value != "erase") or (
-                        self.scope == -2 and value not in {"on", "off"}
-                    ):
-                        raise UsageError("That doesn't match the confirmation on the form. Type it exactly as shown.")
-                    if value == "on" and not service.bot.intents.message_content:
-                        raise UsageError(
-                            "This copy of Actualic isn't allowed to read messages, so it can't save them automatically."
-                        )
-                    await asyncio.to_thread(
-                        consent,
-                        service.root,
-                        guild.id,
-                        actor.id,
-                        value == "on",
-                        int(time()),
+            if self.scope in {-3, -2}:
+                if (self.scope == -3 and value != "erase") or (
+                    self.scope == -2 and value not in {"on", "off"}
+                ):
+                    raise UsageError("That doesn't match the confirmation on the form. Type it exactly as shown.")
+                if value == "on" and not service.bot.intents.message_content:
+                    raise UsageError(
+                        "This copy of Actualic isn't allowed to read messages, so it can't save them automatically."
                     )
-                elif self.scope == -1:
-                    if value not in {"on", "off"}:
-                        raise UsageError("Choose on or off.")
-                    await asyncio.to_thread(
-                        scope_policy, service.root, guild.id, -1, int(value == "on")
-                    )
-                else:
-                    days = recovery_retention(value, inherit=self.scope != 0)
-                    if self.scope == 0:
+                await service.set_auto(guild.id, actor.id, value == "on")
+            else:
+                async with service.guild_guard(guild.id):
+                    if self.scope == -1:
+                        if value not in {"on", "off"}:
+                            raise UsageError("Choose on or off.")
                         await asyncio.to_thread(
-                            scope_policy, service.root, guild.id, 0, days
+                            scope_policy, service.root, guild.id, -1, int(value == "on")
                         )
                     else:
-                        target = await guild.fetch_channel(self.scope)
-                        if isinstance(target, discord.CategoryChannel):
+                        days = recovery_retention(value, inherit=self.scope != 0)
+                        if self.scope == 0:
                             await asyncio.to_thread(
-                                scope_policy,
-                                service.root,
-                                guild.id,
-                                target.id,
-                                None if days == -1 else days,
-                            )
-                        elif isinstance(target, discord.TextChannel) and (
-                            days in {-1, 0} or not target.is_nsfw()
-                        ):
-                            await asyncio.to_thread(
-                                configure, service.root, guild.id, target.id, days
+                                scope_policy, service.root, guild.id, 0, days
                             )
                         else:
-                            raise UsageError("Message recovery can't cover that one. Choose another channel or category.")
+                            target = await guild.fetch_channel(self.scope)
+                            if isinstance(target, discord.CategoryChannel):
+                                await asyncio.to_thread(
+                                    scope_policy,
+                                    service.root,
+                                    guild.id,
+                                    target.id,
+                                    None if days == -1 else days,
+                                )
+                            elif isinstance(target, discord.TextChannel) and (
+                                days in {-1, 0} or not target.is_nsfw()
+                            ):
+                                await asyncio.to_thread(
+                                    configure, service.root, guild.id, target.id, days
+                                )
+                            else:
+                                raise UsageError("Message recovery can't cover that one. Choose another channel or category.")
         except (UsageError, discord.HTTPException, sqlite3.Error, OSError) as error:
             await interaction.followup.send(
                 (

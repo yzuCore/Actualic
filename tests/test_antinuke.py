@@ -99,3 +99,20 @@ class AutoModTests(ProtectionCase):
         self.assertIn(
             "not deleted", self.channel.send.call_args.kwargs["embed"].description
         )
+
+    async def test_timeouts_apply_only_when_chosen_and_follow_a_settings_change(self):
+        with patch("security.auto_actions.punish", new_callable=AsyncMock, return_value="Timed out") as punish:
+            self.service.update(100, automod="delete")
+            await self.service.moderate(self.message(1, mentions=6))
+            punish.assert_not_awaited()
+            await self.service.set_spam_response(self.guild, "timeout", 600)
+            self.assertEqual(self.service.config(100)["automod"], "delete", "older releases must still understand it")
+            self.service.alert_times.clear()  # Alerts about one member are limited, and this is the second.
+            await self.service.moderate(self.message(2, mentions=6))
+            self.assertEqual(punish.await_args.kwargs["seconds"], 600)
+            self.assertIn("Timed out for 10m", self.channel.send.call_args.kwargs["embed"].description)
+            still_on = punish.await_args.kwargs["still_authorized"]
+            self.assertTrue(still_on())
+            await self.service.set_spam_response(self.guild, "alerts")
+            self.assertFalse(still_on())
+            self.assertEqual(self.service.config(100)["spam_timeout"], 0)

@@ -8,7 +8,8 @@ import discord
 from discord.ext import commands
 
 from core import theme
-from core.command_input import OwnerSettingsRequired, is_server_owner, require_server_owner
+from core.application_emojis import prefix
+from core.command_input import OwnerSettingsRequired, duration_label, is_server_owner, require_server_owner
 from security.protection_common import administrator
 from core.command_ui import (
     usage_text,
@@ -19,6 +20,7 @@ from core.command_ui import (
     card,
     field,
 )
+from core.permissions import has_permission
 
 SENSITIVE = (
     "administrator",
@@ -91,28 +93,46 @@ def audit_report(ctx, service):
     return embed
 
 
+def spam_response(cfg):
+    if cfg["automod"] == "delete" and cfg["spam_timeout"]:
+        return f"delete, alert and time out for {duration_label(cfg['spam_timeout'])}"
+    return {"off": "off", "alerts": "alert staff", "delete": "delete and alert"}[cfg["automod"]]
+
+
+def protection_states(cfg):
+    """(on, one line saying what it does) for each protection on the overview."""
+    trigger = ("first qualifying action" if cfg["preset"] == "harsh"
+               else f"{cfg['threshold']} actions in {cfg['window']}s")
+    antinuke = {"alerts": f"alert staff · {trigger}", "quarantine": f"quarantine · {trigger}"}
+    recovery = {"approval": "staff approve each restore", "auto": "restores on its own"}
+    joins = f"{cfg['raid_count']} accounts in {cfg['raid_seconds']}s"
+    return (
+        (cfg["antinuke"] != "off", f"Anti-nuke · {antinuke.get(cfg['antinuke'], cfg['antinuke'])}"),
+        (cfg["automod"] != "off", f"Spam filter · {spam_response(cfg)}"),
+        (cfg["raid_mode"] != "off", "Join alerts · " + (
+            "off" if cfg["raid_mode"] == "off" else
+            f"{'contain' if cfg['raid_mode'] == 'contain' else 'alert staff'} · {joins}")),
+        (cfg["recovery"] != "off", f"Channel recovery · {recovery.get(cfg['recovery'], cfg['recovery'])}"),
+    )
+
+
 def dashboard(ctx, service):
     cfg = service.config(ctx.guild.id)
-    embed = card("Server protection", ctx=ctx, colour=theme.SECURITY)
+    states = protection_states(cfg)
+    on = [line for active, line in states if active]
+    off = [line for active, line in states if not active]
+    embed = card("Server protection", f"## {len(on)} of {len(states)} protections on", colour=theme.SECURITY)
     embed.remove_footer()
     embed.timestamp = None
-    field(
-        embed,
-        "Protection",
-        f"Anti-nuke · {cfg['antinuke']}\nAutomod · {cfg['automod']}\nDeletion recovery · {cfg['recovery']}",
-        inline=False,
-    )
-    field(
-        embed,
-        "Join alerts",
-        f"{cfg['raid_mode']} · {cfg['raid_count']} distinct accounts in {cfg['raid_seconds']} seconds",
-        inline=False,
-    )
+    if on:
+        field(embed, "Watching", "\n".join(prefix("reply_success", line) for line in on), inline=False)
+    if off:
+        field(embed, "Switched off", "\n".join(prefix("reply_error", line) for line in off), inline=False)
     channel = ctx.guild.get_channel(cfg["alert_channel"] or 0)
     field(
         embed,
-        "Alert destination",
-        channel.mention if channel else "Unconfigured or unavailable",
+        "Alerts go to",
+        channel.mention if channel else "Nowhere yet, so staff won't hear about problems",
     )
     field(
         embed,
@@ -206,7 +226,7 @@ class ServerSetupView(OwnedView):
         if (
             guild != self.ctx.guild
             or not member
-            or not member.guild_permissions.manage_guild
+            or not has_permission(member, "manage_guild")
         ):
             await interaction.response.send_message(
                 "Manage Server is required.", ephemeral=True
@@ -236,7 +256,7 @@ class ServerSetupView(OwnedView):
             view = SetupView(self.ctx, self.protection)
             await interaction.response.send_message(embed=view.embed(), view=view, ephemeral=True)
             return
-        if key == "logging" and member.guild_permissions.administrator:
+        if key == "logging" and has_permission(member, "administrator"):
             view = LogTestDrive(self.ctx)
             await interaction.response.send_message(
                 embed=card("Event log test drive", "Choose a private staff channel to check its permissions and preview a log."),
@@ -346,7 +366,7 @@ def install_security_tools(bot):
         if mode != "off":
             service.validate_alert_channel(ctx.guild)
         if mode == "contain":
-            if not ctx.author.guild_permissions.administrator:
+            if not has_permission(ctx.author, "administrator"):
                 raise commands.MissingPermissions(["administrator"])
             if not ctx.guild.me.guild_permissions.administrator:
                 raise commands.BotMissingPermissions(["administrator"])
@@ -475,7 +495,7 @@ class AuditPrompt(discord.ui.LayoutView):
             self.is_finished()
             or interaction.guild_id != self.ctx.guild.id
             or interaction.user.id != self.ctx.author.id
-            or not interaction.user.guild_permissions.administrator
+            or not has_permission(interaction.user, "administrator")
         ):
             await interaction.response.send_message(
                 "This report requires the requesting administrator.", ephemeral=True
@@ -771,6 +791,8 @@ class SecurityPanel(StaffView):
                 partial(self.enable_alerts, key="automod"),
                 style=discord.ButtonStyle.primary,
             )
+        if self.page == "spam":
+            self.add_item(SpamResponse(self, cfg))
 
     def embed(self):
         prefix = getattr(self.ctx, "clean_prefix", "?")
@@ -823,9 +845,7 @@ class SecurityPanel(StaffView):
             field(
                 embed,
                 "Current response",
-                {"off": "Off", "alerts": "Alert staff", "delete": "Delete and alert"}[
-                    cfg["automod"]
-                ],
+                spam_response(cfg).capitalize(),
             )
             field(
                 embed,
@@ -835,8 +855,8 @@ class SecurityPanel(StaffView):
             )
             field(
                 embed,
-                "Other modes",
-                f"`{prefix}automod delete` to remove spam · `{prefix}automod off` to disable",
+                "Change response",
+                f"Use the menu below, or `{prefix}automod timeout 30m` for your own timeout length.",
                 inline=False,
             )
             return embed
@@ -915,6 +935,32 @@ class SecurityPanel(StaffView):
         view.message = interaction.message
         await interaction.response.edit_message(embed=embed, view=view)
         self.stop()
+
+
+class SpamResponse(discord.ui.Select):
+    """What happens to spam. Each timeout choice also deletes the message and alerts staff."""
+
+    TIMEOUTS = (600, 3600, 86400)
+
+    def __init__(self, panel, cfg):
+        self.panel = panel
+        current = f"timeout:{cfg['spam_timeout']}" if cfg["automod"] == "delete" and cfg["spam_timeout"] else cfg["automod"]
+        choices = [("off", "Off", "Spam isn't checked"), ("alerts", "Alert staff", "The message stays up"),
+                   ("delete", "Delete and alert", "The message goes and staff are told")]
+        choices += [(f"timeout:{seconds}", f"Delete and time out for {duration_label(seconds)}", "Staff are told too")
+                    for seconds in sorted({*self.TIMEOUTS, cfg["spam_timeout"]} - {0})]
+        super().__init__(placeholder="Choose what happens to spam", row=2, options=[
+            discord.SelectOption(value=value, label=label, description=about, default=value == current)
+            for value, label, about in choices])
+
+    async def callback(self, interaction):
+        mode, _, seconds = self.values[0].partition(":")
+        try:
+            await self.panel.service.set_spam_response(self.panel.ctx.guild, mode, int(seconds or 0))
+        except (UsageError, commands.BotMissingPermissions) as error:
+            await interaction.response.send_message(str(error), ephemeral=True)
+            return
+        await self.panel.refresh(interaction)
 
 
 class ThresholdModal(discord.ui.Modal, title="Edit anti-nuke threshold"):

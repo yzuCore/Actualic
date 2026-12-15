@@ -12,6 +12,7 @@ from discord.ext import commands
 from core import theme
 from core.application_emojis import icon, prefix
 from core.command_ui import OwnedView, UsageError, card
+from core.permissions import confirm_permission, has_permission
 
 log = logging.getLogger(__name__)
 
@@ -107,7 +108,7 @@ class UndoButton(discord.ui.DynamicItem[discord.ui.Button],
 
     async def confirm_ban(self, interaction):
         guild = interaction.guild
-        if guild is None or not interaction.user.guild_permissions.ban_members:
+        if guild is None or not has_permission(interaction.user, "ban_members"):
             await interaction.response.send_message("You need Ban Members to do this.", ephemeral=True)
             return
         quarantine = interaction.client.protection.quarantine
@@ -178,9 +179,7 @@ class ConfirmQuarantineBan(OwnedView):
 
             async def remove(audit_reason):
                 await recheck_removal(ctx, target, "ban")
-                actor = await guild.fetch_member(ctx.author.id)
-                if not actor.guild_permissions.ban_members:
-                    raise commands.MissingPermissions(["ban_members"])
+                actor = await confirm_permission(guild, ctx.author.id, "ban_members")
                 require_moderation_scope(ctx, "ban", actor)
                 async with quarantine.guard:
                     record = quarantine.active(*key)

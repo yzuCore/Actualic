@@ -16,6 +16,7 @@ from discord import app_commands
 from core import metrics
 from core.command_input import CategoryReference, TextChannelReference
 from core.command_ui import UsageError, card, safe
+from core.permissions import confirm_permission, has_permission
 from security.recovery_store import (
     CHANNEL_LIMIT,
     RECOVERY_CHOICES,
@@ -35,6 +36,7 @@ from security.recovery_store import (
     forget,
     expire,
     recording_details,
+    seal_saved,
 )
 from security.recovery_views import RecoveryStatusView
 
@@ -63,7 +65,27 @@ class MessageRecovery(commands.Cog):
 
     async def cog_load(self):
         self.bot.tree.add_command(self.save_menu)
+        try:
+            if changed := await asyncio.to_thread(seal_saved, self.root):
+                log.info("Encrypted %s message-recovery copies from an earlier release.", changed)
+        except (sqlite3.Error, OSError):
+            log.warning("Earlier message-recovery copies couldn't be encrypted.")
         self.prune.start()
+
+    async def set_backup(self, guild_id, author_id, allowed):
+        """Keep a member's one choice in step with the server's chat backup. Returns copies deleted there."""
+        backup = getattr(self.bot, "get_cog", lambda _: None)("ChatBackup")
+        return await backup.opt_out(guild_id, author_id, not allowed) if backup else 0
+
+    async def erase_member(self, guild_id, author_id):
+        async with self.guild_guard(guild_id):
+            await asyncio.to_thread(forget, self.root, guild_id, author=author_id)
+
+    async def set_auto(self, guild_id, author_id, on):
+        """Turn automatic saving on or off for one member. Off erases their copies, here and in chat backup."""
+        async with self.guild_guard(guild_id):
+            await asyncio.to_thread(consent, self.root, guild_id, author_id, on, int(time()))
+        await self.set_backup(guild_id, author_id, on)
 
     async def cog_unload(self):
         self.prune.cancel()
@@ -95,11 +117,8 @@ class MessageRecovery(commands.Cog):
         days = recovery_retention(days, inherit=True)
         if days not in {-1, 0} and channel.is_nsfw():
             raise UsageError("Choose a text channel that isn't age-restricted.")
-        actor = await ctx.guild.fetch_member(ctx.author.id)
-        if not actor.guild_permissions.administrator:
-            raise UsageError(
-                "You need Administrator to change message recovery settings."
-            )
+        await confirm_permission(ctx.guild, ctx.author.id, "administrator",
+                                 UsageError("You need Administrator to change message recovery settings."))
         async with self.guild_guard(ctx.guild.id):
             await asyncio.to_thread(
                 configure, self.root, ctx.guild.id, channel.id, days
@@ -130,7 +149,7 @@ class MessageRecovery(commands.Cog):
         )
 
     async def change_availability(self, guild, actor, enabled):
-        if not actor.guild_permissions.administrator:
+        if not has_permission(actor, "administrator"):
             raise UsageError("You need Administrator to do that.")
         async with self.guild_guard(guild.id):
             await asyncio.to_thread(scope_policy, self.root, guild.id, -1, int(enabled))
@@ -151,9 +170,8 @@ class MessageRecovery(commands.Cog):
 
     async def set_scope(self, ctx, scope, days):
         days = recovery_retention(days, inherit=scope != 0)
-        actor = await ctx.guild.fetch_member(ctx.author.id)
-        if not actor.guild_permissions.administrator:
-            raise UsageError("You need Administrator to do that.")
+        await confirm_permission(ctx.guild, ctx.author.id, "administrator",
+                                 UsageError("You need Administrator to do that."))
         async with self.guild_guard(ctx.guild.id):
             await asyncio.to_thread(
                 scope_policy,
@@ -177,19 +195,11 @@ class MessageRecovery(commands.Cog):
             raise UsageError(
                 "This copy of Actualic isn't allowed to read messages, so it can't save them automatically."
             )
-        async with self.guild_guard(ctx.guild.id):
-            await asyncio.to_thread(
-                consent,
-                self.root,
-                ctx.guild.id,
-                ctx.author.id,
-                mode == "on",
-                int(time()),
-            )
+        await self.set_auto(ctx.guild.id, ctx.author.id, mode == "on")
         await ctx.send(
-            "Auto-save is on for your future messages in eligible channels in this server. Turn it off to erase your copies here."
+            "Your future messages can be saved in eligible channels in this server. Turn it off to erase your copies here."
             if mode == "on"
-            else "Automatic saving is off and your copies in this server were cleared."
+            else "Automatic saving is off, and your copies in this server were erased, including any in its message backup."
         )
 
     @commands.Cog.listener()
@@ -401,7 +411,7 @@ class MessageRecovery(commands.Cog):
         )
         recovery = self.bot.protection.recovery
         choices = []
-        admin = not personal and ctx.author.guild_permissions.administrator
+        admin = not personal and has_permission(ctx.author, "administrator")
         configured = dict(scopes)
         available = bool(configured.get(-1, 1))
         days, people, latest = await asyncio.to_thread(
@@ -420,6 +430,11 @@ class MessageRecovery(commands.Cog):
             reason or "Automatic saving is active for eligible messages in this channel.",
             f"Latest saved capture · <t:{latest}:R>" if latest else "Latest saved capture · None yet",
         ]
+        backup = getattr(self.bot, "get_cog", lambda _: None)("ChatBackup")
+        if backup:
+            covered = backup.covered(ctx.channel) if ctx.channel else False
+            lines.append("Server backup here · " + ("On" if covered else "Off")
+                         + f" · `{ctx.clean_prefix}chatbackup` shows more")
         if personal:
             lines.append(f"Your auto-save · {'On' if auto_enabled else 'Off'}")
         if admin:
@@ -583,11 +598,9 @@ class MessageRecovery(commands.Cog):
     @commands.guild_only()
     async def forget(self, ctx):
         """Delete your saved message copies from this server."""
-        async with self.guild_guard(ctx.guild.id):
-            await asyncio.to_thread(
-                forget, self.root, ctx.guild.id, author=ctx.author.id
-            )
-        await ctx.send("Auto-save is off and your copies in this server were erased.")
+        await self.erase_member(ctx.guild.id, ctx.author.id)
+        await self.set_backup(ctx.guild.id, ctx.author.id, False)
+        await ctx.send("Your messages won't be saved here, and your copies in this server were erased.")
 
     async def discard(self, guild, channel, messages):
         if guild is not None:

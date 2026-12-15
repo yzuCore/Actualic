@@ -10,6 +10,7 @@ from discord.ext import commands
 
 from core import application_emojis, theme
 from core.diagnostic_events import incident_message
+from core.permissions import has_permission
 
 from core.command_ui import (
     BriefUsageError,
@@ -336,7 +337,7 @@ OWNER_SETTINGS = {
     "antinuke-status", "setguild-antinuke", "wl", "protection", "security", "automod",
     "badwords", "panic set", "panic exempt",
     "voice setup", "voice template", "voice disable",
-    "imagescan", "persona", "autosetup",
+    "imagescan", "persona", "autosetup", "fakepermissions",
 }
 
 
@@ -428,7 +429,7 @@ async def send_command_error(ctx, error):
     elif isinstance(error, commands.NotOwner):
         embed = problem("You can’t use this", "Only the person who runs Actualic can use this command.")
     elif isinstance(error, OwnerSettingsRequired):
-        if not getattr(getattr(ctx.author, "guild_permissions", None), "administrator", False):
+        if not has_permission(ctx.author, "administrator"):
             return
         embed = problem("You can’t use this here", str(error))
     elif isinstance(error, ServiceError):

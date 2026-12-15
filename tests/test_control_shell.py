@@ -509,6 +509,25 @@ class AppShellTests(unittest.TestCase):
 
         self.run_app(body, bots)
 
+    def test_scripts_in_the_app_wait_for_bot_actions_and_refuse_typed_ones(self):
+        bots = Bots()
+
+        async def body(app, pilot):
+            with tempfile.TemporaryDirectory() as folder:
+                app.shell.home = Path(folder)
+                (app.shell.home / "two.ash").write_text("start @beta\necho after $(instance current)\nupdate @beta\n",
+                                                        encoding="utf-8")
+                await pilot.press("colon")
+                app.shell_input.value = "run two.ash"
+                await pilot.press("enter")
+                await self.until(pilot, lambda: "stopped at line 3" in self.shell_text(app))
+                text = self.shell_text(app)
+                self.assertLess(text.index("Start done"), text.index("after production"))
+                self.assertIn("needs DEPLOY typed by a person", text)
+                self.assertEqual(bots.ran, [("Start", "beta")])
+
+        self.run_app(body, bots)
+
     def test_alerts_and_recording_from_the_shell(self):
         bots = Bots()
 

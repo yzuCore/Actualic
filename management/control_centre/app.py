@@ -94,6 +94,18 @@ class AppHost:
     def start_action(self, action, instance):
         return self.app.call_from_thread(self.app.request_action, action, instance)
 
+    def script_action(self, action, instance):
+        """Run one action for a script and wait for it. True if it worked."""
+        if self.app.working:
+            self.write(Text("Another action is still running.", style=AMBER_HEX))
+            return False
+        self.app.call_from_thread(self.app._start, action, instance)
+        while self.app.working:
+            if not self.app.is_running:
+                return False
+            time.sleep(0.1)
+        return self.app.action_worked
+
     def record(self, mode):
         return self.app.call_from_thread(self.app.shell_record, mode)
 
@@ -300,6 +312,8 @@ class ControlCentre(App):
     def apply(self, snaps, lines):
         if snaps is not None:
             self.snaps = snaps
+            if getattr(self.backend, "keeps_readings", False):
+                self.shell.remember(snaps.values())
             for name, snap in snaps.items():
                 if name in self.cards and snap.reachable:
                     self.cards[name].record(snap)
@@ -543,13 +557,14 @@ class ControlCentre(App):
             if self.recorder is not None:
                 self.shell_record("stop")
             self.shell.cancel()
+            self.shell.stop_jobs()
             self.exit()
 
     def _start(self, action, instance):
         if self.working:
             self.notice("Another action is still running.")
             return
-        self.working = True
+        self.working = self.action_worked = True
         self.alerts.expect(instance)
         if action.terminal:
             self._in_terminal(action, instance)
@@ -573,6 +588,7 @@ class ControlCentre(App):
                 except (KeyboardInterrupt, EOFError, SystemExit):
                     message = f"{action.label} interrupted. Check its status before retrying."
                 except Exception as error:
+                    self.action_worked = False
                     message = action_failure(action, error)
                     print(message)
                 finally:
@@ -601,6 +617,7 @@ class ControlCentre(App):
             result = action.run(instance, emit)
             message = result or f"{action.label} finished."
         except (Exception, SystemExit) as error:
+            self.action_worked = False
             message = action_failure(action, error)
         self.call_from_thread(self._finished, message)
 

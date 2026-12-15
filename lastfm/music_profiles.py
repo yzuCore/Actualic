@@ -33,9 +33,8 @@ from lastfm.profile_cards import (
 from lastfm.history_commands import register_history
 
 
-def register_profiles(register, service):
-    register_history(register, service)
-
+def register_artist(register, service):
+    """One artist's card."""
     @register(
         "artist", "Explore an artist, your scrobbles and their top releases.",
         aliases=("fmartist",), slash=True, slash_name="fmartist",
@@ -101,6 +100,9 @@ def register_profiles(register, service):
             ),
         )
 
+
+def register_album(register, service):
+    """One album's card."""
     @register(
         "fmalbum",
         "Look up an album with artist | album, or use your latest album.",
@@ -207,6 +209,9 @@ def register_profiles(register, service):
             field(embed, "Listen on", music_links(artist, name), inline=False)
             await asyncio.wait_for(ctx.send(embed=embed, view=view), timeout=10)
 
+
+def register_report(register, service):
+    """The listening report."""
     @register(
         "fmreport",
         "Show your Last.fm scrobbles for day, week, month, year or lifetime.",
@@ -346,6 +351,9 @@ def register_profiles(register, service):
         service.require_generation(ctx.author.id, generation)
         await ctx.send(embed=embed)
 
+
+def register_compare(register, service):
+    """Compare two members' listening."""
     @register("fmcompare", "Compare music taste with a public Last.fm username or an opted-in Discord member.")
     async def fmcompare(ctx, username: str, period: str = "month"):
         from lastfm.lastfm_features import PERIODS
@@ -446,6 +454,9 @@ def register_profiles(register, service):
             service.require_generation(ctx.author.id, generation)
         await ctx.send(embed=embed)
 
+
+def register_collage(register, service):
+    """The album cover collage."""
     @register(
         "fmcollage",
         "Make an album or artist artwork grid. Example: ?fmcollage album month 3 art",
@@ -512,3 +523,12 @@ def register_profiles(register, service):
             )
         service.require_generation(ctx.author.id, generation)
         await ctx.send(embed=embed, file=discord.File(output, filename="collage.png"))
+
+
+def register_profiles(register, service):
+    register_history(register, service)
+    register_artist(register, service)
+    register_album(register, service)
+    register_report(register, service)
+    register_compare(register, service)
+    register_collage(register, service)

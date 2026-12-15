@@ -490,6 +490,120 @@ class CogTests(unittest.IsolatedAsyncioTestCase):
         self.webhook.send.assert_awaited_once()
 
 
+class ServerWideTests(CogTests):
+    """The whole server is covered, apart from what it leaves out."""
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.channel.category_id = None
+        self.guild.text_channels = []
+        self.tickets = {}
+        self.bot.community = NS(config=lambda gid: {"tickets": self.tickets}, guild_prefix=lambda gid: "?")
+        self.lobby = NS(send=AsyncMock())
+        welcome = patch("community.onboarding.welcome_channel", lambda guild: self.lobby)
+        welcome.start()
+        self.addCleanup(welcome.stop)
+
+    async def test_owner_turns_it_on_after_a_notice_and_off_deletes_everything(self):
+        with self.assertRaises(OwnerSettingsRequired):
+            await self.cog.change_server(self.guild, NS(id=5), True)
+        self.lobby.send.side_effect = discord.HTTPException(NS(status=403, reason="no"), "no")
+        with self.assertRaisesRegex(UsageError, "notice"):
+            await self.cog.change_server(self.guild, self.admin, True)
+        await self.cog.on_message(self.message(1))
+        self.assertEqual(self.texts(), [])
+        self.lobby.send.side_effect = None
+        await self.cog.change_server(self.guild, self.admin, True)
+        self.assertIn("optout", str(self.lobby.send.await_args.kwargs["embed"].to_dict()))
+        await self.cog.on_message(self.message(2, text="kept"))
+        self.assertEqual(self.texts(), ["kept"])
+        await self.cog.change_server(self.guild, self.admin, False)
+        await self.cog.on_message(self.message(3))
+        self.assertEqual(self.texts(), [])
+        self.assertEqual(cb.server_settings(self.root)[0], {10: 0})
+
+    async def test_private_rooms_age_restricted_and_exempt_channels_are_never_kept(self):
+        await self.cog.change_server(self.guild, self.admin, True)
+        self.tickets["20"] = {}
+        await self.cog.on_message(self.message(1, text="ticket"))
+        self.tickets.clear()
+        self.channel.nsfw = True
+        await self.cog.on_message(self.message(2, text="adult"))
+        self.channel.nsfw = False
+        self.bot.protection.quarantine = NS(state=NS(data={"10": {"room_ids": [20]}}))
+        await self.cog.on_message(self.message(3, text="quarantine"))
+        del self.bot.protection.quarantine
+        self.assertEqual(self.texts(), [])
+        await self.cog.on_message(self.message(4, text="normal"))
+        await self.cog.change_channel(self.guild, self.admin, self.channel, False)
+        await self.cog.on_message(self.message(5, text="left out"))
+        self.assertEqual(self.texts(), [])
+        await self.cog.change_channel(self.guild, self.admin, self.channel, True)
+        await self.cog.on_message(self.message(6, text="back"))
+        self.assertEqual(self.texts(), ["back"])
+
+    async def test_edits_deletions_and_opt_outs_win_over_a_waiting_save(self):
+        await self.cog.change_server(self.guild, self.admin, True)
+        async with self.cog.writing:  # Another save is running, so these wait.
+            saves = [asyncio.create_task(self.cog.on_message(self.message(n, uid=n, text=f"m{n}"))) for n in (1, 2, 3)]
+            await asyncio.sleep(0)
+            changes = [
+                asyncio.create_task(self.cog.on_raw_message_delete(NS(guild_id=10, channel_id=20, message_id=1))),
+                asyncio.create_task(self.cog.on_raw_message_edit(
+                    NS(guild_id=10, channel_id=20, message_id=2, data={"content": "edited"}))),
+                asyncio.create_task(self.cog.opt_out(10, 3, True))]
+            await asyncio.sleep(0)
+        await asyncio.gather(*saves, *changes)
+        self.assertEqual(self.texts(), ["edited"])
+
+    async def test_deleted_channel_is_reposted_from_server_wide_copies(self):
+        await self.cog.change_server(self.guild, self.admin, True)
+        await self.cog.on_message(self.message(1, text="hello"))
+        await self.cog.on_guild_channel_delete(self.channel)
+        await self.cog.on_actualic_channel_restored(self.guild, 20, 21)
+        await asyncio.gather(*self.cog.auto_tasks)
+        self.assertIn("hello", self.webhook.send.await_args.args[0])
+
+    async def test_default_waits_out_the_notice_and_respects_choices(self):
+        now = int(time.time())
+        await self.cog.check_default(self.guild, now)
+        self.lobby.send.assert_awaited_once()
+        await self.cog.on_message(self.message(1))
+        self.assertEqual(self.texts(), [])
+        self.cog.servers[10] = now - 1
+        await self.cog.on_message(self.message(2, text="after"))
+        self.assertEqual(self.texts(), ["after"])
+        await self.cog.change_server(self.guild, self.admin, False)
+        await self.cog.check_default(self.guild, now)
+        self.lobby.send.assert_awaited_once()
+        self.assertFalse(cb.DEFAULT_ON)  # Stays off until the privacy policy describes it.
+
+    async def test_oldest_copies_go_first_at_the_server_limit(self):
+        await self.cog.change_server(self.guild, self.admin, True)
+        for n in range(1, 5):
+            await self.cog.on_message(self.message(n, text=str(n)))
+        with patch.object(cb, "SERVER_LIMIT", 2):
+            cb.expire(self.root, 1_000_000)
+        self.assertEqual(self.texts(), ["3", "4"])
+
+
+class PersonalCopyTests(unittest.TestCase):
+    def test_personal_copies_are_encrypted_including_older_ones(self):
+        from security import recovery_store as store
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            with patch.object(store, "seal", lambda text: text):  # How earlier releases saved them.
+                store.remember(root, 1, 2, 3, 4, "old secret", 10, "now")
+            store.remember(root, 1, 2, 5, 4, "new secret", 11, "now")
+            self.assertEqual(store.seal_saved(root), 1)
+            self.assertEqual(store.seal_saved(root), 0)
+            with _connection(root) as db:
+                self.assertNotIn("secret", str(db.execute("SELECT content FROM recovery_messages").fetchall()))
+            store.confirm_channel_loss(root, 1, 2, "now", 12)
+            self.assertEqual(store.read_saved(root, 1, 2, 4, 12), [("new secret",), ("old secret",)])
+
+
 class DashboardTests(unittest.IsolatedAsyncioTestCase):
     """The dashboard page uses the same cog methods as ?chatbackup."""
 

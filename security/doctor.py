@@ -11,6 +11,7 @@ from discord.ext import commands
 
 from core import metrics, theme
 from core.command_ui import OwnedView, card, field, UsageError
+from core.permissions import has_permission
 from database.database_backups import checked
 from management import audio_node
 
@@ -105,6 +106,7 @@ def worker_checks(bot, recent, now):
         ("database_maintenance", "Backups", 7 * 3600),
         ("moderation_recovery", "Moderation recovery", 180),
         ("starboard_retries", "Starboard recovery", 900),
+        ("clownboard_retries", "Clownboard recovery", 900),
         ("message_recovery", "Message retention", 1200),
         ("newyear_worker", "Scheduled greetings", 120),
     ):
@@ -233,6 +235,7 @@ def install(bot, root, lastfm_client):
         for label, module, key, hint, private in (
             ("Server logs", "logging", "eventlog", "eventlog #staff-logs", True),
             ("Starboard", "starboard", "starboard", "starboard #starboard", False),
+            ("Clownboard", "clownboard", "clownboard", "clownboard #clownboard", False),
         ):
             rows[label] = (
                 destination(
@@ -367,7 +370,7 @@ def install(bot, root, lastfm_client):
                 if (
                     embed is None
                     or actor is None
-                    or not actor.guild_permissions.manage_guild
+                    or not has_permission(actor, "manage_guild")
                 ):
                     await interaction.followup.send(
                         "You need Manage Server to view this report.", ephemeral=True
@@ -396,7 +399,7 @@ def install(bot, root, lastfm_client):
         guild = ctx.guild
         embed = await snapshot(guild, ctx.clean_prefix)
         actor = guild.get_member(ctx.author.id)
-        if actor is None or not actor.guild_permissions.manage_guild:
+        if actor is None or not has_permission(actor, "manage_guild"):
             raise UsageError("You need Manage Server to view setup diagnostics.")
         view = DoctorView(ctx)
         try:

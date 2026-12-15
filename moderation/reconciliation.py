@@ -11,6 +11,7 @@ import discord
 from discord.ext import commands
 
 from core.command_ui import UsageError, card, safe
+from core.permissions import confirm_permission
 from database import cases, data_manager
 from database.json_files import load_json
 
@@ -74,9 +75,8 @@ async def review(guild, actor_id, operation, entry_id, root):
     entry = await anext(entries, None)
     if not entry or entry.id != entry_id or not matches(entry, record, guild.me.id):
         raise UsageError("That audit log entry is for something else, so nothing was changed.")
-    actor = await guild.fetch_member(actor_id)
-    if not actor.guild_permissions.administrator:
-        raise UsageError("You need Administrator to complete this review.")
+    await confirm_permission(guild, actor_id, "administrator",
+                             UsageError("You need Administrator to complete this review."))
     try:
         result = await asyncio.to_thread(
             data_manager.confirm_intent,
@@ -183,9 +183,8 @@ def install(bot, root):
             )
         if decision != "view":
             ops.private(ctx.guild, ctx.channel)
-            actor = await ctx.guild.fetch_member(ctx.author.id)
-            if not actor.guild_permissions.administrator:
-                raise UsageError("You need Administrator to review this incident.")
+            actor = await confirm_permission(ctx.guild, ctx.author.id, "administrator",
+                                             UsageError("You need Administrator to review this incident."))
             ops.private(ctx.guild, ctx.channel)
             await review_incident(
                 ops.store, ctx.guild.id, actor.id, incident_id, decision, text
@@ -198,9 +197,8 @@ def install(bot, root):
         if not detail:
             raise UsageError("There's no security incident with that number here.")
         incident, reviews = detail
-        actor = await ctx.guild.fetch_member(ctx.author.id)
-        if not actor.guild_permissions.administrator:
-            raise UsageError("You need Administrator to view this incident.")
+        actor = await confirm_permission(ctx.guild, ctx.author.id, "administrator",
+                                         UsageError("You need Administrator to view this incident."))
         state = "Resolved" if incident.get("resolved") else "Open"
         summary = "\n".join(
             f"**{item['decision'].title()}** · `{author}`\n{safe(item['note'], 300)}"
@@ -299,9 +297,8 @@ def install(bot, root):
                 rows.append(
                     ("", f"Current quarantine · member `{subject}` · **{status}**")
                 )
-        actor = await ctx.guild.fetch_member(ctx.author.id)
-        if not actor.guild_permissions.administrator:
-            raise UsageError("You need Administrator to view this timeline.")
+        await confirm_permission(ctx.guild, ctx.author.id, "administrator",
+                                 UsageError("You need Administrator to view this timeline."))
         items = sorted(rows, key=lambda row: row[0], reverse=True)[(page - 1) * 10 : page * 10]
         embed = card(
             "Incident centre",

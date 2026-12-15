@@ -15,6 +15,7 @@ from discord.ext import commands, tasks
 from core.command_input import TextChannelReference
 from core.command_ui import UsageError, card, field
 from core.paths import RUNTIME
+from core.permissions import confirm_permission
 from core.theme import COMMUNITY
 from database.configuration import Configuration
 
@@ -214,9 +215,7 @@ class Confessions(commands.Cog, name="Confessions"):
 
 
     async def can_manage(self, ctx):
-        member = await ctx.guild.fetch_member(ctx.author.id)
-        if ctx.guild.owner_id != member.id and not member.guild_permissions.manage_guild:
-            raise commands.MissingPermissions(["manage_guild"])
+        await confirm_permission(ctx.guild, ctx.author.id, "manage_guild")
 
     def entry(self, guild_id, number):
         number = number.lstrip("#")

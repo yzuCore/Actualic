@@ -8,8 +8,9 @@ import discord
 
 import bot as botmod
 from core import command_ui as ui
-from tests.fixtures import context
-from utilities.community_commands import CommunityCommands
+from database.storage import _connection
+from tests.fixtures import TempFolderCase, context
+from utilities.community_commands import CommunityCommands, forget_member
 
 
 class FunCommandTests(unittest.IsolatedAsyncioTestCase):
@@ -126,3 +127,35 @@ class ProfileTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(fields["Status"], "⚫ Offline / Invisible")
             else:
                 self.assertNotIn("Status", fields)
+
+
+class AwayTests(TempFolderCase):
+    def context(self, guild=1, member=2):
+        me = NS()
+        channel = NS(permissions_for=lambda _: NS(embed_links=True))
+        return NS(guild=NS(id=guild, me=me), author=NS(id=member),
+                               channel=channel, send=AsyncMock())
+
+    async def test_away_lasts_a_week_survives_a_restart_and_can_be_erased(self):
+        cog = CommunityCommands(None, self.root)
+        with patch("utilities.community_commands.time", return_value=1000):
+            await cog.afk.callback(cog, self.context(), reason="Lunch")
+            await cog.afk.callback(cog, self.context(member=3))
+            again = CommunityCommands(None, self.root)
+            await again.cog_load()
+        self.assertEqual(again.away[1, 2], (1000 + 7 * 86400, 1000, "Lunch"))
+        with _connection(self.root) as db:
+            forget_member(db, 3)
+        with patch("utilities.community_commands.time", return_value=1000 + 7 * 86400):
+            late = CommunityCommands(None, self.root)
+            await late.cog_load()
+        self.assertFalse(late.away)
+
+    async def test_a_regular_message_clears_the_saved_status(self):
+        bot = NS(get_context=AsyncMock(return_value=NS(prefix=None)))
+        cog = CommunityCommands(bot, self.root)
+        await cog.afk.callback(cog, self.context(), reason="")
+        await cog.on_message(NS(guild=NS(id=1), author=NS(id=2, bot=False), mentions=[]))
+        again = CommunityCommands(None, self.root)
+        await again.cog_load()
+        self.assertFalse(again.away)

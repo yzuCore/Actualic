@@ -1,8 +1,8 @@
 """Image moderation pilot: flag possible NSFW images for staff review.
 
-Off by default. The server owner turns it on for chosen channels and names a
-private review channel. Actualic posts a monitoring notice in each checked
-channel. Eligible Discord attachments are downloaded into memory, classified
+Off by default. The server owner turns it on for the whole server (with exempt
+channels) or for chosen channels, and names a private review channel. Actualic
+posts a monitoring notice first. Eligible Discord attachments are downloaded into memory, classified
 and discarded: the image is never stored, logged or reposted. Reviewers see
 the category, the confidence and a link to the message. By default it only
 alerts staff; the owner can choose a mute, mute and warn, or quarantine with
@@ -32,6 +32,7 @@ from core.application_emojis import icon
 from core.command_input import TextChannelReference, require_server_owner
 from core.command_ui import BriefUsageError, OwnedView, card, field
 from core.paths import RUNTIME
+from core.permissions import has_permission
 from core.theme import COMMUNITY, WARNING
 
 log = logging.getLogger(__name__)
@@ -76,6 +77,10 @@ NOTICE = (
     "A possible match is sent privately to staff for review. Images aren't stored or reposted, "
     "and nothing is removed automatically."
 )
+
+
+SERVER_NOTICE = NOTICE.replace("in this channel", "in this server")
+MAX_EXEMPT = 25
 
 
 class ImageSafetyUnavailable(RuntimeError):
@@ -162,6 +167,27 @@ def verdict(scores, threshold):
         return "Possible NSFW", scores["NSFW"]
     if scores.get("NSFL", 0) >= max(threshold, NSFL_THRESHOLD):
         return "Possible graphic violence", scores["NSFL"]
+    return None
+
+
+def covers(cfg, channel):
+    """Whether images in this channel are checked. A thread follows its parent channel."""
+    if not cfg.get("enabled"):
+        return False
+    places = {channel.id, getattr(channel, "parent_id", None)}
+    if cfg.get("scope") == "server":
+        return not places & {cfg.get("review"), *cfg.get("exempt", ())}
+    return bool(places & set(cfg.get("channels", ())))
+
+
+def notice_channel(guild):
+    """Where members are told that the whole server is checked: somewhere everyone can read."""
+    for channel in (guild.system_channel, guild.rules_channel, *guild.text_channels):
+        if channel is None or private_channel(channel, guild):
+            continue
+        perms = channel.permissions_for(guild.me)
+        if perms.send_messages and perms.embed_links:
+            return channel
     return None
 
 
@@ -310,7 +336,7 @@ class ImageSafety(commands.Cog, name="Image moderation"):
             return
         cfg = self.config(guild.id)
         testing = self.is_test(cfg, message.channel)
-        if not testing and (not cfg.get("enabled") or message.channel.id not in cfg.get("channels", ())):
+        if not testing and not covers(cfg, message.channel):
             return
         if testing and not self.model_ready():
             try:
@@ -366,8 +392,7 @@ class ImageSafety(commands.Cog, name="Image moderation"):
         guild = message.guild
         started = time.perf_counter()
         cfg = self.config(guild.id)
-        if not self.is_test(cfg, message.channel) and (
-                not cfg.get("enabled") or message.channel.id not in cfg.get("channels", ())):
+        if not self.is_test(cfg, message.channel) and not covers(cfg, message.channel):
             return  # Scanning was turned off for this channel while the image was queued.
         try:
             data = await self.fetch(attachment)
@@ -384,7 +409,7 @@ class ImageSafety(commands.Cog, name="Image moderation"):
         if self.is_test(cfg, message.channel):
             await self.report_test(message, cfg, scores, time.perf_counter() - started)
             return
-        if not cfg.get("enabled") or message.channel.id not in cfg.get("channels", ()):
+        if not covers(cfg, message.channel):
             return
         result = verdict(scores, cfg.get("threshold", DEFAULT_THRESHOLD))
         if result is None:
@@ -398,7 +423,7 @@ class ImageSafety(commands.Cog, name="Image moderation"):
         def still():
             # Rechecked inside punish, after its waits: every setting that justified acting must still hold.
             now = self.config(guild.id)
-            return bool(now.get("enabled") and message.channel.id in now.get("channels", ())
+            return bool(covers(now, message.channel)
                         and self.reaction(now) == self.reaction(cfg)
                         and now.get("seconds", DEFAULT_MUTE) == cfg.get("seconds", DEFAULT_MUTE)
                         and verdict(scores, now.get("threshold", DEFAULT_THRESHOLD)) is not None)
@@ -477,7 +502,7 @@ class ImageSafety(commands.Cog, name="Image moderation"):
         """A reviewer said the flag was wrong: undo the image-scan timeout if it is still the one running."""
         from security.auto_actions import journaled
 
-        if guild.owner_id != reviewer.id and not reviewer.guild_permissions.moderate_members:
+        if not has_permission(reviewer, "moderate_members"):
             return " · ask a moderator to lift the timeout"
         try:
             target = await guild.fetch_member(user_id)
@@ -616,6 +641,36 @@ class ImageSafety(commands.Cog, name="Image moderation"):
                 f" Posted a monitoring notice in {added} new one{'s' * (added != 1)}." if added else "")
         return await self.update(guild, actor_id, change)
 
+    async def set_scope(self, guild, actor_id, server):
+        """Check the whole server, or only the chosen channels. Each keeps its own list."""
+        where = notice_channel(guild) if server else None
+        if server and where is None:
+            raise BriefUsageError("Actualic needs a channel everyone can read, where it can post the monitoring notice.")
+
+        async def change(cfg):
+            cfg.setdefault("channels", [])
+            if not server:
+                cfg["scope"] = "channels"
+                return "Only the channels you choose are checked."
+            if cfg.get("scope") != "server":  # Members are told before checks start.
+                await where.send(embed=card("Image checks cover this server", SERVER_NOTICE, colour=COMMUNITY))
+                note = f" Posted a notice in {where.mention}."
+            else:
+                note = ""
+            cfg["scope"] = "server"
+            return "Every channel is checked, apart from the ones you exempt." + note
+        return await self.update(guild, actor_id, change)
+
+    async def set_exempt(self, guild, actor_id, channels):
+        if len(channels) > MAX_EXEMPT:
+            raise BriefUsageError(f"You can exempt up to {MAX_EXEMPT} channels.")
+
+        async def change(cfg):
+            cfg["exempt"] = [channel.id for channel in channels]
+            return (f"{len(channels)} channel{'s' * (len(channels) != 1)} skipped." if channels
+                    else "No channels are skipped.")
+        return await self.update(guild, actor_id, change)
+
     async def set_threshold_value(self, guild, actor_id, percent):
         if not 70 <= percent <= 99:
             raise BriefUsageError("Choose 70–99%.")
@@ -630,11 +685,16 @@ class ImageSafety(commands.Cog, name="Image moderation"):
         ready = self.classifier.available()
         review = guild.get_channel(cfg.get("review") or 0)
         channels = [c for c in cfg.get("channels", ()) if guild.get_channel(c)]
+        server = cfg.get("scope") == "server"
+        exempt = [c for c in cfg.get("exempt", ()) if guild.get_channel(c)]
         on = bool(cfg.get("enabled"))
         mark = icon("reply_success")
         title = (f"{mark} " if mark and on else "") + "Image checks"
         if not ready:
             state = "**Unavailable** on this Actualic instance. The image model isn't installed yet."
+        elif on and server:
+            state = "**On** · checking the whole server" + (
+                f", except {len(exempt)} channel{'s' * (len(exempt) != 1)}" if exempt else "")
         elif on and channels:
             state = f"**On** · checking {len(channels)} channel{'s' * (len(channels) != 1)}"
         elif on:
@@ -647,10 +707,14 @@ class ImageSafety(commands.Cog, name="Image moderation"):
         steps = [
             ("Model ready", ready),
             (f"Private review channel · {review.mention}" if review else "Choose a private review channel", review is not None),
-            (f"Checking {' '.join(f'<#{c}>' for c in channels)}" if channels else "Choose channels to check", bool(channels)),
+            ("Checking every channel" if server else
+             f"Checking {' '.join(f'<#{c}>' for c in channels)}" if channels else
+             "Choose channels, or check the whole server", server or bool(channels)),
             ("Turned on", on),
         ]
         field(embed, "Setup", "\n".join(("✓ " if done else "○ ") + text for text, done in steps), inline=False)
+        if server and exempt:
+            field(embed, "Skipped channels", " ".join(f"<#{c}>" for c in exempt), inline=False)
         field(embed, "Threshold", f"{cfg.get('threshold', DEFAULT_THRESHOLD):.0%}")
         field(embed, "Reaction", self.reaction_label(cfg))
         if self.test_mode():
@@ -665,7 +729,7 @@ class ImageSafety(commands.Cog, name="Image moderation"):
         if count:
             summary += f" · {total / count * 1000:.0f} ms average"
         field(embed, "Since restart", summary or "Nothing checked yet")
-        embed.set_footer(text=f"Server owner · {prefix}imagescan on|off|add|remove|threshold|action also work")
+        embed.set_footer(text=f"Server owner · {prefix}imagescan on|off|server|add|remove|threshold|action also work")
         return embed
 
     @commands.group(name="imagescan", invoke_without_command=True)
@@ -686,7 +750,8 @@ class ImageSafety(commands.Cog, name="Image moderation"):
         await self.set_enabled(ctx.guild, ctx.author.id, True)
         review = ctx.guild.get_channel(self.config(ctx.guild.id).get("review"))
         await ctx.send(f"Image checks are on. Possible matches go to {review.mention}. "
-                       f"Add channels with `{ctx.clean_prefix}imagescan add #channel`.")
+                       f"Cover everything with `{ctx.clean_prefix}imagescan server`, or add channels with "
+                       f"`{ctx.clean_prefix}imagescan add #channel`.")
 
     @imagescan.command(name="off")
     @commands.guild_only()
@@ -695,11 +760,30 @@ class ImageSafety(commands.Cog, name="Image moderation"):
         require_server_owner(ctx.guild, ctx.author)
         await ctx.send(await self.set_enabled(ctx.guild, ctx.author.id, False))
 
+    @imagescan.command(name="server")
+    @commands.guild_only()
+    async def whole_server(self, ctx, mode: str = "on"):
+        """Server owner: check every channel, including new ones. Use off to go back to chosen channels."""
+        require_server_owner(ctx.guild, ctx.author)
+        if mode.casefold() not in {"on", "off"}:
+            raise BriefUsageError("Use on or off.")
+        note = await self.set_scope(ctx.guild, ctx.author.id, mode.casefold() == "on")
+        if not self.config(ctx.guild.id).get("enabled"):
+            note += f" Image checks are still off. Turn them on with `{ctx.clean_prefix}imagescan on`."
+        await ctx.send(note)
+
+    def exempted(self, guild):
+        return [c for c in map(guild.get_channel, self.config(guild.id).get("exempt", ())) if c is not None]
+
     @imagescan.command(name="add")
     @commands.guild_only()
     async def add_channel(self, ctx, channel: TextChannelReference):
-        """Server owner: check images in a channel, and post a monitoring notice there."""
+        """Server owner: check images in a channel. With the whole server covered, this stops skipping it."""
         require_server_owner(ctx.guild, ctx.author)
+        if self.config(ctx.guild.id).get("scope") == "server":
+            await self.set_exempt(ctx.guild, ctx.author.id, [c for c in self.exempted(ctx.guild) if c != channel])
+            await ctx.send(f"Images in {channel.mention} are checked.")
+            return
         current = [ctx.guild.get_channel(c) for c in self.config(ctx.guild.id).get("channels", ())]
         current = [c for c in current if c is not None]
         if channel in current:
@@ -712,6 +796,11 @@ class ImageSafety(commands.Cog, name="Image moderation"):
     async def remove_channel(self, ctx, channel: TextChannelReference):
         """Server owner: stop checking images in a channel."""
         require_server_owner(ctx.guild, ctx.author)
+        if self.config(ctx.guild.id).get("scope") == "server":
+            skipped = self.exempted(ctx.guild)
+            await self.set_exempt(ctx.guild, ctx.author.id, skipped if channel in skipped else [*skipped, channel])
+            await ctx.send(f"Images in {channel.mention} are skipped.")
+            return
         current = [ctx.guild.get_channel(c) for c in self.config(ctx.guild.id).get("channels", ())]
         await self.set_channels(ctx.guild, ctx.author.id, [c for c in current if c is not None and c != channel])
         await ctx.send(f"Images in {channel.mention} are no longer checked.")
@@ -762,6 +851,13 @@ class ImageScanPanel(OwnedView):
         self.toggle.label = "Turn off" if on else "Turn on"
         self.toggle.style = discord.ButtonStyle.secondary if on else discord.ButtonStyle.success
         self.toggle.disabled = not on and not cog.classifier.available()
+        self.server = cfg.get("scope") == "server"
+        self.scope.label = "Choose channels instead" if self.server else "Check whole server"
+        guild = ctx.guild
+        listed = cfg.get("exempt" if self.server else "channels", ())
+        self.channels.placeholder = "Channels to skip" if self.server else f"Channels to check (up to {MAX_CHANNELS})"
+        self.channels.max_values = MAX_EXEMPT if self.server else MAX_CHANNELS
+        self.channels.default_values = [discord.Object(c) for c in listed if guild.get_channel(c)][:self.channels.max_values]
         current = cfg.get("threshold", DEFAULT_THRESHOLD) * 100
         for option in self.threshold.options:
             option.default = int(option.value) == round(current)
@@ -800,7 +896,8 @@ class ImageScanPanel(OwnedView):
     async def channels(self, interaction, select):
         chosen = [interaction.guild.get_channel(c.id) for c in select.values]
         chosen = [c for c in chosen if c is not None]
-        await self.run(interaction, lambda: self.cog.set_channels(interaction.guild, interaction.user.id, chosen))
+        save = self.cog.set_exempt if self.server else self.cog.set_channels
+        await self.run(interaction, lambda: save(interaction.guild, interaction.user.id, chosen))
 
     @discord.ui.select(placeholder="Confidence threshold", row=2, options=[
         discord.SelectOption(label=f"{value}%", value=str(value),
@@ -829,6 +926,10 @@ class ImageScanPanel(OwnedView):
     async def toggle(self, interaction, button):
         enabled = not self.cog.config(interaction.guild.id).get("enabled")
         await self.run(interaction, lambda: self.cog.set_enabled(interaction.guild, interaction.user.id, enabled))
+
+    @discord.ui.button(label="Check whole server", style=discord.ButtonStyle.secondary, row=4)
+    async def scope(self, interaction, button):
+        await self.run(interaction, lambda: self.cog.set_scope(interaction.guild, interaction.user.id, not self.server))
 
 
 if __name__ == "__main__" and sys.argv[1:] == ["install"]:

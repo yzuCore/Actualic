@@ -59,7 +59,7 @@ jobs:
       - name: Install console dependencies
         run: python -m pip install -r config/requirements.txt -r config/requirements-console.txt
       - name: Run control centre tests
-        run: python -B -m unittest tests.test_control_centre tests.test_control_shell tests.test_eye_themes tests.operator_checks.test_replay tests.test_ecosystem_terminal tests.test_ecosystem_native tests.test_ecosystem_studio tests.test_ecosystem_studio_live
+        run: python -B -m unittest tests.test_control_centre tests.test_control_shell tests.test_shell_language tests.test_eye_themes tests.operator_checks.test_replay tests.test_ecosystem_terminal tests.test_ecosystem_native tests.test_ecosystem_studio tests.test_ecosystem_studio_live
 
   coverage:
     # The regression job leaves the console packages out on purpose, so it skips the tests that need them.

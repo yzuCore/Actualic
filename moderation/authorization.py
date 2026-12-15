@@ -1,7 +1,31 @@
 """Role hierarchy, target and delegation checks."""
 
 import discord
+from discord.ext import commands
 from core.command_ui import UsageError
+from core.permissions import has_permission
+
+
+def given_access(bot, guild, member, action):
+    """Whether the server owner gave this member access to an action through fake permissions."""
+    access = vars(bot).get("fake_permissions") if bot is not None else None
+    return access is not None and guild is not None and access.granted(guild, member, action)
+
+
+def has_access(bot, guild, member, permission, action):
+    """The real Discord permission, or the same access given through fake permissions."""
+    return has_permission(member, permission) or given_access(bot, guild, member, action)
+
+
+def staff_permissions(action, **perms):
+    """Like commands.has_permissions, but fake permissions for this action count too."""
+    real = commands.has_permissions(**perms).predicate
+
+    async def predicate(ctx):
+        return given_access(getattr(ctx, "bot", None), ctx.guild, ctx.author, action) or await real(ctx)
+
+    predicate.perms = perms
+    return commands.check(predicate)
 
 
 def blocked_target(guild, actor, member):
@@ -37,6 +61,10 @@ def require_moderation_scope(ctx, command, actor):
         raise UsageError(
             "Moderation is paused, because Actualic couldn't load this server's staff permissions. Try again in a minute."
         )
+    from moderation.fake_permissions import COMMANDS
+
+    if command in COMMANDS and given_access(current_bot, ctx.guild, actor, COMMANDS[command]):
+        return
     ops = getattr(current_bot, "staff_ops", None)
     if ops is not None and not moderation_allowed(
         ctx.guild, actor, command, ops.config(ctx.guild)
@@ -47,14 +75,16 @@ def require_moderation_scope(ctx, command, actor):
 
 
 def check_timeout_target(member):
-    if getattr(getattr(member, "guild_permissions", None), "administrator", False):
+    if has_permission(member, "administrator"):
         raise UsageError(
             "Discord doesn't let anyone time out a member who has Administrator."
         )
 
 
-async def recheck_removal(ctx, target, command, *, severity_warning=False):
+async def recheck_removal(ctx, target, command, *, severity_warning=False, approving=False):
+    """Check authority again just before acting. Approving someone else's action needs the real permission."""
     guild = ctx.guild
+    current_bot = None if approving else getattr(ctx, "bot", None)
     try:
         actor = await guild.fetch_member(ctx.author.id)
     except discord.NotFound:
@@ -68,12 +98,12 @@ async def recheck_removal(ctx, target, command, *, severity_warning=False):
             raise UsageError("That member has already left the server.") from None
         member = None
     permission = {"ban": "ban_members", "kick": "kick_members"}[command]
-    if not getattr(actor.guild_permissions, permission):
+    if not has_access(current_bot, guild, actor, permission, command):
         raise UsageError(
             "You no longer have permission to do that, so nothing was done."
         )
     if severity_warning:
-        if not actor.guild_permissions.manage_messages:
+        if not has_access(current_bot, guild, actor, "manage_messages", "warn"):
             raise UsageError("You no longer have Manage Messages, so nothing was done.")
         require_moderation_scope(ctx, "mw", actor)
     require_moderation_scope(ctx, command, actor)
@@ -127,7 +157,7 @@ async def approve_removal(ctx, target, action, reason):
                 other = SimpleNamespace(guild=guild, bot=bot, author=interaction.user)
                 try:
                     protection.check_alert_permissions(guild, channel)
-                    await recheck_removal(other, target, action, severity_warning=severity_warning)
+                    await recheck_removal(other, target, action, severity_warning=severity_warning, approving=True)
                     approver = await guild.fetch_member(interaction.user.id)
                     if not channel.permissions_for(approver).view_channel:
                         raise UsageError("You need permission to view the private approval channel.")
