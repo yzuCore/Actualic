@@ -8,7 +8,7 @@ from discord.ext import commands
 import bot as app
 from core.command_ui import UsageError
 from security.security_features import install_protection
-from tests.test_protection import Guild
+from tests.support import Guild
 
 
 class GuidanceTests(unittest.IsolatedAsyncioTestCase):
@@ -188,6 +188,14 @@ class FinalUIRegressionTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Page 1/", repr(view.to_components()))
         self.assertGreater(len(search_help_pages(ctx, app.bot, "server")), 1)
         view.stop()
+
+
+    def test_help_accepts_a_slash_command_name_with_a_custom_prefix(self):
+        from core.command_ui import search_help_pages
+
+        ctx = NS(clean_prefix="!")
+        pages = search_help_pages(ctx, app.bot, " /fm ")
+        self.assertEqual([page.title for page in pages], ["!fm"])
 
     def test_natural_duration_and_validation(self):
         from core.command_input import duration_seconds

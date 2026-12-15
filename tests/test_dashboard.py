@@ -272,6 +272,29 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(web.HTTPForbidden):
                 await self.site.callback(self.req)
 
+    async def test_login_callback_explains_invalid_provider_response_without_reusing_state(self):
+        import os
+        from unittest.mock import AsyncMock, MagicMock
+
+        self.req.remote = "127.0.0.1"
+        self.bot.application_id = 123
+        login = await self.site.login(self.req)
+        state = login.cookies["actualic_login"].value
+        self.req.query = {"state": state, "code": "private-fixture"}
+        self.req.cookies["actualic_login"] = state
+        sessions_before = dict(self.site.sessions)
+        http = MagicMock()
+        http.post.return_value.__aenter__.return_value = NS(status=200, json=AsyncMock(return_value={}))
+        with patch.dict(os.environ, ACTUALIC_DASHBOARD_SECRET="fixture"), patch("dashboard.auth.aiohttp.ClientSession") as client:
+            client.return_value.__aenter__.return_value = http
+            with self.assertRaises(web.HTTPServiceUnavailable) as error:
+                await self.site.callback(self.req)
+            self.assertIn("try again", error.exception.text)
+            self.assertNotIn("private-fixture", error.exception.text)
+            self.assertEqual(self.site.sessions, sessions_before)
+            with self.assertRaises(web.HTTPForbidden):
+                await self.site.callback(self.req)
+
 
 class DashboardScriptTests(unittest.TestCase):
     @unittest.skipUnless(__import__("shutil").which("node"), "Node.js not installed")
@@ -289,6 +312,49 @@ class DashboardScriptTests(unittest.TestCase):
         unavailable, missing, count = json.loads(result.stdout)
         self.assertEqual((unavailable, missing), ("Member count unavailable",) * 2)
         self.assertTrue(count.startswith("1") and count.endswith(" members"))
+
+
+    @unittest.skipUnless(__import__("shutil").which("node"), "Node.js not installed")
+    def test_a_failed_request_for_an_old_server_cannot_replace_the_new_status(self):
+        import subprocess
+
+        source = (Path(__file__).resolve().parents[1] / "dashboard/app.js").read_text(encoding="utf-8")
+        load = source[source.index("async function load()"):source.index("function showStats(")]
+        script = """
+const assert = require("node:assert/strict");
+const nodes = new Map();
+const el = id => {
+  if (!nodes.has(id)) nodes.set(id, {dataset: {}, replaceChildren() {}});
+  return nodes.get(id);
+};
+let generation = 0, overviewFailed = false, page = "Overview", data, message;
+const note = text => { message = text; };
+const options = () => {};
+const showStats = () => {};
+const renderNavigation = () => {};
+const renderCases = () => {};
+const renderActivity = () => {};
+const selectPage = () => {};
+const document = {dispatchEvent() {}};
+let rejectOld;
+const api = route => route.endsWith("/old")
+    ? new Promise((_, reject) => { rejectOld = reject; })
+    : Promise.resolve({name: "New server", channels: []});
+""" + load + """
+(async () => {
+  el("server").value = "old";
+  const pending = load().catch(error => note(error.message));
+  el("server").value = "new";
+  await load();
+  rejectOld(Error("old server offline"));
+  await pending;
+  assert.equal(el("workspace").dataset.guild, "new");
+  assert.equal(el("name").textContent, "New server");
+  assert.equal(message, "");
+})().catch(error => { console.error(error); process.exitCode = 1; });
+"""
+        result = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
 
 class ListenerTests(unittest.IsolatedAsyncioTestCase):

@@ -38,10 +38,11 @@ def plain(backend):
 
 def draw(screen, eye, mood, first, AMBER, STYLES):
     from rich.text import Text
+    from .eye_preferences import load_theme
 
     width = max(40, min(screen.width, 110))
     look = eye.Look(iris=STYLES[mood].iris, openness=STYLES[mood].openness, pupil=STYLES[mood].pupil,
-                    squint=STYLES[mood].squint, accent=AMBER if first == "beta" else None)
+                    squint=STYLES[mood].squint, accent=AMBER if first == "beta" else None, theme=load_theme(), still=True)
     frame = eye.render(width, max(12, width // 4), look, 0.0)
     for y in range(frame.chars.shape[0]):
         line = Text()
@@ -59,11 +60,15 @@ def available():
     return interactive() and all(importlib.util.find_spec(name) for name in ("textual", "numpy"))
 
 
+def reduced_motion_enabled(requested=False):
+    return requested or os.environ.get("ACTUALIC_REDUCED_MOTION") == "1"
+
+
 def launch(backend, reduced_motion=False, quality=None, record=False):
     """Runs the control centre and returns "classic" if the operator asked for the old menu."""
     from management.control_centre.app import ControlCentre
 
-    reduced = reduced_motion or os.environ.get("ACTUALIC_REDUCED_MOTION") == "1"
+    reduced = reduced_motion_enabled(reduced_motion)
     return ControlCentre(backend, reduced_motion=reduced, quality=quality, record=record).run()
 
 

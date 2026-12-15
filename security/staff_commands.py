@@ -35,14 +35,14 @@ STAFF_ACTION_STYLE = {
 
 def staff_record_card(kind, number, subject, actor, created, *, reason=None):
     label, emoji, colour = STAFF_ACTION_STYLE[kind]
-    description = f"**Staff member** <@{subject}>\n**Issued by** <@{actor}>"
+    description = f"**Staff member** <@{subject}>\n**Issued by** <@{actor}>\n-# Record #{number} · <t:{created}:f>"
     if reason is None:
         description += "\n-# Recorded for staff review. Discord roles were unchanged."
     embed = card(prefix(emoji, label, limit=256), description, colour=colour)
     if reason is not None:
         field(embed, "Note" if kind == "note" else "Reason", safe(reason, 1024), inline=False)
-    embed.add_field(name="Staff record", value=f"`#{number}`")
-    embed.add_field(name="Issued", value=f"<t:{created}:f>")
+    embed.timestamp = None
+    embed.remove_footer()
     return embed
 
 

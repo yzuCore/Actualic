@@ -23,6 +23,8 @@ python -m pip install -r config/requirements.txt -r config/requirements-music.tx
 python -B -m unittest discover -s tests -t .
 ```
 
+Storage tests live in `tests/storage/` and local release tests in `tests/operator/`. Keep the subsystem packages importable so the release test inventory can discover them. Run the [offline app build](ecosystem/README.md) when changing ecosystem tools.
+
 Use Node.js to syntax-check changed dashboard scripts. For audio source changes, follow [the Lavalink plugin build and test procedure](audio/README.md). Keep credentials, databases, logs and service configuration out of commits, artifacts and test fixtures. Rotate any credential committed accidentally.
 
 ## Production releases
@@ -31,5 +33,6 @@ Use Node.js to syntax-check changed dashboard scripts. For audio source changes,
 2. Run the regression suite and review the diff. If the source is already running, a GitHub reconciliation can publish it without a VPS rollout.
 3. Tag the verified source as `vYYYY.MM.DD.N`. Use the exact deployed version and explain changes relative to the previous stable release in the GitHub notes.
 4. For an authorised VPS rollout, verify the encrypted backup, SQLite integrity and source rollback first. Use the existing release tooling and verify Discord, command registration and the affected services after restart. Check Lavalink routing before any audio change. The source rollback does not restore the plugin JAR.
+5. Stage the sanitised Actualic-Bot export against the public branch before pushing it. Preserve the public README and visual assets, the self-hosting launchers and any public-only fixes. Review removals as well as additions and run the affected tests against the final public tree.
 
 GitHub Actions validates source only. VPS deployments and Cloudflare changes use their own release procedures.

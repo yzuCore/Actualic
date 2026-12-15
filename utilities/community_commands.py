@@ -59,6 +59,36 @@ async def send_passage(ctx, title, text, translation, source):
     await ctx.send(embed=embed, view=view)
 
 
+def plain(embed, description):
+    """The same card without heading markup, for a server's custom {result} text."""
+    classic = embed.copy()
+    classic.description = description
+    return classic
+
+
+def coin_card(side, flipper):
+    embed = card("Coin flip", f"## {side}")
+    embed.set_footer(text=f"Flipped by {flipper.display_name}"[:2048])
+    return embed
+
+
+def dice_card(rolls, sides, results):
+    """The total leads; each die is listed when there's more than one."""
+    embed = card("Dice roll", f"## {sum(results):,}\n-# {rolls}d{sides:,}")
+    if rolls > 1:
+        chips, shown = [], 0
+        for value in results:
+            chip = f"`{value:,}`"
+            if shown + len(chip) + 1 > 1000:
+                chips.append(f"+{len(results) - len(chips):,} more")
+                break
+            chips.append(chip)
+            shown += len(chip) + 1
+        field(embed, "Rolls", " ".join(chips), inline=False)
+        embed.set_footer(text=f"Lowest {min(results):,} · Highest {max(results):,} · Possible {rolls:,}–{rolls * sides:,}")
+    return embed
+
+
 class CommunityCommands(commands.Cog, name="Community"):
     def __init__(self, bot=None):
         self.bot = bot
@@ -210,7 +240,7 @@ class CommunityCommands(commands.Cog, name="Community"):
     @commands.cooldown(3, 10, commands.BucketType.user)
     async def coinflip(self, ctx):
         """Flip a coin and get heads or tails."""
-        await ctx.send(embed=card("Coin flip", random.choice(("Heads", "Tails")), ctx=ctx))
+        await ctx.send(embed=coin_card(random.choice(("Heads", "Tails")), ctx.author))
 
     @commands.command()
     @commands.cooldown(2, 10, commands.BucketType.user)
@@ -289,37 +319,34 @@ class CommunityCommands(commands.Cog, name="Community"):
                 raise ValueError("Invalid joke")
         except (aiohttp.ClientError, TimeoutError, ValueError, KeyError, TypeError):
             setup, punchline = random.choice(fallback)
-        embed = card("Joke", safe(setup, 2000), ctx=ctx)
+        embed = card("Joke", "### " + safe(" ".join(setup.split()), 2000), ctx=ctx)
         field(embed, "Punchline", "||" + safe(punchline, 1000) + "||", inline=False)
-        await ctx.send(embed=embed)
+        await ctx.send(embed=embed, classic=plain(embed, safe(setup, 2000)))
 
     @commands.command()
     async def trivia(self, ctx):
         """Answer a trivia question."""
         question, answer, from_provider = await self.next_trivia()
-        embed = card("Trivia", safe(question, 2000), ctx=ctx)
-        field(
-            embed, "Reveal the answer", "||" + safe(answer, 1000) + "||", inline=False
-        )
+        embed = card("Trivia", "### " + safe(" ".join(question.split()), 2000), ctx=ctx)
+        field(embed, "Answer", "||" + safe(answer, 1000) + "||", inline=False)
         if from_provider:
             embed.set_footer(text="Open Trivia DB")
-        await ctx.send(embed=embed)
+        await ctx.send(embed=embed, classic=plain(embed, safe(question, 2000)))
 
     @commands.command()
     async def roll(self, ctx, dice: str = "1d6"):
         """Roll dice, for example 2d6."""
         try:
             rolls, limit = map(int, dice.lower().split("d"))
-            if not 1 <= rolls <= 100 or not 1 <= limit <= 1000000:
-                await ctx.send("Use 1–100 dice with 1–1,000,000 sides.")
-                return
-            results = [random.randint(1, limit) for _ in range(rolls)]
-            embed = card("Dice roll", f"**{rolls}d{limit}**", ctx=ctx)
-            field(embed, "Results", ", ".join(map(str, results)), inline=False)
-            field(embed, "Total", str(sum(results)))
-            await ctx.send(embed=embed)
         except ValueError:
-            await ctx.send("Invalid dice format! Use NdN (e.g., 2d6).")
+            raise BriefUsageError(f"Write dice as NdN, for example `{ctx.clean_prefix}roll 2d6`.") from None
+        if not 1 <= rolls <= 100 or not 1 <= limit <= 1000000:
+            raise BriefUsageError("Use 1–100 dice with 1–1,000,000 sides.")
+        results = [random.randint(1, limit) for _ in range(rolls)]
+        classic = card("Dice roll", f"**{rolls}d{limit}**")
+        field(classic, "Results", ", ".join(map(str, results)), inline=False)
+        field(classic, "Total", str(sum(results)))
+        await ctx.send(embed=dice_card(rolls, limit, results), classic=classic)
 
     @commands.command()
     async def eightball(self, ctx, *, question: str):
@@ -346,9 +373,15 @@ class CommunityCommands(commands.Cog, name="Community"):
             "Outlook not so good.",
             "Very doubtful.",
         ]
-        embed = card("Magic 8-ball", safe(question, 2000), ctx=ctx)
-        field(embed, "Answer", random.choice(responses), inline=False)
-        await ctx.send(embed=embed)
+        pick = random.randrange(len(responses))
+        # The first ten answers lean yes, the next five are non-committal and the last five lean no.
+        colour = theme.SUCCESS if pick < 10 else theme.NEUTRAL if pick < 15 else theme.ERROR
+        embed = card("Magic 8-ball", f"> {safe(' '.join(question.split()), 1500)}\n## {responses[pick]}",
+                     colour=colour)
+        embed.set_footer(text=f"Asked by {ctx.author.display_name}"[:2048])
+        classic = card("Magic 8-ball", safe(question, 2000))
+        field(classic, "Answer", responses[pick], inline=False)
+        await ctx.send(embed=embed, classic=classic)
 
     async def animal(self, ctx, kind):
         cat = kind == "cat"

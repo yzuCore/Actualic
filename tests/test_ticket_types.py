@@ -10,7 +10,7 @@ from discord.ext import commands
 from community import panels
 from community.settings import Community
 from core.command_ui import UsageError
-from tests.test_protection import Guild
+from tests.support import Guild
 
 
 class TicketTypeHelperTests(unittest.TestCase):

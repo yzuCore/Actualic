@@ -7,6 +7,7 @@ import random
 from dataclasses import dataclass
 
 from management.control_centre.eye import Look
+from management.control_centre.eye_preferences import THEMES
 from management.control_centre.status import Mood
 
 AMBER = (1.0, 0.66, 0.22)
@@ -68,6 +69,8 @@ class Animator:
         self.next_flicker = 0.5
         self.surprise = 0.0
         self.changed_at = 0.0
+        self.theme = self.theme_from = "original"
+        self.theme_started = -1.0
 
     # Inputs -------------------------------------------------------------------------------------
 
@@ -93,6 +96,28 @@ class Animator:
 
     def startle(self):
         self.surprise = max(self.surprise, 0.6)
+
+    def set_theme(self, name, *, immediately=False):
+        if name not in THEMES:
+            raise ValueError("Unknown eye theme.")
+        if self.reduced_motion or immediately:
+            self.theme = self.theme_from = name
+            return
+        if name == self.theme:
+            return
+        progress = self.theme_progress()
+        if name == self.theme_from:
+            self.theme, self.theme_from = name, self.theme
+            self.theme_started = self.t - (1 - progress) * 0.72
+        else:
+            self.theme_from = self.theme if progress >= 0.5 else self.theme_from
+            self.theme = name
+            self.theme_started = self.t
+
+    def theme_progress(self):
+        if self.reduced_motion or self.theme == self.theme_from:
+            return 1.0
+        return min(1.0, (self.t - self.theme_started) / 0.72)
 
     # Simulation ---------------------------------------------------------------------------------
 
@@ -202,6 +227,7 @@ class Animator:
         if mood == Mood.ERROR and not self.reduced_motion and t < self.glitch_until:
             glitch = 0.75
         pupil = s.pupil * (1 + 0.35 * self.surprise)
+        transition = self.theme_progress()
         return Look(
             gaze_x=self.gaze[0],
             gaze_y=self.gaze[1],
@@ -218,12 +244,18 @@ class Animator:
             veins=s.veins,
             detail=self.detail,
             seed=int(t * 10) % 997,
+            theme=self.theme,
+            theme_from=self.theme_from,
+            theme_mix=transition ** 2 * (3 - 2 * transition),
+            still=self.reduced_motion,
         )
 
     def animating(self):
         """True while something on screen moves on its own, so idle frames can be skipped."""
         if self.reduced_motion:
             return False
+        if self.theme_progress() < 1 or (self.theme != "original" and self.style.openness > 0.02):
+            return True
         if self.mood in (Mood.STARTING, Mood.MAINTENANCE, Mood.LOST, Mood.OFFLINE):
             return True
         return self.t < self.glitch_until

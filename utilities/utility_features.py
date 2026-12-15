@@ -194,6 +194,48 @@ class FeatureState:
             return f"@everyone can no longer send messages here. Administrators and roles with explicit overrides may still speak. Use {ctx.clean_prefix}unlock to restore the previous setting."
 
 
+TIMESTAMP_STYLES = (("F", "Full"), ("D", "Date"), ("t", "Time"), ("f", "Date and time"), ("R", "Relative"))
+
+
+def timestamp_card(moment):
+    """The moment as readers see it, then each format ready to copy."""
+    embed = card("Discord timestamp", "### " + discord.utils.format_dt(moment, "F") + "\n"
+                 + discord.utils.format_dt(moment, "R"))
+    field(embed, "Copy a format", "\n".join(
+        f"`{discord.utils.format_dt(moment, style)}` {label}" for style, label in TIMESTAMP_STYLES
+    ), inline=False)
+    embed.set_footer(text="Everyone sees these in their own time zone")
+    return embed
+
+
+def uptime_card(seconds, now):
+    days, rest = divmod(max(0, seconds), 86400)
+    hours, rest = divmod(rest, 3600)
+    minutes, rest = divmod(rest, 60)
+    parts = [f"{days}d"] * bool(days) + [f"{hours}h"] * bool(days or hours) + [f"{minutes}m"]
+    if not (days or hours):
+        parts.append(f"{rest}s")
+    return card("Bot uptime", f"## {' '.join(parts)}\n-# Online since <t:{now - seconds}:f>")
+
+
+def lock_card(channel, result, prefix, *, unlock=False):
+    """channel_lock returns a sentence; only these two mean the change was made."""
+    where = getattr(channel, "mention", "This channel")
+    if result.startswith("@everyone can no longer send messages"):
+        embed = card(icons.prefix("mod_lock", "Channel locked", limit=256),
+                     f"{where} is read-only for @everyone.\n"
+                     "-# Administrators and roles with their own Send Messages allow can still talk.",
+                     colour=theme.SUCCESS)
+        embed.set_footer(text=f"{prefix}unlock restores the previous setting")
+        return embed
+    if result.startswith("The saved @everyone Send Messages setting has been restored"):
+        return card(icons.prefix("mod_unlock", "Channel unlocked", limit=256),
+                    f"{where} is back to how it was before the lock.", colour=theme.SUCCESS)
+    return card(icons.prefix("mod_unlock" if unlock else "mod_lock",
+                             "Unlock not changed" if unlock else "Lock not changed", limit=256),
+                result, colour=WARNING)
+
+
 class PollView(discord.ui.View):
     def __init__(self, ctx, question, options, *, duration=600, record=None):
         super().__init__(timeout=None)
@@ -326,7 +368,7 @@ async def panel(ctx):
         return resources, audio_status, len(recent_logs("errors"))
 
     resources, audio_status, recent_errors = await asyncio.to_thread(health)
-    embed = discord.Embed(title="Actualic owner panel", color=theme.ACCENT)
+    embed = discord.Embed(title=icons.prefix("reply_info", "Actualic owner panel"), color=theme.ACCENT)
     embed.add_field(
         name="Services",
         value=(
@@ -334,11 +376,12 @@ async def panel(ctx):
             f"Lavalink process: {audio_status}\n"
             f"Dashboard listener: {'Running' if getattr(bot, 'dashboard_runner', None) else 'Inactive'}"
         ),
+        inline=False,
     )
     embed.add_field(name="Resources", value=resources)
     embed.add_field(
         name="Recent errors",
-        value=f"{recent_errors}{'+' if recent_errors == 18 else ''} in the local log tail. Use console Logs for details.",
+        value=f"**{recent_errors}{'+' if recent_errors == 18 else ''}** · Control Centre → Logs",
     )
     embed.add_field(
         name="Connected servers",
@@ -844,9 +887,10 @@ def install_utility_commands(bot, root):
                 "Provide 2–10 choices separated by |, up to 200 characters each."
             )
             return
-        await ctx.send(
-            embed=card("Decision made", safe(random.choice(choices)), ctx=ctx)
-        )
+        choice = safe(" ".join(random.choice(choices).split()))
+        embed = card("Decision made", "## " + choice)
+        embed.set_footer(text=f"Picked from {len(choices)} options")
+        await ctx.send(embed=embed, classic=card("Decision made", choice))
 
     @bot.command(
         help="Create a Discord timestamp from an ISO date/time with timezone, e.g. ?timestamp 2026-12-25T18:00+00:00."
@@ -862,38 +906,37 @@ def install_utility_commands(bot, root):
                 "Use an ISO date/time including its timezone, such as 2026-12-25T18:00+00:00. Years must be 1970–9999."
             )
             return
-        absolute, relative = discord.utils.format_dt(
-            moment, "F"
-        ), discord.utils.format_dt(moment, "R")
-        embed = card("Discord timestamp", absolute + "\n" + relative, ctx=ctx)
-        field(embed, "Copy into Discord", f"`{absolute}`\n`{relative}`", inline=False)
-        await ctx.send(embed=embed)
+        absolute, relative = (discord.utils.format_dt(moment, style) for style in "FR")
+        classic = card("Discord timestamp", absolute + "\n" + relative)
+        field(classic, "Copy into Discord", f"`{absolute}`\n`{relative}`", inline=False)
+        await ctx.send(embed=timestamp_card(moment), classic=classic)
 
     @bot.command(help="Show how long the current bot process has been running.")
     async def uptime(ctx):
         seconds = int(time.monotonic() - state.started)
-        days, seconds = divmod(seconds, 86400)
-        hours, seconds = divmod(seconds, 3600)
-        minutes, seconds = divmod(seconds, 60)
-        await ctx.send(
-            embed=card("Bot uptime", f"{days}d {hours}h {minutes}m {seconds}s", ctx=ctx)
-        )
+        days, rest = divmod(seconds, 86400)
+        hours, rest = divmod(rest, 3600)
+        minutes, rest = divmod(rest, 60)
+        await ctx.send(embed=uptime_card(seconds, int(time.time())),
+                       classic=card("Bot uptime", f"{days}d {hours}h {minutes}m {rest}s"))
 
     @bot.command(
         help="Deny @everyone Send Messages in one text channel; saves the prior setting for ?unlock. Explicit role overrides still apply."
     )
     @commands.guild_only()
     async def lock(ctx, channel: TextChannelReference = None):
-        result = await state.channel_lock(ctx, channel or ctx.channel)
-        await ctx.send(embed=card("Channel lock", result, ctx=ctx))
+        target = channel or ctx.channel
+        result = await state.channel_lock(ctx, target)
+        await ctx.send(embed=lock_card(target, result, ctx.clean_prefix))
 
     @bot.command(
         help="Restore a channel’s saved @everyone Send Messages setting after ?lock."
     )
     @commands.guild_only()
     async def unlock(ctx, channel: TextChannelReference = None):
-        result = await state.channel_lock(ctx, channel or ctx.channel, unlock=True)
-        await ctx.send(embed=card("Channel unlock", result, ctx=ctx))
+        target = channel or ctx.channel
+        result = await state.channel_lock(ctx, target, unlock=True)
+        await ctx.send(embed=lock_card(target, result, ctx.clean_prefix, unlock=True))
 
     @bot.command(
         hidden=True,

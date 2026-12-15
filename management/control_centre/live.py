@@ -506,7 +506,11 @@ class VpsBackend:
 
     def source_folder(self, instance):
         """The folder Update uploads for this bot."""
-        return self.vps.D if REMOTE[instance] == "development" else self.vps.P
+        from core.paths import operator_path
+
+        if REMOTE[instance] == "development":
+            return operator_path("development_source", self.vps.D)
+        return operator_path("production_source", self.vps.P)
 
     def snapshots(self):
         try:
@@ -630,11 +634,8 @@ class VpsBackend:
                 return lines_of(reply, emit)
             return run
 
-        def source(instance):
-            return vps.D if REMOTE[instance] == "development" else vps.P
-
         def update(instance, emit):
-            folder = source(instance)
+            folder = self.source_folder(instance)
             package, problem = prepare_update(REMOTE[instance], folder, call, vps.archive)
             if problem:
                 return problem
@@ -687,10 +688,10 @@ class VpsBackend:
             from management import release_diff
 
             live = self.last[instance].version
-            return release_diff.describe(release_diff.build(live, folder=source(instance)), limit=6)
+            return release_diff.describe(release_diff.build(live, folder=self.source_folder(instance)), limit=6)
 
         def update_warning():
-            return ("Production uploads the main Dropbox folder; beta uploads Actualic-development. "
+            return ("The release preview shows which source folder will be uploaded. "
                     "Production needs a newer production version. Beta can reinstall its current version. "
                     "Deployed config, databases and dependencies stay in place, and the VPS runs the "
                     "regression suite and takes a rollback point before switching.")
@@ -770,6 +771,11 @@ def new_lines(previous, current):
 
 
 def journal_level(text):
+    from core.diagnostic_events import parse_event
+
+    event = parse_event(text)
+    if event:
+        return event["severity"]
     lowered = text.lower()
     if lowered.startswith(("started ", "stopped ", "stopping ", "logged in as ")):
         return "INFO"

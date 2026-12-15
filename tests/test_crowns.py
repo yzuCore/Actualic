@@ -149,6 +149,18 @@ class WhoKnowsCrownTests(unittest.IsolatedAsyncioTestCase):
         await index.send_report(ctx, "artist", False, "Muse", "", None, None, listed, 0)
         self.assertNotIn("Crown", ctx.send.await_args.kwargs["embed"].description)
 
+    async def test_report_prioritises_top_ten_and_preserves_coverage_context(self):
+        index = ListeningIndex.__new__(ListeningIndex)
+        index.service = NS(embed_colour=lambda *_: 0, settings=lambda *_: {})
+        ctx = NS(guild=None, author=NS(id=11), clean_prefix=".", send=AsyncMock())
+        rows = [(str(rank), f"listener {rank}", 100 - rank, 0, "g") for rank in range(1, 12)]
+        await index.send_report(ctx, "artist", True, "Muse", "", None, None, rows, 1)
+        embed = ctx.send.await_args.kwargs["embed"]
+        self.assertIn("Your rank **#11** · **89** plays", embed.description)
+        self.assertNotIn("listener 11", embed.description)
+        self.assertNotIn("indexed plays", embed.description)
+        self.assertIn("Some histories are incomplete", embed.footer.text)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -115,8 +115,10 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
             "artist.getInfo", artist="Artist", autocorrect=1
         )
         embed = self.ctx.send.call_args.kwargs["embed"]
-        self.assertEqual(embed.fields[0].value, "123,456")
-        self.assertIn("All-time", embed.description)
+        self.assertIn("## 123,456", embed.description)
+        self.assertIn("987", embed.description)
+        self.assertIn("worldwide", embed.description)
+        self.assertIn("All time", embed.footer.text)
 
     async def test_global_without_argument_uses_latest_artist(self):
         self.request.side_effect = [
@@ -140,8 +142,9 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.request.call_args_list[0].kwargs["user"], "publicuser")
         embed = self.ctx.send.call_args.kwargs["embed"]
         self.assertIn("1700000000", embed.description)
-        self.assertIn("**23**", embed.fields[0].value)
-        self.assertIn("Not a worldwide weekly total", embed.footer.text)
+        self.assertIn("## 23", embed.description)
+        self.assertIn("publicuser's week", embed.title)
+        self.assertIn("weekly chart", embed.footer.text)
 
     async def test_weekly_empty_chart_valid_zero(self):
         self.request.side_effect = [
@@ -154,7 +157,7 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
             {"artist": {"name": "Artist"}},
         ]
         await self.service.weekly(self.ctx, "Artist")
-        self.assertIn("**0**", self.ctx.send.call_args.kwargs["embed"].fields[0].value)
+        self.assertIn("## 0\n", self.ctx.send.call_args.kwargs["embed"].description)
 
     async def test_weekly_missing_dates_never_claims_zero(self):
         self.request.return_value = {"weeklyartistchart": {"artist": []}}
@@ -532,7 +535,7 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(LastFmError):
             track_query("missing separator")
 
-    async def test_album_card_groups_counts_and_marks_incomplete_history(self):
+    async def test_album_card_groups_listening_and_keeps_server_rankings_behind_the_button(self):
         bot = commands.Bot(command_prefix="?", intents=discord.Intents.none())
         self.addAsyncCleanup(bot.close)
         install_lastfm_commands(bot, self.service)
@@ -547,8 +550,7 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
                   return_value={"user": {"playcount": "23427"}}),
             patch("lastfm.music_profiles.optional_period", new_callable=AsyncMock,
                   return_value=([(1, "Artist", "Example", "Song")], 10)),
-            patch.object(self.service.index, "visible_rows", new_callable=AsyncMock,
-                         return_value=([(1, "tester", 475)], True)),
+            patch.object(self.service.index, "visible_rows", new_callable=AsyncMock) as visible_rows,
         ):
             await bot.get_command("fmalbum").callback(self.ctx, query="Artist | Example")
         payload = self.ctx.send.await_args.kwargs
@@ -557,7 +559,9 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         fields = {field.name: field.value for field in embed.fields}
         self.assertIn("`499` lifetime plays · At least `1` in the last 30 days", fields["Your listening"])
         self.assertIn("**7,190,822** plays · **286,302** listeners", fields["Across Last.fm"])
-        self.assertIn("Some listening histories are incomplete", fields["This server"])
+        self.assertNotIn("This server", fields)
+        visible_rows.assert_not_awaited()
+        self.assertTrue(any(item.label == "Listeners" for item in payload["view"].children))
         self.assertEqual(embed.thumbnail.url, cover)
         self.assertEqual(embed.colour.value, 0x683F32)
         self.assertIsNone(embed.footer.text)
@@ -768,6 +772,37 @@ class ClientTests(unittest.IsolatedAsyncioTestCase):
                 await client.request("artist.getInfo", artist="A")
         self.assertNotIn("fake-secret-api-key", str(caught.exception))
         self.assertTrue(caught.exception.__suppress_context__)
+
+    async def test_concurrent_public_reads_share_one_fetch_and_independent_copies(self):
+        import asyncio
+
+        client = LastFmClient("key")
+        ready = asyncio.Event()
+
+        async def fetch(*args):
+            await ready.wait()
+            return {"artist": {"name": "A"}}
+
+        with patch.object(client, "_fetch", side_effect=fetch) as pull:
+            pending = asyncio.gather(*(client.request("artist.getInfo", artist="A") for _ in range(12)))
+            await asyncio.sleep(0)
+            ready.set()
+            records = await pending
+            pull.assert_awaited_once()
+        records[0]["artist"]["name"] = "Changed"
+        self.assertTrue(all(r["artist"]["name"] == "A" for r in records[1:]))
+        self.assertFalse(client.cache_locks)
+
+    async def test_invalidation_during_read_does_not_cache_stale_result(self):
+        client = LastFmClient("key")
+
+        async def fetch(*args):
+            client.invalidate()
+            return {"stale": True}
+
+        with patch.object(client, "_fetch", side_effect=fetch):
+            await client.request("artist.getInfo", artist="A")
+        self.assertFalse(client.cache)
 
     @unittest.skipUnless(os.name == "nt", "Windows DPAPI")
     def test_windows_session_encryption_roundtrip(self):

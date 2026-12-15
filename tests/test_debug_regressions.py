@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import AsyncMock, Mock, patch
 import aiohttp
 import discord
+from core.command_ui import UsageError
 from discord.ext import commands
 import bot as botmod
 from lastfm.lastfm_client import LastFmClient, LastFmError
@@ -104,8 +105,8 @@ class DebugRegressionTests(unittest.IsolatedAsyncioTestCase):
                 {"code": 10026, "message": "Unknown Ban"},
             )
         )
-        await botmod.unban.callback(ctx, 5000)
-        self.assertIn("not banned", ctx.send.call_args.kwargs["embed"].description)
+        with self.assertRaisesRegex(UsageError, "isn't banned"):
+            await botmod.unban.callback(ctx, 5000)
         ctx.guild.unban.assert_not_awaited()
 
     async def test_slash_sync_failure_does_not_prevent_startup(self):

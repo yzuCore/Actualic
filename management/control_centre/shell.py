@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Callable
 
 from rich.text import Text
+from core.diagnostic_events import describe_event, parse_event
 
 from management.control_centre.backend import Back, LogLine, failure_message
 from management.control_centre.status import LABELS, MAINTENANCE_MEANINGS, Mood, classify, duration, health_note, meaning, size
@@ -39,6 +40,9 @@ TEST_TIMEOUT = 20 * 60
 
 def problem_key(text):
     """One label per kind of problem: the command for command failures, else the message with numbers hidden."""
+    event = parse_event(text)
+    if event:
+        return f"{event['code']}  {event['operation']}  {event['exception']}"
     found = re.match(r"(Slash command|Command) failed: (\S+) \((\w+)\)", text)
     if found:
         return f"{'/' if found[1] == 'Slash command' else '?'}{found[2]}  {found[3]}"
@@ -164,6 +168,10 @@ class Shell:
             return []
         last = words[-1]
         options = list(command.words) if len(words) == 2 else []
+        if command.name == "eye" and len(words) == 3 and words[1] == "theme":
+            from .eye_preferences import THEMES
+
+            options.extend((*THEMES, "random", "reset"))
         if (command.name == "preview" and len(words) == 2) or (
                 command.name == "module" and len(words) >= 3 and words[1] in ("preview", "check")):
             options += self.module_names()
@@ -246,17 +254,21 @@ class Shell:
 
     def logs(self, args):
         count, level, wanted, words = 30, None, None, []
+        incidents = False
         for word in args:
             if word.isdigit():
                 count = max(1, min(500, int(word)))
             elif word in LEVELS:
                 level = LEVELS[word]
+            elif word == "incidents":
+                incidents = True
             elif ALIASES.get(word.lstrip("@").lower()) in self.backend.instances and word.startswith("@"):
                 wanted = ALIASES[word.lstrip("@").lower()]
             else:
                 words.append(word.lower())
         rows = [line for line in self.host.log_lines()
                 if (level is None or line.level in level) and (wanted is None or line.instance in (None, wanted))
+                and (not incidents or parse_event(line.text) is not None)
                 and all(word in line.text.lower() for word in words)][-count:]
         if not rows:
             self.say("No matching log lines yet.", DIM)
@@ -267,7 +279,8 @@ class Shell:
             if line.instance:
                 text.append(f"{'prod' if line.instance == 'production' else line.instance:<6}",
                             style=AMBER if line.instance == "beta" else PURPLE)
-            text.append(line.text, style=TEXT if line.level == "INFO" else colour)
+            event = parse_event(line.text)
+            text.append(describe_event(event) if event else line.text, style=TEXT if line.level == "INFO" else colour)
             self.say(text)
 
     def errors(self, args):
@@ -558,11 +571,41 @@ class Shell:
             self.say(f"{path.name}  {size(path.stat().st_size)}")
         self.say("Play one: scripts\\control-centre.bat --replay <name>", DIM)
 
+    def eye(self, args):
+        from .eye_preferences import THEMES, load_theme, save_theme, select_theme
+
+        host_theme = getattr(self.host, "eye_theme", None)
+        current = host_theme(None) if host_theme else load_theme()
+        if args == ["themes"]:
+            self.say("Eye themes · " + " · ".join(name.title() + (" (selected)" if current == name else "") for name in THEMES))
+            return
+        if args in ([], ["theme"]):
+            self.say(f"Eye theme · {current.title()}")
+            return
+        if len(args) != 2 or args[0] != "theme":
+            self.say("Use `eye themes` or `eye theme <name|random|reset>`.", AMBER)
+            return
+        try:
+            name = select_theme(args[1], current)
+            if host_theme:
+                host_theme(name)
+            else:
+                save_theme(name)
+        except ValueError as error:
+            self.say(str(error), AMBER)
+            return
+        except OSError:
+            self.say("Could not save the eye theme.", RED)
+            return
+        self.say(f"Eye theme · {name.title()}")
+
     def _builtins(self):
         add = self.add
+        add(Command("eye", "List or change the ASCII eye theme", self.eye,
+                    "eye themes | eye theme [name|random|reset]", "Control centre", words=("themes", "theme")))
         add(Command("status", "Every bot's state, release, uptime and resources", self.status, "status [@bot|all]"))
         add(Command("logs", "Recent log lines; filter by level, bot or words", self.logs,
-                    "logs [count] [warnings|errors] [@bot] [words]", words=tuple(LEVELS)))
+                    "logs [count] [warnings|errors|incidents] [@bot] [words]", words=(*LEVELS, "incidents")))
         add(Command("errors", "Warnings and errors so far, grouped by command or message", self.errors,
                     "errors [@bot]"))
         add(Command("use", "Point the eye and commands at a bot", self.use, "use <bot>", aliases=("focus",),

@@ -336,6 +336,7 @@ class AsyncTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_nuke_confirmation_consumed_before_action(self):
         ctx = context()
+        ctx.author.display_name = "Owner"
         ctx.channel.mention = "<#200>"
         ctx.channel.clone = AsyncMock()
         ctx.channel.delete = AsyncMock()

@@ -558,24 +558,22 @@ class ListeningIndex:
             return safe(username, 70)
 
         scope = "Actualic-wide" if global_scope else "This server"
-        total = sum(row[2] for row in rows)
         lines = [
-            f"`{rank:>2}.` {listener(uid, username)} · **{plays:,}**"
+            f"`{rank:>2}`  {listener(uid, username)} · **{plays:,}**"
             for rank, (uid, username, plays, _, _) in enumerate(rows[:10], 1)
         ]
         prefix = getattr(ctx, "clean_prefix", "?")
-        label = {"artist": "Artist", "album": "Album", "track": "Track"}[kind]
         if rows:
             body = "\n".join(lines)
-            amount = "listener" if len(rows) == 1 else "listeners"
-            body += f"\n\n**{len(rows):,}** {amount} · **{total:,}** indexed plays"
             rank = next((i for i, row in enumerate(rows, 1) if row[0] == str(ctx.author.id)), None)
             if rank:
-                body += f"\nYour rank · **#{rank}** with **{rows[rank-1][2]:,}** plays"
-            elif len(rows) >= 10:
-                body += "\nYou’re unranked for this result."
+                body += f"\n\nYour rank **#{rank}**"
+                if rank > len(lines):
+                    body += f" · **{rows[rank - 1][2]:,}** plays"
         else:
-            body = f"No recently synced listeners. Use `{prefix}fmindex status` to check your import or `{prefix}fmindex on` to join."
+            body = f"No recently synced listeners. Use `{prefix}fmindex on` to join."
+            if incomplete:
+                body += f" Already joined? Check `{prefix}fmindex status`."
         if crown is not None:
             from lastfm.crowns import crown_line
 
@@ -583,7 +581,7 @@ class ListeningIndex:
                 member = ctx.guild.get_member(int(uid))
                 return safe(member.display_name, 60) if member else "a former member"
 
-            body += "\n" + crown_line(crown, name_of)
+            body += "\n\n" + crown_line(crown, name_of)
         if title and kind in {"album", "track"}:
             body = f"By **{safe(artist, 130)}**\n\n{body}"
         embed = card(
@@ -595,11 +593,9 @@ class ListeningIndex:
             if trusted_artwork(cover) and not placeholder_artwork(cover):
                 embed.set_thumbnail(url=cover)
         embed.timestamp = None
-        footer = f"{scope} · {label} · Opted-in indexed plays"
+        footer = f"{scope} · Shared plays"
         if incomplete:
-            footer += f" · {incomplete:,} incomplete or stale imports"
-        else:
-            footer += " · Older corrections may be missing"
+            footer += " · Some histories are incomplete"
         embed.set_footer(text=footer)
         await asyncio.wait_for(
             ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none()),

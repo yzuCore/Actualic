@@ -931,16 +931,6 @@ def register_profiles(register, service):
         )
         async with service.write_lock:
             service.require_generation(ctx.author.id, generation)
-            if ctx.guild:
-                rows, incomplete = await service.index.visible_rows(
-                    ctx.guild, False, artist, name, "album"
-                )
-                if rows:
-                    listeners = "listener" if len(rows) == 1 else "listeners"
-                    label = f"**{sum(row[2] for row in rows):,}** indexed plays · **{len(rows)}** opted-in {listeners}"
-                    if incomplete:
-                        label += "\n-# Some listening histories are incomplete."
-                    field(embed, "This server", label, inline=False)
             field(embed, "Listen on", music_links(artist, name), inline=False)
             await asyncio.wait_for(ctx.send(embed=embed, view=view), timeout=10)
 

@@ -1,6 +1,7 @@
 from core import application_emojis as icons
 from core import theme
 import asyncio
+from datetime import datetime, timezone
 import logging
 from weakref import WeakValueDictionary
 import json
@@ -367,6 +368,26 @@ class LoginView(PersonalView):
         self.token = None
 
 
+def settings_card(settings, colour):
+    """Your now-playing preferences, grouped as the card looks and what it shows."""
+    def switch(on):
+        return "**On**" if on else "Off"
+
+    tint = "From the artwork" if settings["color"] == "auto" else f"`{settings['color'].upper()}`"
+    embed = discord.Embed(title=icons.prefix("lastfm_brand", "Your Last.fm settings", limit=256), colour=colour)
+    embed.add_field(name="Look", value=(
+        f"Layout · **{settings['layout'].title()}**\n"
+        f"Artwork · **{settings['artwork'].title()}**\n"
+        f"Colour · {tint}"))
+    embed.add_field(name="Shows", value=(
+        f"Album · {switch(settings['album'])}\n"
+        f"Your scrobbles · {switch(settings['scrobbles'])}\n"
+        f"Track controls · {switch(settings['buttons'])}\n"
+        f"Reactions · {switch(False) if settings['reactions'] == 'off' else '**' + settings['reactions'].title() + '**'}"))
+    embed.set_footer(text="Preview below · Love changes your Last.fm library, reactions stay on Discord")
+    return embed
+
+
 class LastFmFeatures:
     def __init__(self, bot, root, client, request, users, save_users):
         self.bot, self.root, self.client = bot, Path(root), client
@@ -693,14 +714,7 @@ class LastFmFeatures:
 
     def settings_embeds(self, user_id):
         settings = self.settings(user_id)
-        embed = discord.Embed(
-            title="Your Last.fm settings",
-            color=self.embed_colour(settings),
-            description="These settings apply to new now-playing cards. Love changes your Last.fm library. Reactions are Discord-only.",
-        )
-        for key, value in settings.items():
-            embed.add_field(name=key.title(), value=str(value), inline=True)
-        return [embed, self.preview(user_id)]
+        return [settings_card(settings, self.embed_colour(settings)), self.preview(user_id)]
 
     def track_view(self, user_id, track, loved=None):
         return (
@@ -852,9 +866,8 @@ class LastFmFeatures:
             )
         period = f"<t:{start}:D> – <t:{end}:D>"
         embed = discord.Embed(
-            title=f"Weekly artist scrobbles · {username}"[:256],
-            description=f"Latest available Last.fm chart: {period}",
-            color=theme.MUSIC,
+            title=icons.prefix("lastfm_top", f"{username}'s week in artists", limit=256),
+            color=self.embed_colour(self.settings(ctx.author.id)),
         )
         if artist:
             info = (
@@ -872,23 +885,22 @@ class LastFmFeatures:
                 None,
             )
             plays = count(matched.get("playcount")) if matched else 0
-            embed.add_field(
-                name=canonical[:256],
-                value=f"**{plays:,}** scrobbles by **{username}** in this chart period.",
-                inline=False,
+            embed.description = (
+                f"## {plays:,}\n-# scrobbles of **{discord.utils.escape_markdown(canonical)[:200]}** · {period}"
             )
+            embed.set_footer(text="Last.fm's latest weekly chart")
         else:
             ranked = sorted(
                 items, key=lambda item: count(item.get("playcount")), reverse=True
             )[:10]
-            embed.description += "\n\n" + (
-                "\n".join(
-                    f'**{index}.** {discord.utils.escape_markdown(text_value(item.get("name")))[:160]} — **{count(item.get("playcount")):,}**'
-                    for index, item in enumerate(ranked, 1)
-                )
-                or "No scrobbles in this chart period."
+            rows = "\n".join(
+                f'`{index:>2}`  {discord.utils.escape_markdown(text_value(item.get("name")))[:160]} · **{count(item.get("playcount")):,}**'
+                for index, item in enumerate(ranked, 1)
             )
-        embed.set_footer(text="Individual user chart • Not a worldwide weekly total")
+            embed.description = f"-# {period}\n\n" + (rows or "No scrobbles in this chart period.")
+            total = sum(count(item.get("playcount")) for item in items)
+            embed.set_footer(text=f"{total:,} scrobbles across {len(items):,} artists" if items
+                             else "Last.fm's latest weekly chart")
         await ctx.send(embed=embed)
 
     async def global_artist(self, ctx, artist):
@@ -901,15 +913,15 @@ class LastFmFeatures:
             raise LastFmError(
                 "Last.fm could not provide global totals for that artist."
             )
+        plays, listeners = count(stats.get("playcount")), count(stats.get("listeners"))
         embed = discord.Embed(
-            title=f'Global artist scrobbles · {info["name"]}'[:256],
+            title=icons.prefix("lastfm_brand", str(info["name"]), limit=256),
             url=public_url(info.get("url")),
-            description="All-time totals across Last.fm, including users who do not use Actualic.",
-            color=theme.MUSIC,
+            description=f"## {plays:,}\n-# scrobbles from **{listeners:,}** listeners worldwide",
+            color=self.embed_colour(self.settings(ctx.author.id)),
         )
-        embed.add_field(name="Scrobbles", value=f'{count(stats.get("playcount")):,}')
-        embed.add_field(name="Listeners", value=f'{count(stats.get("listeners")):,}')
-        embed.set_footer(text="Source: Last.fm artist totals • All time, not weekly")
+        embed.set_footer(text=(f"About {plays / listeners:,.0f} plays per listener · " if listeners else "")
+                         + "All time on Last.fm")
         await ctx.send(embed=embed)
 
     async def listing(self, ctx, kind, username=None, period="7day"):
@@ -1049,6 +1061,57 @@ async def defer_lastfm_interaction(ctx):
         await ctx.defer(ephemeral=getattr(getattr(ctx, "command", None), "name", "") == "fmlogin")
 
 
+def index_card(mode, prefix, colour, *, state=None, retry=0, synced=0, partial=False, now=None):
+    """The fmindex reply: join, leave, sync or the sync status, as one Last.fm card."""
+    from lastfm.listening import lane_summary
+
+    title = icons.prefix("lastfm_scrobble", "Listening index", limit=256)
+    if mode == "on":
+        embed = discord.Embed(title=icons.prefix("reply_success", "You've joined the listening index", limit=256),
+                              description="You'll appear in Who Knows and can win crowns once your "
+                                          "scrobbles are synced.", colour=colour)
+        embed.set_footer(text=f"{prefix}fmindex sync to start · {prefix}fmindex off to leave")
+        return embed
+    if mode == "off":
+        embed = discord.Embed(title=icons.prefix("reply_success", "You've left the listening index", limit=256),
+                              description="Your synced scrobbles were deleted and you're out of every ranking.",
+                              colour=theme.NEUTRAL)
+        embed.set_footer(text=f"{prefix}fmindex on to join again")
+        return embed
+    if mode == "sync":
+        embed = discord.Embed(title=title, colour=colour,
+                              description=f"## {synced:,}\n-# scrobbles synced")
+        embed.set_footer(text="Still importing · it carries on in the background" if partial
+                         else "Up to date")
+        return embed
+    if state is None:
+        embed = discord.Embed(title=title, colour=theme.NEUTRAL,
+                              description="**You're not in the index.** Join to appear in Who Knows "
+                                          "and win crowns.")
+        embed.set_footer(text=f"{prefix}fmindex on to join")
+        return embed
+    moment = int(time.time()) if now is None else now
+    progress = state.get("progress", {})
+    lines = [f"## {state['published_plays']:,}", "-# scrobbles synced"]
+    if retry > moment:
+        lines.append(f"-# Last.fm is busy · retrying <t:{int(retry)}:R>")
+    embed = discord.Embed(title=title, colour=colour, description="\n".join(lines))
+    embed.add_field(name="Older history", value=(
+        lane_summary(progress["history"], moment) if "history" in progress
+        else "Importing" if state["history_page"] else "Complete"))
+    embed.add_field(name="New listens", value=(
+        lane_summary(progress["recent"], moment) if "recent" in progress else "Up to date"))
+    if "review" in progress:
+        embed.add_field(name="Edits and deletions", value=lane_summary(progress["review"], moment), inline=False)
+    if state["refreshed"]:
+        embed.set_footer(text="Last sync")
+        # Discord shows this in the reader's own time zone, beside the footer.
+        embed.timestamp = datetime.fromtimestamp(state["refreshed"], timezone.utc)
+    else:
+        embed.set_footer(text="Waiting for the first sync · it runs in the background")
+    return embed
+
+
 def install_lastfm_commands(bot, service):
     installed = []
 
@@ -1124,62 +1187,28 @@ def install_lastfm_commands(bot, service):
         "Opt in, opt out, or sync your indexed listening history: ?fmindex on|off|sync|status",
     )
     async def fmindex(ctx, mode: str = ""):
-        mode = mode.casefold()
+        mode = mode.casefold() or "status"
+        colour = service.embed_colour(service.settings(ctx.author.id))
         if mode in ("on", "off"):
             await service.index.participation(
                 ctx.author.id, mode == "on", prefix=ctx.clean_prefix
             )
-            reply = (
-                f"Participation enabled. Run `{ctx.clean_prefix}fmindex sync` to start indexing public scrobbles."
-                if mode == "on"
-                else "Participation disabled and indexed scrobbles removed."
-            )
+            embed = index_card(mode, ctx.clean_prefix, colour)
         elif mode == "status":
             async with service.write_lock:
                 state = await asyncio.to_thread(
                     service.index.checkpoints.status, ctx.author.id
                 )
-            if state is None:
-                reply = "Listening participation is off."
-            else:
-                from lastfm.listening import lane_summary
-
-                moment = int(time.time())
-                progress = state.get("progress", {})
-                history = (
-                    lane_summary(progress["history"], moment)
-                    if "history" in progress
-                    else "Importing" if state["history_page"] else "Complete"
-                )
-                recent = (
-                    lane_summary(progress["recent"], moment)
-                    if "recent" in progress
-                    else "Up to date at last check"
-                )
-                reply = (
-                    f"**{state['published_plays']:,} scrobbles published**\n"
-                    f"Older history · {history}\nNewer listens · {recent}"
-                )
-                if "review" in progress:
-                    reply += f"\nRecent edits and deletions · {lane_summary(progress['review'], moment)}"
-                if state["refreshed"]:
-                    reply += f"\nLast update <t:{state['refreshed']}:R>."
-                else:
-                    reply += "\nWaiting for the first verified sync. Background sync will continue."
-                reply += "\nIndexed counts can differ from lifetime totals."
-                retry = max(state["retry_at"], service.index.retry_until)
-                if retry > time.time():
-                    reply += f" Retrying after <t:{int(retry)}:R>."
+            embed = index_card(
+                "status", ctx.clean_prefix, colour, state=state,
+                retry=max(state["retry_at"], service.index.retry_until) if state else 0,
+            )
         elif mode == "sync":
             count, partial = await service.index.sync(ctx.author.id)
-            reply = f"Published {count:,} reconciled scrobbles." + (
-                " Import or verification is still in progress. Background sync will continue."
-                if partial
-                else ""
-            )
+            embed = index_card("sync", ctx.clean_prefix, colour, synced=count, partial=partial)
         else:
             raise LastFmError(f"Use `{ctx.clean_prefix}fmindex on|sync|status|off`.")
-        await ctx.send(reply)
+        await ctx.send(embed=embed)
 
     @register(
         "fmsettings",

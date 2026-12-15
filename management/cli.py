@@ -6,6 +6,7 @@
   module preview <name>     draw a module's sample embeds and check them against Discord's limits
   maintenance on|off|status pause commands while the code is being changed (--on beta|production)
   doctor                    check this machine's setup, with how to fix each problem
+  setup                     create a private configuration for a new self-hosted bot
   diff <version>            commits and shipped files changed since a live version (--folder to check an upload)
   release record <version>  after a production release: merge it into main, tag it (--folder, --push, --yes)
   shell [--vps|--demo]    the control centre's shell, line by line (-c "status; logs 20" to script it)
@@ -360,6 +361,12 @@ def doctor(args, out):
     return 1 if any(item.level == FAIL for item in findings) else 0
 
 
+def setup(args, out):
+    from management.setup import configure
+
+    return configure(CONFIG, out)
+
+
 def diff(args, out):
     try:
         from management.release_diff import build, describe
@@ -428,10 +435,29 @@ def shell(args, out):
     return 0
 
 
+def local_service(args, out):
+    from management import operations
+
+    try:
+        if args.command == "status":
+            for label, value in operations.stats().items():
+                out.write(f"{label} · {value}\n")
+        else:
+            operation = operations.start if args.command == "start" else operations.stop
+            out.write(operation() + "\n")
+    except (OSError, RuntimeError) as error:
+        out.write(f"Could not {args.command} the local bot ({type(error).__name__}). Run `actualic doctor` for setup checks.\n")
+        return 1
+    return 0
+
+
 def parser():
     root = argparse.ArgumentParser(prog="actualic", description="Actualic's command line.")
     commands = root.add_subparsers(dest="command", required=True)
     commands.add_parser("doctor", help="check this machine's setup, with fixes").set_defaults(run=doctor)
+    commands.add_parser("setup", help="configure a new self-hosted bot").set_defaults(run=setup)
+    for action in ("start", "stop", "status"):
+        commands.add_parser(action, help=f"{action.capitalize()} the local bot").set_defaults(run=local_service)
     changes = commands.add_parser("diff", help="what a release would change since a live version")
     changes.add_argument("version", help="the live version, e.g. 2026.12.12.8")
     changes.add_argument("--folder", help="also compare this upload folder with the commits")

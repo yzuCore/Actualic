@@ -489,16 +489,17 @@ def pages(result, guild_name, prefix):
     else:
         summary = f"`{counts['high']}` high · `{counts['medium']}` medium · `{counts['low']}` low"
         colour = theme.CRITICAL if counts["high"] else theme.WARNING if counts["medium"] else theme.PRIMARY
-    intro = (f"{summary}\n-# Scanned {result['checked']['roles']:,} roles and "
-             f"{result['checked']['channels']:,} channels.")
+    scanned = f"Scanned {result['checked']['roles']:,} roles and {result['checked']['channels']:,} channels."
     if findings:
-        intro += "\nSelect **Fix problems** to preview changes."
+        scanned += " Use **Fix problems** to preview available changes."
     out = []
     for start in range(0, max(len(findings), 1), 5):
-        embed = card(f"Permission doctor · {clipped(guild_name, 100)}", intro, colour=colour)
+        embed = card("Permission Doctor", f"**{clipped(guild_name, 100)}**\n{summary}\n-# {scanned}", colour=colour)
+        embed.timestamp = None
+        embed.remove_footer()
         for item in findings[start:start + 5]:
             value = (f"{discord.utils.escape_markdown(item['detail'])}\n"
-                     f"**How to fix it** · {discord.utils.escape_markdown(item['fix'])}")
+                     f"-# Fix · {discord.utils.escape_markdown(item['fix'])}")
             level = item["level"]
             heading = f"{level.title()} · {item['title']}"
             if marks[level]:

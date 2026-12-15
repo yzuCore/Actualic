@@ -14,7 +14,7 @@ from core.command_ui import BriefUsageError, UsageError
 from moderation.authorization import check_timeout_target
 from moderation.member_roles import check_roles, install
 from security.security_features import Protection
-from tests.test_protection import Guild, Role
+from tests.support import Guild, Role
 from utilities.fortnite import Fortnite, DropView, image, named_locations, shop_pages
 
 
@@ -132,7 +132,7 @@ class RefinementTests(unittest.IsolatedAsyncioTestCase):
         ctx = NS(command=NS(name="play"), send=AsyncMock())
         await send_command_error(ctx, ServiceError("SoundCloud declined this recording."))
         result = ctx.send.call_args.args[0]
-        self.assertIn("ACT-009", result)
+        self.assertIn("ACT-MUSIC-01", result)
         self.assertNotIn("Usage", result)
 
     async def test_unexpected_failures_log_the_command_name_only(self):
@@ -140,8 +140,16 @@ class RefinementTests(unittest.IsolatedAsyncioTestCase):
                  send=AsyncMock())
         with self.assertLogs("core.command_input", "WARNING") as logged:
             await send_command_error(ctx, KeyError("secret-input"))
-        self.assertEqual(logged.records[0].getMessage(), "Command failed: fm np (KeyError).")
-        self.assertIn("ACT-009", ctx.send.call_args.args[0])
+        from core.diagnostic_events import parse_event
+        from management.monitor import SafeEvents
+
+        record = logged.records[0]
+        event = parse_event(record.getMessage())
+        self.assertEqual((event["operation"], event["stage"], event["exception"], event["severity"], event["outcome"]),
+                         ("fm", "execute", "KeyError", "ERROR", "unconfirmed"))
+        self.assertNotIn("secret-input", SafeEvents().format(record))
+        self.assertIn("ACT-LISTEN-03", ctx.send.call_args.args[0])
+        self.assertIn(event["reference"], ctx.send.call_args.args[0])
 
     async def test_whitelist_adds_current_exemption_without_legacy_config(self):
         from bot import whitelist

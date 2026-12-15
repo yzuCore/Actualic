@@ -258,3 +258,9 @@ async def shazam(ctx, link: str = None):
             await progress.edit(content=None, embed=embed, view=view)
     except discord.NotFound:
         await ctx.send(embed=embed, view=view)
+
+
+def install(bot, root):
+    bot.add_command(newyear)
+    install_countdowns(bot, root)
+    bot.add_command(shazam)

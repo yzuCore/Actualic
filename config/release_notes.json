@@ -1,19 +1,11 @@
 {
-  "version": "2026.12.13.7",
-  "title": "Persistent staff cases and smoother voice controls",
-  "description": "Reopen private staff cases by number, look up albums with the album alias and get clearer regression results in the Control Centre.",
+  "version": "2026.12.15.1",
+  "title": "Redesigned command replies",
+  "description": "Everyday commands now lead with the answer, with less text around it.",
   "sections": [
-    {
-      "name": "Staff records",
-      "value": "Find detailed cases by number. New infractions stay in private history by default. Existing expiry settings still apply."
-    },
-    {
-      "name": "Listening and voice",
-      "value": "Album tracks show artwork and durations where available. Voice moves refresh Lavalink routing, and unavailable local diagnostics no longer prevent the owner panel from opening."
-    },
-    {
-      "name": "Control Centre",
-      "value": "Regression warnings are amber. Failed local and GitHub tests turn the eye red."
-    }
+    {"name": "Fun and utilities", "value": "Dice, coin flip, 8-ball, choose, joke, trivia, ping, uptime and timestamp have new cards. Dice show every roll, and timestamp lists each format ready to copy."},
+    {"name": "Last.fm", "value": "`fmindex` is now a progress card and shows your status on its own. `fmsettings`, weekly artists and global artist totals are easier to read. Your now-playing card is unchanged."},
+    {"name": "Moderation and safety", "value": "Failed bans, kicks, timeouts and unbans say what to check. Lock, unlock and panic have clearer cards, and panic lists each step before you confirm."},
+    {"name": "Birthdays", "value": "Saving, removing and setting up birthdays now confirm with a card."}
   ]
 }

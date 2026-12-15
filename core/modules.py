@@ -198,7 +198,7 @@ class Registry:
                 self.failed(module, error)
 
     async def setup_all(self, bot, runtime, *, offline=False):
-        from core.command_ui import add_to_category
+        from core.help_catalogue import add_to_category
 
         for module in self.modules:
             if not module.cogs or not self.ready(module):

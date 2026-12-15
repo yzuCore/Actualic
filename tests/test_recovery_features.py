@@ -11,7 +11,7 @@ from discord.ext import commands
 import bot as app
 from security.recovery_features import Recovery
 from security.security_features import install_protection
-from tests.test_protection import Guild
+from tests.support import Guild
 
 
 class RecoveryTests(unittest.IsolatedAsyncioTestCase):

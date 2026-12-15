@@ -298,7 +298,7 @@ class ListeningTests(unittest.IsolatedAsyncioTestCase):
         await self.index.report(ctx, "artist", False, "Artist")
         embed = ctx.send.await_args.kwargs["embed"]
         self.assertIn("Display Name (tester)", embed.description)
-        self.assertIn("1 incomplete or stale imports", embed.footer.text)
+        self.assertIn("Some histories are incomplete", embed.footer.text)
         self.assertFalse(any(field.name == "Indexed lead" for field in embed.fields))
 
     async def test_pending_report_drops_revoked_snapshot(self):

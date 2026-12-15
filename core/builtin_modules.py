@@ -25,7 +25,40 @@ def cog(name, title, path, cls, *, args=("bot",), background=False):
     )
 
 
+def run_installer(path, name, args, ctx):
+    values = {"bot": ctx.bot, "root": ctx.runtime}
+    if "lastfm_client" in args:
+        values["lastfm_client"] = ctx.bot.lastfm_service.client
+    return getattr(import_module(path), name)(*(values[arg] for arg in args))
+
+
+def installer(name, title, path, callback="install", args=("bot", "root")):
+    return Module(name=name, title=title, configurable=False,
+                  install=partial(run_installer, path, callback, args),
+                  files=(path.replace(".", "/") + ".py",))
+
+
 BUILTIN = (
+    installer("offline-games", "Offline games", "utilities.offline_games", "install_games", ("bot",)),
+    installer("service-commands", "Countdowns and sound recognition", "utilities.service_commands"),
+    installer("community-settings", "Community settings", "community.settings"),
+    installer("sticky-messages", "Sticky messages", "moderation.sticky", args=("bot",)),
+    installer("levels", "Levels", "community.levels"),
+    installer("guild-events", "Guild events", "community.events", args=("bot",)),
+    installer("community-panels", "Community panels", "community.panels", args=("bot",)),
+    installer("music", "Voice playback", "community.music", args=("bot",)),
+    installer("utilities", "Utility commands", "utilities.utility_features", "install_utility_commands"),
+    installer("diagnostics", "Operator diagnostics", "utilities.diagnostic_eval", "install_diagnostics", ("bot",)),
+    installer("message-archive", "Message archive", "moderation.archive_features", "install_archive_command"),
+    installer("protection", "Protection", "security.security_features", "install_protection"),
+    installer("panic", "Panic lockdown", "security.panic", "install_panic"),
+    installer("nickname", "Nickname", "moderation.nickname", "install_nickname"),
+    installer("member-roles", "Member roles", "moderation.member_roles"),
+    installer("honeypot", "Honeypot", "security.honeypot_features", "install_honeypot"),
+    installer("security-tools", "Security tools", "security.security_tools", "install_security_tools", ("bot",)),
+    installer("moderation-reconciliation", "Moderation reconciliation", "moderation.reconciliation"),
+    installer("setup-doctor", "Setup doctor", "security.doctor", args=("bot", "root", "lastfm_client")),
+    installer("database-backups", "Database backups", "database.database_backups", "install_backups"),
     cog("applications", "Applications", "security.applications", "Applications"),
     cog("community", "Community commands", "utilities.community_commands", "CommunityCommands"),
     cog("fortnite", "Fortnite", "utilities.fortnite", "Fortnite", args=()),

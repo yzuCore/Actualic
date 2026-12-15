@@ -1,0 +1,5 @@
+# Copy to targets.toml and point these paths at your local source folders and VPS launcher.
+# Relative paths resolve from the Actualic checkout. Existing settings apply for omitted keys.
+# development_source = "../actualic-development"
+# production_source = "../actualic-production"
+# vps_console = "../operator/actualic_vps_console.py"

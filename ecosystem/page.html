@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Actualic {name}</title>
+<style>{css}</style>
+</head>
+<body data-app="{app}">
+<header class="mast">
+  <div class="wordmark"><span aria-hidden="true" class="mark"></span> Actualic<span aria-hidden="true" class="separator">/</span><span class="product">{name}</span></div>
+  <span class="mode">Offline</span>
+</header>
+<main>
+  <div class="intro">
+    <h1>{name}</h1>
+    <p>{subtitle}</p>
+  </div>
+  <div id="workspace"></div>
+  <noscript>Turn on JavaScript to use this app.</noscript>
+</main>
+<script type="application/json" id="app-data">{data}</script>
+<script>{script}</script>
+</body>
+</html>
