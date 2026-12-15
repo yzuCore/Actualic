@@ -165,17 +165,24 @@ def install_library(bot, path, voice_action):
     @commands.cooldown(5, 10, commands.BucketType.user)
     async def library(ctx):
         state = await asyncio.to_thread(get_record, path, ctx.author.id) or {}
+        queues = state.get("queues", {})
         rows = [
             f"`{name}` · {len(items)} tracks"
-            for name, items in state.get("queues", {}).items()
+            for name, items in list(queues.items())[:10]
         ]
-        rows.append(f"Favourites · {len(state.get('favourites', []))} tracks")
         p = ctx.clean_prefix
-        embed = card("Music library", "\n".join(rows), colour=MUSIC)
-        embed.set_footer(
-            text=f"{p}library save NAME · {p}library play NAME · {p}library favourite"
-        )
-        names = list(state.get("queues", {}))
+        count = len(state.get("favourites", []))
+        embed = card("Music library", f"**{len(queues)}** saved playlists · **{count}** favourite tracks", colour=MUSIC)
+        if rows:
+            if len(queues) > len(rows):
+                rows.append("-# Use the menu to browse your other playlists.")
+            embed.add_field(name="Your playlists", value="\n".join(rows), inline=False)
+        else:
+            embed.add_field(name="Save your first playlist", value=f"Play a track, then use `{p}library save NAME`.", inline=False)
+        embed.add_field(name="Favourites", value=f"`{p}library {'play favourites' if count else 'favourite'}`", inline=False)
+        embed.timestamp = None
+        embed.remove_footer()
+        names = list(queues)
         await private_send(
             ctx, embed, view=LibraryView(ctx, path, names) if names else None
         )

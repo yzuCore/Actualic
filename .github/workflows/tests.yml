@@ -30,11 +30,15 @@ jobs:
       - name: Check Python names
         run: |
           python -m pip install ruff==0.14.10
-          python -m ruff check --select F821,F822,F823 bot.py community core dashboard database lastfm management moderation security tests utilities web
+          python -m ruff check --select F821,F822,F823 bot.py community core dashboard database lastfm management moderation security tests utilities web ecosystem
       - name: Run regression tests
         run: python -B -m unittest discover -s tests -t .
       - name: Build the website
         run: python -B web/site/tools/build_site.py
+      - name: Build the offline ecosystem apps
+        run: python -B -m ecosystem all --out "$RUNNER_TEMP/actualic-apps"
+      - name: Check app JavaScript
+        run: node --check ecosystem/app.js
       - name: Check dashboard JavaScript
         # xargs exits non-zero if any single check fails; find -exec ... \; would not.
         run: find dashboard -type f -name '*.js' -print0 | xargs -0 -n1 node --check
@@ -55,4 +59,4 @@ jobs:
       - name: Install console dependencies
         run: python -m pip install -r config/requirements.txt -r config/requirements-console.txt
       - name: Run control centre tests
-        run: python -B -m unittest tests.test_control_centre tests.test_control_shell
+        run: python -B -m unittest tests.test_control_centre tests.test_control_shell tests.test_eye_themes tests.operator_checks.test_replay tests.test_ecosystem_terminal tests.test_ecosystem_native

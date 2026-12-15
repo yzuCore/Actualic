@@ -2,7 +2,6 @@
 
 import difflib
 import math
-import logging
 import re
 
 import discord
@@ -10,6 +9,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from core import application_emojis, theme
+from core.diagnostic_events import incident_message
 
 from core.command_ui import (
     BriefUsageError,
@@ -311,13 +311,10 @@ async def send_slash_error(interaction, error):
     elif isinstance(error, discord.NotFound) and error.code == 10013:
         payload["content"] = coded("006", UNKNOWN_USER_ID)
     elif isinstance(error, discord.HTTPException):
-        payload["content"] = coded("008", "Discord could not complete the request. Check the result before retrying.")
+        payload["content"] = incident_message(getattr(interaction, "command", None), error, "discord", surface="slash")
     else:
-        logging.getLogger(__name__).warning(
-            "Slash command failed: %s (%s).",
-            getattr(getattr(interaction, "command", None), "qualified_name", None) or "unknown", type(error).__name__,
-        )
-        payload["content"] = coded("009", "The command could not complete. Check the result before retrying.")
+        stage = "service" if isinstance(error, ServiceError) else "execute"
+        payload["content"] = incident_message(getattr(interaction, "command", None), error, stage, surface="slash")
     destination = interaction.followup.send if interaction.response.is_done() else interaction.response.send_message
     await destination(**payload, ephemeral=True)
 
@@ -402,14 +399,15 @@ async def send_command_error(ctx, error):
         code = "004"
         message = str(error)
     elif isinstance(error, ServiceError):
-        code = "009"
-        message = str(error)
+        await ctx.send(incident_message(use, error, "service", detail=str(error)))
+        return
     elif isinstance(error, commands.CheckFailure):
         code = "004"
         message = "This command is restricted by the server’s access rules."
     elif isinstance(error, discord.Forbidden):
-        code = "008"
-        message = "Discord denied the request. Check Actualic’s channel permissions and role position."
+        await ctx.send(incident_message(use, error, "discord", detail=
+                                       "Discord denied the request. Check Actualic’s permissions and role position."))
+        return
     elif isinstance(error, discord.NotFound):
         if error.code == 10013:
             code, message = "006", UNKNOWN_USER_ID
@@ -417,8 +415,8 @@ async def send_command_error(ctx, error):
             code = "008"
             message = "That Discord item is no longer available. Refresh and try again."
     elif isinstance(error, discord.HTTPException):
-        code = "008"
-        message = "Discord could not complete the request. Try again shortly."
+        await ctx.send(incident_message(use, error, "discord"))
+        return
     elif isinstance(error, (commands.UserInputError, UsageError)):
         code = "006"
         if isinstance(error, UsageError):
@@ -443,9 +441,6 @@ async def send_command_error(ctx, error):
             else detail
         )
     else:
-        code = "009"
-        logging.getLogger(__name__).warning(
-            "Command failed: %s (%s).", getattr(use, "qualified_name", None) or "unknown", type(error).__name__
-        )
-        message = "The command could not complete. Try again shortly. If it already took effect, check the result before retrying."
+        await ctx.send(incident_message(use, error, "execute"))
+        return
     await ctx.send(coded(code, message))

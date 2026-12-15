@@ -14,11 +14,14 @@ import uuid
 
 import psutil
 from core import metrics
+from core.diagnostic_events import parse_event, record_failure
 from core.paths import ROOT, RUNTIME
 from database.json_files import save_json
 
 STATUS = RUNTIME / "status.json"
 LOG = RUNTIME / "console.log"
+EVENT_AREAS = {"community": "Community", "dashboard": "Dashboard", "database": "Storage",
+               "lastfm": "Last.fm", "moderation": "Moderation", "security": "Security"}
 
 
 def control_folder(root):
@@ -54,6 +57,11 @@ class SafeEvents(logging.Formatter):
     """Allowlist event labels. Never persist message arguments, URLs or tracebacks."""
 
     def format(self, record):
+        area = EVENT_AREAS.get(record.name.partition(".")[0], "Application")
+        if record.name == "core.command_input" or record.name == "actualic.lifecycle":
+            message = record.args[0] if record.msg == "%s" and isinstance(record.args, tuple) and len(record.args) == 1 else None
+            if isinstance(message, str) and parse_event(message):
+                return f"{self.formatTime(record)} {logging.getLevelName(record.levelno)} {message}"
         event = (
             record.msg
             if record.name == "actualic.lifecycle"
@@ -73,7 +81,7 @@ class SafeEvents(logging.Formatter):
             else (
                 "Discord event"
                 if record.name.startswith("discord.")
-                else "Application event"
+                else f"{area} warning (details withheld)" if record.levelno >= logging.WARNING else f"{area} activity"
             )
         )
         if record.name == "actualic.diagnostics" and record.msg in (
@@ -133,8 +141,10 @@ async def apply_maintenance_request(bot, logger, runtime=None):
     before = bool(state.data.get("maintenance"))
     try:
         now = await state.set_maintenance(wanted["on"], wanted["reason"], wanted["only_if"])
-    except (OSError, RuntimeError):
-        logger.warning("Application event")
+    except (OSError, RuntimeError) as error:
+        from types import SimpleNamespace
+
+        record_failure(SimpleNamespace(name="maintenance"), error, "persist", surface="system", logger=logger)
         return None
     if now != before:
         logger.info("Maintenance on" if now else "Maintenance off")

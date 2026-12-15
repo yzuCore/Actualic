@@ -15,15 +15,10 @@ if __name__ == "__main__":
     relocate(ROOT)
 
 import discord
-from moderation.archive_features import install_archive_command
-from security.security_features import install_protection
 from utilities.community_commands import CommunityCommands
-from utilities.service_commands import install_countdowns, newyear, shazam
-from security.honeypot_features import install_honeypot
-from security.security_tools import install_security_tools, show_security
-from database.database_backups import install_backups
-from utilities.diagnostic_eval import install_diagnostics
-from utilities.utility_features import install_utility_commands, maintenance_notice, panel
+from utilities.service_commands import newyear, shazam
+from security.security_tools import show_security
+from utilities.utility_features import maintenance_notice, panel
 from core.command_input import (
     MemberOrRoleReference,
     MemberReference,
@@ -46,9 +41,6 @@ from core.command_ui import (
     RestrictedView,
     send_embed_pages,
 )
-from security.panic import install_panic
-from moderation.nickname import install_nickname
-from moderation.member_roles import install as install_member_roles
 from moderation.authorization import check_target, require_moderation_scope
 from moderation.commands import (
     CASE_LABELS,
@@ -77,8 +69,6 @@ from moderation.commands import (
     warn,
     warn_error,
 )
-from security.doctor import install as install_doctor
-from moderation.reconciliation import install as install_reconciliation
 from core.modules import Registry, add_feature_cog
 from discord.ext import commands
 import re
@@ -92,11 +82,10 @@ from database.storage import load_json, update_record
 from contextlib import suppress
 from core.update_announcer import UpdateAnnouncer
 from lastfm.lastfm_client import LastFmClient
+from lastfm import track_lookup
 from lastfm.lastfm_features import (
     LastFmFeatures,
     install_lastfm_commands,
-    objects,
-    text_value,
 )
 
 BASE_DIR = RUNTIME
@@ -425,9 +414,7 @@ async def lastfm_request(method, **params):
     return await lastfm_client.request(method, **params)
 
 
-def recent_tracks(result):
-    recent = result.get("recenttracks") if isinstance(result, dict) else None
-    return objects(recent.get("track")) if isinstance(recent, dict) else []
+recent_tracks = track_lookup.recent_tracks
 
 
 @bot.command(
@@ -443,32 +430,9 @@ async def verifyfm(ctx):
 
 
 async def currentfm(lastfm_username, *, include_recent=False, fresh=False):
-    tracks = recent_tracks(
-        await lastfm_request(
-            "user.getrecenttracks", user=lastfm_username, limit=1, _fresh=fresh
-        )
+    return await track_lookup.current_track(
+        lastfm_request, lastfm_username, include_recent=include_recent, fresh=fresh
     )
-    if not tracks:
-        return None
-    track = tracks[0]
-    attributes = track.get("@attr")
-    playing = isinstance(attributes, dict) and attributes.get("nowplaying") == "true"
-    if not playing and not include_recent:
-        return None
-    from lastfm.artwork import ranked_covers
-
-    covers = ranked_covers(objects(track.get("image")))
-    rank, cover = covers[0] if covers else (0, None)
-    return {
-        "artist": text_value(track.get("artist"), "Unknown Artist"),
-        "song": text_value(track.get("name"), "Unknown Track"),
-        "album": text_value(track.get("album"), "Unknown Album"),
-        "url": track.get("url"),
-        "cover": cover,
-        "cover_rank": rank,
-        "covers": [url for _, url in covers],
-        "now_playing": playing,
-    }
 
 
 @bot.hybrid_command(
@@ -582,26 +546,11 @@ async def send_fm(ctx, *, fresh=False):
 
 
 async def get_artist_scrobbles(username, artist):
-    try:
-        data = await lastfm_request(
-            "artist.getInfo", username=username, artist=artist, autocorrect=1
-        )
-        return (
-            data.get("artist", {}).get("stats", {}).get("userplaycount", "Unavailable")
-        )
-    except aiohttp.ClientError, asyncio.TimeoutError, ValueError:
-        return "Unavailable"
+    return await track_lookup.artist_total(lastfm_request, username, artist)
 
 
 async def get_scrobbles(username, artist, track):
-    try:
-        result = await lastfm_request(
-            "track.getInfo", username=username, artist=artist, track=track
-        )
-        info = result.get("track")
-        return info.get("userplaycount", 0) if isinstance(info, dict) else "Unavailable"
-    except aiohttp.ClientError, asyncio.TimeoutError, ValueError:
-        return "Unavailable"
+    return await track_lookup.track_total(lastfm_request, username, artist, track)
 
 
 lastfm_features = LastFmFeatures(
@@ -955,18 +904,20 @@ async def ping(ctx):
             description="Waiting for Discord’s heartbeat.",
             colour=theme.NEUTRAL,
         )
+        classic = None
     else:
-        colour = (
-            theme.SUCCESS
+        classic = discord.Embed(title="Connection status", description=f"**{latency:.0f} ms** to Discord")
+        colour, label = (
+            (theme.SUCCESS, "Fast")
             if latency < 100
-            else theme.WARNING if latency < 250 else theme.ERROR
+            else (theme.WARNING, "Steady") if latency < 250 else (theme.ERROR, "Slow")
         )
         embed = discord.Embed(
             title="Connection status",
-            description=f"**{latency:.0f} ms** to Discord",
+            description=f"## {latency:.0f} ms\n-# {label} · Discord gateway heartbeat",
             colour=colour,
         )
-    await ctx.send(embed=embed)
+    await ctx.send(embed=embed, classic=classic)
 
 
 bot.add_command(timeoutlist)
@@ -1026,37 +977,9 @@ async def setup_guild_antinuke(ctx):
     await setup_antinuke.callback(ctx)
 
 
-from utilities.offline_games import install_games
-
-install_games(bot)
-bot.add_command(newyear)
-install_countdowns(bot, BASE_DIR)
-bot.add_command(shazam)
-
-from community import settings, levels, events, music, panels
-
-settings.install(bot, BASE_DIR)
-from moderation.sticky import install as install_sticky
-
-sticky_service = install_sticky(bot)
-sticky_messages = sticky_service.records
-levels.install(bot, BASE_DIR)
-events.install(bot)
-panels.install(bot)
-music.install(bot)
-install_utility_commands(bot, BASE_DIR)
-install_diagnostics(bot)
-install_archive_command(bot, BASE_DIR)
-install_protection(bot, BASE_DIR)
-install_panic(bot, BASE_DIR)
-install_nickname(bot, BASE_DIR)
-install_member_roles(bot, BASE_DIR)
-install_honeypot(bot, BASE_DIR)
-install_security_tools(bot)
-install_reconciliation(bot, BASE_DIR)
-install_doctor(bot, BASE_DIR, lastfm_client)
-install_backups(bot, BASE_DIR)
 bot.module_registry.install_all(bot, BASE_DIR)
+sticky_service = bot.sticky_service
+sticky_messages = sticky_service.records
 
 
 if __name__ == "__main__":

@@ -18,12 +18,12 @@ import time
 
 from dotenv import dotenv_values
 
-from core.paths import ROOT
+from core.paths import ROOT, operator_path
 from database.database_backups import checked
 from database.json_files import load_json, save_json
 
-DEVELOPMENT = Path.home() / "Downloads" / "Actualic-development"
-PRODUCTION = DEVELOPMENT.with_name("Dropbox")
+DEVELOPMENT = operator_path("development_source", Path.home() / "Downloads" / "Actualic-development")
+PRODUCTION = operator_path("production_source", Path.home() / "Downloads" / "Dropbox")
 MANIFEST = "management/source-manifest.txt"
 SOURCE = re.compile(
     r"(?:community|core|dashboard|lastfm|moderation|security|tests|utilities)"
@@ -72,7 +72,7 @@ sys.exit(0 if audio else 1)
 
 
 def available():
-    return ROOT == DEVELOPMENT and DEVELOPMENT.resolve() == DEVELOPMENT
+    return ROOT == DEVELOPMENT and DEVELOPMENT != PRODUCTION and DEVELOPMENT.resolve() == DEVELOPMENT
 
 
 def source_path(root, name):
@@ -132,7 +132,8 @@ def bundle(selection, choices):
             continue
         path = source_path(DEVELOPMENT, name)
         package = name.rsplit("/", 1)[0].replace("/", ".")
-        dependencies = {f"tests/test_{path.stem}.py"}
+        dependencies = {name for name in allowed if name.startswith("tests/")
+                        and Path(name).name == f"test_{path.stem}.py"}
         for node in ast.walk(ast.parse(path.read_bytes())):
             if isinstance(node, ast.Import):
                 modules = [alias.name for alias in node.names]
@@ -208,7 +209,7 @@ import sys
 import unittest
 
 loader = unittest.TestLoader()
-suite = loader.discover("tests")
+suite = loader.discover("tests", top_level_dir=".")
 def flatten(group):
     for item in group:
         if isinstance(item, unittest.TestSuite):
@@ -217,13 +218,14 @@ def flatten(group):
             yield item.id()
 observed = list(flatten(suite))
 expected = set()
-for path in Path("tests").glob("test_*.py"):
+for path in Path("tests").rglob("test_*.py"):
+    module = ".".join(path.with_suffix("").parts)
     tree = ast.parse(path.read_bytes(), filename=str(path))
     for cls in tree.body:
         if isinstance(cls, ast.ClassDef):
             for method in cls.body:
                 if isinstance(method, (ast.FunctionDef, ast.AsyncFunctionDef)) and method.name.startswith("test_"):
-                    expected.add(f"{path.stem}.{cls.name}.{method.name}")
+                    expected.add(f"{module}.{cls.name}.{method.name}")
 if (not expected or loader.errors or not expected.issubset(observed)
         or len(set(observed)) != len(observed)):
     print("ACTUALIC REGRESSION DISCOVERY INCOMPLETE", flush=True)
@@ -420,6 +422,11 @@ def restore_cutover(backup, changes, audio, *, full=False):
                 raise RuntimeError("The rollback destination is linked.")
             saved.parent.mkdir(parents=True, exist_ok=True)
             target.replace(saved)
+    for name, (before, _) in changes.items():
+        target = PRODUCTION / name
+        restored = digest(source_path(PRODUCTION, name)) if target.exists() else None
+        if target.resolve() != target or restored != before:
+            raise RuntimeError(f"Could not verify restored source: {name}.")
     operation("start")
     wait_ready(audio)
     snapshot()

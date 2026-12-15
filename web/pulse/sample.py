@@ -58,16 +58,18 @@ def write(file, data):
 def main():
     os.umask(0o077)
     base = Path(os.environ["STATE_DIRECTORY"])
+    service = os.environ.get("ACTUALIC_PULSE_SERVICE", "actualic-prod.service")
+    heartbeat_path = Path(os.environ.get("ACTUALIC_PULSE_HEARTBEAT", "/srv/actualic-production/runtime/status.json"))
     now = int(time.time())
     slot = now // 300 * 300
     try:
         output = subprocess.check_output(["systemctl", "show", "-p", "ActiveState", "-p", "MainPID",
-                                          "actualic-prod.service"], text=True, timeout=5)
+                                          service], text=True, timeout=5)
         values = dict(line.split("=", 1) for line in output.splitlines())
         state, pid = values["ActiveState"], int(values["MainPID"])
     except (OSError, subprocess.SubprocessError, ValueError, KeyError):
         state, pid = "", 0
-    heartbeat = read_json(Path("/srv/actualic-production/runtime/status.json"), {})
+    heartbeat = read_json(heartbeat_path, {})
     current, latency = service_sample(state, pid, heartbeat, now)
     path = base / "samples.json"
     samples, windows = sample_windows(read_json(path, {}), slot, current)

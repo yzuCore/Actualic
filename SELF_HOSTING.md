@@ -18,7 +18,7 @@ You can run your own copy of Actualic for your own servers, free. Keep the credi
 1. In the Developer Portal, choose **New Application** and give it your own name and picture.
 2. Under **Bot**, choose **Reset Token** and copy the token. Treat it like a password.
 3. Still under **Bot**, turn on the three privileged gateway intents: **Presence**, **Server Members** and **Message Content**. Actualic asks for all three when it connects.
-4. Under **OAuth2 > URL Generator**, tick the `bot` and `applications.commands` scopes, then the permissions for the features you'll use (Administrator is simplest while you try it out). Open the link it gives you to add the bot to your server.
+4. Under **OAuth2 > URL Generator**, tick `bot` and `applications.commands`. For a first run in a test server, give the bot View Channel, Send Messages, Embed Links and Read Message History. Add moderation and channel permissions when you enable the features that need them. Open the generated link and choose your server.
 
 ## 2. Install
 
@@ -36,11 +36,23 @@ python3.14 -m venv .venv
 .venv/bin/python -m pip install -r config/requirements.txt
 ```
 
-Optional extras, installed the same way: `config/requirements-music.txt` for music and `config/requirements-image.txt` for image scanning.
+Optional extras, installed the same way: `config/requirements-music.txt` for music, `config/requirements-image.txt` for image scanning and `config/requirements-console.txt` for the animated terminal tools.
 
-## 3. Configure
+## 3. Run the setup wizard
 
-Copy `config/.env.example` to `config/.env` and paste your token after `DISCORD_TOKEN=`. That's the only required setting; anything left empty switches its feature off. The file explains each one:
+From the same folder on Windows:
+
+```powershell
+.venv\Scripts\python -m management.cli setup
+```
+
+On Linux or macOS:
+
+```bash
+.venv/bin/python -m management.cli setup
+```
+
+Paste your Discord token at the hidden prompt. Press Enter to skip any optional integration. The wizard offers Last.fm, the loopback dashboard and an existing Lavalink node. It creates the private configuration and encryption key without replacing an existing one. You can add integrations later in `config/.env`. The example file lists the available settings.
 
 | Feature | Settings |
 | --- | --- |
@@ -51,19 +63,11 @@ Copy `config/.env.example` to `config/.env` and paste your token after `DISCORD_
 | Media downloads | `ACTUALIC_COBALT_URL`, `ACTUALIC_COBALT_KEY` (a Cobalt instance you run or may use) |
 | Dashboard | `ACTUALIC_DASHBOARD_SECRET` ([dashboard setup](dashboard/README.md)) |
 
-Last.fm sign-ins and saved member content are encrypted with a key kept in its own file. Create one, outside the Actualic folder, and point `ACTUALIC_SESSION_KEY_FILE` at it:
-
-```bash
-python -c "import secrets; open('session.key', 'w').write(secrets.token_urlsafe(48))"
-```
-
-On Linux, make the file readable only by the account the bot runs as (`chmod 600`). Back it up separately: if it's lost, members have to link Last.fm again.
-
-Keep `config/.env` and the key file private. Never share them or put them in a public repository.
+The wizard creates `config/session.key` for Last.fm sign-ins and protected member content. Keep it and `config/.env` private. Back up the key separately. If you move the installation, update `ACTUALIC_SESSION_KEY_FILE` to the key’s new absolute path. Keep it readable only by the bot account. Losing it can make encrypted data unreadable.
 
 ## 4. Start
 
-On Windows, `scripts\start.bat` starts the bot and `scripts\stop.bat` stops it. `scripts\console.bat` opens a menu with status, logs and backups. Anywhere else, run `python bot.py` from the Actualic folder with the virtual environment's Python.
+From the checkout, activate your virtual environment and use `python -m management.cli start`, `python -m management.cli status`, `python -m management.cli stop` or `python -m management.cli doctor`. The commands manage the local bot on Windows, Linux and macOS. You can still use the Windows launchers in `scripts` or run `python bot.py` in the foreground.
 
 When the bot is online, use `?setup` in your server to see which features are ready, and `?help` to browse commands. Your copy keeps its own data and settings; nothing is shared with the official Actualic bot.
 
@@ -91,6 +95,24 @@ WantedBy=multi-user.target
 
 `journalctl -u actualic -f` shows its log.
 
+### Run local checks
+
+In the Control Centre, press `t` to run the full regression suite against the source
+folder shown in its shell. For a smaller run, open the shell and enter
+`tests test_command_guidance`. The eye shows the test state for the selected bot.
+
+Press `w` to cycle eye themes. In the control shell, use `eye themes` to see the choices, `eye theme sentinel` to pick one, `eye theme random` for a different theme or `eye theme reset` for Original. Press `y` in demo mode for the theme showcase, or `m` to toggle reduced motion. The selected theme is stored under your local user configuration.
+
+### Find a command incident
+
+When a command fails unexpectedly, copy its reference from Discord. Use `logs incidents <reference>` in the Control Centre shell, or cycle the live filter with `f` to **Incidents**. `errors` groups repeated failures by code, operation and exception type.
+
+Incident codes use `ACT-<area>-<stage>`. Areas are `MUSIC` for playback and library, `LISTEN` for Last.fm, `STAFF` for staff tools, `SEC` for protection, `REC` for recovery, `MOD` for moderation, `TICKET` for tickets, `VOICE` for voice rooms, `OPS` for operator tools and `CMD` for other commands. Stages are `01` for a service failure, `02` for a Discord request, `03` for an unexpected execution failure and `04` for a write that could not be confirmed. Input and permission errors keep their existing codes.
+
+The rotating console log records the reference, operation, surface, stage, severity, exception type and outcome. If the outcome is **unconfirmed**, check whether the operation took effect before retrying. Command arguments, Discord IDs, credentials, error message bodies and tracebacks stay out of these diagnostic events.
+
+Local Control Centres can search these records directly. A VPS console can display incidents once its remote log helper forwards the structured records. Older helpers continue to return their existing health summaries.
+
 ## Data and backups
 
 Everything the bot stores is in the `runtime` folder. Back it up, together with the session key file, before updating. On Windows, the console's **Backup** option makes a checked copy.
@@ -110,4 +132,4 @@ Install `config/requirements-console.txt` in your bot’s Python environment. On
 `Open Control Centre.bat` at the top of this checkout. On Linux or macOS, run
 `python -m management.control_centre` from the bot folder. Add `--demo` to explore simulated activity.
 
-Press `t` in the Control Centre to run the full regression suite against the directory shown in its shell. To run a single module, enter `tests test_command_guidance`. The eye reflects failure for the selected bot. Warning output appears in amber.
+Operator installs can copy `config/targets.example.toml` to `config/targets.toml` to choose local development and production release folders or an existing VPS console launcher. The TOML file stays local, and omitted keys use the existing configuration. Self-hosters running one bot can use the local commands above.

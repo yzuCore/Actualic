@@ -14,14 +14,14 @@ class ManifestNameTests(unittest.TestCase):
         # The VPS helper refuses any other top-level name, which fails the whole update.
         import re
 
-        manifest = Path(__file__).resolve().parents[1] / "management/source-manifest.txt"
+        manifest = Path(__file__).resolve().parents[2] / "management/source-manifest.txt"
         top = [name for name in manifest.read_text(encoding="utf-8-sig").split() if "/" not in name]
         refused = [name for name in top if name != "bot.py" and not re.fullmatch(r"[A-Z0-9_]+\.md", name)]
         self.assertEqual(refused, [])
 
     def test_every_bot_module_is_released(self):
         # A module missing here is left out of the release, and the bot fails to import it on the VPS.
-        root = Path(__file__).resolve().parents[1]
+        root = Path(__file__).resolve().parents[2]
         shipped = set((root / "management/source-manifest.txt").read_text(encoding="utf-8-sig").split())
         owner_tools = {"management/release_diff.py", "management/release_record.py", "management/public_export.py"}
         missing = [
@@ -118,6 +118,25 @@ class LocalReleaseTests(unittest.TestCase):
         self.assertFalse((self.prod / dependency).exists())
         self.assertEqual((self.prod / self.path).read_text(), "0")
 
+
+    def test_rollback_with_unverified_source_does_not_restart(self):
+        backup = self.dev / "checkpoint"
+        target = self.prod / self.path
+        before = release.digest(target)
+        previous = backup / "source" / self.path
+        previous.parent.mkdir(parents=True)
+        previous.write_bytes(target.read_bytes())
+        target.write_text("interrupted version", encoding="utf-8")
+        changes = {self.path: (before, release.digest(target))}
+
+        with (
+            patch.object(release, "operation") as operation,
+            patch.object(release, "publish", return_value=None),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "Could not verify restored source"):
+                release.restore_cutover(backup, changes, False)
+        operation.assert_called_once_with("stop")
+
     def test_stale_preview_stops_before_any_deployment(self):
         selection = release.candidates()
         (self.prod / self.path).write_text("new", encoding="utf-8")
@@ -128,8 +147,11 @@ class LocalReleaseTests(unittest.TestCase):
 
     def test_release_runner_rejects_empty_partial_and_early_exit(self):
         tests = self.dev / "tests"
-        tests.mkdir()
-        case = tests / "test_small.py"
+        group = tests / "operator"
+        group.mkdir(parents=True)
+        (tests / "__init__.py").touch()
+        (group / "__init__.py").touch()
+        case = group / "test_small.py"
         reports = []
         self.assertEqual(release.run_suite(self.dev, reports.append), 1)
         case.write_text(
@@ -178,7 +200,7 @@ with patch.object(release,'publish',publish), patch.object(release,'run_suite',r
 """
         result = subprocess.run(
             [sys.executable, "-B", "-c", child, str(self.dev), str(self.prod)],
-            cwd=Path(__file__).resolve().parents[1],
+            cwd=Path(__file__).resolve().parents[2],
             timeout=10,
             capture_output=True,
         )
@@ -257,7 +279,7 @@ with patch.object(release,'publish',publish), patch.object(release,'operation'),
                 json.dumps(changes),
                 str(stage),
             ],
-            cwd=Path(__file__).resolve().parents[1],
+            cwd=Path(__file__).resolve().parents[2],
             timeout=12,
             capture_output=True,
         )

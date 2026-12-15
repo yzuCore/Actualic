@@ -76,7 +76,7 @@ def classify(snap: Snapshot) -> Mood:
         return Mood.TESTING
     if snap.service in (None, "inactive", "stopped") and not snap.discord:
         return Mood.OFFLINE
-    if snap.discord is False:
+    if snap.discord is not True:
         young = snap.uptime is not None and snap.uptime < CONNECT_GRACE
         return Mood.STARTING if young else Mood.LOST
     if snap.recent_errors >= ERROR_BURST or snap.github_checks == "failed":
@@ -99,6 +99,8 @@ def meaning(snap: Snapshot, mood: Mood) -> str:
             return f"running {snap.tests_label} on this PC"
         if mood == Mood.ERROR and snap.tests == "failed":
             return f"local tests failed · {snap.tests_label}"
+    if mood == Mood.LOST and snap.reachable and snap.discord is None:
+        return "Discord heartbeat unavailable"
     if mood == Mood.MAINTENANCE:
         return MAINTENANCE_MEANINGS.get(snap.maintenance_reason, LABELS[mood][1])
     if mood == Mood.ERROR and snap.github_checks == "failed" and snap.service != "failed" and not snap.fatal_event:

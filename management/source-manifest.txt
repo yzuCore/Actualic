@@ -4,6 +4,7 @@ community/__init__.py
 community/events.py
 community/levels.py
 community/music.py
+community/music_voice.py
 community/panels.py
 community/privacy.py
 community/auto_role.py
@@ -15,6 +16,8 @@ config/requirements-music.txt
 config/requirements.txt
 core/__init__.py
 core/command_ui.py
+core/diagnostic_events.py
+core/help_catalogue.py
 core/at_rest.py
 core/paths.py
 core/theme.py
@@ -47,6 +50,8 @@ core/modules.py
 core/builtin_modules.py
 tests/test_modules.py
 management/cli.py
+management/setup.py
+tests/test_self_host_setup.py
 tests/test_cli.py
 tests/test_maintenance.py
 tests/test_embed_preview.py
@@ -88,6 +93,7 @@ security/word_import.py
 security/security_features.py
 security/security_tools.py
 tests/__init__.py
+tests/support.py
 tests/test_actualic.py
 tests/test_command_guidance.py
 tests/test_community.py
@@ -110,7 +116,9 @@ tests/test_next_update.py
 tests/test_protection.py
 tests/test_recovery_features.py
 tests/test_security_tools.py
-tests/test_sqlite_storage.py
+tests/storage/__init__.py
+tests/storage/test_sqlite_storage.py
+tests/storage/test_ops_store.py
 tests/test_update_announcer.py
 tests/test_utility_features.py
 utilities/__init__.py
@@ -142,7 +150,9 @@ security/staff_commands.py
 tests/test_ux_workflows.py
 COMMAND_GUIDE.md
 lastfm/artwork.py
+lastfm/track_lookup.py
 tests/test_artwork.py
+tests/test_track_lookup.py
 lastfm/listening.py
 tests/test_listening_index.py
 lastfm/sync_checkpoints.py
@@ -153,9 +163,10 @@ tests/test_usability_update.py
 lastfm/music_profiles.py
 tests/test_reliability_pass.py
 tests/test_fm_polish.py
-tests/test_stable_release.py
+tests/operator_checks/__init__.py
+tests/operator_checks/test_stable_release.py
 management/release.py
-tests/test_local_release.py
+tests/operator_checks/test_local_release.py
 tests/test_audit_patch.py
 tests/original_command_names.json
 dashboard/auth.py
@@ -241,6 +252,7 @@ tests/test_listening_extras.py
 tests/test_emoji_and_autorole.py
 community/inspirations.py
 tests/test_inspirations.py
+tests/test_embed_redesign.py
 LICENSE.md
 SELF_HOSTING.md
 README.md

@@ -105,7 +105,7 @@ class ConsoleTests(unittest.TestCase):
         self.assertTrue(formatter.format(record).endswith("Command failed: play (ClientError)."))
         for args in (("fixture_secret", "ClientError"), ("panel", "https://example.invalid/secret")):
             record.args = args
-            self.assertTrue(formatter.format(record).endswith("Application event"))
+            self.assertTrue(formatter.format(record).endswith("Application warning (details withheld)"))
 
     def test_diagnostics_finds_manual_and_release_backups(self):
         backups = self.root / "actualic_backups"

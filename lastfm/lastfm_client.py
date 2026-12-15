@@ -7,6 +7,7 @@ from ctypes import wintypes
 import hashlib
 import os
 import time
+from weakref import WeakValueDictionary
 
 import aiohttp
 from core import metrics
@@ -52,6 +53,8 @@ class LastFmClient:
         self.next_request = 0.0
         self.inflight = asyncio.Semaphore(2)
         self.cache = OrderedDict()
+        self.cache_locks = WeakValueDictionary()
+        self.cache_revision = 0
         self.http = None
 
     @property
@@ -84,18 +87,35 @@ class LastFmClient:
             raise LastFmError(
                 "Last.fm account authorisation is not enabled yet. The bot owner must configure the Last.fm API secret."
             )
+        if _signed or _post or _fresh or "sk" in params or "token" in params:
+            return await self._fetch(method, _signed, _post, params)
         cache_key = (
             method,
             tuple(sorted((key, str(value)) for key, value in params.items())),
         )
-        cached = self.cache.get(cache_key) if not (_signed or _post or _fresh) else None
-        if cached and cached[0] > time.monotonic():
-            metrics.event("lastfm_hit")
-            self.cache.move_to_end(cache_key)
-            return copy.deepcopy(cached[1])
+        lock = self.cache_locks.get(cache_key)
+        if lock is None:
+            lock = self.cache_locks[cache_key] = asyncio.Lock()
+        async with lock:
+            cached = self.cache.get(cache_key)
+            if cached and cached[0] > time.monotonic():
+                metrics.event("lastfm_hit")
+                self.cache.move_to_end(cache_key)
+                return copy.deepcopy(cached[1])
+            revision = self.cache_revision
+            result = await self._fetch(method, False, False, params)
+            if revision == self.cache_revision:
+                ttl = 15 if method.casefold() == "user.getrecenttracks" else 60
+                self.cache[cache_key] = (time.monotonic() + ttl, copy.deepcopy(result))
+                self.cache.move_to_end(cache_key)
+                while len(self.cache) > 256:
+                    self.cache.popitem(last=False)
+            return result
+
+    async def _fetch(self, method, signed, post, params):
         metrics.event("lastfm_miss")
         payload = dict(params, method=method, api_key=self.api_key)
-        if _signed:
+        if signed:
             payload["api_sig"] = api_signature(payload, self.api_secret)
         payload["format"] = "json"
         async with self.inflight:
@@ -106,7 +126,7 @@ class LastFmClient:
                 session = self.session()
                 request = (
                     session.post("https://ws.audioscrobbler.com/2.0/", data=payload)
-                    if _post
+                    if post
                     else session.get(
                         "https://ws.audioscrobbler.com/2.0/", params=payload
                     )
@@ -165,20 +185,11 @@ class LastFmClient:
                 ),
                 code,
             )
-        if not (_signed or _post or _fresh):
-            ttl = (
-                15
-                if method == "user.getrecenttracks" or method == "user.getRecentTracks"
-                else 60
-            )
-            self.cache[cache_key] = (time.monotonic() + ttl, copy.deepcopy(result))
-            self.cache.move_to_end(cache_key)
-            while len(self.cache) > 256:
-                self.cache.popitem(last=False)
         metrics.event("lastfm_success")
         return result
 
     def invalidate(self):
+        self.cache_revision += 1
         self.cache.clear()
 
 

@@ -14,7 +14,7 @@ from discord.ext import commands, tasks
 from core.command_input import TextChannelReference, duration_seconds, require_server_owner
 from core.command_ui import OwnedView, UsageError
 from core import application_emojis as icons
-from core.theme import SUCCESS, WARNING
+from core.theme import NEUTRAL, SUCCESS, WARNING
 from security.protection_common import StateFile, administrator
 
 log = logging.getLogger(__name__)
@@ -37,6 +37,41 @@ def lock_plan(channel, everyone, staff):
             return None
     return {"kind": "lock", "channel": channel.id, "before": overwrite.send_messages,
             "after": False, "existed": everyone in channel.overwrites}
+
+
+PANIC_STEPS = {
+    "lock": ("mod_lock", "Lock {n} public channel{s}"),
+    "slow": ("mod_timeout", "Slow down {n} channel{s}"),
+    "invites": ("ticket_open", "Pause invites"),
+    "raid": ("security_panic", "Turn on raid alerts"),
+}
+
+
+def panic_card(icon, title, text, colour):
+    return discord.Embed(title=icons.prefix(icon, title, limit=256), description=text, colour=colour)
+
+
+def panic_preview(jobs):
+    """What activating will do, one step a line, before anything changes."""
+    steps = []
+    for kind, (icon, label) in PANIC_STEPS.items():
+        count = sum(job["kind"] == kind for job in jobs)
+        if count:
+            steps.append(icons.prefix(icon, label.format(n=f"**{count:,}**", s="s" * (count != 1))))
+    if not steps:
+        return panic_card("reply_info", "Nothing to change", "Panic has no eligible settings to change here.", NEUTRAL)
+    embed = panic_card("security_panic", "Activate panic?", "\n".join(steps), WARNING)
+    embed.set_footer(text="Current settings are saved and restored when panic ends")
+    return embed
+
+
+def lockdown_notice(locked, actor):
+    """Posted for members while the server is locked."""
+    embed = panic_card("security_panic", "Server locked",
+                       "Public channels are read-only while the staff team responds.", WARNING)
+    embed.add_field(name="Channels", value=f"{locked:,} locked")
+    embed.add_field(name="Authorised by", value=f"<@{actor}>")
+    return embed
 
 
 class PanicService:
@@ -187,12 +222,8 @@ class PanicService:
             },
             reason=f"Actualic lockdown notice authorised by {actor}",
         )
-        embed = discord.Embed(
-            title=icons.replace_leading("⚠️ Server locked", limit=256),
-            description=f"{channels} public channels locked. Authorised by <@{actor}>.",
-            colour=WARNING,
-        )
-        message = await channel.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+        message = await channel.send(embed=lockdown_notice(channels, actor),
+                                     allowed_mentions=discord.AllowedMentions.none())
         return [channel.id, message.id]
 
     async def activate(self, guild, actor, cfg, control_channel, preview):
@@ -257,11 +288,7 @@ class PanicService:
                     )
                     if room is not None:
                         message = await room.send(
-                            embed=discord.Embed(
-                                title="Server locked",
-                                description=f"{locked} public channels locked. Authorised by <@{actor}>.",
-                                colour=WARNING,
-                            ),
+                            embed=lockdown_notice(locked, actor),
                             allowed_mentions=discord.AllowedMentions.none(),
                         )
                         notice = [room.id, message.id]
@@ -310,10 +337,9 @@ class PanicService:
                     channel = await guild.fetch_channel(channel_id)
                     if channel.guild.id == guild.id:
                         message = channel.get_partial_message(message_id)
-                        await message.edit(embed=discord.Embed(
-                            title="Lockdown ended",
-                            description="Actualic’s emergency restrictions have been lifted.",
-                            colour=SUCCESS,
+                        await message.edit(embed=panic_card(
+                            "reply_success", "Lockdown ended",
+                            "Channels are open again. Thanks for bearing with the staff team.", SUCCESS,
                         ), allowed_mentions=discord.AllowedMentions.none())
                 except discord.NotFound:
                     pass
@@ -350,7 +376,7 @@ class DeactivatePanicView(OwnedView):
                 if self.message:
                     try:
                         await self.message.edit(
-                            embed=discord.Embed(description=result, colour=SUCCESS),
+                            embed=panic_card("reply_success", "Panic ended", result, SUCCESS),
                             view=None,
                         )
                     except discord.HTTPException:
@@ -388,10 +414,13 @@ class PanicView(OwnedView):
                     view = DeactivatePanicView(self.ctx, self.service, active["token"])
                     view.message = self.message
                     await self.message.edit(
-                        embed=discord.Embed(
-                            description="Panic is active." if active["phase"] == "active"
-                            else "Panic applied partially. Check its status or deactivate to restore settings.",
-                            colour=SUCCESS if active["phase"] == "active" else WARNING,
+                        embed=panic_card(
+                            "security_panic", "Panic is active",
+                            "Emergency settings are in place. Deactivate to restore the saved settings.", SUCCESS,
+                        ) if active["phase"] == "active" else panic_card(
+                            "mod_warn", "Panic applied partially",
+                            "Some settings couldn't be changed. Check its status or deactivate to restore "
+                            "settings.", WARNING,
                         ),
                         view=view,
                     )
@@ -409,7 +438,7 @@ class PanicView(OwnedView):
         self.used = True
         self.stop()
         await interaction.response.edit_message(
-            embed=discord.Embed(description="Panic cancelled.", colour=WARNING), view=None
+            embed=panic_card("reply_info", "Panic cancelled", "Nothing was changed.", NEUTRAL), view=None
         )
 
 
@@ -430,18 +459,9 @@ def install_panic(bot, root):
         await service.authorise(ctx.guild, ctx.author.id)
         cfg = service.config(ctx.guild.id)
         jobs, _ = await service.plan(ctx.guild, cfg, ctx.channel.id)
-        options = {
-            "lock": "lock public channels", "slow": "enable slowmode",
-            "invites": "pause invites", "raid": "enable raid alerts",
-        }
-        actions = ", ".join(options[k] for k in options if any(j["kind"] == k for j in jobs))
         view = PanicView(ctx, service, cfg, jobs)
         view.message = await ctx.send(
-            embed=discord.Embed(
-                title="⚠️ Activate panic",
-                description=f"This will {actions}." if actions else "No eligible settings to change.",
-                colour=WARNING,
-            ),
+            embed=panic_preview(jobs),
             view=view,
             allowed_mentions=discord.AllowedMentions.none(),
         )

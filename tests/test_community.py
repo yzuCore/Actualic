@@ -13,7 +13,7 @@ from community.music import identifier, search_player_type, Voice
 from community.roles import safe_role
 from core.command_ui import UsageError
 from database.storage import _connection
-from tests.test_protection import Guild
+from tests.support import Guild
 
 
 class CommunityTests(unittest.IsolatedAsyncioTestCase):
@@ -839,6 +839,24 @@ class CommunityTests(unittest.IsolatedAsyncioTestCase):
             await vc.release()
         vc.cleanup.assert_called_once_with()
         destroy.assert_awaited_once_with(guild.id)
+
+    async def test_discord_voice_leave_releases_the_protocol_after_forwarding_fails(self):
+        try:
+            from lavalink.errors import ClientError
+        except ImportError:
+            self.skipTest("Optional Lavalink client not installed")
+        guild = self.guild
+        audio = NS(voice_update_handler=AsyncMock(side_effect=ClientError("node unavailable")),
+                   player_manager=NS(destroy=AsyncMock()))
+        vc = Voice(NS(audio=audio), guild.channel())
+        guild.voice_client = vc
+        vc.cleanup = Mock()
+        vc.connected.set()
+        with self.assertLogs("community.music", level="WARNING"):
+            await vc.on_voice_state_update({"channel_id": None})
+        self.assertFalse(vc.connected.is_set())
+        vc.cleanup.assert_called_once_with()
+        audio.player_manager.destroy.assert_awaited_once_with(guild.id)
 
     async def test_level_reward_and_configured_cooldown(self):
         from unittest.mock import patch

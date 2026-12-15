@@ -89,6 +89,8 @@ class ClassifyTests(unittest.TestCase):
     def test_discord_gets_a_grace_period_after_start(self):
         self.assertEqual(classify(self.snap(discord=False, uptime=20)), Mood.STARTING)
         self.assertEqual(classify(self.snap(discord=False, uptime=600)), Mood.LOST)
+        self.assertEqual(classify(self.snap(discord=None, uptime=20)), Mood.STARTING)
+        self.assertEqual(classify(self.snap(discord=None, uptime=600)), Mood.LOST)
 
     def test_deploy_tests_maintenance_and_offline(self):
         self.assertEqual(classify(self.snap(deploy_step="Uploading release")), Mood.STARTING)
@@ -432,6 +434,9 @@ class AppTests(unittest.TestCase):
                     app.write_log(LogLine("00:00:00", "ERROR", None, "new-error"))
                     self.assertEqual(displayed(), ["ERROR", "CRITICAL", "new-error"])
                     write.reset_mock()
+                    await pilot.press("f")
+                    self.assertEqual(app.log_filter, "incidents")
+                    self.assertEqual(displayed(), [])
                     await pilot.press("f")
                     self.assertEqual(displayed(), ["INFO", "WARNING", "ERROR", "CRITICAL",
                                                   "new-warning", "new-error"])

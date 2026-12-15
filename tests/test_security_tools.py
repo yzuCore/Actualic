@@ -23,7 +23,7 @@ from security.security_tools import (
     dashboard,
 )
 from database.storage import DATABASE, save_json
-from tests.test_protection import Guild
+from tests.support import Guild
 
 
 class Backups(TestCase):

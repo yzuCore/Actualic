@@ -11,35 +11,52 @@ from aiohttp import web
 log = logging.getLogger(__name__)
 
 
+def sign_in_unavailable():
+    return web.HTTPServiceUnavailable(text="Discord sign-in is unavailable right now. Return to the sign-in page and try again.")
+
+
+async def oauth_field(response, name):
+    if response.status == 429 or response.status >= 500:
+        raise sign_in_unavailable()
+    if response.status != 200:
+        raise web.HTTPUnauthorized()
+    payload = await response.json()
+    if not isinstance(payload, dict) or not isinstance(payload.get(name), str) or not payload[name]:
+        raise sign_in_unavailable()
+    return payload[name]
+
+
 async def discord_user_id(bot, code, redirect_uri, *, revoke=False):
     """Exchange an OAuth code for the signed-in user's ID. Shared by the dashboard and verification."""
-    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=12)) as http:
-        credentials = dict(client_id=str(bot.application_id), client_secret=os.environ["ACTUALIC_DASHBOARD_SECRET"])
-        async with http.post(
-            "https://discord.com/api/v10/oauth2/token",
-            data=dict(grant_type="authorization_code", code=code, redirect_uri=redirect_uri, **credentials),
-        ) as token:
-            if token.status != 200:
-                raise web.HTTPUnauthorized()
-            access = (await token.json())["access_token"]
-        try:
-            async with http.get(
-                "https://discord.com/api/v10/users/@me",
-                headers={"Authorization": "Bearer " + access},
-            ) as user:
-                if user.status != 200:
-                    raise web.HTTPUnauthorized()
-                return int((await user.json())["id"])
-        finally:
-            if revoke:
-                # Verification never needs the token again, so it isn't left valid, even when the lookup failed.
-                try:
-                    async with http.post("https://discord.com/api/v10/oauth2/token/revoke",
-                                         data=dict(token=access, token_type_hint="access_token", **credentials)) as gone:
-                        if gone.status != 200:
-                            log.warning("Discord didn't revoke a verification token (HTTP %s).", gone.status)
-                except (aiohttp.ClientError, TimeoutError) as error:
-                    log.warning("Verification token revocation failed: %s", type(error).__name__)
+    if not code:
+        raise web.HTTPUnauthorized()
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=12)) as http:
+            credentials = dict(client_id=str(bot.application_id), client_secret=os.environ["ACTUALIC_DASHBOARD_SECRET"])
+            async with http.post(
+                "https://discord.com/api/v10/oauth2/token",
+                data=dict(grant_type="authorization_code", code=code, redirect_uri=redirect_uri, **credentials),
+            ) as token:
+                access = await oauth_field(token, "access_token")
+            try:
+                async with http.get(
+                    "https://discord.com/api/v10/users/@me",
+                    headers={"Authorization": "Bearer " + access},
+                ) as user:
+                    return int(await oauth_field(user, "id"))
+            finally:
+                if revoke:
+                    # Verification never needs the token again, even if the lookup failed.
+                    try:
+                        async with http.post("https://discord.com/api/v10/oauth2/token/revoke",
+                                             data=dict(token=access, token_type_hint="access_token", **credentials)) as gone:
+                            if gone.status != 200:
+                                log.warning("Discord didn't revoke a verification token (HTTP %s).", gone.status)
+                    except (aiohttp.ClientError, TimeoutError) as error:
+                        log.warning("Verification token revocation failed: %s", type(error).__name__)
+    except (aiohttp.ClientError, ValueError, TimeoutError) as error:
+        log.warning("Discord sign-in response unavailable (%s).", type(error).__name__)
+        raise sign_in_unavailable() from None
 
 
 class DashboardAuth:

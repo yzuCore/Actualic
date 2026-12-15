@@ -11,7 +11,7 @@ from community import music
 from community.music import Voice, queue_matches, skip_listeners, vote_bar, votes_needed
 from community.settings import Community
 from core.command_ui import UsageError
-from tests.test_protection import Guild
+from tests.support import Guild
 
 
 def person(uid, deaf=False, bot=False):

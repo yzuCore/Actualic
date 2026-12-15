@@ -138,4 +138,5 @@ def install(bot):
 
     bot.add_listener(raw_delete, "on_raw_message_delete")
     bot.add_listener(channel_deleted, "on_guild_channel_delete")
+    bot.sticky_service = sticky
     return sticky

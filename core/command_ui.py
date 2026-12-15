@@ -5,6 +5,7 @@ import discord
 from discord.ext import commands
 from core.theme import BRAND, ERROR, PRIMARY, SUCCESS, WARNING as WARNING
 from core import metrics
+from core.help_catalogue import CATEGORIES, DESCRIPTIONS, HELP_STYLE, add_to_category as add_to_category
 
 
 class UsageError(commands.BadArgument):
@@ -274,7 +275,8 @@ def embed_text(embed):
 
 
 class ActualicContext(commands.Context):
-    async def send(self, content=None, **kwargs):
+    async def send(self, content=None, *, classic=None, **kwargs):
+        """classic is a plain version of the embed, for servers whose custom text fills in {result}."""
         can_embed = True
         if getattr(self, "interaction", None) is not None:
             can_embed = self.interaction.app_permissions.embed_links
@@ -348,6 +350,10 @@ class ActualicContext(commands.Context):
             and service.enabled(self.guild.id, "responses")
         ):
             cfg = service.config(self.guild.id).get("responses", {}).get(name, {})
+            if classic is not None and "text" in cfg:
+                colour = embed.colour
+                embed = kwargs["embed"] = classic.copy()
+                embed.colour = colour
             if cfg:
                 variables = {f.name: f.value for f in embed.fields}
                 context = dict(
@@ -509,7 +515,11 @@ class OwnedView(discord.ui.View):
                 pass
 
     async def on_error(self, interaction, error, item):
-        text = coded("007", "This control could not update. Run the command again.")
+        from core.diagnostic_events import incident_message
+
+        stage = "discord" if isinstance(error, discord.HTTPException) else "execute"
+        text = incident_message(getattr(self.ctx, "command", None), error, stage, surface="control",
+                                detail="This control couldn’t update. Open the command again for fresh controls.")
         if interaction.response.is_done():
             await interaction.followup.send(text, ephemeral=True)
         else:
@@ -602,268 +612,6 @@ class ProfileView(OwnedView):
         await interaction.response.edit_message(embed=embed, view=self)
 
 
-def add_to_category(category, names):
-    """Modules file their commands here when they load (core/modules.py)."""
-    if category not in CATEGORIES:
-        raise ValueError(f"Unknown help category {category!r}. Use one of: {', '.join(CATEGORIES)}.")
-    CATEGORIES[category].update(names)
-
-
-# Commands of features that aren't modules yet. Modules add theirs through add_to_category.
-CATEGORIES = {
-    "Music": {
-        "music",
-        "play",
-        "mixtape",
-        "mixtapeclear",
-        "queue",
-        "nowplaying",
-        "library",
-        "seek",
-        "volume",
-        "shuffle",
-        "musicdj",
-        "remove",
-        "clearqueue",
-        "movequeue",
-        "musicfilter",
-        "skip",
-        "voteskip",
-        "pause",
-        "resume",
-        "loop",
-        "disconnect",
-        "join",
-    },
-    "Last.fm": {
-        "milestone",
-        "discoverydate",
-        "lastlistened",
-        "discoveries",
-        "discover",
-        "milestonealerts",
-        "crowns",
-        "artistmilestone",
-        "setfm",
-        "verifyfm",
-        "fm",
-        "gwk",
-        "wkt",
-        "gwkt",
-        "wka",
-        "gwka",
-        "fmindex",
-        "weeklyartists",
-        "globalartist",
-        "topalbums",
-        "wk",
-        "fmsettings",
-        "outofsync",
-        "fmcolour",
-        "artist",
-        "fmartist",
-        "fmalbum",
-        "fmreport",
-        "wrapped",
-        "fmcompare",
-        "fmshare",
-        "fmcollage",
-        "fmlogin",
-        "fmlogout",
-        "love",
-        "unlove",
-        "recent",
-        "loved",
-        "topartists",
-        "toptracks",
-        "track",
-        "shazam",
-    },
-    "Moderation": {
-        "role",
-        "ban",
-        "unban",
-        "nickname",
-        "kick",
-        "mute",
-        "unmute",
-        "warn",
-        "mw",
-        "cases",
-        "casefind",
-        "casehistory",
-        "casereason",
-        "timeoutlist",
-        "modstats",
-        "ms",
-        "purge",
-        "nuke",
-        "archivenuke",
-        "honeypot",
-        "security",
-        "protection",
-        "incidents",
-        "incidentreview",
-        "modreconcile",
-        "doctor",
-        "permissiondoctor",
-        "emoji",
-        "autorole",
-        "antinuke",
-        "panic",
-        "automod",
-        "badwords",
-        "imagescan",
-        "quarantine",
-    },
-    "Staff & safety": {
-        "applications",
-        "ops",
-        "staff",
-        "appeals",
-        "appeal",
-        "appealstatus",
-        "scam",
-        "verify",
-        "verification",
-        "automation",
-    },
-    "Community": {
-        "giveaway",
-        "birthday",
-        "confessions",
-        "social",
-        "serveractivity",
-        "serverwrapped",
-        "insights",
-        "modules",
-        "prefix",
-        "response",
-        "greeting",
-        "levelcooldown",
-        "levelmessage",
-        "levelreward",
-        "levelrewards",
-        "levelbackfill",
-        "rank",
-        "leaderboard",
-        "starboard",
-        "ticketpanel",
-        "tickettypes",
-        "ticket",
-        "rolepanel",
-        "eventlog",
-        "voice",
-    },
-    "Server tools": {
-        "about",
-        "autosetup",
-        "persona",
-        "recovermessages",
-        "setup",
-        "snipe",
-        "s",
-        "stickymessage",
-        "snipecapture",
-        "snipepolicy",
-        "activityretention",
-        "forgetprofile",
-        "wl",
-        "setup-antinuke",
-        "antinuke-status",
-        "setguild-antinuke",
-        "panel",
-        "serverinfo",
-        "channelinfo",
-        "renamechannels",
-        "permissions",
-        "roleinfo",
-        "lock",
-        "unlock",
-        "maintenance",
-    },
-    "Fun": {
-        "fortnite",
-        "randomwiki",
-        "uwuify",
-        "brainrot",
-        "mock",
-        "quote",
-        "achievement",
-        "deepfry",
-        "pixelate",
-        "invert",
-        "caption",
-        "coinflip",
-        "fact",
-        "dog",
-        "memory",
-        "joke",
-        "trivia",
-        "roll",
-        "wouldyourather",
-        "riddle",
-        "quiz",
-        "musicguess",
-        "scramble",
-        "higherlower",
-        "hangman",
-        "rps",
-        "tictactoe",
-        "connectfour",
-        "eightball",
-        "cat",
-        "newyear",
-        "poll",
-        "choose",
-    },
-    "Utilities": {
-        "download",
-        "mydata",
-        "ui",
-        "userinfo",
-        "passportmusic",
-        "avatar",
-        "search",
-        "bible",
-        "quran",
-        "afk",
-        "ping",
-        "updates",
-        "help",
-        "timestamp",
-        "uptime",
-        "inspirations",
-    },
-}
-
-
-DESCRIPTIONS = {
-    "ui": "View a member’s server profile, roles and avatar.",
-    "recovermessages save": "Save your own replied-to message for recovery after channel deletion.",
-    "snipecapture": "Enable or disable deleted-message capture for this server.",
-    "snipepolicy": "Set message capture retention and excluded channels.",
-    "activityretention": "Set how long inactive XP is kept.",
-    "forgetprofile": "Delete your linked Last.fm profile, preferences and XP.",
-    "fm": "Share your current Last.fm track and personal play counts.",
-    "wk": "Rank opted-in members by indexed plays for an artist in this server.",
-    "gwk": "Rank opted-in listeners across Actualic by indexed plays for an artist.",
-    "music": "Play SoundCloud tracks in voice. Use shortcuts like ?play or ?queue.",
-    "ticket": "Manage a ticket from inside its channel.",
-    "kick": "Remove a member from the server and attempt to DM the reason.",
-    "mute": "Apply a timeout (for example 10m or 1h30m) and notify the member.",
-    "unmute": "Remove a member's timeout and notify them.",
-    "warn": "Record a warning and DM the reason to the member.",
-    "mw": "Apply a severity warning: low 15m, med 25m, high 60m; severe bans. Requires the matching moderation permissions.",
-    "wl": "Manage the legacy user/role whitelist, respected by opt-in protection modes.",
-    "stickymessage": "Manage sticky messages. Use the set or clear subcommand.",
-    "stickymessage set": "Save a sticky message in the specified channel.",
-    "stickymessage clear": "Remove the saved sticky message for a channel.",
-    "panel": "Open the bot owner's controls. Owner access only.",
-    "nuke": "After confirmation, delete and recreate this channel. The existing message history is lost.",
-}
-
-
 def public_command(command):
     return not command.hidden and all(not parent.hidden for parent in command.parents)
 
@@ -923,7 +671,12 @@ def argument_legend(prefix):
 
 def search_help_pages(ctx, bot, query):
     prefix = getattr(ctx, "clean_prefix", None) or "?"
-    query = " ".join(query.strip().casefold().removeprefix(prefix.casefold()).split())
+    typed = query.strip().casefold()
+    if typed.startswith(prefix.casefold()):
+        typed = typed[len(prefix):]
+    else:
+        typed = typed.removeprefix("/")
+    query = " ".join(typed.split())
     exact = bot.get_command(query)
     if exact and public_command(exact):
         return [command_detail(ctx, exact)]
@@ -972,20 +725,6 @@ def search_help_pages(ctx, bot, query):
 
 def search_help(ctx, bot, query):
     return search_help_pages(ctx, bot, query)[0]
-
-
-HELP_STYLE = {
-    "Getting started": ("reply_help", "Start here: popular commands and how to read them"),
-    "All commands": ("reply_info", "Every command, A to Z"),
-    "Music": ("music_play", "Play, queue and control music in voice"),
-    "Last.fm": ("lastfm_brand", "Now playing, charts, milestones and Wrapped"),
-    "Moderation": ("mod_ban", "Warnings, timeouts, bans and cases"),
-    "Staff & safety": ("security_panic", "Protection, scam links, appeals and staff tools"),
-    "Community": ("starboard_star", "Levels, greetings, starboard and voice rooms"),
-    "Server tools": ("diag_server", "Setup, logging, tickets, roles and personas"),
-    "Fun": ("starboard_featured", "Games, polls and things to share"),
-    "Utilities": ("diag_uptime", "Handy lookups, reminders and downloads"),
-}
 
 
 def help_glyph(category):

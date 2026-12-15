@@ -290,14 +290,12 @@ def install_security_tools(bot):
     @commands.cooldown(2, 15, commands.BucketType.member)
     async def server_setup(ctx):
         view = ServerSetupView(ctx, service)
-        view.message = await ctx.send(
-            embed=card(
-                "Server setup",
-                f"Start with one feature below. Use `{ctx.clean_prefix}doctor` for a private readiness check. "
-                "Try security in alerts-only mode first.",
-            ),
-            view=view,
-        )
+        embed = card("Server setup", "Choose a feature below. Actualic will open its settings or show what to run.")
+        field(embed, "New server?", f"`{ctx.clean_prefix}autosetup` walks you through a starter configuration.", inline=False)
+        field(embed, "Check permissions", f"`{ctx.clean_prefix}doctor` sends you a private readiness report.", inline=False)
+        embed.timestamp = None
+        embed.remove_footer()
+        view.message = await ctx.send(embed=embed, view=view)
 
     @bot.group(
         case_insensitive=True,
@@ -464,8 +462,10 @@ class AuditPrompt(discord.ui.LayoutView):
         self.add_item(
             discord.ui.Container(
                 discord.ui.TextDisplay(
-                    "### Security audit\nReview roles, channel access and protection settings."
+                    "### Security audit\nCheck privileged roles, channel overrides and protection settings."
                 ),
+                discord.ui.Separator(),
+                discord.ui.TextDisplay("-# The report opens privately for the requesting administrator."),
                 discord.ui.ActionRow(self.button),
                 accent_colour=theme.SECURITY,
             )

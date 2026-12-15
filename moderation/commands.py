@@ -16,7 +16,7 @@ from core.command_input import (
     duration_seconds,
     send_command_error,
 )
-from core.command_ui import RestrictedView, UsageError, avatar_url, card, field, safe, send_record_pages
+from core.command_ui import BriefUsageError, RestrictedView, UsageError, avatar_url, card, field, safe, send_record_pages
 from core.paths import RUNTIME as BASE_DIR
 from database.data_manager import abandon_intent, confirm_intent, load_data, prepare_intent, record_action
 from moderation.authorization import (
@@ -133,11 +133,7 @@ async def ban(ctx, member: str, *, reason: str = "No reason provided."):
         user = await MemberReference().convert(ctx, member)
     try:
         if user.id == ctx.author.id:
-            embed = discord.Embed(
-                description="⚠️ You cannot ban yourself.", color=theme.ERROR
-            )
-            await ctx.send(embed=embed)
-            return
+            raise BriefUsageError("You can't ban yourself.")
 
         member_obj = ctx.guild.get_member(user.id)
         if member_obj is None:
@@ -169,31 +165,12 @@ async def ban(ctx, member: str, *, reason: str = "No reason provided."):
         raise
 
     except discord.NotFound:
-        embed = discord.Embed(
-            description="⚠️ Could not find that user.", color=theme.ERROR
-        )
-        await ctx.send(embed=embed)
+        raise BriefUsageError("Discord couldn't find that account. Check the mention or ID.") from None
 
     except discord.Forbidden:
-        embed = discord.Embed(
-            description="⚠️ I do not have permission to ban this user.",
-            color=theme.ERROR,
-        )
-        await ctx.send(embed=embed)
-
-    except discord.HTTPException as e:
-        embed = discord.Embed(
-            description=f"⚠️ Failed to ban the user: {type(e).__name__}",
-            color=theme.ERROR,
-        )
-        await ctx.send(embed=embed)
-
-    except Exception as e:
-        embed = discord.Embed(
-            description=f"⚠️ An unexpected error occurred: {type(e).__name__}",
-            color=theme.ERROR,
-        )
-        await ctx.send(embed=embed)
+        raise BriefUsageError(
+            "Discord refused the ban. Actualic needs Ban Members and a role above theirs."
+        ) from None
 
 
 @ban.error
@@ -233,22 +210,12 @@ async def kick(ctx, member: MemberReference, *, reason=None):
         raise
 
     except discord.NotFound:
-        embed = discord.Embed(description="⚠️ User not found.", color=theme.ERROR)
-        await ctx.send(embed=embed)
+        raise BriefUsageError("That member has already left the server.") from None
 
     except discord.Forbidden:
-        embed = discord.Embed(
-            description="⚠️ You need the KICK_MEMBERS permission to use this command.",
-            color=theme.ERROR,
-        )
-        await ctx.send(embed=embed)
-
-    except Exception as e:
-        embed = discord.Embed(
-            description=f"⚠️ An unexpected error occurred: {type(e).__name__}",
-            color=theme.ERROR,
-        )
-        await ctx.send(embed=embed)
+        raise BriefUsageError(
+            "Discord refused the kick. Actualic needs Kick Members and a role above theirs."
+        ) from None
 
 
 @kick.error
@@ -297,7 +264,7 @@ async def mute(
         )
 
     except discord.NotFound:
-        await ctx.send("⚠️ I couldn’t find that member.")
+        raise BriefUsageError("That member has already left the server.") from None
 
     except UsageError:
         raise
@@ -307,9 +274,9 @@ async def mute(
         ) from None
 
     except discord.HTTPException:
-        await ctx.send(
-            "⚠️ Discord couldn’t confirm the timeout. Check the member’s status before retrying."
-        )
+        raise BriefUsageError(
+            "Discord couldn’t confirm the timeout. Check the member’s status before retrying."
+        ) from None
 
 
 @mute.error
@@ -395,19 +362,17 @@ async def unmute(ctx, member: MemberReference, *, reason="No reason provided."):
         )
 
     except discord.NotFound:
-        await ctx.send("⚠️ I couldn’t find that member.")
+        raise BriefUsageError("That member has already left the server.") from None
 
     except discord.Forbidden:
-        embed = discord.Embed(
-            description="⚠️ I do not have permission to unmute this user.",
-            color=theme.ERROR,
-        )
-        await ctx.send(embed=embed)
+        raise BriefUsageError(
+            "Discord refused to lift the timeout. Check Moderate Members and Actualic’s role position."
+        ) from None
 
     except discord.HTTPException:
-        await ctx.send(
-            "⚠️ Discord couldn’t confirm the timeout removal. Check the member’s status before retrying."
-        )
+        raise BriefUsageError(
+            "Discord couldn’t confirm the timeout removal. Check the member’s status before retrying."
+        ) from None
 
 
 @unmute.error
@@ -445,8 +410,7 @@ async def unban(ctx, user_id: str):
             user_id = exact[0].id
     try:
         if not 0 < user_id < 2**64:
-            await ctx.send("Provide a valid positive Discord user ID.")
-            return
+            raise BriefUsageError("Use a valid Discord user ID.")
         try:
             banned_user = await ctx.guild.fetch_ban(discord.Object(id=user_id))
         except discord.NotFound as ban_error:
@@ -455,11 +419,7 @@ async def unban(ctx, user_id: str):
             banned_user = None
 
         if banned_user is None:
-            embed = discord.Embed(
-                description="⚠️ That user is not banned.", color=theme.ERROR
-            )
-            await ctx.send(embed=embed)
-            return
+            raise BriefUsageError("That account isn't banned here.")
 
         dm_status = await perform(
             ctx,
@@ -479,37 +439,7 @@ async def unban(ctx, user_id: str):
         )
 
     except discord.Forbidden:
-        embed = discord.Embed(
-            description="⚠️ The bot needs the *BAN_MEMBERS* permission to perform this action.",
-            color=theme.ERROR,
-        )
-        await ctx.send(embed=embed)
-
-    except discord.HTTPException as e:
-        embed = discord.Embed(
-            description=f"⚠️ Failed to unban the user: {type(e).__name__}",
-            color=theme.ERROR,
-        )
-        await ctx.send(embed=embed)
-
-    except commands.BadArgument:
-        embed = discord.Embed(
-            description="⚠️ Invalid **User ID** provided.", color=theme.ERROR
-        )
-        await ctx.send(embed=embed)
-
-    except commands.MissingRequiredArgument:
-        embed = discord.Embed(
-            description="⚠️ Provide a **User ID**.", color=theme.ERROR
-        )
-        await ctx.send(embed=embed)
-
-    except Exception as e:
-        embed = discord.Embed(
-            description=f"⚠️ unexpected error occurred: {type(e).__name__}",
-            color=theme.ERROR,
-        )
-        await ctx.send(embed=embed)
+        raise BriefUsageError("Discord refused the unban. Actualic needs Ban Members.") from None
 
 
 @unban.error
@@ -599,13 +529,13 @@ async def nuke(ctx):
         await ctx.bot.protection.attribute(ctx.guild, ctx.author.id, PROTECTED_ACTIONS[discord.AuditLogAction.channel_delete],
                                        channel.id, channel.name, f"nuke-{channel.id}")
 
-        embed = discord.Embed(
-            title="Channel recreated",
-            description=f"Requested by {ctx.author.mention}",
-            color=theme.SUCCESS,
+        embed = card(
+            icons.prefix("reply_success", "Fresh start", limit=256),
+            "This channel was recreated with the same settings. Its earlier messages are gone.",
+            colour=theme.SUCCESS,
         )
         embed.set_footer(
-            text=f"Nuked by: {ctx.author}", icon_url=ctx.author.display_avatar.url
+            text=f"Requested by {ctx.author.display_name}"[:2048], icon_url=avatar_url(ctx.author)
         )
         await new_channel.send(embed=embed)
 
@@ -726,15 +656,17 @@ async def cases(ctx, user: str, before: int = None, *, action: str = None):
         )
     except OSError, sqlite3.Error:
         raise UsageError("The case database is temporarily unavailable.") from None
+    heading = "Warnings" if action == "warn" else "Moderation history"
     embed = card(
-        f"{'Warnings' if action == 'warn' else 'Moderation history'} · {getattr(member, 'display_name', uid)}",
+        heading,
+        f"**{safe(getattr(member, 'display_name', uid), 120)}**",
         colour=theme.ACCENT if records else theme.SUCCESS,
     )
     if member and avatar_url(member):
         embed.set_thumbnail(url=avatar_url(member))
     if not records:
-        embed.description = ("No warnings are recorded for this member." if action == "warn"
-                             else "No cases are recorded for this member.")
+        embed.description += ("\n\nNo warnings recorded." if action == "warn"
+                              else "\n\nNo cases match this view." if action or before else "\n\nNo cases recorded.")
     for entry in records:
         label = CASE_LABELS.get(entry.get("action")) or (
             entry.get("action") or entry.get("severity") or "Case").replace("_", " ").title()

@@ -14,6 +14,8 @@ from functools import lru_cache
 
 import numpy as np
 
+from .eye_themes import SHADERS, ring
+
 GLYPHS = "".join(chr(code) for code in range(32, 127))
 # Ink in each sixth of a Consolas cell (left/right by top/middle/bottom), base 36, one glyph per 6.
 _INK = (
@@ -44,6 +46,10 @@ LASH = np.array([0.66, 0.60, 0.78], np.float32)
 WHITE = np.array([1.0, 0.98, 1.0], np.float32)
 SCAN = np.array([0.72, 0.56, 1.0], np.float32)
 LIGHT = np.array([-0.25, -0.55, 0.80], np.float32) / np.linalg.norm([-0.25, -0.55, 0.80])
+IRIS_SCALE = {"sentinel": 0.88, "eclipse": 0.92, "oracle": 1.03, "fractured": 0.96,
+              "mechanical": 0.96, "binary": 1.08, "crimson": 1.02}
+SCLERA_LIGHT = {"sentinel": 1.10, "eclipse": 0.94, "oracle": 1.10, "fractured": 1.09,
+                "mechanical": 1.04, "void": 0.10, "binary": 1.08, "crimson": 1.04}
 
 
 @dataclass(frozen=True)
@@ -65,6 +71,10 @@ class Look:
     veins: float = 0.55
     detail: int = 2  # 0 low, 1 medium, 2 high
     seed: int = 0
+    theme: str = "original"
+    theme_from: str = "original"
+    theme_mix: float = 1.0
+    still: bool = False
 
 
 @dataclass(frozen=True)
@@ -169,6 +179,8 @@ def render(width, height, look, t=0.0, aspect=2.0, charset=CHARSET):
     """Draw the eye into a width x height character grid."""
     if width < 12 or height < 6:
         return blank(width, height)
+    if look.still:
+        t = 0.0
     detail = int(look.detail)
     per = 2 if detail >= 2 else 1
     lay = _layout(int(width), int(height), round(float(aspect), 2), per)
@@ -205,6 +217,10 @@ def render(width, height, look, t=0.0, aspect=2.0, charset=CHARSET):
     _surround(lum, col, ~inside, Xf, Yf, up_f, lo_f, np.broadcast_to(upper_open, shape),
               np.broadcast_to(yc, shape), a, b, o, lay, look, t, detail)
 
+    darkness = (look.theme_from == "void") * (1 - look.theme_mix) + (look.theme == "void") * look.theme_mix
+    if darkness:
+        lum[~inside] *= 1 - 0.70 * darkness
+
     if look.scan is not None:
         band = np.exp(-(((Yf - (-b + 2 * b * look.scan)) / (b * 0.06)) ** 2)) * inside
         lum += band * 0.28
@@ -240,6 +256,10 @@ def _eyeball(lum, col, inside, Xf, Yf, up_f, lo_f, a, b, o, gx, gy, look, t, det
     e2 = (n[1] * e1[2] - n[2] * e1[1], n[2] * e1[0] - n[0] * e1[2], n[0] * e1[1] - n[1] * e1[0])
     theta = np.arccos(np.clip(px * n[0] + py * n[1] + pz * n[2], -1, 1))
     th_iris = math.asin(min(0.95, 0.44 * a / R))
+    old_scale = IRIS_SCALE.get(look.theme_from, 1.0)
+    size = old_scale + (IRIS_SCALE.get(look.theme, 1.0) - old_scale) * look.theme_mix
+    if size != 1.0:
+        th_iris = math.asin(min(0.95, 0.44 * a * size / R))
     r = theta / th_iris
     phi = np.arctan2(px * e2[0] + py * e2[1] + pz * e2[2], px * e1[0] + pz * e1[2])
 
@@ -271,9 +291,22 @@ def _eyeball(lum, col, inside, Xf, Yf, up_f, lo_f, a, b, o, gx, gy, look, t, det
         sc[near] = sc[near] * (1 - car[:, None]) + FLESH * car[:, None]
 
     # Iris and pupil, worked out only where they can appear.
+    old_light = SCLERA_LIGHT.get(look.theme_from, 1.0)
+    light = old_light + (SCLERA_LIGHT.get(look.theme, 1.0) - old_light) * look.theme_mix
+    pale = 0.28 * ((look.theme_from not in {"original", "void"}) * (1 - look.theme_mix)
+                   + (look.theme not in {"original", "void"}) * look.theme_mix)
+    if light != 1.0:
+        sl *= light
+    if pale:
+        sc += (WHITE - sc) * pale * _ss(0.0, 0.30, sl)[:, None]
     sel = r < 1.03
     if sel.any():
-        il, ic = _iris(r[sel], phi[sel], du[sel], lam[sel], b, 0.44 * a, look, tone, t, detail)
+        args = (r[sel], phi[sel], du[sel], lam[sel], b, 0.44 * a, look, tone, t, detail)
+        il, ic = _paint_iris(look.theme, *args)
+        if look.theme_mix < 1 and look.theme_from != look.theme:
+            old_lum, old_col = _paint_iris(look.theme_from, *args)
+            il = old_lum * (1 - look.theme_mix) + il * look.theme_mix
+            ic = old_col * (1 - look.theme_mix) + ic * look.theme_mix
         k = (1 - _ss(0.965, 1.02, r[sel]))
         sl[sel] = sl[sel] * (1 - k) + il * k
         sc[sel] = sc[sel] * (1 - k[:, None]) + ic * k[:, None]
@@ -293,6 +326,8 @@ def _eyeball(lum, col, inside, Xf, Yf, up_f, lo_f, a, b, o, gx, gy, look, t, det
         gx2, gy2 = ccx + 0.28 * rproj, ccy + 0.30 * rproj
         spec += 0.8 * np.exp(-((xs - gx2) ** 2 + (ys - gy2) ** 2) / (0.055 * rproj) ** 2)
         spec = np.clip(spec, 0, 1) * _ss(0, 0.06 * b, dus)
+        if light < 1.0:
+            spec *= 0.4 + 0.6 * light
         sheen = 0.09 * np.exp(-((xs - hx) ** 2 + (ys - hy) ** 2) / (0.8 * rproj) ** 2) * _ss(0, 0.3 * b, dus)
         base = sl[near]
         sl[near] = base * (1 - spec) + spec + sheen * _ss(0.03, 0.15, base)  # never lifts the pupil
@@ -300,6 +335,27 @@ def _eyeball(lum, col, inside, Xf, Yf, up_f, lo_f, a, b, o, gx, gy, look, t, det
 
     lum[inside] = sl
     col[inside] = sc
+
+
+def _paint_iris(name, r, phi, du, lam, b, radius, look, tone, t, detail):
+    paint = SHADERS.get(name)
+    if paint is None:
+        return _iris(r, phi, du, lam, b, radius, look, tone, t, detail)
+    pupil = float(np.clip(0.27 * look.pupil, 0.12, 0.57))
+    energy = paint(r, phi, r * np.cos(phi), r * np.sin(phi), pupil, 0.0 if look.still else t, detail)
+    rim = ring(r, 0.923, 0.043)
+    light = (0.37 + 0.63 * _ss(0, 0.24 * b, du)) * (0.72 + 0.28 * lam)
+    luminance = (energy + (0.10 if name == "void" else 0.21) * rim) * light * (1 + look.glow)
+    core = tone ** 0.72
+    if name == "crimson":
+        core = 0.26 * core + 0.74 * np.array([1.0, 0.04, 0.15], np.float32)
+    colour = core * (0.55 + 0.38 * np.clip(energy, 0, 1))[:, None]
+    edge_tone = np.asarray(look.accent) if look.accent is not None else tone
+    colour = colour * (1 - rim[:, None]) + edge_tone * rim[:, None]
+    if look.scan is not None:
+        beam = ring((phi - 2.2 * t + math.pi) % (2 * math.pi) - math.pi, 0, 0.22)
+        luminance += 0.15 * beam * _ss(0.05, 0.3, energy)
+    return luminance.astype(np.float32), colour.astype(np.float32)
 
 
 def _iris(r, phi, du, lam, b, radius, look, tone, t, detail):

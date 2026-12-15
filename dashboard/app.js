@@ -9,6 +9,7 @@ let csrf,
   generation = 0;
 let sessionExpired = false;
 let formRevision = 0;
+let refreshing = false, overviewFailed = false;
 const tools = ["Studio", "Timeline", "Insights", "Music", "Mixtapes", "Personas", "Chat backup", "Permission doctor", "Passport", "Sandbox"];
 // Navigation icons: the same line icons as actualic.net (web/site/tools/build_site.py ICONS),
 // as [element, attributes] pairs so no markup is parsed at runtime.
@@ -217,6 +218,8 @@ el("staff-open").onclick = () =>
   );
 async function load() {
   const seq = ++generation;
+  const guild = el("server").value;
+  overviewFailed = false;
   el("workspace").dataset.guild = "";
   el("cases").replaceChildren();
   el("toggles").replaceChildren();
@@ -228,10 +231,16 @@ async function load() {
   el("overview").hidden = true;
   el("configuration").hidden = true;
   note("Loading settings…");
-  const payload = await api("/api/guild/" + el("server").value);
+  let payload;
+  try {
+    payload = await api("/api/guild/" + guild);
+  } catch (error) {
+    if (seq !== generation) return;
+    throw error;
+  }
   if (seq !== generation) return;
   data = payload;
-  el("workspace").dataset.guild = el("server").value;
+  el("workspace").dataset.guild = guild;
   el("name").textContent = data.name;
   showStats(data);
   options("channel", [
@@ -409,7 +418,6 @@ el("form").addEventListener("input", () => {
   el("form").dataset.edited = "yes";
   ++formRevision;
 });
-let refreshing = false, overviewFailed = false;
 async function refreshOverview() {
   const gid = el("workspace").dataset.guild;
   if (!gid || document.hidden || refreshing || sessionExpired) return;

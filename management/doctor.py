@@ -91,7 +91,9 @@ def check_packages(root=ROOT, version_of=installed):
         absent = [package for package, _, _ in pins(path) if version_of(package) is None]
         if absent:
             out.append(Finding(INFO, "packages", f"Without {', '.join(absent)}: no {feature} on this machine.",
-                               f"py -3.14 -m pip install -r {name}"))
+                               f"python -m pip install -r {name}"))
+        else:
+            out.append(Finding(OK, "packages", f"Optional packages installed for {feature}."))
     return out
 
 
@@ -114,7 +116,7 @@ def check_settings(config=CONFIG):
     env = read_env(config / ".env")
     if env is None:
         return [Finding(FAIL, "settings", "config/.env doesn't exist.",
-                        "Copy config/.env.example to config/.env and fill in DISCORD_TOKEN.")]
+                        "Run `python -m management.cli setup` for guided setup.")]
     out = []
     if "DISCORD_TOKEN" not in env:
         out.append(Finding(FAIL, "settings", "DISCORD_TOKEN is empty, so the bot can't sign in.",

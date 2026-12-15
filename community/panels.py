@@ -406,8 +406,9 @@ def install(bot):
             or staff == ctx.guild.default_role
         ):
             raise UsageError("Choose a local category and a dedicated staff role.")
-        embed = card("Contact the support team", text)
-        embed.set_footer(text="Open a ticket to start a private conversation")
+        embed = card(icons.prefix("ticket_open", "Open a support ticket"), text, colour=theme.COMMUNITY)
+        embed.add_field(name="What happens next", value="**Open ticket** creates a private channel for you and the support team.", inline=False)
+        embed.remove_footer()
         embed.timestamp = None
         msg = await ctx.send(embed=embed, view=Panel(svc, "ticket"))
         await persist(

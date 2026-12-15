@@ -71,6 +71,22 @@ def plain_shell(backend=None, answers=(), interactive=True):
 
 
 class ShellTests(unittest.TestCase):
+    def test_eye_commands_save_and_reset_local_preferences(self):
+        shell, bots, output = plain_shell()
+        with tempfile.TemporaryDirectory() as folder:
+            preference = Path(folder) / "theme"
+            with mock.patch.dict(os.environ, ACTUALIC_EYE_PREFERENCES=str(preference)):
+                self.assertIn("eye theme sentinel", shell.complete("eye theme sen"))
+                shell.execute("eye theme sentinel")
+                self.assertEqual(preference.read_text(encoding="utf-8").strip(), "sentinel")
+                shell.execute("eye themes")
+                self.assertIn("Sentinel (selected)", output.getvalue())
+                shell.execute("eye theme reset")
+                self.assertEqual(preference.read_text(encoding="utf-8").strip(), "original")
+                shell.execute("eye theme unsupported")
+                self.assertIn("Unknown eye theme", output.getvalue())
+        self.assertEqual(bots.ran, [])
+
     def test_actions_become_commands_with_their_confirmation(self):
         shell, _, out = plain_shell()
         self.assertEqual(shell.resolve("deploy").name, "update")
@@ -160,6 +176,25 @@ class ShellTests(unittest.TestCase):
         self.assertIn("Lookup failed", text[0])
         self.assertTrue(any("Slow gateway" in row for row in text[1:3]))
         self.assertIn("No matching log lines yet.", text[-1])
+
+    def test_incident_filter_and_grouping_keep_reference_searchable(self):
+        from types import SimpleNamespace
+
+        from core.diagnostic_events import record_failure
+        from management.control_centre.shell import problem_key
+
+        shell, bots, out = plain_shell()
+        with self.assertLogs("core.command_input", "WARNING") as logged:
+            first = record_failure(SimpleNamespace(name="play"), TimeoutError("private input"), "service")
+            second = record_failure(SimpleNamespace(name="play"), TimeoutError("private input"), "service")
+        self.assertNotEqual(first["reference"], second["reference"])
+        for item in logged.records:
+            bots.lines.append(LogLine("10:00:00", "WARNING", "beta", item.getMessage()))
+        self.assertEqual(problem_key(logged.records[0].getMessage()), problem_key(logged.records[1].getMessage()))
+        shell.execute(f"logs incidents {first['reference']}")
+        self.assertIn(f"ref {first['reference']}", out.getvalue())
+        self.assertNotIn(second["reference"], out.getvalue())
+        self.assertNotIn("private input", out.getvalue())
 
     def test_status_unknown_and_bad_input(self):
         shell, _, out = plain_shell()
@@ -351,6 +386,28 @@ class ReplayTests(unittest.TestCase):
 @unittest.skipUnless(all(__import__("importlib.util").util.find_spec(name) for name in ("numpy", "textual")),
                      "needs config/requirements-console.txt")
 class AppShellTests(unittest.TestCase):
+    def test_demo_showcase_and_cycling_do_not_change_bot_controls(self):
+        from management.control_centre.demo import DemoBackend
+
+        async def body(app, pilot):
+            self.assertEqual(app.motion.theme, "original")
+            await pilot.press("w")
+            self.assertEqual(app.motion.theme, "sentinel")
+            await pilot.press("y")
+            self.assertEqual(app.motion.theme, "original")
+            self.assertIsNotNone(app.theme_showcase)
+            await pilot.press("y")
+            self.assertIsNone(app.theme_showcase)
+            self.assertEqual(app.motion.theme, "sentinel")
+            await pilot.press("colon")
+            app.submit_shell("eye theme crimson")
+            await self.until(pilot, lambda: app.shell_busy is None)
+            self.assertEqual(app.motion.theme, "crimson")
+
+        with tempfile.TemporaryDirectory() as folder:
+            with mock.patch.dict(os.environ, ACTUALIC_EYE_PREFERENCES=str(Path(folder) / "theme")):
+                self.run_app(body, DemoBackend())
+
     def run_app(self, body, backend=None):
         from management.control_centre.app import ControlCentre
 

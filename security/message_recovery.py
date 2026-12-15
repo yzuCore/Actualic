@@ -28,10 +28,27 @@ from database.storage import _connection
 log = logging.getLogger(__name__)
 DAY = 86400
 CHANNEL_LIMIT = 100
+RECOVERY_CHOICES = 25
 GUILD_MESSAGE_LIMIT = 2000
 GUILD_BYTE_LIMIT = 4 * 1024 * 1024
 FOREVER = -2
 NO_EXPIRY = 2**63 - 1
+
+
+async def finish_capture_io(operation, invalidated):
+    # A cancelled waiter cannot stop SQLite's worker thread. Hold the guild guard
+    # through completion so deletes and policy changes cannot overtake the write.
+    worker = asyncio.create_task(operation)
+    interrupted = False
+    while True:
+        try:
+            await asyncio.shield(worker)
+            return interrupted
+        except asyncio.CancelledError:
+            if worker.cancelled():
+                raise
+            interrupted = True
+            invalidated.set()
 
 
 def recovery_retention(value, *, inherit=False):
@@ -889,7 +906,7 @@ class MessageRecovery(commands.Cog):
                     or not channel.permissions_for(guild.me).read_message_history
                 ):
                     return
-                await asyncio.to_thread(
+                interrupted = await finish_capture_io(asyncio.to_thread(
                     remember,
                     self.root,
                     guild.id,
@@ -902,9 +919,13 @@ class MessageRecovery(commands.Cog):
                     category=channel.category_id,
                     automatic=True,
                     invalidated=invalidated,
-                )
+                ), invalidated)
                 if invalidated.is_set():
-                    await asyncio.to_thread(forget, self.root, guild.id, channel.id, (message.id,))
+                    interrupted |= await finish_capture_io(
+                        asyncio.to_thread(forget, self.root, guild.id, channel.id, (message.id,)), invalidated
+                    )
+                if interrupted:
+                    raise asyncio.CancelledError
         except (sqlite3.Error, OSError):
             log.warning("Automatic recovery capture failed.")
         finally:
@@ -1100,6 +1121,7 @@ class MessageRecovery(commands.Cog):
         if admin:
             lines.append("Use the channel picker for private overrides.")
         recoverable = 0
+        sources = 0
         for original, count in (mine if personal else ()):
             replacement = recovery.replacement(ctx.guild, original)
             channel = ctx.guild.get_channel(replacement) if replacement else None
@@ -1109,22 +1131,27 @@ class MessageRecovery(commands.Cog):
                 and channel.permissions_for(ctx.author).view_channel
             ):
                 recoverable += count
-                choices.append(
-                    discord.SelectOption(
-                        label=channel.name[:80],
-                        value=f"{original}:{channel.id}",
-                        description=f"{count} saved messages",
+                sources += 1
+                if len(choices) < RECOVERY_CHOICES:
+                    choices.append(
+                        discord.SelectOption(
+                            label=channel.name[:80],
+                            value=f"{original}:{channel.id}",
+                            description=f"{count} saved messages",
+                        )
                     )
-                )
         if personal:
-            lines.append(f"Ready to recover from listed channels · {recoverable:,}")
+            lines.append(f"Ready to recover · {recoverable:,} saved messages")
+            if sources > RECOVERY_CHOICES:
+                lines.append(
+                    f"Showing {RECOVERY_CHOICES} of {sources} channels. In another restored channel, "
+                    f"run `{ctx.clean_prefix}recovermessages read`."
+                )
         view = RecoveryStatusView(ctx, self, choices, admin=admin, personal=bool(personal),
                                   available=available, auto=auto_enabled)
-        embed = card(
-            "Your recovery" if personal else "Message recovery",
-            "\n".join(lines[:24])
-            or "Open My recovery to manage your saved messages and consent.",
-        )
+        headline, *details = lines[:24] or ["Open **My recovery** to manage your saved messages and consent."]
+        embed = card("Your recovery" if personal else "Message recovery",
+                     headline + ("\n\n" + "\n".join(details) if details else ""))
         embed.remove_footer()
         embed.timestamp = None
         if personal:
@@ -1260,6 +1287,8 @@ class MessageRecovery(commands.Cog):
     @commands.Cog.listener()
     async def on_disconnect(self):
         self.epoch = uuid4().hex
+        for pending in self.automatic_pending.values():
+            pending.set()
 
     @commands.Cog.listener()
     async def on_guild_channel_delete(self, channel):
@@ -1275,5 +1304,8 @@ class MessageRecovery(commands.Cog):
 
     @commands.Cog.listener()
     async def on_guild_remove(self, guild):
+        for (guild_id, _, _), pending in self.automatic_pending.items():
+            if guild_id == guild.id:
+                pending.set()
         async with self.guild_guard(guild.id):
             await asyncio.to_thread(forget, self.root, guild.id)

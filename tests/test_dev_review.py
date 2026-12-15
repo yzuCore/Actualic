@@ -15,7 +15,7 @@ from core.command_ui import card, command_usage, UsageError
 from database import data_manager
 from database.storage import load_json, update_record
 from security.security_features import Protection
-from tests.test_protection import Guild
+from tests.support import Guild
 
 
 class DevelopmentReview(unittest.IsolatedAsyncioTestCase):

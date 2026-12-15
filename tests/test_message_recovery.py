@@ -1,6 +1,7 @@
 import asyncio
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Event
 from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import AsyncMock, Mock, patch
@@ -12,6 +13,73 @@ from security import message_recovery as recovery
 
 
 class MessageRecoveryTests(IsolatedAsyncioTestCase):
+    async def test_cancelled_capture_keeps_guard_through_worker_and_removes_copy(self):
+        entered, resume = Event(), Event()
+        guild = SimpleNamespace(id=1, me=object())
+        channel = Mock(spec=discord.TextChannel)
+        channel.id, channel.guild, channel.category_id = 2, guild, None
+        channel.is_nsfw.return_value = False
+        channel.permissions_for.return_value = discord.Permissions(view_channel=True, read_message_history=True)
+        bot = SimpleNamespace(intents=discord.Intents.all(), get_prefix=AsyncMock(return_value=["?"]),
+                              protection=SimpleNamespace(recovery=SimpleNamespace(mode=lambda _: "approval")))
+        cog = recovery.MessageRecovery(bot, self.root)
+        now = discord.utils.utcnow()
+        recovery.consent(self.root, 1, 4, True, int(now.timestamp()))
+        message = SimpleNamespace(id=12, guild=guild, channel=channel, author=SimpleNamespace(id=4, bot=False),
+                                  webhook_id=None, content="Synthetic message", created_at=now)
+        real_remember = recovery.remember
+
+        def delayed(*args, **kwargs):
+            saved = real_remember(*args, **kwargs)
+            entered.set()
+            resume.wait(5)
+            return saved
+
+        with patch.object(recovery, "remember", side_effect=delayed):
+            task = asyncio.create_task(cog.on_message(message))
+            try:
+                self.assertTrue(await asyncio.to_thread(entered.wait, 3))
+                task.cancel()
+                await asyncio.sleep(0)
+                task.cancel()
+                await asyncio.sleep(0)
+                self.assertTrue(cog.guild_guard(1).locked())
+                self.assertTrue(cog.automatic_pending[(1, 2, 12)].is_set())
+                self.assertFalse(task.done())
+            finally:
+                resume.set()
+            with self.assertRaises(asyncio.CancelledError):
+                await task
+        await cog.on_guild_channel_delete(channel)
+        self.assertEqual(recovery.read_saved(self.root, 1, 2, 4, int(now.timestamp())), [])
+        self.assertFalse(cog.automatic_pending)
+
+    async def test_personal_recovery_caps_menu_but_counts_every_accessible_source(self):
+        permissions = discord.Permissions(view_channel=True, read_message_history=True)
+        channels = {i: SimpleNamespace(id=i, name=f"room-{i}", permissions_for=Mock(return_value=permissions))
+                    for i in range(1, 32)}
+        channels[31].permissions_for.return_value = discord.Permissions.none()
+        guild = SimpleNamespace(id=1, get_channel=channels.get)
+        review = SimpleNamespace(mode=lambda _: "approval", replacement=lambda _, original: original)
+        cog = recovery.MessageRecovery(SimpleNamespace(protection=SimpleNamespace(recovery=review)), self.root)
+        ctx = SimpleNamespace(guild=guild, author=SimpleNamespace(id=4), channel=channels[1], clean_prefix="!")
+        personal = SimpleNamespace(followup=SimpleNamespace(send=AsyncMock()))
+        mine = [(i, 2) for i in channels]
+        with patch.object(recovery, "recovery_status", return_value=([], 0, 0, mine)), \
+             patch.object(recovery, "scope_status", return_value=([], True)), \
+             patch.object(recovery, "recording_details", return_value=(3, 1, None)), \
+             patch.object(cog, "recording_block", return_value=None):
+            await cog.show_status(ctx, personal=personal)
+        payload = personal.followup.send.await_args.kwargs
+        view = payload["view"]
+        selector = next(item for item in view.children if isinstance(item, discord.ui.Select))
+        self.assertEqual(len(selector.options), 25)
+        self.assertIn("60 saved messages", payload["embed"].description)
+        self.assertIn("Showing 25 of 30 channels", payload["embed"].description)
+        self.assertIn("`!recovermessages read`", payload["embed"].description)
+        self.assertTrue(payload["ephemeral"])
+        view.stop()
+
     async def test_delayed_capture_cannot_revive_edited_or_deleted_text(self):
         entered, resume = asyncio.Event(), asyncio.Event()
         async def prefix(_):

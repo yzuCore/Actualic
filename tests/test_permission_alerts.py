@@ -9,7 +9,7 @@ from discord.ext import commands
 
 from core.command_ui import UsageError
 from security.security_features import Protection, install_protection, overwrite_grants
-from tests.test_protection import Guild
+from tests.support import Guild
 
 
 def overwrite(n, guild, action="overwrite_update", *, actor=4, before=None, after=None, subject=None):

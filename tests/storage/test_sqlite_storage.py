@@ -8,7 +8,7 @@ from database.storage import DATABASE, load_json, save_json
 
 class SQLiteMigrationTests(unittest.TestCase):
     def setUp(self):
-        directory = TemporaryDirectory(dir=Path(__file__).parent.parent)
+        directory = TemporaryDirectory(dir=Path(__file__).resolve().parents[2])
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
 

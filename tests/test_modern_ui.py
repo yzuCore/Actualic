@@ -323,8 +323,9 @@ class CommandUITests(unittest.IsolatedAsyncioTestCase):
 
             cog = CommunityCommands()
             await cog.roll.callback(cog, ctx, "2d6")
-        values = {f.name: f.value for f in ctx.send.call_args.kwargs["embed"].fields}
-        self.assertEqual(values, {"Results": "6, 6", "Total": "12"})
+        embed = ctx.send.call_args.kwargs["embed"]
+        self.assertEqual({f.name: f.value for f in embed.fields}, {"Rolls": "`6` `6`"})
+        self.assertTrue(embed.description.startswith("## 12\n"))
 
     async def test_profile_tabs_show_roles_avatar_and_active_selection(self):
         ctx = context()

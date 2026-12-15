@@ -116,9 +116,12 @@ def release_menu():
 
 def vps_console_path():
     import json
-    from core.paths import CONFIG
+    from core.paths import CONFIG, operator_path
     from pathlib import Path
 
+    override = operator_path("vps_console")
+    if override is not None:
+        return override if override.is_file() else None
     path = CONFIG / "vps-console.local.json"
     try:
         target = Path(json.loads(path.read_text(encoding="utf-8-sig"))["entrypoint"])

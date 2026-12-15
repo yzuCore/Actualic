@@ -345,7 +345,7 @@ class OpsTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(moderation_allowed(self.guild, self.staff, "kick", settings))
 
     def test_verification_cannot_open_a_ticket_or_unlisted_channel(self):
-        from tests.test_protection import Guild
+        from tests.support import Guild
 
         guild = Guild()
         role = guild.mod

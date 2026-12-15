@@ -2,9 +2,12 @@
 
 import asyncio
 import json
+import logging
 import time
 
 from database.storage import _connection
+
+LOG = logging.getLogger(__name__)
 
 SCHEMA = (
     """CREATE TABLE IF NOT EXISTS ops_settings(
@@ -97,13 +100,29 @@ class OpsStore:
     async def read(self, fn):
         return await asyncio.to_thread(self._run, fn, False)
 
-    async def write(self, fn):
+    async def write(self, fn, *, publish=None):
+        async def commit():
+            result = await asyncio.to_thread(self._run, fn, True)
+            if publish is not None:
+                publish(result)
+            return result
+
         async with self.writer:
-            work = asyncio.create_task(asyncio.to_thread(self._run, fn, True))
+            work = asyncio.create_task(commit())
             try:
                 return await asyncio.shield(work)
             except asyncio.CancelledError:
-                await work
+                # Keep the lock until the thread commits and the cache catches up,
+                # even if the caller is cancelled again during shutdown.
+                while not work.done():
+                    try:
+                        await asyncio.shield(work)
+                    except asyncio.CancelledError:
+                        continue
+                    except Exception:
+                        break
+                if not work.cancelled() and work.exception() is not None:
+                    LOG.warning("Staff operations write failed after cancellation.")
                 raise
 
     async def configure(self, guild, actor, key, value, guard):
@@ -139,14 +158,10 @@ class OpsStore:
             )
             return current
 
-        # Publish in commit order, including if the HTTP request is cancelled.
-        async with self.writer:
-            work = asyncio.create_task(asyncio.to_thread(self._run, commit, True))
-            try:
-                self.settings[guild] = await asyncio.shield(work)
-            except asyncio.CancelledError:
-                self.settings[guild] = await work
-                raise
+        def publish(current):
+            self.settings[guild] = current
+
+        await self.write(commit, publish=publish)
 
     async def records(self, guild, kinds, *, limit=50, record_id=None):
         if not kinds:

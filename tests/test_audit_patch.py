@@ -156,14 +156,14 @@ class ModerationAuditTests(unittest.IsolatedAsyncioTestCase):
             root = Path(folder)
             target.timeout.side_effect = discord.Forbidden(NS(status=403, reason="Forbidden"), "no")
             with patch.object(mod_commands, "BASE_DIR", root):
-                await botmod.unmute.callback(ctx, target)
+                with self.assertRaisesRegex(botmod.UsageError, "Discord refused to lift the timeout"):
+                    await botmod.unmute.callback(ctx, target)
             self.assertEqual(list((root / "pending_moderation").iterdir()), [])
-            self.assertIn("permission", ctx.send.call_args.kwargs["embed"].description)
 
             target.timeout.side_effect = discord.HTTPException(NS(status=500, reason="Error"), "lost")
             with patch.object(mod_commands, "BASE_DIR", root):
-                await botmod.unmute.callback(ctx, target)
-            self.assertIn("couldn’t confirm the timeout removal", ctx.send.call_args.args[0])
+                with self.assertRaisesRegex(botmod.UsageError, "couldn’t confirm the timeout removal"):
+                    await botmod.unmute.callback(ctx, target)
             (intent,) = (root / "pending_moderation").glob("*.intent")
             # A restart replays only confirmed records, never an unconfirmed removal.
             dm.recover_actions(root)

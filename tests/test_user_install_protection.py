@@ -13,7 +13,7 @@ from lastfm.artwork import ArtworkColours, cover_variants
 from security.operations import Operations
 from security.security_features import ACTIONS, PRESETS, Protection, preset_changes, qualifying_action
 from tests.test_artwork import png
-from tests.test_protection import Guild
+from tests.support import Guild
 
 
 class UserInstallTests(unittest.IsolatedAsyncioTestCase):

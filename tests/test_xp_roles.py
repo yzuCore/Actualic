@@ -16,7 +16,7 @@ from community.settings import Community
 from core.command_ui import UsageError
 from database.storage import _connection
 from tests import test_community
-from tests.test_protection import Guild, Role
+from tests.support import Guild, Role
 
 
 class XpRoleTests(unittest.IsolatedAsyncioTestCase):

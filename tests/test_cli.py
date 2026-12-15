@@ -10,6 +10,7 @@ from unittest.mock import patch
 from discord.ext import commands
 
 from core import modules as m
+from core import paths
 from management import cli
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -19,6 +20,31 @@ def run(*argv):
     out = io.StringIO()
     code = cli.main(list(argv), out)
     return code, out.getvalue()
+
+
+class PortableOperationsTests(unittest.TestCase):
+    def test_operator_paths_use_the_checkout_and_preserve_fallbacks(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            with patch.object(paths, "CONFIG", root), patch.object(paths, "ROOT", root):
+                self.assertEqual(paths.operator_path("production_source", root / "fallback"), root / "fallback")
+                config = root / "targets.toml"
+                config.write_text('development_source = "source/dev"\n', encoding="utf-8")
+                self.assertEqual(paths.operator_path("development_source"), root / "source" / "dev")
+                self.assertIsNone(paths.operator_path("vps_console"))
+                config.write_text("production_source = true\n", encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "production_source"):
+                    paths.operator_path("production_source")
+
+    def test_service_commands_reuse_existing_local_operations(self):
+        with patch("management.operations.start", return_value="Started") as start:
+            self.assertEqual(run("start"), (0, "Started\n"))
+        start.assert_called_once_with()
+        with patch("management.operations.stop", return_value="Stopped") as stop:
+            self.assertEqual(run("stop"), (0, "Stopped\n"))
+        stop.assert_called_once_with()
+        with patch("management.operations.stats", return_value={"Process": "Offline"}):
+            self.assertEqual(run("status"), (0, "Process · Offline\n"))
 
 
 class Broken(commands.Cog):

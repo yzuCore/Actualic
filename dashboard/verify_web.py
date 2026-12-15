@@ -148,6 +148,9 @@ class VerifyWeb:
             return message(*EXPIRED, status=410)
         try:
             uid = await discord_user_id(self.bot, req.query["code"], self.origin + "/oauth", revoke=True)
+        except web.HTTPServiceUnavailable:
+            return message("Discord sign-in is temporarily unavailable",
+                           "Go back to Discord and select Verify again in a moment.", status=503)
         except web.HTTPUnauthorized:
             self.cog.tickets.advance(token, "passed", "used")
             return message("Discord sign-in didn't finish",
