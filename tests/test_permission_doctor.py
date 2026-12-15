@@ -242,6 +242,48 @@ class FixTests(unittest.IsolatedAsyncioTestCase):
         protection.change_exemption.assert_awaited_once()
 
 
+class DepartedMemberTests(FixTests):
+    """Discord keeps a member's channel overrides after they leave, as an ID without any permissions."""
+
+    def server(self, *args, **kwargs):
+        g, actor, channel = super().server(*args, **kwargs)
+        left, deleted = (discord.Object(id=n, type=kind) for n, kind in ((60, discord.User), (61, discord.Role)))
+        channel.overwrites = {left: discord.PermissionOverwrite(view_channel=True),
+                              deleted: discord.PermissionOverwrite(manage_webhooks=True), **channel.overwrites}
+        return g, actor, channel
+
+    def test_scan_and_plan_skip_people_who_left(self):
+        g, actor, _ = self.server()
+        self.assertIn("@Helpers has Manage Webhooks in 1 channel", titles(pd.scan(g)))
+        ids = [fix["id"] for fix in pd.plan(g, actor)["fixes"]]
+        self.assertIn("override:7:manage_webhooks", ids)
+        self.assertFalse([fid for fid in ids if fid.startswith(("override:60", "override:61"))])
+
+    def test_a_member_with_no_server_wide_permissions_is_still_checked(self):
+        g, actor, channel = self.server()
+        channel.overwrites[member(62, "Newcomer")] = discord.PermissionOverwrite(manage_webhooks=True)
+        self.assertIn("Newcomer has Manage Webhooks in 1 channel", titles(pd.scan(g)))
+        self.assertIn("override:62:manage_webhooks", [fix["id"] for fix in pd.plan(g, actor)["fixes"]])
+
+    async def test_fix_problems_and_apply_buttons_work(self):
+        g, actor, _ = self.server()
+
+        def press():
+            return NS(user=NS(id=actor.id), response=NS(send_message=AsyncMock(), edit_message=AsyncMock()),
+                      original_response=AsyncMock(), followup=NS(send=AsyncMock()))
+
+        ctx = NS(author=NS(id=actor.id), bot=NS())
+        report = pd.ReportView(ctx, pd.pages(pd.scan(g), "Test", "?"), g, None)
+        self.addCleanup(report.stop)
+        opened = press()
+        await report.fix.callback(opened)
+        fixes = opened.response.send_message.await_args.kwargs["view"]
+        self.addCleanup(fixes.stop)
+        applied = press()
+        await fixes.apply_button.callback(applied)
+        self.assertIn("Changed", [f.name for f in applied.followup.send.await_args.kwargs["embed"].fields])
+
+
 class CommandTests(unittest.IsolatedAsyncioTestCase):
     async def test_report_goes_by_dm_and_closed_dms_get_a_clear_error(self):
         from core.command_ui import UsageError
