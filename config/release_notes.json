@@ -1,27 +1,23 @@
 {
-  "version": "2026.12.15.7",
-  "title": "Fake permissions, message recovery and a lot of fun",
-  "description": "Safer staff access, server-wide recovery and image checks, and a big batch of new games.",
+  "version": "2026.12.15.8",
+  "title": "Deleted channels can get their messages back",
+  "description": "Chat backup now comes on by itself, 7 days after a notice in your server.",
   "sections": [
     {
-      "name": "Fake permissions",
-      "value": "Server owners can let people moderate through Actualic, with limits. Anyone who reaches one is stopped and quarantined. See `fakepermissions`."
+      "name": "What changes",
+      "value": "Actualic keeps an encrypted copy of recent messages in text channels for up to 30 days, so they can be put back if a channel is deleted. Nothing sent before it starts is saved."
     },
     {
-      "name": "Server-wide settings",
-      "value": "`chatbackup` and image checks can cover the whole server, with exempt channels. Snipe is off by default and can be limited to chosen roles."
+      "name": "Never included",
+      "value": "Age-restricted channels, tickets, quarantine rooms and attachments."
     },
     {
-      "name": "New games",
-      "value": "`blacktea`, `wordle`, `gtc`, `russianroulette`, and Last.fm's `tastebattle`, `fmroast` and `whosong`."
+      "name": "Your choice",
+      "value": "Use `chatbackup optout` to keep your messages out and delete any copies. Server owners can use `chatbackup server off` to turn it off for everyone."
     },
     {
-      "name": "New fun commands",
-      "value": "Clownboard, `uwulock`, `petpet`, `quotepic`, `ship`, `vape`, `marry`, `roast` and more."
-    },
-    {
-      "name": "Tidied up",
-      "value": "Captions use a white bar with bold text, `uwuify` replies in plain text, AFK ends after 7 days, the spam filter can time people out, and `archivenuke` is much shorter."
+      "name": "Privacy Policy",
+      "value": "Updated to match: https://actualic.net/privacy"
     }
   ]
 }
