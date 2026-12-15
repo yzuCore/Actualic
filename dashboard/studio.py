@@ -2,7 +2,7 @@ from urllib.parse import urlsplit
 
 import discord
 
-from core.command_ui import UsageError
+from core.command_ui import UsageError, no_pings
 from core.theme import COMMUNITY
 
 
@@ -44,11 +44,9 @@ def template(value):
 
 def message_payload(settings, member):
     from community.settings import render
-    import re
 
     def text(key, limit):
-        raw = render(settings.get(key, ""), member)[:limit]
-        return re.sub(r"@(everyone|here)|<@(?=[!&0-9])", lambda m: m[0].replace("@", "@\u200b"), raw)
+        return no_pings(render(settings.get(key, ""), member)[:limit])
 
     title, body, footer = text("title", 256), text("text", 1800), text("footer", 256)
     button = settings.get("button")

@@ -1,5 +1,6 @@
 from core import application_emojis as icons
 from copy import deepcopy
+import re
 from time import perf_counter
 import discord
 from discord.ext import commands
@@ -19,8 +20,6 @@ class BriefUsageError(UsageError):
 
 def with_prefix(prefix, text):
     """Update command examples in trusted help text."""
-    import re
-
     if not isinstance(prefix, str):
         prefix = "?"
     return re.sub(
@@ -44,6 +43,17 @@ def command_usage(ctx):
     if example := EXAMPLES.get(name):
         message += f"\nExample: `?{example}`"
     return message.replace("`?", "`" + (getattr(ctx, "clean_prefix", None) or "?"))
+
+
+MENTION = re.compile(r"@(?=everyone|here)|(?<=<)@(?=[!&0-9])")
+
+
+def no_pings(text):
+    """The same words, with every mention broken by an invisible character so it can't notify anyone.
+
+    Discord's text blocks (Components V2) treat mentions as real, unlike embeds.
+    """
+    return MENTION.sub("@\u200b", text)
 
 
 def clipped(value, limit=1024):

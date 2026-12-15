@@ -8,6 +8,7 @@ from core.command_ui import (
     usage_text,
     command_usage,
     clipped,
+    no_pings,
     card,
     field,
     OwnedView,
@@ -342,6 +343,9 @@ class HelpLayout(discord.ui.LayoutView):
                 accent_colour=BRAND,
             )
         )
+        for item in self.walk_children():
+            if isinstance(item, discord.ui.TextDisplay):
+                item.content = no_pings(item.content)
 
     async def redraw(self, interaction):
         self.rebuild()
