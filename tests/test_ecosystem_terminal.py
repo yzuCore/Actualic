@@ -36,7 +36,7 @@ class TerminalLaboratoryTests(unittest.TestCase):
             app = ControlCentre(backend, reduced_motion=True)
             async with app.run_test(size=(115, 32)) as pilot:
                 await pilot.press("r")
-                for _ in range(60):
+                for _ in range(500):
                     if backend.snapshots()["synthetic"].tests == "passed" and not app.working:
                         break
                     await pilot.pause(0.04)

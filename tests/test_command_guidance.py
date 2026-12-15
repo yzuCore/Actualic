@@ -192,6 +192,26 @@ class FinalUIRegressionTests(unittest.IsolatedAsyncioTestCase):
         view.stop()
 
 
+    async def test_no_help_page_can_ping_anyone(self):
+        """Help uses Discord's text blocks, where a typed @everyone becomes a real mention."""
+        from core.help_catalogue import CATEGORIES
+        from core.help_ui import HelpLayout
+
+        view = HelpLayout(NS(clean_prefix="?", author=NS(id=7)), app.bot)
+        self.addCleanup(view.stop)
+        seen = []
+        for category in ("Getting started", "All commands", *CATEGORIES):
+            view.guide.category = category
+            for page in range(max(1, (len(view.guide.commands()) + 4) // 5)):
+                view.guide.page = page
+                view.rebuild()
+                text = repr([item.content for item in view.walk_children() if isinstance(item, discord.ui.TextDisplay)])
+                with self.subTest(category=category, page=page + 1):
+                    self.assertNotRegex(text, r"@(everyone|here)|<@[!&]?\d")
+                seen.append(text)
+        # The lock command still explains itself; only the mention is defused.
+        self.assertIn("everyone Send Messages", "".join(seen))
+
     def test_help_accepts_a_slash_command_name_with_a_custom_prefix(self):
         from core.help_ui import search_help_pages
 

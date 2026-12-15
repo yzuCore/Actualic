@@ -1,8 +1,9 @@
 {
-  "version": "2026.12.15.4",
+  "version": "2026.12.15.5",
   "title": "Clearer errors, tidier profiles, right artist pictures",
   "description": "Error messages say what went wrong in plain English, and profile and listening cards have been tidied up.",
   "sections": [
+    {"name": "Help", "value": "The help menu can no longer mention @everyone while describing a command."},
     {"name": "Permission Doctor", "value": "**Fix problems** works again in servers where someone with their own channel permissions has left."},
     {"name": "Clearer errors", "value": "If a command is typed wrong, the reply says what's missing and shows an example that works. Every command with options has an example in `help` too."},
     {"name": "Profiles", "value": "`ui` shows a coloured status (🟢 🌙 🔴 ⚫), and its title stays the same when you switch tabs."},
