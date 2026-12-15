@@ -423,6 +423,16 @@ class LegalPagesTests(unittest.TestCase):
         auth = source("dashboard/auth.py")
         self.assertNotRegex(auth, r"sessions\[sid\] = \([^)]*access")
 
+    def test_chat_backup_default_matches_the_approved_wording(self):
+        code = source("security/chat_backup.py")
+        for claim, proof in {
+            "This is on unless the server owner turns it off.": "DEFAULT_ON = True",
+            "Actualic posts a notice 7 days before it starts, and nothing sent before it starts is saved.": "NOTICE_DAYS = 7",
+            "Copies are encrypted and kept for up to 30 days.": "KEEP_DAYS = 30",
+        }.items():
+            self.assertIn(claim, self.privacy)
+            self.assertIn(proof, code)
+
     def test_forgetprofile_erases_what_the_policy_lists(self):
         erase = source("community/privacy.py").split("def erase_profile", 1)[1].split("\ndef ", 1)[0]
         for stored in (

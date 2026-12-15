@@ -35,8 +35,8 @@ LOST_DAYS = 7
 # Server-wide backup: the most copies one server keeps. The oldest go first.
 SERVER_LIMIT = 10_000
 # Servers that never chose either way get server-wide backup after a public notice and this many days.
-# Keep this False until the matching privacy policy wording is approved and published.
-DEFAULT_ON = False
+# The privacy policy promises the notice, the owner's off switch and the limits, so change them together.
+DEFAULT_ON = True
 NOTICE_DAYS = 7
 GROUP_SECONDS = 7 * 60
 POST_DELAY = 1.2
@@ -627,10 +627,10 @@ class ChatBackup(commands.Cog):
         embed = card("Message recovery", f"{when} an encrypted copy of recent text messages here, so they can be "
                      "put back if a channel is deleted.", colour=theme.INFORMATION)
         field(embed, "What's kept", f"The newest {MESSAGE_LIMIT} messages in each channel, for up to {KEEP_DAYS} days. "
-              "Editing or deleting a message changes the copy too. Attachments, age-restricted channels and tickets "
-              "aren't kept, and nothing sent before this notice is saved.", inline=False)
+              "Editing or deleting a message changes the copy too. Attachments, age-restricted channels, tickets and "
+              "quarantine rooms aren't kept, and nothing sent before it starts is saved.", inline=False)
         field(embed, "Don't want yours kept?", f"Use `{prefix}chatbackup optout`. It also deletes any copies of your "
-              "messages. The server owner can turn this off for everyone.", inline=False)
+              f"messages. The server owner can turn this off for everyone with `{prefix}chatbackup server off`.", inline=False)
         embed.timestamp = None
         return embed
 

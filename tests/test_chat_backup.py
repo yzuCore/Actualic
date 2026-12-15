@@ -576,7 +576,26 @@ class ServerWideTests(CogTests):
         await self.cog.change_server(self.guild, self.admin, False)
         await self.cog.check_default(self.guild, now)
         self.lobby.send.assert_awaited_once()
-        self.assertFalse(cb.DEFAULT_ON)  # Stays off until the privacy policy describes it.
+
+    async def test_default_tells_each_server_once_and_keeps_an_owners_choice(self):
+        self.bot.is_ready, self.bot.guilds = lambda: True, [self.guild]
+        await self.cog.sweep.coro(self.cog)
+        await self.cog.sweep.coro(self.cog)
+        self.lobby.send.assert_awaited_once()
+        self.assertIn("chatbackup server off", str(self.lobby.send.await_args.kwargs["embed"].to_dict()))
+        self.assertAlmostEqual(self.cog.servers[10], time.time() + 7 * 86400, delta=60)
+        await self.cog.change_server(self.guild, self.admin, False)
+        again = cb.ChatBackup(self.bot, self.root)  # As after a restart.
+        again.cipher = cipher()
+        again.servers, again.exempt = cb.server_settings(self.root)
+        await again.sweep.coro(again)
+        self.lobby.send.assert_awaited_once()
+        self.assertFalse(again.server_on(10))
+
+    async def test_default_waits_when_no_notice_can_be_posted(self):
+        self.lobby.send.side_effect = discord.HTTPException(NS(status=403, reason="no"), "no")
+        await self.cog.check_default(self.guild, int(time.time()))
+        self.assertFalse(self.cog.server_on(10))
 
     async def test_oldest_copies_go_first_at_the_server_limit(self):
         await self.cog.change_server(self.guild, self.admin, True)
