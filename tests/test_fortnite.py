@@ -1,0 +1,34 @@
+"""Fortnite drops, shop pages and player stats."""
+import unittest
+from types import SimpleNamespace as NS
+from unittest.mock import AsyncMock, patch
+
+import discord
+
+from core.command_ui import BriefUsageError
+from utilities.fortnite import DropView, Fortnite, image, named_locations, shop_pages
+
+
+class FortniteTests(unittest.IsolatedAsyncioTestCase):
+    async def test_fortnite_deduplicates_locations_and_paginates_shop(self):
+        data = {"pois": [{"name": "Canyon"}, {"name": "CANYON"}, {"name": "Town"}],
+                "images": {"pois": "https://fortnite-api.com/images/map_en.png"}}
+        self.assertEqual(named_locations(data), ["Canyon", "Town"])
+        view = DropView(NS(author=NS(id=1)), data, named_locations(data))
+        old = view.location
+        await view.reroll.callback(NS(response=AsyncMock()))
+        self.assertNotEqual(old, view.location)
+        view.stop()
+        entries = [{"finalPrice": 300, "brItems": [{"name": f"Cosmetic {index}"}]} for index in range(12)]
+        self.assertEqual(len(shop_pages({"entries": entries})), 2)
+        embed = discord.Embed()
+        image(embed, "https://fortnite-api.com@elsewhere.example/unsafe.png")
+        self.assertIsNone(embed.image.url)
+
+    async def test_fortnite_stats_missing_key_skips_network(self):
+        cog = Fortnite()
+        with patch.dict("os.environ", {"ACTUALIC_FORTNITE_API_KEY": ""}), \
+             patch.object(cog, "fetch", new_callable=AsyncMock) as fetch:
+            with self.assertRaisesRegex(BriefUsageError, "aren't set up"):
+                await cog.stats.callback(cog, NS(), name="Fixture")
+            fetch.assert_not_awaited()

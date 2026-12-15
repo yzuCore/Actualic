@@ -1,3 +1,4 @@
+"""The desktop versions of the offline apps."""
 import asyncio
 from importlib.util import find_spec
 import json
@@ -67,7 +68,7 @@ class EcosystemAppTests(unittest.TestCase):
         checks = {"laboratory": ("#lab-status", "ALL AS EXPECTED"), "atlas": ("#access", "# general"),
                   "blueprint": ("#module-head", "bot.py"), "archive": ("#stat-plays", "2,400"),
                   "frequencies": ("#stat-player", "LavaPlayer"), "composer": ("#composer-status", "VALID"),
-                  "timeline": ("#day", "December 2026")}
+                  "timeline": ("#day", "December 2026"), "museum": ("#museum-head", "winter.zip")}
 
         async def drive():
             for name, (selector, expect) in checks.items():

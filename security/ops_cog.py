@@ -14,8 +14,9 @@ import aiohttp
 import discord
 from discord.ext import commands, tasks
 
+from core.clear_errors import plain_reason
 from core import theme
-from core.command_ui import PagesView, UsageError, card, field, safe
+from core.command_ui import BriefUsageError, PagesView, UsageError, card, field, safe
 from core.command_input import MemberReference
 from security.operations import PRIVATE_ACTIONS, RECORDS, Operations
 from security.ops_policy import MODULES, automation_matches, automation_rule_id, snowflake
@@ -452,21 +453,23 @@ class StaffOperations(commands.Cog):
         await self.automate(guild, member, "join")
 
     @commands.command(
-        help="Verify your account age and receive the server verification role."
+        help="Verify yourself to open the rest of the server."
     )
     @commands.guild_only()
     @commands.cooldown(2, 30, commands.BucketType.user)
     async def verify(self, ctx):
         cfg = self.ops.config(ctx.guild).get("verification", {})
         if not cfg.get("enabled"):
-            raise UsageError("Verification is disabled.")
-        if cfg.get("method") == "web":
+            raise UsageError("Verification is turned off in this server.")
+        from security.web_verification import uses_website
+
+        if uses_website(cfg):
             await self.web_verify(ctx)
             return
         # Validate the role again. Discord role and channel permissions can change.
         owner = ctx.guild.owner
         if not owner:
-            raise UsageError("The server owner must be available in the member cache.")
+            raise UsageError("Actualic is still loading this server. Try again in a minute.")
         role = self.ops.role(ctx.guild, owner, int(cfg["role"]), verification=True)
         if not ctx.guild.me.guild_permissions.manage_roles:
             raise UsageError("Actualic needs Manage Roles to verify members.")
@@ -474,10 +477,10 @@ class StaffOperations(commands.Cog):
             await ctx.send("You are already verified.")
             return
         if self.bot.protection.quarantine.active(ctx.guild.id, ctx.author.id):
-            raise UsageError("A quarantined member cannot verify.")
+            raise UsageError("You're in quarantine, so you can't verify. Ask this server's staff.")
         key = (ctx.guild.id, ctx.author.id)
         if key in self.verifying:
-            raise UsageError("Verification is already in progress.")
+            raise UsageError("You're already being verified. Give it a moment.")
         self.verifying.add(key)
         try:
             if (discord.utils.utcnow() - ctx.author.created_at).days < cfg.get(
@@ -502,23 +505,19 @@ class StaffOperations(commands.Cog):
         )
 
     async def web_verify(self, ctx):
-        """The link is private, so it goes by DM rather than into the channel."""
+        """Reply with the server's verify message. The link itself only appears to whoever presses the button."""
+        from security.verify_message import message
+
         cog = self.bot.get_cog("WebVerification")
         if cog is None:
-            raise UsageError("Website verification isn't available right now.")
+            raise BriefUsageError("The verification website isn't working right now. Try again in a few minutes.")
         role = await cog.checked_role(ctx.guild, ctx.author)
         if role in ctx.author.roles:
-            await ctx.send("You are already verified.")
+            await ctx.send(embed=card("Already verified", "You're already verified here, so there's nothing to do.",
+                                      colour=theme.SUCCESS))
             return
-        link = cog.start(ctx.guild, ctx.author)
-        view = discord.ui.View()
-        view.add_item(discord.ui.Button(label="Open verify.actualic.net", url=link))
-        try:
-            await ctx.author.send(f"Your verification link for {ctx.guild.name}. It works once, for the next 10 minutes.",
-                                  view=view)
-        except discord.Forbidden:
-            raise UsageError("Turn on DMs from this server, or use the Verify button in the gate channel.") from None
-        await ctx.send("Sent you a verification link by DM.")
+        embed, view = message(ctx.guild, cog.settings(ctx.guild))
+        await ctx.send(embed=embed, view=view, delete_after=600)
 
     @commands.command(
         help="DM Actualic with appeal SERVER_ID REASON to appeal your own active ban."
@@ -528,11 +527,11 @@ class StaffOperations(commands.Cog):
     async def appeal(self, ctx, guild_id: int, *, reason: str):
         guild = self.bot.get_guild(guild_id)
         if not guild or guild.unavailable:
-            raise UsageError("That server is unavailable.")
+            raise UsageError("Actualic isn't in that server, or can't reach it right now. Check the server ID.")
         try:
             number = await self.ops.submit_appeal(guild, ctx.author, reason)
         except ValueError as exc:
-            raise UsageError(str(exc)) from None
+            raise UsageError(plain_reason(exc)) from None
         try:
             channel = self.ops.private(
                 guild,
@@ -557,7 +556,7 @@ class StaffOperations(commands.Cog):
     async def appealstatus(self, ctx, guild_id: int):
         guild = self.bot.get_guild(guild_id)
         if guild is None or guild.unavailable:
-            raise UsageError("That server is unavailable.")
+            raise UsageError("Actualic isn't in that server, or can't reach it right now. Check the server ID.")
         status = await self.ops.appeal_status(guild, ctx.author.id)
         await ctx.send(status)
 
@@ -610,9 +609,9 @@ class StaffOperations(commands.Cog):
             result = await self.perform(ctx, action, args)
         except (ValueError, TypeError, KeyError) as exc:
             raise UsageError(
-                str(exc)
+                plain_reason(exc)
                 if isinstance(exc, ValueError)
-                else "Check the argument format."
+                else "Part of that isn't something this command understands. Run `?ops` on its own for the guide."
             ) from None
         if isinstance(result, list) and action in RECORDS:
             guild = self.bot.get_guild(ctx.guild.id)
@@ -673,7 +672,7 @@ class StaffOperations(commands.Cog):
         guild, actor = ctx.guild, ctx.author
         if action == "feed":
             if not self.ops.allowed(guild, actor, "scam"):
-                raise UsageError("You lack the scam settings permission.")
+                raise UsageError("Your role isn't allowed to change scam protection. Ask an administrator.")
             health = self.feed.health(
                 datetime.now(timezone.utc), os.getenv("ACTUALIC_OPENPHISH") == "1",
                 guild_enabled=bool(self.ops.config(guild).get("scam", {}).get("enabled")),
@@ -705,7 +704,7 @@ class StaffOperations(commands.Cog):
             member = arguments.get_quoted_word()
             text = arguments.read_rest().strip()
             if not member or not text:
-                raise UsageError("Provide a member and the record text.")
+                raise UsageError("Say who it's about, then what happened.")
             target = await MemberReference().convert(ctx, member)
             number = await self.ops.staff_action(guild, actor, action, target, text)
             return staff_record_card(action, number, target.id, actor.id, int(discord.utils.utcnow().timestamp()))
@@ -714,7 +713,7 @@ class StaffOperations(commands.Cog):
             if action == "staff" and args:
                 record_id = int(args)
                 if not 1 <= record_id <= 2**63 - 1:
-                    raise UsageError("Enter a positive staff record number.")
+                    raise UsageError("Choose a record number from `?staff records`.")
             rows = await self.ops.list_records(guild, actor, action, record_id=record_id)
             if action == "staff":
                 if record_id is not None and not rows:
@@ -762,4 +761,27 @@ class StaffOperations(commands.Cog):
             if confirmation.strip().casefold() != "delete":
                 raise UsageError("Type DELETE after the member ID to confirm removal.")
             return f"Deleted {await self.ops.purge(guild, actor, snowflake(subject))} staff-operation records."
-        raise UsageError("Run the ops command without arguments for the command guide.")
+        raise UsageError("That isn't one of the staff actions. Run `?ops` on its own to see them all.")
+
+
+async def start_staff_operations(bot, runtime, *, offline=False):
+    """Add the staff cogs. If they can't start, moderation that depends on them stays locked."""
+    from core.modules import add_feature_cog
+    from security.staff_commands import StaffCommands
+
+    if bot.get_cog("StaffOperations") is not None:
+        return
+    bot.staff_ops_unavailable = True
+    bot.staff_ops = None
+    try:
+        implementation = StaffOperations(bot, runtime)
+        await add_feature_cog(bot, implementation, offline=offline)
+        try:
+            await bot.add_cog(StaffCommands(implementation))
+        except Exception:
+            await bot.remove_cog("StaffOperations")
+            raise
+        bot.staff_ops_unavailable = False
+    except (OSError, RuntimeError, ValueError):
+        bot.staff_ops = None
+        LOG.exception("Optional staff operations could not start.")

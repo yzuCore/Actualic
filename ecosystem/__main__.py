@@ -20,6 +20,8 @@ APPS = {
     "timeline": ("Timeline", "Explore aggregated server events by date."),
 }
 
+TERMINAL_ONLY = ("museum",)  # shows old source, so it never becomes an HTML page
+
 
 def load_input(path):
     with path.open("rb") as stream:
@@ -78,7 +80,7 @@ def studio_app(args, payload):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("app", nargs="?", choices=(*APPS, "all"),
+    parser.add_argument("app", nargs="?", choices=(*APPS, *TERMINAL_ONLY, "all"),
                         help="the room to open first; leave out for the start screen")
     parser.add_argument("--out", type=Path, help="generate a legacy offline HTML export")
     parser.add_argument("--input", type=Path, help="read a local JSON file")
@@ -93,6 +95,8 @@ def main(argv=None):
         allowed_input.update(("archive", "timeline"))
     if args.out is not None and args.app is None:
         parser.error("Choose an app, or all, to export.")
+    if args.out is not None and args.app in TERMINAL_ONLY:
+        parser.error("The Museum opens in the terminal only.")
     if args.input and args.app not in allowed_input:
         parser.error("This app does not use a JSON input in the selected mode.")
     if args.compare and args.app not in {"blueprint", "all"}:

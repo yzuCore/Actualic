@@ -26,7 +26,7 @@ def picture(size=(320, 240), fmt="PNG", colour=(40, 120, 200)):
 
 class PrepareTests(unittest.TestCase):
     @unittest.skipUnless(importlib.util.find_spec("numpy"), "numpy (config/requirements-image.txt) isn't installed here.")
-    def test_decodes_within_bounds(self):
+    def test_common_image_formats_are_prepared_at_the_model_size(self):
         for fmt in ("PNG", "JPEG", "WEBP", "GIF"):
             self.assertEqual(s.prepare(picture(fmt=fmt)).shape, (1, 3, 224, 224))
 
@@ -42,7 +42,7 @@ class PrepareTests(unittest.TestCase):
         with self.assertRaises((ValueError, OSError)):
             s.prepare(bmp.getvalue())
 
-    def test_verdicts(self):
+    def test_image_verdict_needs_a_high_enough_score(self):
         self.assertEqual(s.verdict({"NSFW": 0.9, "NSFL": 0.0, "SFW": 0.1}, 0.85), ("Possible NSFW", 0.9))
         self.assertIsNone(s.verdict({"NSFW": 0.8, "NSFL": 0.0, "SFW": 0.2}, 0.85))
         # The model's gore class has little training data, so it needs a higher score.
@@ -423,7 +423,7 @@ class ReactionTests(unittest.IsolatedAsyncioTestCase):
         card = self.review.send.await_args.kwargs["embed"]
         self.assertNotIn("until:", card.footer.text)
 
-    async def test_quarantine_reaction(self):
+    async def test_flagged_image_can_quarantine_the_sender(self):
         self.flagged("quarantine")
         with patch("security.auto_actions.punish", AsyncMock(return_value="Quarantined")) as punish:
             await self.cog.on_message(self.message())

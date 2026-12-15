@@ -8,7 +8,7 @@ from discord.ext import commands
 from core.theme import COMMUNITY
 from core.theme import BRAND
 from core.command_input import OwnerSettingsRequired, TextChannelReference, require_server_owner
-from core.command_ui import BriefUsageError, OwnedView, UsageError, card, coded, field
+from core.command_ui import BriefUsageError, OwnedView, UsageError, card, field
 from security.protection_common import StateFile
 
 COMMON_TITLES = {
@@ -92,7 +92,7 @@ TOKEN = re.compile(r"\{([^{}]*)\}")
 def validate(text):
     if len(text) > 1600 or any(v not in VARIABLES for v in TOKEN.findall(text)):
         raise UsageError(
-            "Use up to 1600 characters and {user}, {server}, {count}, {level} {command}, {result}, {target} or {reason}."
+            "Use up to 1,600 characters. The only words in brackets that work are {user}, {server}, {count}, {level}, {command}, {result}, {target} and {reason}."
         )
     return text
 
@@ -227,14 +227,14 @@ class ModuleView(OwnedView):
             or interaction.guild_id != self.ctx.guild.id
         ):
             await interaction.response.send_message(
-                coded("007", "This panel is no longer available. Open it again in this server."), ephemeral=True
+                "This panel is no longer available. Open it again in this server.", ephemeral=True
             )
             return False
         try:
             require_module_access(interaction.guild, interaction.user)
         except OwnerSettingsRequired:
             await interaction.response.send_message(
-                coded("004", "Only the server owner can use this panel."), ephemeral=True
+                "Only the server owner can use this panel.", ephemeral=True
             )
             return False
         return True
@@ -298,7 +298,7 @@ class ModuleView(OwnedView):
     async def set_enabled(self, interaction, enabled):
         feature = self.feature
         if feature not in MODULES:
-            await interaction.response.send_message(coded("006", "Choose a module first."), ephemeral=True)
+            await interaction.response.send_message("Choose a feature first.", ephemeral=True)
             return
         await interaction.response.defer()
         guild = interaction.guild
@@ -306,11 +306,11 @@ class ModuleView(OwnedView):
             actor = await guild.fetch_member(interaction.user.id)
             require_module_access(guild, actor, feature)
             if self.is_finished() or self.feature != feature:
-                await interaction.followup.send(coded("007", "The selection changed. Select the module again."), ephemeral=True)
+                await interaction.followup.send("That changed while you were choosing. Choose the feature again.", ephemeral=True)
                 return
         except (discord.HTTPException, OwnerSettingsRequired):
             await interaction.followup.send(
-                coded("004", "Your current permissions don’t allow changes to this module."),
+                "You don't have permission to change this feature.",
                 ephemeral=True,
             )
             return
@@ -342,7 +342,7 @@ def install(bot, root):
         feature, mode = feature.casefold(), mode.casefold()
         if feature or mode:
             if feature not in MODULES or mode not in ("on", "off"):
-                raise UsageError("Choose a listed feature and on or off.")
+                raise UsageError("Choose a feature from `?modules`, then `on` or `off`.")
             require_module_access(ctx.guild, await ctx.guild.fetch_member(ctx.author.id), feature)
             await asyncio.to_thread(
                 service.set_module, ctx.guild.id, feature, mode == "on"
@@ -359,10 +359,10 @@ def install(bot, root):
     async def prefix(ctx, value: str = None):
         if value is not None:
             if not service.enabled(ctx.guild.id, "prefix"):
-                raise UsageError("Enable the prefix module first.")
+                raise UsageError("Changing the prefix is turned off in this server. An administrator can turn it on with `?modules prefix on`.")
             if not re.fullmatch(r"[^\s@<>]{1,8}", value) or not value.isprintable():
                 raise UsageError(
-                    "Choose 1–8 printable characters without spaces, mentions or angle brackets."
+                    "Choose a prefix of 1 to 8 characters, without spaces, @mentions, < or >."
                 )
             await asyncio.to_thread(service.change, ctx.guild.id, prefix=value)
         await ctx.send(
@@ -383,7 +383,7 @@ def install(bot, root):
             or style not in ("text", "embed")
         ):
             raise UsageError(
-                "Choose welcome or goodbye, a local text channel, and text or embed."
+                "Start with `welcome` or `goodbye`, then a channel in this server, then `text` or `embed`, then your message."
             )
         await asyncio.to_thread(
             service.change,
@@ -409,7 +409,7 @@ def install(bot, root):
     async def response(ctx, command: str, style: str, *, value: str = ""):
         allowed = MOD_RECEIPTS | COMMON_TITLES.keys()
         if command not in allowed:
-            raise UsageError("Supported commands: " + ", ".join(sorted(allowed)))
+            raise UsageError("You can change the reply for these commands: " + ", ".join(sorted(allowed)))
 
         if style == "reset":
             setting = None
@@ -420,11 +420,11 @@ def install(bot, root):
             setting = {}
             if style == "fields":
                 if command not in MOD_RECEIPTS:
-                    raise UsageError("Field selection applies to moderation receipts.")
+                    raise UsageError("`fields` only works for moderation commands, such as ban or mute.")
                 setting["fields"] = receipt_fields(value.strip())
             elif style == "emoji":
                 if not single_emoji(value.strip()):
-                    raise UsageError("Choose one Unicode or custom Discord emoji.")
+                    raise UsageError("Choose one emoji.")
                 setting.update(style="emoji", text=value.strip())
             elif style == "reaction":
                 if len(value) > 100:
@@ -434,7 +434,7 @@ def install(bot, root):
                 setting["title"] = validate(value)[:256]
             elif style == "colour":
                 if not re.fullmatch("#?[0-9a-fA-F]{6}", value):
-                    raise UsageError("Use a six-digit hex colour.")
+                    raise UsageError("Use a colour code such as `#5865F2`.")
                 setting["colour"] = int(value.lstrip("#"), 16)
             else:
                 setting.update(style=style, text=validate(value))

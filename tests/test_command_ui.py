@@ -1,0 +1,234 @@
+"""The shared look of replies: cards, pages, help and plain-text fallback."""
+import unittest
+from types import SimpleNamespace, SimpleNamespace as NS
+from unittest.mock import AsyncMock, patch
+
+import discord
+from discord.ext import commands
+
+import bot
+import bot as botmod
+from core import command_ui as ui, help_ui, theme
+from core.help_catalogue import CATEGORIES
+from core.command_ui import ActualicContext, card, command_usage
+from tests.fixtures import TempFolderCase, context
+from tests.support import Guild
+
+
+class CommandUITests(unittest.IsolatedAsyncioTestCase):
+    async def test_owner_panel_opens_when_process_diagnostics_fail(self):
+        ctx = context()
+        ctx.author.send = AsyncMock()
+        with patch("management.operations.stats", side_effect=OSError), \
+                patch("management.operations.audio_node.process", side_effect=OSError):
+            await botmod.panel.callback(ctx)
+        reply = ctx.author.send.await_args.kwargs
+        fields = {entry.name: entry.value for entry in reply["embed"].fields}
+        self.assertEqual(fields["Resources"], "Unavailable")
+        self.assertIn("Lavalink process: Unavailable", fields["Services"])
+        reply["view"].stop()
+
+    async def test_panel_only_sent_in_dm(self):
+        ctx = context()
+        ctx.author.send = AsyncMock()
+        await botmod.panel.callback(ctx)
+        ctx.send.assert_not_awaited()
+        controls = ctx.author.send.await_args.kwargs["view"]
+        self.assertEqual(
+            [item.label for item in controls.children],
+            ["Announce", "Maintenance", "Refresh status", "Servers", "Cancel"],
+        )
+        refresh = next(
+            item for item in controls.children if item.label == "Refresh status"
+        )
+        interaction = NS(
+            response=NS(defer=AsyncMock()), edit_original_response=AsyncMock()
+        )
+        with patch.dict(botmod.bot.feature_state.data, {"maintenance": True}):
+            await refresh.callback(interaction)
+        embed = interaction.edit_original_response.await_args.kwargs["embed"]
+        self.assertTrue(
+            next(
+                field.value for field in embed.fields if field.name == "Maintenance"
+            ).startswith("Enabled")
+        )
+
+        self.assertTrue(controls.owner_only)
+
+    async def test_slash_commands_get_private_maintenance_warning(self):
+        interaction = NS(response=AsyncMock())
+        with patch.dict(botmod.bot.feature_state.data, maintenance=True):
+            self.assertFalse(await botmod.bot.tree.interaction_check(interaction))
+        reply = interaction.response.send_message.await_args.kwargs
+        self.assertEqual(reply["embed"].color.value, theme.WARNING)
+        self.assertTrue(reply["ephemeral"])
+
+    async def test_views_are_owner_only_and_expire(self):
+        ctx = context()
+        view = help_ui.HelpView(ctx, botmod.bot)
+        interaction = NS(user=NS(id=7), response=NS(send_message=AsyncMock()))
+        self.assertFalse(await view.interaction_check(interaction))
+        self.assertTrue(interaction.response.send_message.call_args.kwargs["ephemeral"])
+        view.message = NS(edit=AsyncMock())
+        await view.on_timeout()
+        self.assertTrue(all(item.disabled for item in view.children))
+        view.message.edit.assert_awaited_once()
+
+    async def test_help_categories_cover_commands_and_subcommands(self):
+        view = help_ui.HelpView(context(), botmod.bot)
+        expected = {
+            c.qualified_name for c in botmod.bot.walk_commands() if not c.hidden
+        }
+        covered = set()
+        for category in CATEGORIES:
+            view.category = category
+            covered.update(c.qualified_name for c in view.commands())
+            for page in range((len(view.commands()) + 4) // 5):
+                view.page = page
+                embed = view.embed()
+                self.assertLessEqual(len(embed), 6000)
+                self.assertLessEqual(len(embed.fields), 5)
+        self.assertEqual(expected, covered)
+
+    async def test_record_pagination_bounds_and_navigation(self):
+        ctx = context()
+        embed = discord.Embed(title="Cases")
+        for i in range(31):
+            embed.add_field(name=str(i), value="x" * 1500)
+        await ui.send_record_pages(ctx, embed)
+        ctx.send.assert_awaited_once()
+        view = ctx.send.call_args.kwargs["view"]
+        self.assertEqual(len(view.pages), 7)
+        self.assertTrue(view.previous.disabled)
+        for page in view.pages:
+            self.assertLessEqual(len(page), 6000)
+        interaction = NS(response=NS(edit_message=AsyncMock()))
+        for _ in range(10):
+            await view.next.callback(interaction)
+        self.assertEqual(view.page, 6)
+        self.assertTrue(view.next.disabled)
+
+    async def test_context_keeps_plain_replies_and_options(self):
+        fixture = context()
+        ctx = object.__new__(ui.ActualicContext)
+        ctx.message = NS(
+            guild=fixture.guild,
+            author=fixture.author,
+            channel=NS(permissions_for=lambda _: NS(embed_links=True)),
+        )
+        ctx.command = botmod.warn
+        with patch.object(commands.Context, "send", new_callable=AsyncMock) as send:
+            await ui.ActualicContext.send(ctx, "Action complete", delete_after=5)
+        self.assertEqual(send.call_args.args[0], "Action complete")
+        self.assertNotIn("embed", send.call_args.kwargs)
+        self.assertEqual(send.call_args.kwargs["delete_after"], 5)
+
+    async def test_context_keeps_plain_fallback_without_embed_permission(self):
+        fixture = context()
+        ctx = object.__new__(ui.ActualicContext)
+        ctx.message = NS(
+            guild=fixture.guild,
+            author=fixture.author,
+            channel=NS(permissions_for=lambda _: NS(embed_links=False)),
+        )
+        ctx.command = botmod.warn
+        with patch.object(commands.Context, "send", new_callable=AsyncMock) as send:
+            await ui.ActualicContext.send(ctx, "Action complete")
+        self.assertEqual(send.call_args.args[0], "Action complete")
+        self.assertNotIn("embed", send.call_args.kwargs)
+
+    async def test_context_preserves_lastfm_custom_embed(self):
+        # Exercise with a real Context so super() follows the proper class hierarchy.
+        ctx = object.__new__(ui.ActualicContext)
+        ctx.message = NS(guild=None, author=NS(id=1))
+        ctx.command = botmod.bot.get_command("fmsettings")
+        embed = discord.Embed(title="Custom music card", colour=0x123456).set_footer(
+            text="(W.I.P)"
+        )
+        with patch.object(commands.Context, "send", new_callable=AsyncMock) as send:
+            await ctx.send(embed=embed)
+        self.assertIs(send.call_args.kwargs["embed"], embed)
+        self.assertEqual(embed.footer.text, "(W.I.P)")
+
+    async def test_maximum_record_text_stays_under_discord_limit(self):
+        ctx = context()
+        embed = discord.Embed(title="t" * 256, description="d" * 4096)
+        for i in range(15):
+            embed.add_field(name="n" * 256, value="v" * 1024)
+        await ui.send_record_pages(ctx, embed)
+        for page in ctx.send.call_args.kwargs["view"].pages:
+            self.assertLessEqual(len(page), 6000)
+            self.assertLessEqual(len(page.fields), 5)
+
+    async def test_record_pages_keep_original_branding_and_count(self):
+        import discord
+        from core.command_ui import PagesView, record_pages
+
+        original = discord.Embed(title="Moderation history", colour=0xD4613C)
+        original.set_thumbnail(url="https://example.com/avatar")
+        original.set_footer(text="6 recorded cases")
+        for i in range(6):
+            original.add_field(name=f"Case {i}", value="Example")
+        view = PagesView(NS(author=NS(id=4)), record_pages(None, original))
+        view.page = 1
+        page = view.embed()
+        self.assertEqual(page.colour, original.colour)
+        self.assertEqual(page.thumbnail.url, original.thumbnail.url)
+        self.assertEqual(page.footer.text, "6 recorded cases · Page 2/2")
+        self.assertEqual(len(original.fields), 6)
+
+    async def test_context_keeps_intentionally_removed_metadata(self):
+        ctx = object.__new__(ActualicContext)
+        ctx.message = SimpleNamespace(
+            guild=None, author=SimpleNamespace(), channel=None
+        )
+        ctx.command = None
+        embed = card("Compact")
+        embed.remove_footer()
+        embed.timestamp = None
+        with patch.object(commands.Context, "send", new_callable=AsyncMock) as send:
+            await ctx.send(embed=embed)
+        sent = send.await_args.kwargs["embed"]
+        self.assertIsNone(sent.footer.text)
+        self.assertIsNone(sent.timestamp)
+
+
+class EmbedFallbackTests(TempFolderCase):
+    def test_embed_limits_keep_original_and_total_budget(self):
+        import discord
+        from core.command_ui import embed_limits
+
+        embed = discord.Embed(title="Title", description="x" * 4500)
+        for _ in range(28):
+            embed.add_field(name="Field", value="y" * 1200)
+        bounded = embed_limits(embed)
+        self.assertLessEqual(len(bounded), 6000)
+        self.assertLessEqual(len(bounded.fields), 25)
+        self.assertEqual(len(embed.description), 4500)
+        self.assertEqual(len(embed.fields), 28)
+
+    async def test_embedded_response_survives_missing_embed_permission(self):
+        from core.command_ui import ActualicContext
+        from discord.ext import commands
+
+        ctx = object.__new__(ActualicContext)
+        guild = Guild()
+        ctx.message = NS(
+            guild=guild,
+            author=guild.me,
+            channel=NS(permissions_for=lambda _: discord.Permissions.none()),
+        )
+        ctx.command = None
+        ctx.bot = NS()
+        with patch.object(commands.Context, "send", new_callable=AsyncMock) as send:
+            await ctx.send(embed=card("Result", "@everyone"))
+        self.assertIn("Result", send.await_args.args[0])
+        self.assertNotIn("embed", send.await_args.kwargs)
+        self.assertFalse(send.await_args.kwargs["allowed_mentions"].everyone)
+
+    def test_cards_use_the_theme_and_usage_text_uses_the_server_prefix(self):
+        self.assertEqual(card("Status").colour.value, theme.PRIMARY)
+        ctx = NS(command=bot.bot.get_command("ticketpanel"), clean_prefix=".")
+        self.assertIn('.ticketpanel "Support Tickets"', command_usage(ctx))
+        self.assertEqual(bot.shazam.cooldown.rate, 2)
+        self.assertEqual(bot.bot.get_command("music").cooldown.rate, 12)

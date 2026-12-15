@@ -240,12 +240,16 @@ class QuarantineManager:
                 raise commands.CheckFailure(
                     "The quarantine role is unsafe or above the bot. No member roles were changed."
                 )
-            resources = copy.deepcopy(self.state.data.get(str(guild.id), {}))
-            resources.update(category_id=category.id, role_id=role.id)
-            resources["category_ids"] = sorted(
-                set(resources.get("category_ids", [])) | {category.id}
-            )
-            self.state.put(guild.id, resources)
+            def register_resources(resources):
+                # Changes only these keys: a release may be saving member records at the same time.
+                resources = resources or {}
+                resources.update(category_id=category.id, role_id=role.id)
+                resources["category_ids"] = sorted(
+                    set(resources.get("category_ids", [])) | {category.id}
+                )
+                return resources
+
+            await asyncio.to_thread(self.state.mutate, guild.id, register_resources)
             member = await guild.fetch_member(member_id)
             if requester_id is not None:
                 actor = await guild.fetch_member(requester_id)
@@ -357,11 +361,15 @@ class QuarantineManager:
                     overwrites=room_acl,
                     reason="Actualic private quarantine room",
                 )
-                registry = copy.deepcopy(self.state.data.get(str(guild.id), {}))
-                registry["room_ids"] = sorted(
-                    set(registry.get("room_ids", [])) | {room.id}
-                )
-                self.state.put(guild.id, registry)
+
+                def register_room(registry):
+                    registry = registry or {}
+                    registry["room_ids"] = sorted(
+                        set(registry.get("room_ids", [])) | {room.id}
+                    )
+                    return registry
+
+                await asyncio.to_thread(self.state.mutate, guild.id, register_room)
                 record.update(room_id=room.id, status="active")
                 await self.save_member(guild.id, member_id, record)
             embed = card(
@@ -474,7 +482,7 @@ class QuarantineManager:
             or member.top_role >= guild.me.top_role
             or (actor.id != guild.owner_id and member.top_role >= actor.top_role)
         ):
-            raise commands.CheckFailure("Role hierarchy prevents this release.")
+            raise commands.CheckFailure("A role here is too high for you or Actualic to change, so nothing was released.")
         restored = [guild.get_role(i) for i in record["roles"]]
         restored = [r for r in restored if r is not None and not r.managed]
         for role in restored:
@@ -579,7 +587,7 @@ class QuarantineManager:
                 actor.id != guild.owner_id and role >= actor.top_role
             ):
                 raise commands.CheckFailure(
-                    "A saved role changed position during release. Retry after reviewing hierarchy."
+                    "A role was moved while this was running. Check the role order, then try again."
                 )
         current = [
             r
@@ -679,8 +687,9 @@ class QuarantineManager:
                     "old": self.settings.config(guild.id)["staff_roles"],
                     "new": role_ids,
                 }
-                data["staff_pending"] = pending
-                self.state.put(guild.id, data)
+                await asyncio.to_thread(
+                    self.state.mutate, guild.id, lambda saved: dict(saved or {}, staff_pending=pending)
+                )
             old_roles = [guild.get_role(i) for i in pending["old"]]
             new_roles = [guild.get_role(i) for i in pending["new"]]
             old_roles = [r for r in old_roles if r is not None]
@@ -724,10 +733,11 @@ class QuarantineManager:
                     overwrites=overwrites,
                     reason="Update configured quarantine staff access",
                 )
-            self.settings.update(guild.id, staff_roles=role_ids)
-            current = copy.deepcopy(self.state.data.get(str(guild.id), {}))
-            current.pop("staff_pending", None)
-            self.state.put(guild.id, current)
+            await self.settings.change(guild.id, {"staff_roles": role_ids})
+            await asyncio.to_thread(
+                self.state.mutate, guild.id,
+                lambda saved: {key: value for key, value in (saved or {}).items() if key != "staff_pending"},
+            )
 
     async def restrict_channel(self, channel):
         """Restrict newly created channels; no atomic server-wide visibility switch exists."""

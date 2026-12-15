@@ -61,19 +61,19 @@ _MISSING = object()
 
 async def review(guild, actor_id, operation, entry_id, root):
     if not re.fullmatch(r"[0-9a-f]{32}", operation) or not 0 < entry_id < 2**64 - 1:
-        raise UsageError("Enter a journal reference and Discord audit entry ID.")
+        raise UsageError("Give the reference Actualic showed you, then the ID of the matching entry in Discord's audit log.")
     path = root / "pending_moderation" / f"{operation}.intent"
     record = await asyncio.to_thread(read_intent, path, guild.id)
     if not record:
         raise UsageError(
-            "No pending moderation record with that reference in this server."
+            "There's no unfinished moderation action with that reference here."
         )
     if not guild.me.guild_permissions.view_audit_log:
         raise UsageError("Give Actualic View Audit Log to verify this entry.")
     entries = guild.audit_logs(limit=1, before=discord.Object(id=entry_id + 1))
     entry = await anext(entries, None)
     if not entry or entry.id != entry_id or not matches(entry, record, guild.me.id):
-        raise UsageError("That audit entry does not confirm this operation.")
+        raise UsageError("That audit log entry is for something else, so nothing was changed.")
     actor = await guild.fetch_member(actor_id)
     if not actor.guild_permissions.administrator:
         raise UsageError("You need Administrator to complete this review.")
@@ -84,7 +84,7 @@ async def review(guild, actor_id, operation, entry_id, root):
             evidence={"audit_entry": str(entry.id), "reviewer": str(actor_id)},
         )
     except OSError as error:
-        raise UsageError("The local journal could not be updated.") from error
+        raise UsageError("Actualic couldn't save that. Try again in a minute.") from error
     return result
 
 
@@ -117,7 +117,7 @@ async def review_incident(store, guild, actor, incident_id, decision, text):
     def commit(db):
         row = case_incident(db, guild, incident_id)
         if not row:
-            raise UsageError("That security incident is unavailable in this server.")
+            raise UsageError("There's no security incident with that number here.")
         subject, raw = row
         details = json.loads(raw)
         if decision == "resolve" and details.get("resolved"):
@@ -171,15 +171,15 @@ def install(bot, root):
     ):
         ops = getattr(bot, "staff_ops", None)
         if not ops:
-            raise UsageError("Staff operations are unavailable.")
+            raise UsageError("Staff tools aren't working right now. Try again in a minute.")
         decision, text = decision.casefold(), text.strip()
         if not 0 < incident_id < 2**63 or decision not in {"view", "note", "resolve"}:
-            raise UsageError("Choose a valid incident ID and view, note or resolve.")
+            raise UsageError("Choose an incident number, then `view`, `note` or `resolve`.")
         if (decision == "view" and text) or (
             decision != "view" and not 1 <= len(text) <= 300
         ):
             raise UsageError(
-                "Give a note of 1–300 characters when annotating or resolving."
+                "Add a note of up to 300 characters when you use `note` or `resolve`."
             )
         if decision != "view":
             ops.private(ctx.guild, ctx.channel)
@@ -196,7 +196,7 @@ def install(bot, root):
             lambda db: incident_detail(db, ctx.guild.id, incident_id)
         )
         if not detail:
-            raise UsageError("That security incident is unavailable in this server.")
+            raise UsageError("There's no security incident with that number here.")
         incident, reviews = detail
         actor = await ctx.guild.fetch_member(ctx.author.id)
         if not actor.guild_permissions.administrator:

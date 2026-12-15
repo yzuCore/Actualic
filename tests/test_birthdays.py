@@ -1,3 +1,4 @@
+"""Birthday dates and celebrations."""
 import datetime as dt
 import tempfile
 import unittest

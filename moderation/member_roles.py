@@ -136,7 +136,7 @@ def install(bot, root):
         try:
             target, chosen = await current(ctx, member, selected)
             if adding and chosen.permissions.administrator and not confirmed:
-                raise BriefUsageError("The role now grants Administrator. Open a fresh confirmation.")
+                raise BriefUsageError("That role gives Administrator now. Run the command again to confirm.")
             if (chosen.id in {item.id for item in target.roles}) == adding:
                 raise BriefUsageError("The member’s roles changed. Check their roles before trying again.")
             modify = target.add_roles if adding else target.remove_roles

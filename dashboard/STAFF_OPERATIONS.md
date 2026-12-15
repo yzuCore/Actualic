@@ -56,13 +56,14 @@ Triggers are `command`, `keyword` and `join`. Actions are `reply`, `send` and `a
 
 ### Website verification
 
-`method` is `command` (default: `?verify` checks account age) or `web`. Web needs `ACTUALIC_VERIFY_ORIGIN`, `ACTUALIC_VERIFY_EDGE_KEY`, `ACTUALIC_TURNSTILE_SITE_KEY` and `ACTUALIC_TURNSTILE_SECRET` on the bot, and the Worker in `web/verify-worker`. Without them, choosing `web` is refused.
+`method` is `web` or `command` (`?verify` only checks account age). Where the website is set up, a server that hasn't chosen a method uses it, with the same role, channels and minimum age as before. Where it isn't, `?verify` keeps checking account age. Web needs `ACTUALIC_VERIFY_ORIGIN`, `ACTUALIC_VERIFY_EDGE_KEY`, `ACTUALIC_TURNSTILE_SITE_KEY` and `ACTUALIC_TURNSTILE_SECRET` on the bot, and the Worker in `web/verify-worker`. Without them, choosing `web` is refused.
 
 - Links are random, held in memory as a SHA-256 hash, last 10 minutes and move one way: new → passed Turnstile → used. A restart cancels open links.
 - Turnstile is checked server-side without `remoteip`. The hostname, the `verify` action and the link's own cdata must match.
 - Discord sign-in uses only `identify`. The token is revoked straight after reading the user ID, and the ID must be the member the link was made for.
 - Before granting, Actualic refetches the member and rechecks that web verification is on, the role is still safe, it has Manage Roles, the member isn't quarantined and panic is off.
 - `review` lists rules that hold a member for staff: `young`, `spammer` (Discord's flag), `rejoin`, `default_avatar`, `raid` (a rapid-join alert in the last 10 minutes). If `young` isn't a review rule, young accounts are declined as with `?verify`. Nothing is punished automatically.
+- `panel` holds the verify message's `title`, `text`, `colour`, `image` and `button`, and only the parts that differ from Actualic's own wording. Pictures must be on Discord. `posted` is the message's channel and ID, so a change updates it. `?verify` shows the same message, and the private link only ever appears to the person who presses the button.
 - A review keeps the server, member, matched rule names and time. It's deleted on decision, after 7 days, on profile erase or when Actualic leaves. Decisions recheck the moderator's `verification` access and are kept as staff records.
 - The verify host has its own security policy allowing only challenges.cloudflare.com for scripts and frames. Dashboard pages and the dashboard's policy are unchanged, and the dashboard host doesn't serve verification paths.
 

@@ -1,3 +1,4 @@
+"""Automatic punishments, and the ones the honeypot uses."""
 import tempfile
 import unittest
 from pathlib import Path
@@ -10,7 +11,7 @@ from discord.ext import commands
 from security import auto_actions
 from security.auto_actions import choose, missing_permission, protected, punish
 from security.honeypot_features import Honeypot, WARNING, warning_text
-from tests.test_actualic import context
+from tests.fixtures import context
 
 
 def member(**overrides):
@@ -50,7 +51,7 @@ class PunishTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(commands.BadArgument):
             choose("softban")
 
-    async def test_alert_does_nothing(self):
+    async def test_alert_only_action_never_touches_the_member(self):
         target = member()
         g = guild(target)
         self.assertEqual(await punish(self.bot, g, 11, "alert", "r"), "Alert only")

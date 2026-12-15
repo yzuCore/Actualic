@@ -1,3 +1,4 @@
+"""Restoring deleted channels and roles."""
 import asyncio
 import tempfile
 import unittest
@@ -10,7 +11,7 @@ from discord.ext import commands
 
 import bot as app
 from security.recovery_features import Recovery
-from security.security_features import install_protection
+from security.protection_commands import install_protection
 from tests.support import Guild
 
 

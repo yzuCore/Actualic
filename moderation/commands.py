@@ -29,7 +29,7 @@ from moderation.authorization import (
 )
 from moderation.moderation_notices import notify, perform, receipt
 from moderation.reason_templates import expand_reason
-from security.security_features import ACTIONS as PROTECTED_ACTIONS
+from security.protection_rules import ACTIONS as PROTECTED_ACTIONS
 
 
 async def apply_recorded_action(
@@ -67,7 +67,7 @@ async def apply_recorded_action(
                 counters=counters,
             )
         except OSError, RuntimeError:
-            raise UsageError("Could not save a moderation record. No action was sent.")
+            raise UsageError("Actualic couldn't save a record of this, so nothing was done. Try again in a minute.")
         try:
             marker = f" [Actualic:{intent.stem}]" if intent else ""
             # Discord limits the encoded audit reason; budget by UTF-8 bytes.
@@ -81,7 +81,7 @@ async def apply_recorded_action(
             if action in {"ban", "kick"}:
                 protection = getattr(getattr(ctx, "bot", None), "protection", None)
                 if protection and protection.config(ctx.guild.id).get("independent_removal") and approver is None:
-                    raise UsageError("Independent approval was enabled. Run the command again.")
+                    raise UsageError("A second moderator now has to approve this. Run the command again.")
                 if approver is not None:
                     await recheck_removal(approver, target, action, severity_warning=ctx.command.name == "mw")
             await operation(brief + marker)
@@ -235,7 +235,7 @@ async def mute(
 
     if not duration:
         await send_command_error(
-            ctx, UsageError("Specify a duration from 1 second to 28 days.")
+            ctx, UsageError("You didn't say how long to mute them for. Choose anything from 1 second to 28 days.")
         )
         return
     seconds = duration_seconds(duration, maximum=28 * 86400)
@@ -643,7 +643,7 @@ async def cases(ctx, user: str, before: int = None, *, action: str = None):
     from database.cases import history_page
 
     if before is not None and not 0 < before < 2**63:
-        raise UsageError("Choose a positive case number.")
+        raise UsageError("Choose a case number of 1 or more.")
     if action is None and (ctx.invoked_with or "").casefold() == "warns":
         action = "warn"  # Matches warn, mute-and-warn and image scan warn cases.
     if action:
@@ -655,7 +655,7 @@ async def cases(ctx, user: str, before: int = None, *, action: str = None):
             history_page, BASE_DIR, ctx.guild.id, uid, before, action
         )
     except OSError, sqlite3.Error:
-        raise UsageError("The case database is temporarily unavailable.") from None
+        raise UsageError("Actualic can't open the moderation cases right now. Try again in a minute.") from None
     heading = "Warnings" if action == "warn" else "Moderation history"
     embed = card(
         heading,
@@ -704,7 +704,7 @@ async def parse_case_reference(ctx, reference):
     target, separator, number = reference.rpartition("/")
     if not separator or not re.fullmatch(r"[0-9]{1,18}", number) or not int(number):
         raise UsageError(
-            "Use a member mention, exact name or ID followed by /CASE_NUMBER."
+            "Type the member's ID, a slash, then the case number."
         )
     return await MemberIDReference().convert(ctx, target), int(number)
 

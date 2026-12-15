@@ -63,7 +63,7 @@ def entry(kind, value):
         value = value.strip().removeprefix("*.").lower()
         result = domain(value)
         if "." not in result:
-            raise ValueError("Enter a domain such as example.com, not a top-level label.")
+            raise ValueError("Type a website address such as example.com. One ending on its own, like .com, is too broad.")
         if result in SHARED:
             raise ValueError(f"{result} is a shared service, so blocking it would flag everyone's links. Block the exact link instead.")
         return result

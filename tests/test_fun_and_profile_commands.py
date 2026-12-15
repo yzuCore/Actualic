@@ -1,0 +1,128 @@
+"""Jokes, wiki, dice, polls and member profiles."""
+import unittest
+from datetime import datetime, timezone
+from types import SimpleNamespace as NS
+from unittest.mock import AsyncMock, patch
+
+import discord
+
+import bot as botmod
+from core import command_ui as ui
+from tests.fixtures import context
+from utilities.community_commands import CommunityCommands
+
+
+class FunCommandTests(unittest.IsolatedAsyncioTestCase):
+    async def test_joke_falls_back_on_timeout(self):
+        ctx = context()
+        with patch(
+            "utilities.community_commands.aiohttp.ClientSession",
+            side_effect=TimeoutError,
+        ):
+            await CommunityCommands.joke.callback(CommunityCommands(), ctx)
+        self.assertEqual(ctx.send.await_args.kwargs["embed"].title, "Joke")
+
+    async def test_roll_has_readable_results_and_total(self):
+        ctx = context()
+        with patch("utilities.community_commands.random.randint", return_value=6):
+            from utilities.community_commands import CommunityCommands
+
+            cog = CommunityCommands()
+            await cog.roll.callback(cog, ctx, "2d6")
+        embed = ctx.send.call_args.kwargs["embed"]
+        self.assertEqual({f.name: f.value for f in embed.fields}, {"Rolls": "`6` `6`"})
+        self.assertTrue(embed.description.startswith("## 12\n"))
+
+    async def test_wiki_success_and_direct_link_fallback(self):
+        ctx = NS(send=AsyncMock(), command=None)
+        cog = CommunityCommands()
+        for data, suffix in [({"query": {"random": [{"id": 7, "title": "Example"}]}}, "?curid=7"),
+                             ({"error":{"code":"ratelimited"}}, "/wiki/Special:Random")]:
+            with patch("utilities.community_commands.public_json", AsyncMock(return_value=data)):
+                await cog.randomwiki.callback(cog, ctx)
+            link = ctx.send.call_args.kwargs["view"].children[0].url
+            self.assertEqual(link, "https://en.wikipedia.org/" + suffix.lstrip("/"))
+
+
+class ProfileTests(unittest.IsolatedAsyncioTestCase):
+    async def test_profile_tabs_show_roles_avatar_and_active_selection(self):
+        ctx = context()
+        ctx.guild.default_role = object()
+        target = NS(
+            name="Member",
+            display_name="Member",
+            discriminator="0",
+            id=4,
+            created_at=discord.utils.utcnow(),
+            joined_at=None,
+            roles=[NS(mention="<@&5>")],
+            top_role=NS(mention="<@&5>"),
+            display_avatar=NS(url="https://example.com/avatar.png"),
+        )
+        view = ui.ProfileView(ctx, target)
+        interaction = NS(response=NS(edit_message=AsyncMock()))
+        await view.roles_button.callback(interaction)
+        self.assertEqual(view.roles_button.style, discord.ButtonStyle.primary)
+        self.assertIn(
+            "<@&5>",
+            interaction.response.edit_message.call_args.kwargs["embed"].description,
+        )
+        await view.avatar_button.callback(interaction)
+        self.assertEqual(
+            interaction.response.edit_message.call_args.kwargs["embed"].image.url,
+            target.display_avatar.url,
+        )
+        await view.overview_button.callback(interaction)
+        overview = interaction.response.edit_message.call_args.kwargs["embed"]
+        self.assertEqual(overview.author.name, "Server profile")
+        self.assertEqual(overview.title, target.name)
+        self.assertEqual(view.overview_button.style, discord.ButtonStyle.primary)
+
+    async def test_profile_title_stays_the_same_after_switching_tabs(self):
+        from unittest.mock import patch
+
+        from core import application_emojis as icons
+
+        ctx = context()
+        ctx.guild.default_role = object()
+        target = NS(
+            name="Member", display_name="Member", discriminator="0", id=4, joined_at=None,
+            created_at=discord.utils.utcnow(), roles=[], top_role=NS(mention="<@&5>"),
+        )
+        view = ui.ProfileView(ctx, target, xp=1234)
+        with patch.object(icons, "icon", return_value="<:diag_uptime:1>"):
+            for command in ("ui", "userinfo"):
+                sent = icons.decorate_embed(view.overview(), command)
+                self.assertEqual(sent.title, view.overview().title)
+        level = next(item.value for item in view.overview().fields if item.name == "Server level")
+        self.assertEqual(level, "`12` · `1,234 XP`")
+        view.stop()
+
+    async def test_user_info_handles_missing_join_date(self):
+        ctx = context()
+        ctx.message = NS(created_at=datetime.now(timezone.utc))
+        member = NS(
+            id=4,
+            name="member",
+            discriminator="0",
+            roles=[],
+            top_role=NS(mention="@role"),
+            avatar=None,
+            default_avatar=ctx.author.default_avatar,
+            joined_at=None,
+            created_at=ctx.message.created_at,
+            activity=None,
+            guild_permissions=[],
+            status="offline",
+        )
+        ctx.guild.default_role = object()
+        for command in (botmod.ui, botmod.userinfo):
+            await command.callback(ctx, member)
+            embed = ctx.send.call_args.kwargs["embed"]
+            fields = {f.name: f.value for f in embed.fields}
+            self.assertEqual(fields["Server join"], "Unknown")
+            self.assertIn("**member**", embed.description)
+            if botmod.bot.intents.presences:
+                self.assertEqual(fields["Status"], "⚫ Offline / Invisible")
+            else:
+                self.assertNotIn("Status", fields)

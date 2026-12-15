@@ -104,7 +104,7 @@ class StoreTests(unittest.TestCase):
         self.store.block(1, "domain", "scam.example.test", actor=6, now=later)  # Confirmed again.
         self.assertIsNotNone(self.match(1, "https://x.scam.example.test/", now=later + 1))
 
-    def test_lookups_use_indexes(self):
+    def test_scam_link_lookups_use_database_indexes(self):
         with _connection(self.root) as db:
             plan = " ".join(row[-1] for row in db.execute(
                 "EXPLAIN QUERY PLAN SELECT 1 FROM scam_links WHERE guild=1 AND kind='url' AND value='x'"))
@@ -144,7 +144,7 @@ class StoreTests(unittest.TestCase):
         with patch.object(sl, "MAX_PENDING", 0), self.assertRaisesRegex(ValueError, "queue is full"):
             self.store.report(1, "https://new.example.test/", reporter=7)
 
-    def test_doctor_row(self):
+    def test_doctor_line_explains_the_scam_link_feed(self):
         summary = dict(active=2, expired=1, pending=3, feeds={})
         self.assertTrue(sl.doctor_row(summary, False, False, NOW).startswith("Off"))
         row = sl.doctor_row(summary, False, True, NOW)
@@ -231,7 +231,7 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
 
         guild = NS(id=8, fetch_member=AsyncMock(side_effect=revoke))
         ctx = NS(guild=guild, author=NS(id=5), send=AsyncMock())
-        with self.assertRaisesRegex(UsageError, "permission"):
+        with self.assertRaisesRegex(UsageError, "isn't allowed to change scam protection"):
             await StaffCommands.scam_block.callback(cog, ctx, "url", BAD)
         self.assertEqual(store.listing(8), ([], []))
         allowed["value"] = True

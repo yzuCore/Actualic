@@ -30,7 +30,7 @@ from discord.ext import commands
 
 from core.application_emojis import icon
 from core.command_input import TextChannelReference, require_server_owner
-from core.command_ui import BriefUsageError, OwnedView, card, coded, field
+from core.command_ui import BriefUsageError, OwnedView, card, field
 from core.paths import RUNTIME
 from core.theme import COMMUNITY, WARNING
 
@@ -775,10 +775,10 @@ class ImageScanPanel(OwnedView):
         try:
             note = await action()
         except BriefUsageError as error:
-            await interaction.followup.send(coded("006", str(error)), ephemeral=True)
+            await interaction.followup.send(str(error), ephemeral=True)
             return
         except discord.HTTPException:
-            await interaction.followup.send(coded("006", "Discord refused that change. Check Actualic's permissions."),
+            await interaction.followup.send("Discord refused that change. Check Actualic's permissions.",
                                             ephemeral=True)
             return
         fresh = ImageScanPanel(self.ctx, self.cog)

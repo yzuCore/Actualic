@@ -1,0 +1,98 @@
+"""Each server's own settings, modules and greetings."""
+from types import SimpleNamespace as NS
+from unittest.mock import AsyncMock, Mock
+
+import discord
+
+from community.settings import Community, ModuleView, render, require_module_access, validate
+from core.command_input import OwnerSettingsRequired
+from core.command_ui import UsageError
+from tests.fixtures import CommunityCase, TempFolderCase
+from tests.support import Guild
+
+
+class CommunitySettingsTests(CommunityCase):
+    def test_settings_restart_and_guild_isolation(self):
+        self.svc.change(100, prefix="!", modules={"welcome": True})
+        other = Community(self.root)
+        bot = NS(user=NS(id=55))
+        msg = lambda id: NS(guild=NS(id=id))
+        self.assertEqual(other.prefixes(bot, msg(100)), ["<@55> ", "<@!55> ", "!"])
+        self.assertEqual(other.prefixes(bot, msg(101))[-1], "?")
+        self.assertFalse(other.enabled(101, "welcome"))
+
+    def test_template_substitution_is_literal(self):
+        member = NS(display_name="{level}", guild=NS(name="Here", member_count=12))
+        self.assertEqual(
+            render(validate("{user} in {server}"), member), "{level} in Here"
+        )
+        with self.assertRaises(UsageError):
+            validate("{user.__class__}")
+
+    async def test_greeting_delivery_uses_local_channel_and_module_flag(self):
+        channel = Mock(spec=discord.TextChannel)
+        channel.send = AsyncMock()
+        self.guild.get_channel = lambda cid: channel if cid == 123 else None
+        self.guild.member_count = 3
+        member = NS(guild=self.guild, display_name="Visitor")
+        self.svc.change(
+            self.guild.id, welcome=dict(channel=123, style="embed", text="Hello {user}")
+        )
+        await self.svc.greeting(member, "welcome")
+        channel.send.assert_not_awaited()
+        self.svc.change(self.guild.id, modules={"welcome": True})
+        await self.svc.greeting(member, "welcome")
+        self.assertEqual(
+            channel.send.await_args.kwargs["embed"].description, "Hello Visitor"
+        )
+
+
+class SettingsWriterTests(TempFolderCase):
+    def test_two_writers_do_not_overwrite_each_others_settings(self):
+        first, second = Community(self.root), Community(self.root)
+        first.change(100, prefix=".")
+        second.change(101, prefix="!")
+        second.set_module(100, "music", True)
+        first.set_module(100, "tickets", True)
+        reloaded = Community(self.root)
+        self.assertEqual(
+            reloaded.config(100),
+            {"prefix": ".", "modules": {"music": True, "tickets": True}},
+        )
+        self.assertEqual(reloaded.config(101), {"prefix": "!"})
+        first.state.remove(101)
+        self.assertEqual(Community(self.root).config(100), reloaded.config(100))
+
+    async def test_module_controls_recheck_owner_and_scope(self):
+        guild = Guild()
+        user = guild.members[guild.owner_id]
+        ctx = NS(author=user, guild=guild, clean_prefix=".")
+        view = ModuleView(ctx, Community(self.root))
+        self.addCleanup(view.stop)
+        interaction = NS(
+            guild=guild, guild_id=guild.id, user=user, response=AsyncMock(),
+            edit_original_response=AsyncMock(),
+        )
+        self.assertTrue(await view.interaction_check(interaction))
+        view.feature = "tickets"
+        await view.enable.callback(interaction)
+        self.assertIn(
+            ".ticketpanel",
+            next(
+                field.value for field in view.embed().fields if field.name == "Try this"
+            ),
+        )
+        self.assertTrue(view.enable.disabled)
+        guild.owner_id += 1
+        self.assertFalse(await view.interaction_check(interaction))
+        view.feature = "prefix"
+        view.embed()
+        self.assertTrue(view.enable.disabled)
+        self.assertTrue(view.disable.disabled)
+
+    async def test_all_module_changes_require_server_owner(self):
+        guild = Guild()
+        require_module_access(guild, guild.members[guild.owner_id], "prefix")
+        for member in (guild.members[1], guild.members[4]):
+            with self.assertRaises(OwnerSettingsRequired):
+                require_module_access(guild, member, "logging")

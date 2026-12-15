@@ -1,3 +1,4 @@
+"""Alerts when a channel permission gives someone too much power."""
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,7 +9,9 @@ import discord
 from discord.ext import commands
 
 from core.command_ui import UsageError
-from security.security_features import Protection, install_protection, overwrite_grants
+from security.security_features import Protection
+from security.protection_commands import install_protection
+from security.protection_rules import overwrite_grants
 from tests.support import Guild
 
 
@@ -47,7 +50,7 @@ class OverwriteAlertTests(unittest.IsolatedAsyncioTestCase):
         self.service.update(self.guild.id, alert_channel=self.channel.id)
         self.grant = dict(after=NS(allow=discord.Permissions(manage_webhooks=True)))
 
-    async def test_off_by_default(self):
+    async def test_permission_alerts_are_off_until_turned_on(self):
         await self.service.audit(overwrite(1, self.guild, **self.grant))
         self.channel.send.assert_not_awaited()
 

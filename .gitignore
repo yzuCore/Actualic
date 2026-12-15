@@ -54,3 +54,4 @@ node_modules/
 *.pfx
 *.p12
 /config/targets.toml
+web/verify-worker/wrangler.toml

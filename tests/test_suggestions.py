@@ -1,3 +1,4 @@
+"""Member suggestions and voting."""
 import tempfile
 import unittest
 from pathlib import Path

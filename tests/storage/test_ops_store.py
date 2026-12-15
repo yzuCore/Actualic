@@ -1,3 +1,4 @@
+"""Staff records are saved completely or not at all."""
 import asyncio
 from pathlib import Path
 from tempfile import TemporaryDirectory

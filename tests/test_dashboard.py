@@ -43,7 +43,7 @@ class StorageTests(unittest.TestCase):
             cases.read(self.root, 1)
         self.assertIn("guild_cases", load_json(path))
 
-    def test_config_invalidation(self):
+    def test_invalidated_settings_are_read_again_from_storage(self):
         path = self.root / "community_settings.json"
         a = Configuration(path)
         self.assertIs(a, Configuration(path))
@@ -138,7 +138,7 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
             headers={},
         )
 
-    async def test_owned_servers_only(self):
+    async def test_dashboard_lists_only_servers_the_person_owns(self):
         response = await self.site.api(self.req)
         self.assertEqual(
             json.loads(response.text)["servers"], [{"id": "11", "name": "Mine"}]
@@ -154,7 +154,7 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(web.HTTPUnauthorized):
             await self.site.api(self.req)
 
-    async def test_csrf_logout(self):
+    async def test_logout_needs_the_matching_csrf_token(self):
         self.req.method, self.req.path = "POST", "/api/logout"
         with self.assertRaises(web.HTTPForbidden):
             await self.site.api(self.req)
@@ -163,7 +163,7 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
         await self.site.api(self.req)
         self.assertFalse(self.site.sessions)
 
-    async def test_oauth_state_binding(self):
+    async def test_sign_in_callback_rejects_an_unknown_state(self):
         self.req.query = {"state": "invalid"}
         with self.assertRaises(web.HTTPForbidden):
             await self.site.callback(self.req)
@@ -419,75 +419,98 @@ class ListenerTests(unittest.IsolatedAsyncioTestCase):
 
 
 class CloudDashboardTests(unittest.IsolatedAsyncioTestCase):
-    async def test_loopback_and_edge_keep_independent_sessions_and_csrf(self):
+    ORIGIN = "https://actualic-dashboard-dev.example.test"
+    EDGE = {"Host": "actualic-dashboard-dev.example.test", "X-Actualic-Edge-Key": "a" * 43,
+            "X-Actualic-Client-IP": "192.0.2.3"}
+
+    async def edge_dashboard(self):
+        """Starts the dashboard with its Cloudflare address. Returns an HTTP client and the local address."""
         import os
-        from unittest.mock import AsyncMock, MagicMock
-        from urllib.parse import parse_qs, urlsplit
+
         import aiohttp
         from dashboard.server import start_dashboard
 
-        origin = "https://actualic-dashboard-dev.example.test"
-        host = urlsplit(origin).netloc
-        key = "a" * 43
-        edge = {"Host": host, "X-Actualic-Edge-Key": key, "X-Actualic-Client-IP": "192.0.2.3"}
         bot = NS(application_id=123, guilds=[NS(id=11, owner_id=42, name="Mine", unavailable=False)],
                  is_ready=lambda: True, get_guild=lambda _: NS(owner_id=9, unavailable=False))
-        async with aiohttp.ClientSession(cookie_jar=aiohttp.DummyCookieJar()) as http:
-            with patch.dict(os.environ, ACTUALIC_DASHBOARD_SECRET="fixture",
-                            ACTUALIC_DASHBOARD_CLOUD_ORIGIN=origin, ACTUALIC_DASHBOARD_CLOUD_KEY=key):
-                bind = web.TCPSite
-                with patch("dashboard.server.web.TCPSite", side_effect=lambda runner, host, _: bind(runner, host, 0)):
-                    runner = await start_dashboard(bot)
-                self.addAsyncCleanup(runner.cleanup)
-                loopback = "127.0.0.1:8765"
-                base = "http://127.0.0.1:" + str(runner.addresses[0][1])
-                async with http.get(base + "/", headers={"Host":host}) as refused:
-                    self.assertEqual(refused.status, 403)
-                async with http.get(base + "/login", headers=edge, allow_redirects=False) as login:
-                    self.assertEqual(login.status, 302)
-                    query = parse_qs(urlsplit(login.headers["Location"]).query)
-                    self.assertEqual(query["redirect_uri"], [origin + "/callback"])
-                    state = query["state"][0]
-                    state_cookie = login.cookies["actualic_login"]
-                    self.assertTrue(state_cookie["secure"] and state_cookie["httponly"])
-                    self.assertEqual(state_cookie["samesite"], "Lax")
-                discord_http = MagicMock()
-                discord_http.post.return_value.__aenter__.return_value = NS(
-                    status=200, json=AsyncMock(return_value={"access_token": "synthetic"}))
-                discord_http.get.return_value.__aenter__.return_value = NS(
-                    status=200, json=AsyncMock(return_value={"id": "42"}))
-                callback = base + "/callback?code=synthetic&state=" + state
-                with patch("dashboard.auth.aiohttp.ClientSession") as provider:
-                    provider.return_value.__aenter__.return_value = discord_http
-                    async with http.get(callback, headers=edge, allow_redirects=False) as refused:
-                        self.assertEqual(refused.status, 403)
-                    async with http.get(callback, headers={**edge, "Cookie":"actualic_login=" + state},
-                                        allow_redirects=False) as success:
-                        self.assertEqual(success.status, 302)
-                        cookie = success.cookies["actualic"]
-                        self.assertTrue(cookie["secure"] and cookie["httponly"])
-                        self.assertEqual(cookie["samesite"], "Lax")
-                    async with http.get(callback, headers={**edge, "Cookie":"actualic_login=" + state},
-                                        allow_redirects=False) as replay:
-                        self.assertEqual(replay.status, 403)
-                session = {"Cookie":"actualic=" + cookie.value}
-                async with http.get(base + "/api/servers", headers={**session, "Host":loopback}) as unrelated:
-                    self.assertEqual(unrelated.status, 401)
-                headers = {**edge, **session}
-                async with http.get(base + "/api/servers", headers=headers) as owned:
-                    payload = await owned.json()
-                    self.assertEqual([row["id"] for row in payload["servers"]], ["11"])
-                async with http.get(base + "/api/tools/12?page=player", headers=headers) as outside:
-                    self.assertEqual(outside.status, 403)
-                csrf = {"X-CSRF":payload["csrf"]}
-                async with http.post(base + "/api/logout", headers={**headers, **csrf, "Origin":base}) as wrong:
-                    self.assertEqual(wrong.status, 403)
-                async with http.post(base + "/api/logout", headers={**headers, "Origin":origin}) as missing:
-                    self.assertEqual(missing.status, 403)
-                async with http.post(base + "/api/logout", headers={**headers, **csrf, "Origin":origin}) as correct:
-                    self.assertEqual(correct.status, 200)
-                async with http.get(base + "/api/servers", headers=headers) as revoked:
-                    self.assertEqual(revoked.status, 401)
+        http = aiohttp.ClientSession(cookie_jar=aiohttp.DummyCookieJar())
+        self.addAsyncCleanup(http.close)
+        bind = web.TCPSite
+        settings = patch.dict(os.environ, ACTUALIC_DASHBOARD_SECRET="fixture", ACTUALIC_DASHBOARD_CLOUD_ORIGIN=self.ORIGIN,
+                              ACTUALIC_DASHBOARD_CLOUD_KEY=self.EDGE["X-Actualic-Edge-Key"])
+        settings.start()
+        self.addCleanup(settings.stop)
+        with patch("dashboard.server.web.TCPSite", side_effect=lambda runner, host, _: bind(runner, host, 0)):
+            runner = await start_dashboard(bot)
+        self.addAsyncCleanup(runner.cleanup)
+        return http, "http://127.0.0.1:" + str(runner.addresses[0][1])
+
+    async def begin_login(self, http, base):
+        """Opens the sign-in link. Returns the address Discord sends people back to, and the login cookie."""
+        from urllib.parse import parse_qs, urlsplit
+
+        async with http.get(base + "/login", headers=self.EDGE, allow_redirects=False) as login:
+            self.assertEqual(login.status, 302)
+            query = parse_qs(urlsplit(login.headers["Location"]).query)
+            self.assertEqual(query["redirect_uri"], [self.ORIGIN + "/callback"])
+            return base + "/callback?code=synthetic&state=" + query["state"][0], login.cookies["actualic_login"]
+
+    def discord_accepts_sign_in(self):
+        """Stands in for Discord, which says the visitor is user 42."""
+        from unittest.mock import AsyncMock, MagicMock
+
+        discord_http = MagicMock()
+        discord_http.post.return_value.__aenter__.return_value = NS(
+            status=200, json=AsyncMock(return_value={"access_token": "synthetic"}))
+        discord_http.get.return_value.__aenter__.return_value = NS(
+            status=200, json=AsyncMock(return_value={"id": "42"}))
+        client = patch("dashboard.auth.aiohttp.ClientSession")
+        client.start().return_value.__aenter__.return_value = discord_http
+        self.addCleanup(client.stop)
+
+    async def test_cloud_sign_in_needs_the_edge_key_and_its_own_cookie_and_works_once(self):
+        http, base = await self.edge_dashboard()
+        async with http.get(base + "/", headers={"Host": self.EDGE["Host"]}) as refused:
+            self.assertEqual(refused.status, 403)
+        callback, state_cookie = await self.begin_login(http, base)
+        self.assertTrue(state_cookie["secure"] and state_cookie["httponly"])
+        self.assertEqual(state_cookie["samesite"], "Lax")
+        self.discord_accepts_sign_in()
+        async with http.get(callback, headers=self.EDGE, allow_redirects=False) as refused:
+            self.assertEqual(refused.status, 403)
+        signed = {**self.EDGE, "Cookie": "actualic_login=" + state_cookie.value}
+        async with http.get(callback, headers=signed, allow_redirects=False) as success:
+            self.assertEqual(success.status, 302)
+            cookie = success.cookies["actualic"]
+            self.assertTrue(cookie["secure"] and cookie["httponly"])
+            self.assertEqual(cookie["samesite"], "Lax")
+        async with http.get(callback, headers=signed, allow_redirects=False) as replay:
+            self.assertEqual(replay.status, 403)
+
+    async def test_cloud_session_only_works_on_its_own_address_and_ends_at_logout(self):
+        http, base = await self.edge_dashboard()
+        origin, loopback = self.ORIGIN, "127.0.0.1:8765"
+        callback, state_cookie = await self.begin_login(http, base)
+        self.discord_accepts_sign_in()
+        signed = {**self.EDGE, "Cookie": "actualic_login=" + state_cookie.value}
+        async with http.get(callback, headers=signed, allow_redirects=False) as success:
+            session = {"Cookie": "actualic=" + success.cookies["actualic"].value}
+        async with http.get(base + "/api/servers", headers={**session, "Host":loopback}) as unrelated:
+            self.assertEqual(unrelated.status, 401)
+        headers = {**self.EDGE, **session}
+        async with http.get(base + "/api/servers", headers=headers) as owned:
+            payload = await owned.json()
+            self.assertEqual([row["id"] for row in payload["servers"]], ["11"])
+        async with http.get(base + "/api/tools/12?page=player", headers=headers) as outside:
+            self.assertEqual(outside.status, 403)
+        csrf = {"X-CSRF":payload["csrf"]}
+        async with http.post(base + "/api/logout", headers={**headers, **csrf, "Origin":base}) as wrong:
+            self.assertEqual(wrong.status, 403)
+        async with http.post(base + "/api/logout", headers={**headers, "Origin":origin}) as missing:
+            self.assertEqual(missing.status, 403)
+        async with http.post(base + "/api/logout", headers={**headers, **csrf, "Origin":origin}) as correct:
+            self.assertEqual(correct.status, 200)
+        async with http.get(base + "/api/servers", headers=headers) as revoked:
+            self.assertEqual(revoked.status, 401)
 
 
 class SnipePolicyTests(unittest.IsolatedAsyncioTestCase):

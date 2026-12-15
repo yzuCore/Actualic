@@ -33,7 +33,7 @@ class DoctorTests(unittest.TestCase):
         self.assertIn("Last.fm is half set up: LASTFM_API_SECRET empty.", text)
         self.assertIn("Not in .env.example: LASTFM_API_SECRT.", text)
 
-    def test_missing_settings(self):
+    def test_missing_and_half_finished_settings_are_reported(self):
         self.assertEqual(doctor.check_settings(self.root / "config")[0].level, doctor.FAIL)
         self.write("config/.env", "DISCORD_TOKEN=\nACTUALIC_VERIFY_ORIGIN=https://example.invalid\n")
         text = "\n".join(item.message for item in doctor.check_settings(self.root / "config"))

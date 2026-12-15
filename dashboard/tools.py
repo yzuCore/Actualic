@@ -5,9 +5,10 @@ from datetime import datetime, timezone
 from aiohttp import web
 import discord
 
-from community.levels import monthly_activity, activity_insights, member_xp, RewardAccessError, MAX_REWARD_LEVEL
+from community.levels import member_xp, RewardAccessError, MAX_REWARD_LEVEL
+from community.activity_insights import monthly_activity, activity_insights
 from community.music_library import soundcloud_track
-from community.music import player_revision
+from community.player_controls import player_revision
 from database.storage import get_record, update_record
 from core.command_input import OwnerSettingsRequired
 from core.command_ui import UsageError

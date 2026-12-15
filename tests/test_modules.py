@@ -1,3 +1,4 @@
+"""Finding, loading and switching off feature modules."""
 import sys
 import tempfile
 import unittest
@@ -9,7 +10,7 @@ import discord
 from discord.ext import commands
 
 from core import modules as m
-from core.command_ui import CATEGORIES
+from core.help_catalogue import CATEGORIES
 
 ROOT = Path(__file__).resolve().parents[1]
 

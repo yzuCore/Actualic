@@ -203,7 +203,7 @@ class ThroughputTests(unittest.IsolatedAsyncioTestCase):
 
 class PeriodTests(unittest.IsolatedAsyncioTestCase):
     async def test_period_reports_count_every_scrobble_up_to_the_cap(self):
-        from lastfm.music_profiles import period_scrobbles
+        from lastfm.profile_cards import period_scrobbles
 
         now = datetime.fromtimestamp(NOW, timezone.utc)
         history = History(scrobbles(1800))
@@ -219,7 +219,7 @@ class PeriodTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((len(rows), total), (1000, 1800))
 
     async def test_period_reports_fall_back_to_documented_page_size(self):
-        from lastfm.music_profiles import period_scrobbles
+        from lastfm.profile_cards import period_scrobbles
 
         now = datetime.fromtimestamp(NOW, timezone.utc)
         history = History(scrobbles(300), fail=lambda args: args["limit"] == 1000)

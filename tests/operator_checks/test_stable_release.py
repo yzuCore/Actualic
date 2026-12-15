@@ -1,3 +1,4 @@
+"""Choosing what goes into a stable release."""
 import unittest
 from io import BytesIO
 from types import SimpleNamespace as NS
@@ -6,7 +7,7 @@ from unittest.mock import AsyncMock
 from PIL import Image
 
 from lastfm.lastfm_features import defer_lastfm_interaction
-from lastfm.music_profiles import collage_cover
+from lastfm.profile_cards import collage_cover
 
 
 class StableReleaseTests(unittest.IsolatedAsyncioTestCase):

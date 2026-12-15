@@ -103,7 +103,7 @@ class PanicService:
 
     async def authorise(self, guild, actor_id, *, require_bot=True):
         if not administrator(await guild.fetch_member(actor_id)):
-            raise UsageError("Administrator access is required.")
+            raise UsageError("You need Administrator to do that.")
         if require_bot and not administrator(await guild.fetch_member(self.bot.user.id)):
             raise UsageError("Actualic needs Administrator for panic recovery.")
 
@@ -174,7 +174,7 @@ class PanicService:
             return (int(stamp) if stamp else ("paused" if current.invites_paused() else None)), current
         channel = await guild.fetch_channel(job["channel"])
         if not isinstance(channel, discord.TextChannel) or channel.guild.id != guild.id:
-            raise UsageError("Channel is unavailable.")
+            raise UsageError("That channel was deleted, or Actualic can't see it.")
         if kind == "slow":
             return channel.slowmode_delay, channel
         return channel.overwrites_for(guild.default_role).send_messages, channel
@@ -230,14 +230,14 @@ class PanicService:
         async with self.guard(guild.id):
             await self.authorise(guild, actor)
             if self.record(guild.id).get("active") or cfg != self.config(guild.id):
-                raise UsageError("Panic or its settings changed. Open a fresh preview.")
+                raise UsageError("Panic mode changed while this was open. Run `?panic` again.")
             jobs, _ = await self.plan(guild, cfg, control_channel)
             def comparable(items):
                 return [{key: value for key, value in job.items() if key != "after" or job["kind"] != "invites"} for job in items]
             if comparable(jobs) != comparable(preview):
-                raise UsageError("Server settings changed. Open a fresh preview.")
+                raise UsageError("The server's settings changed while this was open. Run `?panic` again.")
             if not jobs:
-                raise UsageError("There are no eligible settings to change.")
+                raise UsageError("There's nothing here for panic mode to change.")
             await self.authorise(guild, actor)
             run = {"token":uuid4().hex, "phase":"activating", "actor":actor,
                    "expires":int(time())+cfg["duration"] if cfg["duration"] else None,
@@ -394,14 +394,14 @@ class PanicView(OwnedView):
     @discord.ui.button(label="Activate panic", style=discord.ButtonStyle.danger)
     async def confirm(self, interaction, button):
         if interaction.guild_id != self.ctx.guild.id or self.used:
-            await interaction.response.send_message("Open a fresh panic preview.", ephemeral=True)
+            await interaction.response.send_message("This preview has expired. Run `?panic` again.", ephemeral=True)
             return
         self.used = True
         self.stop()
         await interaction.response.defer(ephemeral=True, thinking=True)
         try:
             if self.service.bot.feature_state.data.get("maintenance"):
-                raise UsageError("Actualic is in maintenance mode.")
+                raise UsageError("Actualic is being updated. Try again in a few minutes.")
             result = await self.service.activate(
                 self.ctx.guild, interaction.user.id, self.config, self.ctx.channel.id, self.jobs
             )
@@ -516,7 +516,7 @@ def install_panic(bot, root):
             else:
                 current.discard(channel.id)
             if len(current)>100:
-                raise UsageError("Use up to 100 exempt channels.")
+                raise UsageError("You can leave out up to 100 channels. Remove one first.")
             await service.store(ctx.guild.id,config=dict(cfg,exempt=sorted(current)))
         log.info("Panic exemption changed guild=%s actor=%s action=%s", ctx.guild.id, ctx.author.id, action)
         await ctx.send("Panic exemptions saved.")

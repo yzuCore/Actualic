@@ -1,3 +1,4 @@
+"""The actualic command line: listing, checking and creating modules."""
 import asyncio
 import importlib.util
 import io
@@ -69,7 +70,7 @@ class ListAndCheckTests(unittest.TestCase):
         count = len(cli.registry().modules)
         self.assertIn(f"{count} of {count} modules passed.", text)
 
-    def test_check_unknown_name(self):
+    def test_checking_an_unknown_module_reports_an_error(self):
         self.assertEqual(run("module", "check", "nope")[0], 2)
 
     def test_check_reports_each_problem(self):
@@ -131,7 +132,7 @@ class NewModuleTests(unittest.TestCase):
         manifest = (self.root / cli.MANIFEST).read_text(encoding="utf-8").splitlines()
         self.assertEqual(manifest[-2:], ["community/polls.py", "tests/test_polls.py"])
 
-    def test_refusals_write_nothing(self):
+    def test_refused_new_module_creates_no_files(self):
         for argv, message in (
             (("Bad_Name",), "lowercase"),
             (("fine", "--category", "Misc"), "Choose a help category"),

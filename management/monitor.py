@@ -176,6 +176,7 @@ def install_monitor(bot):
                     for key in ("antinuke", "automod", "recovery", "raid_mode")
                 }
                 latency = bot.latency
+                metrics.memory(process.memory_info().rss)
                 await asyncio.to_thread(
                     save_json,
                     STATUS,
@@ -213,7 +214,7 @@ def install_monitor(bot):
                         ),
                     ),
                 )
-                await asyncio.sleep(2)
+                await metrics.measure_loop_delay(2)
         finally:
             logger.info("Stopped")
 

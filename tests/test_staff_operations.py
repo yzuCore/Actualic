@@ -368,12 +368,12 @@ class OpsTests(unittest.IsolatedAsyncioTestCase):
         channel.permissions_for = lambda role: discord.Permissions(
             view_channel=channel.overwrites_for(role).view_channel is True
         )
-        with self.assertRaisesRegex(UsageError, "effective View Channel"):
+        with self.assertRaisesRegex(UsageError, "can't see one of the channels"):
             self.ops.role(guild, owner, role.id, verification=True, gates=["99999"])
         with patch.object(
             channel, "permissions_for", return_value=discord.Permissions.none()
         ):
-            with self.assertRaisesRegex(UsageError, "effective View Channel"):
+            with self.assertRaisesRegex(UsageError, "can't see one of the channels"):
                 self.ops.role(
                     guild, owner, role.id, verification=True, gates=[str(channel.id)]
                 )
@@ -411,7 +411,7 @@ class OpsTests(unittest.IsolatedAsyncioTestCase):
         async def broken_load(cog):
             # Simulate a failure after the cog has published an incomplete service.
             cog.bot.staff_ops = cog.ops
-            with self.assertRaisesRegex(UsageError, "could not be loaded"):
+            with self.assertRaisesRegex(UsageError, "couldn't load"):
                 await botmod.guild_context(ctx)
             raise OSError("Fixture staff storage failure")
 
@@ -423,13 +423,13 @@ class OpsTests(unittest.IsolatedAsyncioTestCase):
                 new_callable=AsyncMock,
                 return_value=None,
             ),
-            self.assertLogs(botmod.__name__, level="ERROR"),
+            self.assertLogs("security.ops_cog", level="ERROR"),
         ):
             await client.setup_hook()
         self.assertTrue(client.staff_ops_unavailable)
         self.assertIsNone(client.staff_ops)
         self.assertIsNone(client.get_cog("StaffOperations"))
-        with self.assertRaisesRegex(UsageError, "could not be loaded"):
+        with self.assertRaisesRegex(UsageError, "couldn't load"):
             await botmod.guild_context(ctx)
         ctx.command.name = "ping"
         self.assertTrue(await botmod.guild_context(ctx))

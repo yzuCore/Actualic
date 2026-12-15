@@ -13,7 +13,7 @@ from core.application_emojis import icon
 from core.command_ui import UsageError, card, field, safe
 from database.storage import _connection
 from lastfm.lastfm_client import LastFmError
-from lastfm.music_profiles import number
+from lastfm.profile_cards import number
 
 log = logging.getLogger(__name__)
 

@@ -1,3 +1,4 @@
+"""The emergency lockdown and nickname commands."""
 import asyncio
 from copy import deepcopy
 from pathlib import Path
@@ -119,7 +120,7 @@ class EmergencyTests(unittest.IsolatedAsyncioTestCase):
 
 
 class NicknameTests(unittest.IsolatedAsyncioTestCase):
-    def test_length_and_reset(self):
+    def test_nickname_is_trimmed_reset_and_length_checked(self):
         self.assertEqual(nickname_value(" new nickname "), "new nickname")
         self.assertIsNone(nickname_value("RESET"))
         for value in ("", "x" * 33, "name\nname"):

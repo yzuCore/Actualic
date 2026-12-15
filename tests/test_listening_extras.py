@@ -1,3 +1,4 @@
+"""Music discovery and listening milestones."""
 import tempfile
 import unittest
 from pathlib import Path

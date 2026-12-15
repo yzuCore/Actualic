@@ -10,7 +10,7 @@ from community.settings import owner
 from core import application_emojis as icons, theme
 from core.command_input import CategoryReference, MemberReference, RoleReference
 from community.roles import safe_role
-from core.command_ui import UsageError, card, coded, safe
+from core.command_ui import UsageError, card, safe
 
 
 def ticket_visibility(
@@ -24,11 +24,11 @@ def ticket_visibility(
     everyone = result.get(guild.default_role, discord.PermissionOverwrite())
     if everyone.view_channel is not False:
         raise UsageError(
-            "The ticket must deny View Channel to @everyone before changing its status."
+            "Everyone can see this ticket. Turn off **View Channel** for @everyone here first, then try again."
         )
     staff = guild.get_role(record["staff"])
     if staff is None or staff == guild.default_role:
-        raise UsageError("The ticket staff role is unavailable.")
+        raise UsageError("Actualic can't find this ticket's staff role. It may have been deleted.")
     for target, overwrite in result.items():
         if target in (guild.default_role, staff, guild.me):
             continue
@@ -45,7 +45,7 @@ def ticket_visibility(
             overwrite.view_channel = True
     if action == "reopen" and restore_member is not None:
         if restore_member.guild.id != guild.id or quarantined(restore_member):
-            raise UsageError("The selected member is unavailable or quarantined.")
+            raise UsageError("That member has left the server or is in quarantine.")
         if (
             "suspended_view" not in record
             and restore_member.id == record["user"]
@@ -59,7 +59,7 @@ def ticket_visibility(
             or result[restore_member].view_channel is not True
         ):
             raise UsageError(
-                "That member has no suspended access grant. Review channel permissions first."
+                "That member didn't have access to this ticket before it closed. Check the channel's permissions first."
             )
     return result
 
@@ -69,12 +69,12 @@ def restore_ticket_access(guild, overwrites, record, members, quarantined):
     suspended = set(record.get("suspended_view", ()))
     selected = {str(member.id): member for member in members}
     if not 1 <= len(selected) <= 10:
-        raise UsageError("Choose between one and ten previously suspended members.")
+        raise UsageError("Choose 1 to 10 members who had access to this ticket before it closed.")
     if not selected.keys() <= suspended or any(
         member.bot for member in selected.values()
     ):
         raise UsageError(
-            "Choose members with saved ticket access. Review channel permissions first."
+            "One of those members didn't have access to this ticket before it closed. Check the channel's permissions first."
         )
     for member in selected.values():
         overwrites = ticket_visibility(
@@ -188,7 +188,7 @@ class Panel(discord.ui.View):
         await interaction.response.defer(ephemeral=True, thinking=True)
         guild = interaction.guild
         if guild is None:
-            await interaction.followup.send("This role is unavailable.", ephemeral=True)
+            await interaction.followup.send("That role was deleted, or it can't be given out any more.", ephemeral=True)
             return
         locks = role_locks(self.service)
         async with locks.setdefault(
@@ -204,7 +204,7 @@ class Panel(discord.ui.View):
                     or not self.service.enabled(guild.id, "reactionroles")
                     or not safe_role(guild, role, self.service)
                 ):
-                    reply = "This role is unavailable."
+                    reply = "That role was deleted, or it can't be given out any more."
                 elif self.service.bot.protection.quarantine.active(guild.id, member.id):
                     reply = "Roles are unavailable during quarantine."
                 else:
@@ -226,7 +226,7 @@ class Panel(discord.ui.View):
         guild = interaction.guild
         if cfg.get("kind") != "ticket" or not self.service.enabled(guild.id, "tickets"):
             await interaction.response.send_message(
-                "Tickets are disabled.", ephemeral=True
+                "Tickets are turned off in this server. An administrator can turn them on with `?modules tickets on`.", ephemeral=True
             )
             return
         await interaction.response.defer(ephemeral=True, thinking=True)
@@ -240,7 +240,7 @@ class Panel(discord.ui.View):
                 )
             ):
                 await interaction.followup.send(
-                    "Ticket creation is unavailable.", ephemeral=True
+                    "Tickets can't be opened from this panel any more. Ask staff to post a new one.", ephemeral=True
                 )
                 return
             category = guild.get_channel(cfg["category"])
@@ -288,16 +288,11 @@ class Panel(discord.ui.View):
                     },
                 )
             except discord.Forbidden:
-                await interaction.edit_original_response(content=coded(
-                    "003",
-                    "Actualic couldn’t create a ticket here. Ask staff to check that Actualic has "
-                    "**Manage Channels** in the ticket category.",
-                ))
+                await interaction.edit_original_response(content="Actualic couldn’t create a ticket here. Ask staff to check that Actualic has "
+                    "**Manage Channels** in the ticket category.")
                 return
             except discord.HTTPException:
-                await interaction.edit_original_response(content=coded(
-                    "008", "Discord couldn’t create your ticket. Try again in a moment.",
-                ))
+                await interaction.edit_original_response(content="Discord couldn’t create your ticket. Try again in a moment.")
                 return
             tickets[str(room.id)] = dict(
                 user=interaction.user.id, staff=staff.id, closed=False, claimed=None
@@ -329,7 +324,7 @@ class Panel(discord.ui.View):
                     )
                     return
                 await interaction.followup.send(
-                    "Tickets are unavailable right now. Try again later.",
+                    "Tickets aren't working right now. Try again in a few minutes.",
                     ephemeral=True,
                 )
                 return
@@ -405,7 +400,7 @@ def install(bot):
             or staff.guild != ctx.guild
             or staff == ctx.guild.default_role
         ):
-            raise UsageError("Choose a local category and a dedicated staff role.")
+            raise UsageError("Choose a category in this server, and a role that only your staff have.")
         embed = card(icons.prefix("ticket_open", "Open a support ticket"), text, colour=theme.COMMUNITY)
         embed.add_field(name="What happens next", value="**Open ticket** creates a private channel for you and the support team.", inline=False)
         embed.remove_footer()
@@ -460,7 +455,7 @@ def install(bot):
             tickets = dict(svc.config(ctx.guild.id).get("tickets", {}))
             key = str(ctx.channel.id)
             if key not in tickets or not svc.enabled(ctx.guild.id, "tickets"):
-                raise UsageError("Open an enabled ticket first.")
+                raise UsageError("This only works inside a ticket. Open one, then run it there.")
             record = dict(tickets[key])
             staff = (
                 ctx.author.guild_permissions.administrator
@@ -503,7 +498,7 @@ def install(bot):
                 assignee is not None and action not in ("transfer", "reopen", "access")
             ) or (members and action != "access"):
                 raise UsageError(
-                    "Choose members for transfer, reopen or access. Only access accepts multiple members."
+                    "Name a member only with `transfer`, `reopen` or `access`. Only `access` takes more than one."
                 )
             original_overwrites = None
             if action == "claim":
@@ -516,7 +511,7 @@ def install(bot):
                     and not ctx.author.guild_permissions.administrator
                 ):
                     raise UsageError(
-                        "Only the assignee or an administrator can unclaim this ticket."
+                        "Only the person handling this ticket, or an administrator, can give it up."
                     )
                 record["claimed"] = None
             elif action == "transfer":
@@ -525,7 +520,7 @@ def install(bot):
                     and not ctx.author.guild_permissions.administrator
                 ):
                     raise UsageError(
-                        "Only the assignee or an administrator can transfer this ticket."
+                        "Only the person handling this ticket, or an administrator, can pass it on."
                     )
                 if (
                     assignee is None
@@ -561,7 +556,7 @@ def install(bot):
                     if actor is None or not actor.guild_permissions.administrator:
                         raise commands.MissingPermissions(["administrator"])
                     if not svc.enabled(ctx.guild.id, "tickets"):
-                        raise UsageError("Tickets are disabled.")
+                        raise UsageError("Tickets are turned off in this server. An administrator can turn them on with `?modules tickets on`.")
                     if assignee is None:
                         suspended = set(record.get("suspended_view", ()))
                         review = [
@@ -592,7 +587,7 @@ def install(bot):
                             )
                         except discord.Forbidden:
                             raise UsageError(
-                                "Enable direct messages to receive the private access review."
+                                "Actualic couldn't DM you. Allow DMs from this server, then try again."
                             ) from None
                         await ctx.send("I sent the private access review by DM.")
                         return
@@ -657,11 +652,11 @@ def install(bot):
                         )
                     except discord.HTTPException:
                         raise UsageError(
-                            "Ticket storage failed and permissions could not be restored. Ask an administrator to review this channel."
+                            "The ticket couldn't be saved, and its permissions may have changed. Ask an administrator to check who can see this channel."
                         ) from None
                 # A failed close stays staff-only. Retrying close can save the current state.
                 raise UsageError(
-                    "Ticket storage is unavailable. Retry the action when it recovers."
+                    "The ticket couldn't be saved. Try again in a minute."
                 ) from None
             labels = {
                 "claim": "Ticket claimed",
@@ -708,7 +703,7 @@ def install(bot):
             or (kind == "reaction" and len(tokens) != 1)
         ):
             raise UsageError(
-                "Choose button/dropdown with 1–5 roles or reaction with one emoji and role."
+                "Start with `button` or `dropdown` and up to 5 roles, or `reaction` with one emoji and one role."
             )
         converter = RoleReference()
         roles = [await converter.convert(ctx, t) for t in tokens]
@@ -716,7 +711,7 @@ def install(bot):
             safe_role(ctx.guild, r, svc) for r in roles
         ):
             raise UsageError(
-                "Choose distinct cosmetic roles below Actualic with no permission grants."
+                "Choose different roles that are below Actualic's role and don't give any permissions."
             )
         payload = {} if emoji else {"view": Panel(svc, kind, roles)}
         guide = {

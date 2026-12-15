@@ -89,14 +89,14 @@ class ArchiveManager:
             }
             records[str(channel.id)] = record
             saved.update(category_id=category.id, channels=records)
-            self.state.put(guild.id, saved)
+            await asyncio.to_thread(self.state.put, guild.id, saved)
             replacement = await channel.clone(
                 name=channel.name,
                 category=channel.category,
                 reason=f"Actualic archive replacement requested by {actor.id}",
             )
             record.update(new_id=replacement.id, status="replacement_created")
-            self.state.put(guild.id, saved)
+            await asyncio.to_thread(self.state.put, guild.id, saved)
             await replacement.edit(
                 category=channel.category,
                 position=channel.position,
@@ -116,7 +116,7 @@ class ArchiveManager:
                     "Archive privacy could not be verified. Review the recorded channels."
                 )
             record["status"] = "complete"
-            self.state.put(guild.id, saved)
+            await asyncio.to_thread(self.state.put, guild.id, saved)
             return replacement, channel.id
 
 

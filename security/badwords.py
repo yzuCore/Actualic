@@ -174,7 +174,7 @@ class FilterPrompt(discord.ui.Modal, title="Bad word filter"):
                             or parts[1] not in {"plain", "leet"}
                         ):
                             raise UsageError(
-                                "Use whole or partial, followed by plain or leet."
+                                "Choose `whole` or `partial` words, then `plain` or `leet`. Leet also catches swaps such as h3llo."
                             )
                         rule.update(
                             whole=parts[0] == "whole", substitutions=parts[1] == "leet"
@@ -273,7 +273,7 @@ class FilterPanel(discord.ui.View):
                         for i in ids
                     ):
                         raise UsageError(
-                            "Select existing server resources. @everyone cannot be exempt."
+                            "Choose roles or channels that still exist. @everyone can't be left out of the filter."
                         )
                     await self.service.change(
                         guild.id, tier, lambda rule: rule.update({setting: ids})
@@ -363,7 +363,7 @@ class FilterPanel(discord.ui.View):
             or interaction.user.id != self.ctx.author.id
             or self.service.bot.feature_state.data.get("maintenance")
         ):
-            raise UsageError("This filter panel is unavailable.")
+            raise UsageError("This panel has expired. Open a new one with `?badwords`.")
         member = await guild.fetch_member(interaction.user.id)
         if not is_server_owner(guild, member):
             raise UsageError("Only the server owner can manage the word filter.")
@@ -449,7 +449,7 @@ class FilterPanel(discord.ui.View):
         select.callback = update
         view.add_item(select)
         await interaction.response.send_message(
-            "Choose a channel. This destination is shared with protection alerts.",
+            "Choose a channel. Protection alerts go there too.",
             view=view,
             ephemeral=True,
         )
@@ -586,7 +586,7 @@ class BadWords(commands.Cog):
         await asyncio.to_thread(
             self.bot.protection.update, ctx.guild.id, alert_channel=channel.id
         )
-        await ctx.send("Private protection alert destination updated.")
+        await ctx.send("Protection alerts now go to that private channel.")
 
     async def tell_off(self, channel, member):
         """Warn action: tell the member in the channel, without repeating the word. Removes itself."""

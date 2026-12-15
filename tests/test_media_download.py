@@ -62,7 +62,7 @@ class LinkTests(unittest.TestCase):
         with patch.dict(os.environ, {"ACTUALIC_COBALT_URL": "http://127.0.0.1:9000", "ACTUALIC_COBALT_KEY": KEY}):
             self.assertEqual(md.configured(), ("http://127.0.0.1:9000/", KEY))
 
-    def test_errors_are_explained(self):
+    def test_download_errors_are_explained_in_plain_words(self):
         self.assertIn("private", md.explain("error.api.content.post.private"))
         self.assertIn("age-restricted", md.explain("error.api.content.post.age"))
         self.assertIn("isn't a supported", md.explain("error.api.link.unsupported"))

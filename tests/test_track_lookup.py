@@ -1,3 +1,4 @@
+"""Finding a track's details."""
 import unittest
 from unittest.mock import AsyncMock
 

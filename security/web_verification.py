@@ -16,8 +16,10 @@ import discord
 from discord.ext import commands
 
 from core import theme
+from core.clear_errors import problem_embed
 from core.command_ui import UsageError, card, field
 from database.storage import _connection
+from security.verify_message import VERIFY_BUTTON, message
 
 log = logging.getLogger(__name__)
 
@@ -33,7 +35,6 @@ RULES = {
     "raid": "Joined during a burst of joins",
 }
 DEFAULT_RULES = ["young", "spammer", "raid"]
-VERIFY_BUTTON = "actualic:verify"
 REVIEW_PREFIX = "actualic:vreview:"
 
 
@@ -42,6 +43,11 @@ def configured():
     return all(os.getenv(name) for name in (
         "ACTUALIC_VERIFY_ORIGIN", "ACTUALIC_VERIFY_EDGE_KEY", "ACTUALIC_TURNSTILE_SITE_KEY",
         "ACTUALIC_TURNSTILE_SECRET", "ACTUALIC_DASHBOARD_SECRET"))
+
+
+def uses_website(settings):
+    """Members verify on the website wherever it's set up, unless the server has chosen the command."""
+    return configured() and settings.get("method", "web") == "web"
 
 
 def digest(token):
@@ -222,7 +228,7 @@ class WebVerification(commands.Cog):
 
     def web_enabled(self, guild):
         cfg = self.settings(guild)
-        return configured() and cfg.get("enabled") and cfg.get("method") == "web"
+        return bool(cfg.get("enabled")) and uses_website(cfg)
 
     async def owner_member(self, guild):
         return guild.owner or await guild.fetch_member(guild.owner_id)
@@ -369,17 +375,19 @@ class WebVerification(commands.Cog):
                 raise UsageError("Website verification is off in this server.")
             role = await self.checked_role(guild, interaction.user)
             if role in getattr(interaction.user, "roles", ()):
-                raise UsageError("You're already verified.")
+                raise UsageError("You're already verified here, so there's nothing to do.")
             # Last, so a refused click doesn't use up one of the member's links.
             link = self.start(guild, interaction.user)
         except UsageError as error:
-            await interaction.response.send_message(str(error), ephemeral=True)
+            await interaction.response.send_message(
+                embed=problem_embed("You can't verify right now", str(error), example=False), ephemeral=True)
             return
         view = discord.ui.View()
         view.add_item(discord.ui.Button(label="Open verify.actualic.net", url=link))
         await interaction.response.send_message(
-            "This link is just for you and works once, for the next 10 minutes. "
-            "You'll pass a quick check and sign in with Discord (Actualic only sees who you are).",
+            embed=card("Your private link", "It works once, for the next 10 minutes.\n"
+                       "**1.** Pass the quick check.\n**2.** Sign in with Discord. Actualic only sees who you are.\n"
+                       "**3.** Come back here. Your channels open by themselves.", colour=theme.SUCCESS),
             view=view, ephemeral=True)
 
     async def review_button(self, interaction, value):
@@ -407,20 +415,59 @@ class WebVerification(commands.Cog):
         except discord.HTTPException:
             pass
 
-    async def post_panel(self, guild, actor, channel):
-        """Shared by the command: a public panel with the Verify button."""
-        if not self.web_enabled(guild):
-            raise UsageError("Turn on website verification first.")
+    def require_staff(self, guild, actor):
         if not self.ops_cog.ops.allowed(guild, actor, "verification"):
-            raise UsageError("You need Administrator, or Manage Roles with a verification grant.")
+            raise UsageError("Your role isn't allowed to change verification. Ask an administrator.")
+
+    async def post_panel(self, guild, actor, channel):
+        """Post the server's verify message and remember where it is, so later changes reach it."""
+        if not configured():
+            raise UsageError("The verification website isn't set up on this copy of Actualic.")
+        if not self.web_enabled(guild):
+            raise UsageError("Turn verification on first, from `?verification`. If you chose the command, "
+                             "switch back with `?verification method website`.")
+        self.require_staff(guild, actor)
         perms = channel.permissions_for(guild.me)
         if not (perms.view_channel and perms.send_messages and perms.embed_links):
             raise UsageError(f"Actualic needs View Channel, Send Messages and Embed Links in {channel.mention}.")
-        view = discord.ui.View(timeout=None)
-        view.add_item(discord.ui.Button(label="Verify", style=discord.ButtonStyle.success, custom_id=VERIFY_BUTTON))
-        await channel.send(embed=card("Verify to join in", "Select **Verify** for a private link to verify.actualic.net. "
-                                      "You'll pass a quick check and sign in with Discord. Actualic doesn't store your IP "
-                                      "address or track your device."), view=view)
+        embed, view = message(guild, self.settings(guild))
+        sent = await channel.send(embed=embed, view=view)
+        try:
+            await self.ops_cog.ops.configure(guild, actor, "verification",
+                                             {"posted": {"channel": channel.id, "message": sent.id}})
+        except UsageError:
+            # Verification can't work as it's set up, so don't leave a button that refuses everyone.
+            await sent.delete()
+            raise
+
+    async def publish(self, guild, actor, channel):
+        """Post it, then hide that channel from verified members when the owner is the one posting."""
+        await self.post_panel(guild, actor, channel)
+        note = f"Posted in {channel.mention}."
+        if self.settings(guild).get("lobby"):
+            return note
+        if actor.id != guild.owner_id:
+            return note + " The server owner can hide it from verified members with `verification lobby`."
+        try:
+            await self.ops_cog.ops.configure(guild, actor, "verification", {"lobby": channel.id})
+        except UsageError as error:
+            return f"{note} Verified members can still see that channel: {error}"
+        return note + " Verified members won't see that channel any more."
+
+    async def refresh_message(self, guild):
+        """Update the posted message after a change. Returns what to tell the person who changed it."""
+        place = self.settings(guild).get("posted")
+        channel = guild.get_channel(int(place["channel"])) if place else None
+        if channel is None:
+            return "Saved. It isn't posted anywhere yet."
+        embed, view = message(guild, self.settings(guild))
+        try:
+            await channel.get_partial_message(int(place["message"])).edit(embed=embed, view=view)
+        except discord.NotFound:
+            return "Saved. The posted message was deleted, so it needs posting again."
+        except discord.HTTPException:
+            return f"Saved, but Actualic couldn't update the message in {channel.mention}. Try posting it again."
+        return f"Saved, and updated in {channel.mention}."
 
     @commands.Cog.listener()
     async def on_guild_remove(self, guild):

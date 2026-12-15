@@ -9,7 +9,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
-from lastfm.music_profiles import chart_tile
+from lastfm.profile_cards import chart_tile
 
 ROOT = Path(__file__).resolve().parents[1]
 MARK = ROOT / "web/brand/assets/actualic-mark-256.png"

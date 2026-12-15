@@ -1,3 +1,4 @@
+"""Finding and fixing risky server permissions."""
 import unittest
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock
@@ -274,7 +275,7 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(message.edit.await_count, 3)
 
-    def test_command_needs_administrator(self):
+    def test_permission_doctor_needs_administrator(self):
         checks = [getattr(c, "__qualname__", "") for c in pd.PermissionDoctor.permissiondoctor.checks]
         self.assertTrue(any("has_guild_permissions" in q for q in checks))
 

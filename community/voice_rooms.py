@@ -15,7 +15,7 @@ from discord.ext import commands
 from community.settings import require_module_access
 from core import application_emojis as icons
 from core.command_input import CategoryReference, MemberReference, TextChannelReference
-from core.command_ui import BriefUsageError, card, coded, field, safe
+from core.command_ui import BriefUsageError, card, field, safe
 from core.theme import COMMUNITY
 
 MODULE = "voicerooms"
@@ -631,7 +631,7 @@ class PanelView(discord.ui.View):
     async def press(self, interaction, action):
         member = interaction.user
         if not isinstance(member, discord.Member):
-            await interaction.response.send_message(coded("006", "Use these controls in a server."), ephemeral=True)
+            await interaction.response.send_message("Use these controls in a server.", ephemeral=True)
             return
         try:
             self.cog.authorise(member, action)

@@ -23,7 +23,7 @@ Staff commands below need Manage Server.
 - Both exemption commands use the same effective list, including legacy entries. Removing a direct exemption retires any matching legacy entry. The owner should review existing exemptions in the Protection panel because historical entries have no author recorded.
 - The server owner manages modules, event logging, anti-nuke, and protection settings. Ordinary members receive no reply when opening these settings panels. `?wl add` writes a current protection exemption and `?wl remove` clears both current and legacy exemptions.
 - Check `?protection integrations` for webhook coverage. Webhook alerts are opt-in. Automatic quarantine also requires integration containment, an active quarantine policy and enough verified actions to meet its threshold.
-- `?fmindex status` shows the older-history import, recent sync and first verified update. Playback service failures use ACT-009.
+- `?fmindex status` shows the older-history import, recent sync and first verified update. Playback failures end with `ACT-MUSIC-01`.
 - Use `?nick me New nickname` or `?nick me reset` for your own nickname. Actualic needs Manage Nicknames and a higher role. Server owners can edit their own nickname directly in Discord.
 - Use `?milestone 1000` for your 1,000th indexed scrobble, or `?artistmilestone Artist | 250` for an artist’s 250th indexed scrobble. Use the buttons to browse neighbours. These are positions in the local index. Full lifetime ordering is unverified.
 - Recovery keeps up to 100 copies per channel and 2,000 copies or 4 MiB of text per server. At capacity, newer copies replace the oldest ones, including copies with no expiry. Busy captures, edited messages and deleted messages may be excluded. Consent and author-only retrieval still apply.
@@ -255,21 +255,18 @@ See [Privacy & support](https://actualic.net/privacy) for data controls and repo
 - `/applications apply` opens a private form. `/applications status` checks the latest result. Administrators can use `/applications inbox` and `/applications review` to review applications privately, accept or deny them, and store a reviewer note. Answers expire within 30 days and are removed on profile deletion. Review decisions are human-only.
 - `?protection watch server_changes on` opts in to private alerts for material guild settings changes and repeated voice moves or disconnects. The alert identifies the actor using Discord audit evidence. No voice transport or network traffic is monitored.
 - `?scam feed` explains the host opt-in, per-server scanning state, and feed freshness.
-## Error codes
+## Error replies
 
-Use the code and the message together when reporting a problem. Leave out private arguments or personal data.
+If a command is typed wrongly, or a permission is missing, the reply says what happened, what to do and shows an example. There's no code to look up.
 
-| Code | Meaning |
+If something breaks, the reply ends with a reference, such as `ACT-MUSIC-02`, and a longer number. Include both when you report it. Leave out personal data.
+
+| Ending | Meaning |
 | --- | --- |
-| ACT-001 | Unknown command with a close match. Try a suggestion or open help. |
-| ACT-002 | Your Discord permissions are missing. The response names what you need. |
-| ACT-003 | Actualic is missing Discord permissions. Check the bot role and channel overrides. |
-| ACT-004 | The server, command, or control restricts access. Check owner, staff, or channel rules. |
-| ACT-005 | Slow down or wait for an action already in progress. |
-| ACT-006 | An argument, target, or setting needs attention. |
-| ACT-007 | A panel expired, the selection changed, or an interaction could not finish. Open it again. |
-| ACT-008 | Discord rejected the request or the target disappeared. Check the result before retrying. |
-| ACT-009 | Actualic could not complete the action. Check the result and include the code if it keeps happening. |
+| -01 | Something Actualic relies on, such as Last.fm or music playback, didn't answer. |
+| -02 | Discord didn't finish the request. |
+| -03 | Actualic couldn't finish the command. |
+| -04 | Actualic couldn't save the change. |
 
 ## Protection, roles and Fortnite
 
@@ -285,7 +282,7 @@ Use the code and the message together when reporting a problem. Leave out privat
 - `?discover [week|month|year|all]` (also `?fmdiscover`) suggests artists you haven't played yet, based on Last.fm's similar artists for your top artists.
 - `?milestonealerts on` opts you in to announcements such as 1,000 plays of an artist or 10,000 scrobbles in that server. Someone with Manage Server picks the channel with `?milestonealerts channel #channel`. Milestones passed before you opt in aren't announced.
 - `?emoji add name link`, `?emoji copy :emoji: :emoji:`, `?emoji bulk link link …` (up to 20), `?emoji rename` and `?emoji remove` need Manage Expressions. Links can be Discord images or emoji.gg images: on emoji.gg, right-click the emoji image and copy its link.
-- Website verification (development only for now): after `?verification setup`, the server owner runs `?verification method web`, then `?verification panel #gate` to post a **Verify** button. Members get a private link to verify.actualic.net that works once for 10 minutes. They pass a Cloudflare Turnstile check and sign in with Discord (Actualic only sees who they are). Accounts that match the server's review rules wait for a moderator instead of getting the role. Choose them with `?verification review young spammer rejoin default_avatar raid`, or `none`. Moderators approve or deny from the card in the staff channel or the dashboard's **Verification reviews** tab. Actualic doesn't store IP addresses or track devices. `?verification method command` switches back.
+- Members verify at verify.actualic.net (development only for now). Set it up with `?verification`: press **Set up verification**, then **Enable**, then **Verify message** to change the wording, colour, picture and button and post it. `?verification embed` opens the same editor with a preview, and `?verification panel #verify` posts the message straight away. Servers that already had verification keep their role, channels and minimum age. Members press the button, or use `?verify`, for a private link that works once for 10 minutes. They pass a Cloudflare Turnstile check and sign in with Discord (Actualic only sees who they are). Accounts that match the server's review rules wait for a moderator instead of getting the role. Choose them with `?verification review young spammer rejoin default_avatar raid`, or `none`. Moderators approve or deny from the card in the staff channel or the dashboard's **Verification reviews** tab. Actualic doesn't store IP addresses or track devices. `?verification method command` goes back to checking account age only.
 - Verification can give more roles than the verified role, such as Member: `?verification extra @Member` (up to five, nothing powerful or staff). `?verification lobby #verify` hides the verify channel from people once they're verified. Posting the website panel does this for the server owner automatically. Both are owner-only.
 - `?autorole add @role` gives a role to people when they join (Manage Server and Manage Roles, up to five roles). Roles with powerful permissions are refused. Members waiting on Discord's membership screening get the role once they've agreed to the rules, bots are skipped, and nothing is given while panic mode is on.
 

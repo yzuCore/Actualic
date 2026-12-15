@@ -256,7 +256,7 @@ class OutputCheckTests(unittest.TestCase):
                 (dist / name).write_text(text, encoding="utf-8")
             return builder.check_output(dist)
 
-    def test_clean_page_passes(self):
+    def test_page_with_working_links_passes_the_output_check(self):
         self.assertEqual(
             self.check('<a href="/">Home</a><a href="/faq#x">FAQ</a>', {"faq.html": '<p id="x"></p>'}),
             ["faq.html", "index.html"],
@@ -399,9 +399,9 @@ class LegalPagesTests(unittest.TestCase):
                 "database/cases.py", "CASE_HISTORY_RETENTION_DAYS = 365"),
             "from 7 to 365 days (90 days by default)": ("security/ops_policy.py", "integer(patch, 7, 365)"),
             "Daily activity counts Up to 90 days": ("community/retention.py", "now // 86400 - 89"),
-            "Server insights 31 days": ("community/levels.py", "// 3600 - 744"),
+            "Server insights 31 days": ("community/activity_insights.py", "// 3600 - 744"),
             "From 1 to 60 minutes": ("community/privacy.py", "60 <= seconds <= 3600"),
-            "up to 365 days, or with no time limit": ("security/message_recovery.py", "maximum=365"),
+            "up to 365 days, or with no time limit": ("security/recovery_store.py", "maximum=365"),
             "Automatic backups are kept for 7 days": ("database/database_backups.py", "group[:-7]"),
             "a sign-in session cookie that lasts an hour": ("dashboard/auth.py", 'cookie(response, "actualic", sid, 3600)'),
             'the basic "identify" permission': ("dashboard/auth.py", 'scope="identify"'),
@@ -416,9 +416,9 @@ class LegalPagesTests(unittest.TestCase):
         # Snipe: a server with no saved choice counts as disabled.
         self.assertIn("snipe_disabled.get(\n        str(guild_id), True\n    )", source("bot.py"))
         # Insights only count when the owner has set them to exactly True.
-        self.assertIn('.get("insights") is True', source("community/levels.py"))
+        self.assertIn('.get("insights") is True', source("community/activity_insights.py"))
         # Automatic message copies need the member's own consent record.
-        self.assertRegex(source("security/message_recovery.py"), r"automatic\s+and not db\.execute\(\s+\"SELECT 1 FROM recovery_message_consent")
+        self.assertRegex(source("security/recovery_store.py"), r"automatic\s+and not db\.execute\(\s+\"SELECT 1 FROM recovery_message_consent")
         # The dashboard drops Discord's access token after reading the user ID.
         auth = source("dashboard/auth.py")
         self.assertNotRegex(auth, r"sessions\[sid\] = \([^)]*access")
@@ -464,6 +464,30 @@ class ChangelogTests(unittest.TestCase):
                 builder.release_date(release["version"])
         key = [tuple(int(part) for part in version.split(".")) for version in versions]
         self.assertEqual(key, sorted(key, reverse=True))
+
+
+def public_commands():
+    def walk(entries):
+        for entry in entries:
+            yield entry
+            yield from walk(entry.get("subcommands", ()))
+
+    return walk(json.loads((ROOT / "web/site/data/commands.json").read_text(encoding="utf-8"))["commands"])
+
+
+class CommandExampleTests(unittest.TestCase):
+    def test_every_command_with_options_has_a_working_example(self):
+        for entry in public_commands():
+            with self.subTest(command=entry["name"]):
+                if re.search(r"[<\[]", entry["usage"]):
+                    self.assertTrue(entry["example"], "Add one to core/command_examples.py.")
+                if entry["example"]:
+                    words = entry["example"].removeprefix("?").split()
+                    names = [entry["name"], *entry["aliases"]]
+                    parent, _, _ = entry["name"].rpartition(" ")
+                    typed = " ".join(words[:len(entry["name"].split())])
+                    self.assertTrue(typed in names or parent == "" and entry.get("subcommands") or typed.split()[-1] == entry["name"].split()[-1],
+                                    f"{entry['example']} runs a different command.")
 
 
 if __name__ == "__main__":

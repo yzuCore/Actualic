@@ -4,7 +4,7 @@ import time
 
 from rich.text import Text
 from textual.binding import Binding
-from textual.containers import Horizontal, Vertical
+from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widget import Widget
 from textual.widgets import Input, Label, OptionList, Static
@@ -210,7 +210,7 @@ class HelpScreen(ModalScreen):
         rows = list(room.HINTS)
         if room.accepts:
             rows.append(("o", f"Open {room.accepts}"))
-        rows += [("0-7", "Go to a room (0 is the start screen)"), ("tab", "Move between controls"),
+        rows += [("0-8", "Go to a room (0 is the start screen)"), ("tab", "Move between controls"),
                  ("esc", "Back to the room list"), ("s", "Settings: your Last.fm name, the bot's database"),
                  ("?", "Show or hide this help"), ("q", "Quit")]
         for key, label in rows:
@@ -256,6 +256,28 @@ class PathScreen(AskScreen):
 
     def __init__(self, title, note, placeholder="path/to/file.json"):
         super().__init__(title, note, placeholder)
+
+
+class SourceScreen(ModalScreen):
+    """Read one file. Nothing in it can be edited or run."""
+
+    DEFAULT_CSS = f"""
+    SourceScreen {{ align: center middle; background: {BG} 70%; }}
+    #source {{ width: 92%; height: 90%; border: round $primary; background: {BG}; padding: 0 1;
+               border-title-color: $primary; border-title-style: bold; border-subtitle-color: {DIM};
+               scrollbar-size-vertical: 1; }}
+    """
+    BINDINGS = [Binding("escape,q", "app.pop_screen", "Close")]
+
+    def __init__(self, title, content):
+        super().__init__()
+        self.title_text, self.content = title, content
+
+    def compose(self):
+        with VerticalScroll(id="source") as box:
+            box.border_title = self.title_text
+            box.border_subtitle = "esc to close"
+            yield Static(self.content)
 
 
 class ChoiceScreen(ModalScreen):

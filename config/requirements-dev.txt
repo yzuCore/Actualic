@@ -1,2 +1,4 @@
-# Development-only formatter; not needed to run the bot.
+# Development-only tools; not needed to run the bot. GitHub's checks use the same versions.
 black==26.10.1
+coverage==7.18.0
+ruff==0.14.10

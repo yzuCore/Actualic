@@ -49,7 +49,7 @@ class RequestTests(unittest.TestCase):
         self.heartbeat(maintenance=False, maintenance_reason="update")
         self.assertEqual(switch.heartbeat_state(self.runtime), (False, None))
 
-    def test_descriptions(self):
+    def test_maintenance_state_is_described_in_plain_words(self):
         self.assertEqual(switch.describe((True, "work")), "Maintenance is on (code is being changed).")
         self.assertEqual(switch.describe((True, None)), "Maintenance is on (turned on by the owner).")
         self.assertEqual(switch.describe((False, None)), "Maintenance is off.")
@@ -156,7 +156,7 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
 
 
 class CommandLineTests(unittest.TestCase):
-    def test_production_needs_yes(self):
+    def test_production_maintenance_needs_the_yes_flag(self):
         from management import cli
 
         out = io.StringIO()

@@ -1,3 +1,4 @@
+"""The honeypot channel that catches spam accounts."""
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,7 +9,8 @@ import discord
 
 import bot as actualic
 from security.honeypot_features import Honeypot, WARNING
-from tests.test_actualic import context
+from tests.fixtures import context
+from tests.support import off_loop_database
 
 
 class HoneypotTests(unittest.IsolatedAsyncioTestCase):
@@ -74,7 +76,7 @@ class HoneypotTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.trap.settings.data)
         self.guild.create_text_channel.assert_not_awaited()
 
-    async def test_softban_and_unban(self):
+    async def test_honeypot_softban_bans_then_unbans(self):
         await self.trap.configure(self.ctx, "setup")
         self.assertTrue(await self.trap.handle(self.msg))
         self.guild.ban.assert_awaited_once_with(
@@ -83,6 +85,29 @@ class HoneypotTests(unittest.IsolatedAsyncioTestCase):
             delete_message_seconds=300,
         )
         self.guild.unban.assert_awaited_once()
+        self.assertFalse(self.trap.pending.data)
+
+    async def test_honeypot_never_uses_the_database_on_the_event_loop(self):
+        with off_loop_database():
+            await self.trap.configure(self.ctx, "setup")
+            await self.trap.handle(self.msg)
+            await self.trap.configure(self.ctx, "action", "kick")
+            await self.trap.configure(self.ctx, "off")
+        self.guild.ban.assert_awaited_once()
+        self.assertFalse(self.trap.settings.data[str(self.guild.id)]["armed"])
+
+    async def test_turning_the_honeypot_off_while_a_record_saves_stops_the_ban(self):
+        await self.trap.configure(self.ctx, "setup")
+        save = self.trap.pending.put
+
+        def save_then_disarm(key, record):
+            save(key, record)
+            config = self.trap.settings.data[str(self.guild.id)]
+            self.trap.settings.put(self.guild.id, {**config, "armed": False})
+
+        self.trap.pending.put = save_then_disarm
+        await self.trap.handle(self.msg)
+        self.guild.ban.assert_not_awaited()
         self.assertFalse(self.trap.pending.data)
 
     async def test_exempt_member_missing_warning_and_other_channel(self):
@@ -126,7 +151,7 @@ class HoneypotTests(unittest.IsolatedAsyncioTestCase):
             await actualic.ban.callback(self.ctx, str(self.member.id))
         self.guild.fetch_member.assert_awaited_once_with(self.member.id)
         self.guild.ban.assert_not_awaited()
-        self.assertIn("hierarchy", self.ctx.send.await_args.args[0])
+        self.assertIn("too high", self.ctx.send.await_args.args[0])
 
     async def test_snipe_requires_history_for_both_spellings(self):
         for name in ("snipe", "s"):

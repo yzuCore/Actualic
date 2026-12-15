@@ -276,7 +276,7 @@ class Personas(commands.Cog, name="Personas"):
 
     async def album_profile(self, guild):
         from community.persona_art import render_album
-        from lastfm.music_profiles import art_urls, optional_data
+        from lastfm.profile_cards import art_urls, optional_data
 
         found = await self.top_album(guild)
         if found is None:
@@ -333,7 +333,7 @@ class Personas(commands.Cog, name="Personas"):
 
             def unchanged(guild=guild, before=dict(state)):
                 if self.current(guild.id) != before:  # The owner changed something while this waited.
-                    raise UsageError("Persona settings changed.")
+                    raise UsageError("The persona changed while this was open. Run `?persona` again.")
 
             try:
                 _, extra = await self.change(guild, target, state, unchanged)

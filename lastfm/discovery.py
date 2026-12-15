@@ -7,7 +7,7 @@ import discord
 
 from core.command_ui import card, safe
 from lastfm.lastfm_client import LastFmError
-from lastfm.music_profiles import optional_data
+from lastfm.profile_cards import optional_data
 
 SEEDS = 6  # Top artists used as starting points; each costs one artist.getSimilar request.
 SIMILAR = 30

@@ -1,3 +1,4 @@
+"""Exact copies of tests in test_badges, test_command_ui, test_levels, test_polls and test_server_logs."""
 import tempfile
 import unittest
 from pathlib import Path
@@ -74,7 +75,7 @@ class UpdateTests(unittest.IsolatedAsyncioTestCase):
 
     def test_monthly_summary_ignores_other_guilds(self):
         from datetime import datetime, timezone
-        from community.levels import monthly_activity
+        from community.activity_insights import monthly_activity
         from database.storage import _connection
         now = datetime(2026, 12, 3, tzinfo=timezone.utc)
         day = int(now.timestamp()) // 86400

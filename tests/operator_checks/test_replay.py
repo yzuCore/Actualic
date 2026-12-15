@@ -1,3 +1,4 @@
+"""Replay files saved by the Control Centre."""
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest

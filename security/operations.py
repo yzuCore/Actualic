@@ -62,12 +62,12 @@ class Operations:
     @staticmethod
     def private(guild, channel):
         if not isinstance(channel, discord.TextChannel) or channel.guild.id != guild.id:
-            raise UsageError("Choose a local text channel.")
+            raise UsageError("Choose a text channel in this server.")
         everyone = channel.permissions_for(guild.default_role)
         bot = channel.permissions_for(guild.me)
         if everyone.view_channel or not (bot.view_channel and bot.send_messages):
             raise UsageError(
-                "Choose a staff-restricted channel that Actualic can view and write to."
+                "Choose a channel that only staff can see, and where Actualic can read and send messages."
             )
         for target, overwrite in channel.overwrites.items():
             if overwrite.view_channel is True and target.id != guild.me.id:
@@ -77,19 +77,19 @@ class Operations:
                         or target.permissions.view_audit_log
                     ):
                         raise UsageError(
-                            "Remove non-staff channel access before using this destination."
+                            "A role that isn't staff can see that channel. Remove its access first."
                         )
                 elif not isinstance(target, discord.Member) or not (
                     target.guild_permissions.administrator
                     or target.guild_permissions.view_audit_log
                 ):
                     raise UsageError(
-                        "Remove non-staff member access before using this destination."
+                        "Someone who isn't staff can see that channel. Remove their access first."
                     )
         # Guild role View Channel alone cannot bypass the explicit everyone deny.
         if channel.overwrites_for(guild.default_role).view_channel is not False:
             raise UsageError(
-                "Explicitly deny View Channel to @everyone in the staff destination."
+                "In that channel's permissions, turn **View Channel** off for @everyone first."
             )
         return channel
 
@@ -103,7 +103,7 @@ class Operations:
             or (actor.id != guild.owner_id and role >= actor.top_role)
         ):
             raise UsageError(
-                "Choose a local assignable role below Actualic and your highest role."
+                "Choose a role that's below both your highest role and Actualic's."
             )
         cfg = self.bot.community.config(guild.id)
         exposed = {int(r) for r in cfg.get("rewards", {}).values()}
@@ -111,7 +111,7 @@ class Operations:
             exposed.update(panel.get("roles", []))
         if role.id in exposed:
             raise UsageError(
-                "Remove this role from level rewards and self-service panels first."
+                "Members can get that role by levelling up or from a role panel. Remove it from there first."
             )
         if verification:
             protection = self.bot.protection
@@ -130,7 +130,7 @@ class Operations:
                 in self.config(guild).get("delegation", {}).get("grants", {})
             ):
                 raise UsageError(
-                    "Verification requires a dedicated role with zero server permissions and no staff access."
+                    "Choose a role that gives no permissions and isn't used for staff."
                 )
             gates = set(
                 gates
@@ -138,7 +138,7 @@ class Operations:
                 else self.config(guild).get("verification", {}).get("gates", [])
             )
             if not gates:
-                raise UsageError("Select at least one verification gate channel.")
+                raise UsageError("Choose at least one channel that opens once someone is verified.")
             channels = {str(channel.id): channel for channel in guild.channels}
             for gate in gates:
                 channel = channels.get(gate)
@@ -148,7 +148,7 @@ class Operations:
                     or not channel.permissions_for(role).view_channel
                 ):
                     raise UsageError(
-                        "Every verification gate must exist and give the verification role effective View Channel access."
+                        "The verified role can't see one of the channels you chose, or the channel was deleted. Give the role **View Channel** there first."
                     )
             resources = protection.quarantine.state.data.get(str(guild.id), {})
             protected = set(resources.get("category_ids", [])) | set(
@@ -191,7 +191,7 @@ class Operations:
                     is not False
                 ):
                     raise UsageError(
-                        "Verification access must be limited to explicitly selected text channels with an @everyone deny and no other View Channel grants."
+                        "The verified role can only open the text channels you choose for it. Turn **View Channel** off for @everyone in those channels, don't let other roles or members into them, and remove any other permission the role has in channels."
                     )
         return role
 
@@ -279,7 +279,7 @@ class Operations:
                 raise UsageError("Only the server owner or an administrator can change automatic punishments.")
             if section in ("scam", "appeals") and policy.get("enabled") and not channel:
                 raise UsageError(
-                    "Set a private staff destination before enabling this module."
+                    "Choose a private staff channel for this first."
                 )
             if section == "verification":
                 if patch.get("method") == "web":
@@ -293,12 +293,12 @@ class Operations:
                         for key in ("role", "gates", "extra", "lobby")
                     ):
                         raise UsageError(
-                            "Only the server owner can designate the verification role."
+                            "Only the server owner can choose the verified role."
                         )
                 role = policy.get("role")
                 if policy.get("enabled") and not role:
                     raise UsageError(
-                        "Set a dedicated verification role before enabling this module."
+                        "Choose the verified role first, with `?verification setup`."
                     )
                 if role:
                     self.role(
@@ -315,7 +315,7 @@ class Operations:
                         raise UsageError(problem)
                 if patch.get("lobby") and (patch["lobby"] != before.get("lobby") or "role" in patch or "gates" in patch):
                     if not role:
-                        raise UsageError("Set the verification role before choosing a verify channel.")
+                        raise UsageError("Choose the verified role first, with `?verification setup`.")
                     problem = self.lobby_problem(guild, guild.get_channel(int(patch["lobby"])),
                                                  set(policy.get("gates", [])))
                     if problem:
@@ -325,7 +325,7 @@ class Operations:
                     self.role(guild, actor, int(role))
                     if role == current.get("verification", {}).get("role"):
                         raise UsageError(
-                            "The verification role cannot receive a staff grant."
+                            "The verified role can't be given staff access."
                         )
             if section == "automation":
                 existing_names = {
@@ -340,7 +340,7 @@ class Operations:
                         and self.bot.get_command(rule["match"])
                     ):
                         raise UsageError(
-                            "A custom command cannot replace a registered command."
+                            "Actualic already has a command with that name. Choose another name."
                         )
                     if rule["action"] == "send":
                         destination = guild.get_channel(int(rule["channel"]))
@@ -350,7 +350,7 @@ class Operations:
                             or not destination.permissions_for(actor).send_messages
                         ):
                             raise UsageError(
-                                "You need View Channel and Send Messages in the automation destination."
+                                "You need to be able to read and send messages in that channel yourself."
                             )
                     if rule["action"] == "alert":
                         destination = self.private(
@@ -358,7 +358,7 @@ class Operations:
                         )
                         if not destination.permissions_for(actor).view_channel:
                             raise UsageError(
-                                "You need access to the private alert destination."
+                                "You can't see the private alert channel, so you can't change this."
                             )
 
         # Discord objects are validated on the event loop. The commit guard only
@@ -497,7 +497,7 @@ class Operations:
         if action not in ("note", "infraction"):
             raise UsageError("Choose note or infraction.")
         if not self.enabled(guild, "staff"):
-            raise UsageError("Staff records are disabled.")
+            raise UsageError("Staff records are turned off in this server. Turn them on from `?staff`.")
         self.check_target(guild, actor, target)
         details = {"text": message(text)}
         if outcome is not None:
@@ -540,10 +540,10 @@ class Operations:
     async def submit_appeal(self, guild, user, text):
         config = self.config(guild).get("appeals", {})
         if not config.get("enabled"):
-            raise UsageError("Appeals are unavailable for that server.")
+            raise UsageError("That server isn't taking appeals through Actualic.")
         self.private(guild, guild.get_channel(int(config["channel"])))
         if not guild.me.guild_permissions.ban_members:
-            raise UsageError("Actualic cannot verify bans in that server.")
+            raise UsageError("Actualic can't check who is banned in that server, so it can't take your appeal.")
         try:
             await guild.fetch_ban(user)
         except discord.NotFound:
@@ -605,7 +605,7 @@ class Operations:
             not self.enabled(guild, "appeals")
             or not actor.guild_permissions.ban_members
         ):
-            raise UsageError("Appeal review requires enabled appeals and Ban Members.")
+            raise UsageError("You need Ban Members to review appeals, and appeals have to be turned on.")
         if decision not in ("approve", "deny"):
             raise UsageError("Use approve or deny.")
         reason = message(reason)

@@ -1,3 +1,4 @@
+"""Database backups, join alerts and the security panel."""
 from contextlib import closing
 from datetime import date, timedelta
 from pathlib import Path
@@ -13,7 +14,8 @@ from bot import bot
 
 from core.command_ui import UsageError
 from database.database_backups import backup
-from security.security_features import EnableQuarantineView, Protection
+from security.security_features import Protection
+from security.quarantine_records import EnableQuarantineView
 from security.security_tools import (
     SecurityPanel,
     ThresholdModal,
@@ -225,7 +227,7 @@ class PanelTests(IsolatedAsyncioTestCase):
         await modal.on_submit(self.click)
         self.assertEqual(self.service.config(self.guild.id)["threshold"], 3)
         modal.count._value = "4"
-        self.service.set_threshold(self.guild.id, 5, 15)
+        await self.service.set_threshold(self.guild.id, 5, 15)
         await modal.on_submit(self.click)
         self.assertEqual(self.service.config(self.guild.id)["threshold"], 5)
         modal = ThresholdModal(self.panel)

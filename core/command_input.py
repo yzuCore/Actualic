@@ -14,14 +14,13 @@ from core.diagnostic_events import incident_message
 from core.command_ui import (
     BriefUsageError,
     UsageError,
-    command_usage,
-    coded,
     public_command,
-    usage_text,
 )
+from core.clear_errors import OPTION_NAMES, missing_option, problem_embed
 
 
 UNKNOWN_USER_ID = "I couldn’t find a Discord account with that ID. Copy the user’s ID again or use a mention."
+NO_ACCESS = "You don’t have access to this command here. If you think you should, ask this server’s staff."
 
 
 class AmbiguousTarget(commands.BadArgument):
@@ -116,7 +115,7 @@ class MemberReference(commands.MemberConverter):
             return await super().convert(ctx, argument)
         if not ctx.guild or not ctx.guild.chunked:
             raise UsageError(
-                "Use a member mention or ID while the member list is unavailable."
+                "Actualic is still loading this server's members, so names don't work yet. @mention them or use their ID."
             )
         member = unique_named(
             argument,
@@ -137,7 +136,7 @@ class MemberIDReference(commands.Converter):
         if match:
             value = int(match[1] or match[2])
             if not 0 < value < 2**64:
-                raise UsageError("Choose a valid Discord user ID.")
+                raise UsageError("That isn't a Discord user ID. @mention the member, or right-click them and choose Copy User ID.")
             return value
         return (await MemberReference().convert(ctx, argument)).id
 
@@ -177,7 +176,7 @@ class MemberOrRoleReference(commands.Converter):
         if len(matches) > 1:
             raise AmbiguousTarget(matches)
         if not matches:
-            raise UsageError("Choose a member or role by mention, exact name or ID.")
+            raise UsageError("I couldn't find that member or role. @mention it, or put its exact name in quotes.")
         return matches[0]
 
 
@@ -283,40 +282,53 @@ def permission_error_embed(permissions, *, bot_missing=False):
     missing = ", ".join(labels.get(name, name.replace("_", " ").title()) for name in permissions)
     if bot_missing:
         title = "Actualic needs permission"
-        message = f"**{missing}**\n-# Ask staff to check Actualic’s role and channel permissions."
+        message = (f"Actualic can’t do that here without **{missing}**.\n"
+                   "-# Ask staff to check Actualic’s role, and its permissions in this channel.")
     else:
         title = "Permission needed"
         message = f"You need **{missing}** to run this here."
-    embed = discord.Embed(
+    return discord.Embed(
         title=application_emojis.prefix("reply_error", title, limit=256),
         description=message, colour=theme.ERROR,
     )
-    embed.set_footer(text="ACT-003" if bot_missing else "ACT-002")
-    return embed
+
+
+def fault_embed(command, error, stage, **options):
+    """Something broke, so this one keeps a reference that support can look up."""
+    return discord.Embed(
+        title=application_emojis.prefix("reply_error", "Something went wrong", limit=256),
+        description=incident_message(command, error, stage, **options), colour=theme.ERROR,
+    )
 
 
 async def send_slash_error(interaction, error):
     error = getattr(error, "original", error)
-    payload = {}
+    command = getattr(interaction, "command", None)
     if isinstance(error, (app_commands.MissingPermissions, app_commands.BotMissingPermissions)):
-        payload["embed"] = permission_error_embed(
+        embed = permission_error_embed(
             error.missing_permissions, bot_missing=isinstance(error, app_commands.BotMissingPermissions)
         )
     elif isinstance(error, app_commands.CommandOnCooldown):
-        payload["content"] = coded("005", f"Try again in {max(1, math.ceil(error.retry_after))}s.")
+        embed = problem_embed("Slow down a moment", f"Try again in {seconds_text(error.retry_after)}.")
+    elif isinstance(error, app_commands.NoPrivateMessage):
+        embed = problem_embed("Use this in a server", "This command doesn’t work in DMs. Run it in a server channel.")
     elif isinstance(error, app_commands.CheckFailure):
-        payload["content"] = coded("004", "You don’t have access to this command here.")
-    elif isinstance(error, (app_commands.TransformerError, UsageError)):
-        payload["content"] = coded("006", str(error) if isinstance(error, UsageError) else "Check the selected options.")
+        embed = problem_embed("You can’t use this here", NO_ACCESS)
+    elif isinstance(error, UsageError):
+        embed = problem_embed("That didn’t work", str(error), example=False)
+    elif isinstance(error, app_commands.TransformerError):
+        embed = problem_embed(
+            "Check the options", "One of the options isn’t something Discord recognises. Pick it from the list as you type.",
+            example=False,
+        )
     elif isinstance(error, discord.NotFound) and error.code == 10013:
-        payload["content"] = coded("006", UNKNOWN_USER_ID)
+        embed = problem_embed("I couldn’t find them", UNKNOWN_USER_ID, example=False)
     elif isinstance(error, discord.HTTPException):
-        payload["content"] = incident_message(getattr(interaction, "command", None), error, "discord", surface="slash")
+        embed = fault_embed(command, error, "discord", surface="slash")
     else:
-        stage = "service" if isinstance(error, ServiceError) else "execute"
-        payload["content"] = incident_message(getattr(interaction, "command", None), error, stage, surface="slash")
+        embed = fault_embed(command, error, "service" if isinstance(error, ServiceError) else "execute", surface="slash")
     destination = interaction.followup.send if interaction.response.is_done() else interaction.response.send_message
-    await destination(**payload, ephemeral=True)
+    await destination(embed=embed, ephemeral=True)
 
 
 OWNER_SETTINGS = {
@@ -355,92 +367,87 @@ class ServiceError(commands.CommandError):
     pass
 
 
+def seconds_text(seconds):
+    seconds = max(1, math.ceil(seconds))
+    return f"{seconds} second" + ("" if seconds == 1 else "s")
+
+
+def typing_problem(ctx, error):
+    """A title and an explanation for a command that was typed wrongly."""
+    if isinstance(error, commands.MissingRequiredArgument):
+        return "Something’s missing", missing_option(ctx.command, error.param.name)
+    if isinstance(error, commands.MemberNotFound):
+        return "I couldn’t find them", "I couldn’t find that member here. @mention them, or use their ID."
+    if isinstance(error, commands.RoleNotFound):
+        return "I couldn’t find that role", "I couldn’t find that role. @mention it, or put its exact name in quotes."
+    if isinstance(error, commands.ChannelNotFound):
+        wants_category = getattr(ctx.command, "name", "") == "ticketpanel"
+        return "I couldn’t find that channel", (
+            "I couldn’t find that category. Put its exact name in quotes, or use its ID." if wants_category
+            else "I couldn’t find that channel. Type # and pick it from the list, or use its ID.")
+    if isinstance(error, commands.ArgumentParsingError):
+        return "Check the quotation marks", 'Put a name with spaces in "double quotes", with one at each end.'
+    if isinstance(error, commands.TooManyArguments):
+        return "That’s a bit too much", "There was more after the command than it can use."
+    option = getattr(ctx, "current_parameter", None)
+    label = OPTION_NAMES.get(getattr(option, "name", None), str(getattr(option, "name", "")).replace("_", " "))
+    if label and getattr(option, "annotation", None) is int:
+        return "That needs a number", f"The **{label}** has to be a whole number, such as 5."
+    if isinstance(error, commands.BadBoolArgument):
+        return "Choose on or off", "That has to be `on` or `off`."
+    return "Check how that’s typed", "Part of that isn’t something this command understands. Compare it with the example."
+
+
 async def send_command_error(ctx, error):
     error = getattr(error, "original", error)
     use = getattr(ctx, "command", None)
+
+    def problem(title, message, example=False):
+        return problem_embed(title, message, command=use, prefix=getattr(ctx, "clean_prefix", "?"), example=example)
+
     if isinstance(error, AmbiguousTarget):
+        few = len(error.targets) <= 25
         await ctx.send(
-            coded("006",
-                "Several matches were found. Choose a reference below or retry with a mention or ID."
-                if len(error.targets) <= 25
-                else "Too many exact matches to show safely. Retry with a mention or ID."
-            ),
-            **(
-                {"view": TargetPicker(ctx, error.targets)}
-                if len(error.targets) <= 25
-                else {}
-            ),
+            embed=problem("Which one did you mean?", "More than one name matches. Choose one below, or @mention them."
+                          if few else "Too many names match to list here. @mention them, or use their ID."),
+            **({"view": TargetPicker(ctx, error.targets)} if few else {}),
         )
         return
-    if isinstance(error, commands.CommandOnCooldown):
-        code = "005"
-        seconds = max(1, math.ceil(error.retry_after))
-        unit = "second" if seconds == 1 else "seconds"
-        message = f"Try again in {seconds} {unit}."
-    elif isinstance(error, commands.MaxConcurrencyReached):
-        code = "005"
-        message = "This command is already running. Try again when it finishes."
-    elif isinstance(
-        error, (commands.BotMissingPermissions, commands.MissingPermissions)
-    ):
-        await ctx.send(embed=permission_error_embed(
+    if isinstance(error, (commands.BotMissingPermissions, commands.MissingPermissions)):
+        embed = permission_error_embed(
             error.missing_permissions, bot_missing=isinstance(error, commands.BotMissingPermissions)
-        ))
-        return
+        )
+    elif isinstance(error, commands.CommandOnCooldown):
+        embed = problem("Slow down a moment", f"Try again in {seconds_text(error.retry_after)}.")
+    elif isinstance(error, commands.MaxConcurrencyReached):
+        embed = problem("Still running", "This command is already running. Try again when it finishes.")
     elif isinstance(error, commands.NoPrivateMessage):
-        code = "004"
-        message = "Use this command in a server channel."
+        embed = problem("Use this in a server", "This command doesn’t work in DMs. Run it in a server channel.")
+    elif isinstance(error, commands.PrivateMessageOnly):
+        embed = problem("Use this in a DM", "This one is private. Send it to Actualic in a direct message.", True)
     elif isinstance(error, commands.NotOwner):
-        code = "004"
-        message = "Only the bot owner can use this command."
+        embed = problem("You can’t use this", "Only the person who runs Actualic can use this command.")
     elif isinstance(error, OwnerSettingsRequired):
         if not getattr(getattr(ctx.author, "guild_permissions", None), "administrator", False):
             return
-        code = "004"
-        message = str(error)
+        embed = problem("You can’t use this here", str(error))
     elif isinstance(error, ServiceError):
-        await ctx.send(incident_message(use, error, "service", detail=str(error)))
-        return
+        embed = fault_embed(use, error, "service", detail=str(error))
     elif isinstance(error, commands.CheckFailure):
-        code = "004"
-        message = "This command is restricted by the server’s access rules."
+        embed = problem("You can’t use this here", NO_ACCESS)
     elif isinstance(error, discord.Forbidden):
-        await ctx.send(incident_message(use, error, "discord", detail=
-                                       "Discord denied the request. Check Actualic’s permissions and role position."))
-        return
+        embed = fault_embed(use, error, "discord", detail=
+                            "Discord didn’t let Actualic do that. Check its permissions, and that its role is high enough.")
+    elif isinstance(error, discord.NotFound) and error.code == 10013:
+        embed = problem("I couldn’t find them", UNKNOWN_USER_ID, True)
     elif isinstance(error, discord.NotFound):
-        if error.code == 10013:
-            code, message = "006", UNKNOWN_USER_ID
-        else:
-            code = "008"
-            message = "That Discord item is no longer available. Refresh and try again."
+        embed = problem("That’s gone", "It was deleted, or Actualic can’t see it any more. Check it’s still there, then try again.")
     elif isinstance(error, discord.HTTPException):
-        await ctx.send(incident_message(use, error, "discord"))
-        return
-    elif isinstance(error, (commands.UserInputError, UsageError)):
-        code = "006"
-        if isinstance(error, UsageError):
-            detail = usage_text(ctx, str(error))
-        elif isinstance(error, commands.MissingRequiredArgument):
-            detail = f"Missing required argument: **{error.param.name}**."
-        elif isinstance(error, commands.MemberNotFound):
-            detail = "I couldn’t find that member. Try a mention, user ID or exact name in quotes."
-        elif isinstance(error, commands.RoleNotFound):
-            detail = "I couldn’t find that role. Try a role mention, ID or exact name in quotes."
-        elif isinstance(error, commands.ChannelNotFound):
-            detail = "I couldn’t find that channel. Try a mention, an exact name in quotes, or an ID. For a ticket panel, choose a category."
-        elif isinstance(error, commands.ArgumentParsingError):
-            detail = "Check your quotation marks. Put names and values containing spaces in double quotes."
-        elif isinstance(error, commands.TooManyArguments):
-            detail = "There are more arguments than this command accepts."
-        else:
-            detail = "Check the argument types and order."
-        message = (
-            f"{detail}\n\n{command_usage(ctx)}"
-            if use and not isinstance(error, BriefUsageError)
-            else detail
-        )
+        embed = fault_embed(use, error, "discord")
+    elif isinstance(error, UsageError):
+        embed = problem("That didn’t work", str(error), False if isinstance(error, BriefUsageError) else None)
+    elif isinstance(error, commands.UserInputError):
+        embed = problem(*typing_problem(ctx, error), True)
     else:
-        await ctx.send(incident_message(use, error, "execute"))
-        return
-    await ctx.send(coded(code, message))
+        embed = fault_embed(use, error, "execute")
+    await ctx.send(embed=embed)

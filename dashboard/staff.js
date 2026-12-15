@@ -266,6 +266,7 @@ async function openStaff(guild, api, note) {
         },
       );
       for (const key of data.fields[module]) {
+        if (key === "posted") continue; // Where the message is. Set by posting it in Discord.
         const value = settings[key];
         const title =
           { extra: "extra roles on verify", lobby: "verify channel (hidden once verified)" }[key] ??
@@ -273,6 +274,13 @@ async function openStaff(guild, api, note) {
         if (key === "enabled" || key === "restrict_moderation") {
           const input = field(form, title, "checkbox", value);
           readers[key] = () => input.checked;
+        } else if (key === "panel") {
+          form.append(staffElement("h3", "Verify message"),
+            staffElement("p", "Leave a box empty to keep Actualic's wording. {server} becomes your server's name."));
+          const boxes = [["title", "Title"], ["text", "Message", "textarea"], ["colour", "Colour, such as #57F287"],
+            ["image", "Picture (a link to one that's on Discord)"], ["button", "Button"]]
+            .map(([name, label, type]) => [name, field(form, label, type, value?.[name] || "")]);
+          readers[key] = () => Object.fromEntries(boxes.map(([name, input]) => [name, input.value.trim()]));
         } else if (key === "grants") {
           readers[key] = grantsBuilder(form, value || {});
         } else if (key === "rules") {
@@ -291,8 +299,8 @@ async function openStaff(guild, api, note) {
           const list =
             key === "method"
               ? [
-                  ["command", "Method: command (account age only)"],
                   ["web", "Method: website (check, Discord sign-in, reviews)"],
+                  ["command", "Method: command (account age only)"],
                 ]
               : key === "review"
               ? [
@@ -323,7 +331,7 @@ async function openStaff(guild, api, note) {
             title,
             list,
             value ?? (key === "gates" || key === "extra" ? [] : key === "review" ? ["young", "spammer", "raid"]
-              : key === "method" ? "command" : key === "mode" || key === "punish" ? "alert" : ""),
+              : key === "method" ? (data.website ? "web" : "command") : key === "mode" || key === "punish" ? "alert" : ""),
             key === "gates" || key === "review" || key === "extra",
           );
           readers[key] = () =>

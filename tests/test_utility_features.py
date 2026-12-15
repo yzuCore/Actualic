@@ -1,3 +1,4 @@
+"""Reminders, locks, polls and other utility commands."""
 import tempfile
 import unittest
 from pathlib import Path
@@ -10,7 +11,7 @@ from core.command_ui import ProfileView
 from core import theme
 from utilities.service_commands import recognition_result
 from utilities.utility_features import ChannelRenamePreview, FeatureState, PollView, without_channel_emojis
-from tests.test_actualic import context
+from tests.fixtures import context
 
 
 class FeatureTests(unittest.IsolatedAsyncioTestCase):
@@ -221,7 +222,7 @@ class FeatureTests(unittest.IsolatedAsyncioTestCase):
         for value in ["2026-12-25T18:00", "invalid", "1900-01-01T00:00Z"]:
             ctx = context()
             await command.callback(ctx, when=value)
-            self.assertIn("including its timezone", ctx.send.call_args.args[0])
+            self.assertIn("time zone", ctx.send.call_args.args[0])
         first, second = context(), context()
         await command.callback(first, when="2026-12-25T18:00+01:00")
         await command.callback(second, when="2026-12-25T17:00Z")
@@ -299,10 +300,10 @@ class FeatureTests(unittest.IsolatedAsyncioTestCase):
             activity=None,
         )
         for status, label in [
-            ("online", "Online"),
-            ("idle", "Idle"),
-            ("dnd", "Do not disturb"),
-            ("offline", "Offline / Invisible"),
+            ("online", "🟢 Online"),
+            ("idle", "🌙 Idle"),
+            ("dnd", "🔴 Do not disturb"),
+            ("offline", "⚫ Offline / Invisible"),
         ]:
             target.status = status
             view = ProfileView(ctx, target, presences=True)

@@ -504,7 +504,7 @@ class ChatBackup(commands.Cog):
 
     def need_cipher(self):
         if self.cipher is None:
-            raise UsageError("Chat backup isn't available on this copy of Actualic: its encryption key isn't set up.")
+            raise UsageError("Chat backup isn't set up on this copy of Actualic. The person who runs it needs to add its key.")
         return self.cipher
 
     def always_restore(self, guild_id, channel_id):
@@ -814,7 +814,7 @@ class ChatBackup(commands.Cog):
         except discord.HTTPException:
             raise UsageError("Actualic couldn't check the interrupted post. Try again when Discord is available.") from None
         if count > RECONCILE_LIMIT:
-            raise UsageError("Too many newer messages to verify the interrupted post. Restore paused to avoid reposting it twice.")
+            raise UsageError("The restore is paused. There are too many new messages to check whether the last one was posted, and posting it twice would be worse.")
         if time() - started < RECONCILE_GRACE:
             raise UsageError("Discord may still finish the interrupted post. Wait a few seconds, then retry.")
         await asyncio.to_thread(journal_post, self.root, guild.id, old_id, None)

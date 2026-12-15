@@ -19,7 +19,7 @@ def playlist_name(value):
     key = value.strip().casefold()
     if key == "favourites":
         raise UsageError(
-            "Favourites is reserved for tracks saved with the favourite command."
+            "That name is already used for your favourite tracks. Choose another one."
         )
     if not re.fullmatch(r"[a-z0-9][a-z0-9 _-]{0,29}", key):
         raise UsageError(
@@ -93,7 +93,7 @@ def edit_playlist(path, user, name, *, rename=None, position=None):
     def change(current):
         queues = (current or {}).get("queues", {})
         if name not in queues:
-            raise UsageError("Choose an existing playlist.")
+            raise UsageError("You don't have a playlist with that name. `?library` lists yours.")
         if rename is not None:
             if rename in queues:
                 raise UsageError("That playlist name is already in use.")

@@ -148,9 +148,9 @@ class MessageEffects(commands.Cog, name="Message effects"):
         image = next((item for item in message.attachments if item.content_type in {
             "image/jpeg", "image/png", "image/webp"}) , None) if message else None
         if image is None or image.size > MAX_INPUT:
-            raise BriefUsageError("Attach or reply to a PNG, JPEG or WebP image under 4 MiB.")
+            raise BriefUsageError("Attach or reply to a PNG, JPEG or WebP image under 4 MB.")
         if self.image_slots.locked():
-            raise BriefUsageError("Both image slots are busy. Try again shortly.")
+            raise BriefUsageError("Two other images are being made. Try again in a moment.")
         async with self.image_slots:
             from PIL import Image
 
@@ -159,7 +159,7 @@ class MessageEffects(commands.Cog, name="Message effects"):
                     data = await image.read()
                 output = await asyncio.to_thread(render_image, data, effect, caption)
             except (discord.HTTPException, TimeoutError, ValueError, OSError, Image.DecompressionBombError):
-                raise BriefUsageError("Couldn’t process that image. Try a smaller standard image.") from None
+                raise BriefUsageError("Actualic couldn't open that image. Try a smaller PNG or JPEG.") from None
         file = discord.File(output, filename="actualic-effect.png")
         embed = card(effect.title(), colour=theme.COMMUNITY)
         embed.set_image(url="attachment://actualic-effect.png")

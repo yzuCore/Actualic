@@ -72,7 +72,7 @@ def install_diagnostics(bot):
         if reader is None:
             AUDIT.warning("Diagnostic expression rejected")
             await ctx.send(
-                f"Expression unavailable. Use `{prefix}eval status` to see the allowed expressions."
+                f"That isn't one of the checks. Use `{prefix}eval status` to see the allowed expressions."
             )
             return
         deadline = active_until

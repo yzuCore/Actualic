@@ -903,7 +903,7 @@ def install_utility_commands(bot, root):
             moment = moment.astimezone(timezone.utc)
         except ValueError, OverflowError:
             await ctx.send(
-                "Use an ISO date/time including its timezone, such as 2026-12-25T18:00+00:00. Years must be 1970–9999."
+                "Type the date, then T, then the time and time zone, such as 2026-12-25T18:00+00:00 for 6 pm UK time in winter."
             )
             return
         absolute, relative = (discord.utils.format_dt(moment, style) for style in "FR")

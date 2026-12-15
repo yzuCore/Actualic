@@ -46,7 +46,7 @@ def split_entries(text):
 
 def parse_words(text, normalise):
     if len(text.encode("utf-8")) > IMPORT_LIMIT:
-        raise UsageError("Use a list smaller than 32 KiB.")
+        raise UsageError("Use a list smaller than 32 KB.")
     words = {"normal": [], "priority": []}
     duplicates = 0
     invalid = []
@@ -77,7 +77,7 @@ def apply_words(cfg, result, expected, *, replace):
     if current != expected:
         raise UsageError("The word list changed. Preview your import again.")
     if replace and result.invalid:
-        raise UsageError("Fix invalid entries before replacing the list.")
+        raise UsageError("Fix the lines marked as wrong before replacing the list.")
     combined = {
         tier: list(dict.fromkeys([] if replace else current[tier]))
         + [word for word in additions if replace or word not in current[tier]]
@@ -130,14 +130,14 @@ class ImportWords(discord.ui.Modal, title="Import restricted words"):
                     not attachment.filename.casefold().endswith(".txt")
                     or attachment.size > IMPORT_LIMIT
                 ):
-                    raise UsageError("Choose a UTF-8 .txt file of up to 32 KiB.")
+                    raise UsageError("Choose a plain text (.txt) file of up to 32 KB.")
                 data = await attachment.read()
                 if len(data) > IMPORT_LIMIT:
-                    raise UsageError("Choose a file of up to 32 KiB.")
+                    raise UsageError("Choose a file of up to 32 KB.")
                 text = data.decode("utf-8-sig")
             result = parse_words(text, normalise)
             if not any(result.words.values()):
-                raise UsageError("No valid entries. " + FORMAT)
+                raise UsageError("Nothing in that list could be used. " + FORMAT)
             expected = {
                 tier: list(
                     self.panel.service.config(guild.id).get(tier, {}).get("words", [])

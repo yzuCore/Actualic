@@ -1,3 +1,4 @@
+"""Colour themes for the Control Centre eye."""
 from dataclasses import replace
 from importlib.util import find_spec
 from pathlib import Path

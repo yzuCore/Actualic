@@ -21,7 +21,8 @@ export default {
       return new Response("Too large", {status: 413});
     }
     try {
-      return await env.DASHBOARD.fetch(new Request(`https://${url.host}${path}${url.search}`, {
+      // The private connection to the bot is HTTP only; Cloudflare's tunnel encrypts it.
+      return await env.DASHBOARD.fetch(new Request(`http://${url.host}${path}${url.search}`, {
         method: request.method, headers, body: post ? request.body : null, redirect: "manual",
       }));
     } catch {

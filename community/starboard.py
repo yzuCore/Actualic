@@ -82,7 +82,7 @@ def install(bot):
         ctx, channel: TextChannelReference, emoji: str = "⭐", count: int = 3
     ):
         if channel.guild != ctx.guild or not 1 <= count <= 100:
-            raise UsageError("Choose a local channel and 1–100 reactions.")
+            raise UsageError("Choose a channel in this server and between 1 and 100 reactions.")
         await asyncio.to_thread(
             svc.change,
             ctx.guild.id,

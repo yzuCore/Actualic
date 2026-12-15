@@ -1,3 +1,4 @@
+"""Local releases: swapping files, rolling back and recovering from a crash."""
 from pathlib import Path
 import subprocess
 import sys
@@ -18,6 +19,13 @@ class ManifestNameTests(unittest.TestCase):
         top = [name for name in manifest.read_text(encoding="utf-8-sig").split() if "/" not in name]
         refused = [name for name in top if name != "bot.py" and not re.fullmatch(r"[A-Z0-9_]+\.md", name)]
         self.assertEqual(refused, [])
+
+    def test_release_fits_the_vps_helpers_file_limit(self):
+        # The helper skips these before counting, then refuses the update past 300 files.
+        manifest = Path(__file__).resolve().parents[2] / "management/source-manifest.txt"
+        counted = [name for name in manifest.read_text(encoding="utf-8-sig").splitlines()
+                   if name and name != "audio/diagnostics.xml" and not name.startswith(("audio/src/", "config/requirements"))]
+        self.assertLessEqual(len(counted), 300)
 
     def test_every_bot_module_is_released(self):
         # A module missing here is left out of the release, and the bot fails to import it on the VPS.
@@ -220,19 +228,18 @@ with patch.object(release,'publish',publish), patch.object(release,'run_suite',r
             [call.args[0] for call in operation.call_args_list], ["stop", "start"]
         )
 
-    def test_full_release_process_exit_replays_entrypoint_and_new_file(self):
-        from management.full_release import verify_registration
-        from database.json_files import save_json as write
-        from time import time
+    NEW_MODULE = "database/new_module.py"
+
+    def prepare_full_release(self):
+        """An old production copy and a release that adds a module. Returns the staged files and the changes."""
         from hashlib import sha256
-        import json
 
         for project in (self.dev, self.prod):
             (project / "runtime").mkdir()
         save_json(self.prod / "runtime/data.json", {"fixture": {"preserve": True}})
         (self.prod / "bot.py").write_text("old", encoding="utf-8")
         (self.dev / "bot.py").write_text("new", encoding="utf-8")
-        name = "database/new_module.py"
+        name = self.NEW_MODULE
         (self.dev / "database").mkdir()
         (self.dev / name).write_text("VALUE = 3", encoding="utf-8")
         (self.dev / release.MANIFEST).write_text(f"bot.py\n{name}\n", encoding="utf-8")
@@ -253,6 +260,12 @@ with patch.object(release,'publish',publish), patch.object(release,'run_suite',r
                 ),
                 sha256((self.dev / path).read_bytes()).hexdigest(),
             )
+        return stage, changes
+
+    def crash_during_release(self, stage, changes):
+        """Runs the release in another process that stops dead just after the new module is copied."""
+        import json
+
         child = """
 import json, os, sys
 from pathlib import Path
@@ -268,7 +281,7 @@ def publish(source, target):
 with patch.object(release,'publish',publish), patch.object(release,'operation'), patch.object(release,'run',return_value=0):
     full_release.cutover(Path(sys.argv[4]), json.loads(sys.argv[3]), preflight=lambda: False, verify=lambda: None, show=lambda _:None)
 """
-        result = subprocess.run(
+        return subprocess.run(
             [
                 sys.executable,
                 "-B",
@@ -283,24 +296,38 @@ with patch.object(release,'publish',publish), patch.object(release,'operation'),
             timeout=12,
             capture_output=True,
         )
+
+    def recover(self):
+        with patch.object(release, "operation"), patch.object(release, "wait_ready"):
+            release.recover_interrupted(Mock())
+
+    def test_full_release_that_crashes_is_rolled_back_to_the_old_files(self):
+        name = self.NEW_MODULE
+        result = self.crash_during_release(*self.prepare_full_release())
         self.assertEqual(result.returncode, 82, result.stderr.decode(errors="replace"))
         self.assertEqual((self.prod / "bot.py").read_text(), "new")
         self.assertTrue((self.prod / name).exists())
         self.assertEqual(release.load_json(release.journal_path())["kind"], "full")
         database = self.prod / "runtime/actualic.sqlite3"
         original = database.read_bytes()
-        with patch.object(release, "operation"), patch.object(release, "wait_ready"):
-            release.recover_interrupted(Mock())
+        self.recover()
         self.assertEqual((self.prod / "bot.py").read_text(), "old")
         self.assertFalse((self.prod / name).exists())
         self.assertEqual((self.prod / release.MANIFEST).read_text(), "bot.py\n")
         self.assertEqual(database.read_bytes(), original)
         self.assertFalse(release.journal_path().exists())
+
+    def test_full_release_succeeds_after_an_earlier_crash_and_keeps_the_data(self):
         from management import full_release
         from contextlib import closing
         from database.database_backups import checked
         import sqlite3
 
+        name = self.NEW_MODULE
+        stage, changes = self.prepare_full_release()
+        self.crash_during_release(stage, changes)
+        self.recover()
+        database = self.prod / "runtime/actualic.sqlite3"
         with patch.object(release, "operation"), patch.object(release, "wait_ready"), patch.object(release, "run", return_value=0):
             full_release.cutover(stage, changes, preflight=lambda: False, verify=lambda: None, show=Mock())
         self.assertEqual((self.prod / "bot.py").read_text(), "new")
@@ -308,6 +335,13 @@ with patch.object(release,'publish',publish), patch.object(release,'operation'),
         with closing(sqlite3.connect(database)) as live:
             checked(live)
             self.assertTrue(live.execute("SELECT 1 FROM state WHERE record_key='fixture'").fetchone())
+
+    def test_release_check_fails_when_a_slash_command_is_missing(self):
+        from management.full_release import verify_registration
+        from database.json_files import save_json as write
+        from time import time
+
+        (self.prod / "runtime").mkdir()
         now = time()
         write(
             self.prod / "runtime/status.json",

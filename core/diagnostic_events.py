@@ -21,12 +21,12 @@ ROOTS = {
 COMMANDS = {name: family for family, names in ROOTS.items() for name in names.split()}
 STAGES = {"service": "01", "discord": "02", "execute": "03", "persist": "04"}
 NEXT = {
-    "MUSIC": "Check that you and Actualic are in the same voice channel, then reopen playback controls.",
+    "MUSIC": "Check that you and Actualic are in the same voice channel, then run the command again.",
     "REC": "Check the recovery status before you try again.",
-    "SEC": "Review the current settings and Actualic’s permissions before retrying.",
+    "SEC": "Check the settings and Actualic’s permissions before you try again.",
     "TICKET": "Check whether a ticket opened and whether Actualic can manage the ticket category.",
-    "VOICE": "Check whether the room still exists and Actualic can manage it.",
-    "OPS": "Check the Control Centre for the incident reference below.",
+    "VOICE": "Check the room is still there, then try again.",
+    "OPS": "Look up the reference below in the Control Centre.",
 }
 
 
@@ -77,6 +77,7 @@ def describe_event(event):
 def incident_message(command, error, stage, *, surface="prefix", detail=None):
     event = record_failure(command, error, stage, surface=surface)
     family = event["code"].split("-")[1]
-    guidance = NEXT.get(family, "Check whether the action took effect before retrying.")
-    detail = detail or ("Discord couldn’t complete this request." if stage == "discord" else "Actualic couldn’t finish this command.")
-    return f"{detail}\n{guidance}\n-# `{event['code']}` · Ref `{event['reference']}`"
+    guidance = NEXT.get(family, "Check whether it worked before you try again.")
+    detail = detail or ("Discord didn’t finish that." if stage == "discord" else "Actualic couldn’t finish that.")
+    return (f"{detail}\n{guidance}\n"
+            f"-# If it keeps happening, send support this: `{event['code']}` `{event['reference']}`")

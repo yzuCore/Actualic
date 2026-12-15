@@ -7,6 +7,7 @@ import os
 import discord
 from discord.ext import commands
 
+from core.clear_errors import plain_reason
 from core import theme
 from core.application_emojis import prefix
 from core.command_input import (
@@ -15,7 +16,7 @@ from core.command_input import (
     RoleReference,
     TextChannelReference,
 )
-from core.command_ui import OwnedView, UsageError, card, field, safe
+from core.command_ui import UsageError, card, field, safe
 from security.ops_policy import (
     MODULES,
     SCOPES,
@@ -23,6 +24,7 @@ from security.ops_policy import (
     automation_rule_id,
     rule_position,
 )
+from security.staff_panel import GUIDES, StaffSetup
 
 STAFF_ACTION_STYLE = {
     "note": ("Staff note", "reply_info", theme.INFORMATION),
@@ -46,43 +48,6 @@ def staff_record_card(kind, number, subject, actor, created, *, reason=None):
     return embed
 
 
-GUIDES = {
-    "staff": (
-        "Staff",
-        "staff note @Member Follow-up needed",
-        "Private notes, infractions and team activity.",
-    ),
-    "appeals": (
-        "Appeals",
-        "appeals channel #staff-log",
-        "Review ban appeals in a private staff channel.",
-    ),
-    "scam": (
-        "Scam protection",
-        "scam channel #staff-log",
-        "Choose an alert destination before enabling. Default mode is alert only.",
-    ),
-    "verification": (
-        "Verification",
-        "verification setup 7 @Verified #members",
-        "Set a minimum account age, role and one or more member channels.",
-    ),
-    "automation": (
-        "Automation",
-        "automation template rules",
-        "Create replies and notices from rules or templates.",
-    ),
-    "delegation": (
-        "Staff permissions",
-        "staff grant @Moderators staff_read staff_write",
-        "Role grants still require the corresponding Discord permissions.",
-    ),
-    "incidents": (
-        "Incidents",
-        "staff incidents",
-        "Record protection events for private staff review.",
-    ),
-}
 PRIVATE_TITLES = {
     "staff": "Staff records",
     "note": "Staff note",
@@ -101,225 +66,6 @@ def state_value(value):
     if value not in ("on", "off"):
         raise UsageError("Choose on or off.")
     return value == "on"
-
-
-class StaffSetup(OwnedView):
-    def __init__(self, ctx, ops, selected):
-        super().__init__(ctx)
-        self.ops, self.selected = ops, selected
-        allowed = [
-            section
-            for section in MODULES
-            if ops.allowed(ctx.guild, ctx.author, section)
-        ]
-        self.module.options = [
-            discord.SelectOption(
-                label=GUIDES[key][0], value=key, default=key == selected
-            )
-            for key in allowed
-        ]
-        self.busy = False
-
-    def embed(self):
-        name, example, summary = GUIDES[self.selected]
-        cfg = self.ops.config(self.ctx.guild).get(self.selected, {})
-        active = cfg.get("enabled", False)
-        self.enable.disabled = active
-        self.disable.disabled = not active
-        if self.selected == "verification" and self.ctx.author.id == self.ctx.guild.owner_id:
-            if self.edit_verification not in self.children:
-                self.add_item(self.edit_verification)
-        else:
-            self.remove_item(self.edit_verification)
-        embed = card(name, summary, colour=theme.SECURITY)
-        field(embed, "Status", "Enabled" if active else "Disabled")
-        if cfg.get("channel"):
-            field(embed, "Staff channel", f"<#{cfg['channel']}>")
-        if self.selected == "verification" and cfg.get("role"):
-            field(embed, "Verification role", f"<@&{cfg['role']}>")
-            field(embed, "Minimum age", f"{cfg.get('min_days',0)} days")
-            field(embed, "Method", "Website (verify.actualic.net)" if cfg.get("method") == "web" else "Command")
-            if cfg.get("extra"):
-                field(embed, "Also given", " ".join(f"<@&{rid}>" for rid in cfg["extra"]))
-            if cfg.get("lobby"):
-                field(embed, "Verify channel", f"<#{cfg['lobby']}> (hidden once verified)")
-            field(
-                embed,
-                "Gate channels",
-                " ".join(f"<#{cid}>" for cid in cfg.get("gates", [])[:10]) or "None",
-                inline=False,
-            )
-        elif self.selected == "automation":
-            field(embed, "Saved rules", str(len(cfg.get("rules", []))))
-        elif self.selected == "scam":
-            field(
-                embed,
-                "Mode",
-                (
-                    "Remove matching messages"
-                    if cfg.get("mode") == "delete"
-                    else "Alert only"
-                ),
-            )
-            from security.auto_actions import LABELS
-            from core.command_input import duration_label
-
-            punish = cfg.get("punish", "alert")
-            field(
-                embed,
-                "Punishment",
-                LABELS.get(punish, punish)
-                + (f" for {duration_label(cfg.get('punish_seconds', 86400))}" if punish == "timeout" else "")
-                + f"\n-# `{self.ctx.clean_prefix}scam punish <alert|timeout|kick|ban|quarantine>`",
-            )
-        field(
-            embed,
-            "Set up in Discord",
-            f"`{self.ctx.clean_prefix}{example}`",
-            inline=False,
-        )
-        embed.set_footer(text="Staff setup · Controls expire after 3 minutes")
-        return embed
-
-    @discord.ui.button(label="Set up verification", style=discord.ButtonStyle.primary)
-    async def edit_verification(self, interaction, button):
-        if (
-            self.selected != "verification"
-            or interaction.guild is None
-            or interaction.user.id != interaction.guild.owner_id
-        ):
-            await interaction.response.send_message(
-                "Only the current server owner can set verification gates.",
-                ephemeral=True,
-            )
-            return
-        await interaction.response.send_modal(VerificationSetup(self))
-
-    async def current_member(self, interaction, section):
-        guild = interaction.guild
-        if (
-            self.is_finished()
-            or guild is None
-            or guild.id != self.ctx.guild.id
-            or self.ctx.bot.feature_state.data.get("maintenance")
-            or getattr(self.ctx.bot, "staff_ops_unavailable", False) is True
-            or getattr(self.ctx.bot, "staff_ops", None) is not self.ops
-        ):
-            raise UsageError("Setup controls are unavailable. Open a fresh panel.")
-        member = await guild.fetch_member(interaction.user.id)
-        if not self.ops.allowed(guild, member, section):
-            raise UsageError("Your current role cannot configure this module.")
-        return member
-
-    @discord.ui.select(placeholder="Choose a staff or safety module")
-    async def module(self, interaction, select):
-        section = select.values[0]
-        await interaction.response.defer()
-        try:
-            await self.current_member(interaction, section)
-        except (UsageError, discord.HTTPException, OSError) as error:
-            await interaction.followup.send(
-                (
-                    str(error)
-                    if isinstance(error, UsageError)
-                    else "Could not verify your server permissions."
-                ),
-                ephemeral=True,
-            )
-            return
-        self.selected = section
-        for option in select.options:
-            option.default = option.value == section
-        await interaction.edit_original_response(embed=self.embed(), view=self)
-
-    async def toggle(self, interaction, enabled):
-        if self.busy:
-            await interaction.response.send_message(
-                "A settings change is already in progress.", ephemeral=True
-            )
-            return
-        self.busy = True
-        section = self.selected
-        try:
-            await interaction.response.defer()
-            member = await self.current_member(interaction, section)
-            await self.ops.configure(
-                interaction.guild, member, section, {"enabled": enabled}
-            )
-            await interaction.edit_original_response(embed=self.embed(), view=self)
-        except (UsageError, discord.HTTPException, OSError) as error:
-            await interaction.followup.send(
-                (
-                    str(error)
-                    if isinstance(error, UsageError)
-                    else "Could not verify your server permissions or update this panel."
-                ),
-                ephemeral=True,
-            )
-        finally:
-            self.busy = False
-
-    @discord.ui.button(label="Enable", style=discord.ButtonStyle.success)
-    async def enable(self, interaction, button):
-        await self.toggle(interaction, True)
-
-    @discord.ui.button(label="Disable", style=discord.ButtonStyle.secondary)
-    async def disable(self, interaction, button):
-        await self.toggle(interaction, False)
-
-
-class VerificationSetup(discord.ui.Modal, title="Account-age verification"):
-    def __init__(self, panel):
-        super().__init__(timeout=120)
-        self.panel = panel
-        self.role = discord.ui.RoleSelect()
-        self.gates = discord.ui.ChannelSelect(
-            channel_types=[discord.ChannelType.text], min_values=1, max_values=10
-        )
-        self.days = discord.ui.TextInput(max_length=4, placeholder="7")
-        self.add_item(discord.ui.Label(text="Verification role", component=self.role))
-        self.add_item(
-            discord.ui.Label(
-                text="Member channels unlocked by this role", component=self.gates
-            )
-        )
-        self.add_item(
-            discord.ui.Label(text="Minimum account age in days", component=self.days)
-        )
-
-    async def on_submit(self, interaction):
-        if not await self.panel.interaction_check(interaction):
-            return
-        await interaction.response.defer(ephemeral=True, thinking=True)
-        try:
-            member = await self.panel.current_member(interaction, "verification")
-            await self.panel.ops.configure(
-                interaction.guild,
-                member,
-                "verification",
-                {
-                    "role": str(self.role.values[0].id),
-                    "gates": [str(c.id) for c in self.gates.values],
-                    "min_days": self.days.value,
-                },
-            )
-        except (UsageError, ValueError) as error:
-            await interaction.followup.send(str(error), ephemeral=True)
-            return
-        except (discord.HTTPException, OSError):
-            await interaction.followup.send(
-                "Could not confirm permissions or save these settings.", ephemeral=True
-            )
-            return
-        if not self.panel.is_finished() and self.panel.message:
-            try:
-                await self.panel.message.edit(embed=self.panel.embed(), view=self.panel)
-            except discord.HTTPException:
-                pass
-        await interaction.followup.send(
-            "Verification settings saved. Enable verification from the setup panel when ready.",
-            ephemeral=True,
-        )
 
 
 class StaffCommands(commands.Cog):
@@ -343,13 +89,13 @@ class StaffCommands(commands.Cog):
         try:
             await self.ops.configure(ctx.guild, ctx.author, section, patch, edit=edit)
         except (ValueError, TypeError) as error:
-            raise UsageError(str(error)) from None
+            raise UsageError(plain_reason(error)) from None
         name = GUIDES[section][0] if section in GUIDES else "Retention"
         await ctx.send(embed=card(name, "Settings saved.", colour=theme.SUCCESS))
 
     async def guide(self, ctx, section):
         if not self.ops.allowed(ctx.guild, ctx.author, section):
-            raise UsageError("You lack permission to configure that module.")
+            raise UsageError("Your role isn't allowed to change this. Ask an administrator.")
         view = StaffSetup(ctx, self.ops, section)
         view.message = await ctx.send(embed=view.embed(), view=view)
 
@@ -478,11 +224,11 @@ class StaffCommands(commands.Cog):
         records = [row for row in records if row["details"].get("after")]
         actor = await ctx.guild.fetch_member(ctx.author.id)
         if not actor.guild_permissions.administrator:
-            raise UsageError("You need Administrator to read configuration history.")
+            raise UsageError("You need Administrator to see past settings changes.")
         if record_id is not None and confirmation == "RESTORE":
             row = next((item for item in records if item["id"] == record_id), None)
             if not row:
-                raise UsageError("That configuration revision is unavailable.")
+                raise UsageError("There's no settings change with that number.")
             details = row["details"]
             section = details["setting"]
             before, after = details.get("before", {}), details["after"]
@@ -492,13 +238,13 @@ class StaffCommands(commands.Cog):
                 or not before.keys() <= HISTORY_FIELDS.get(section, set())
             ):
                 raise UsageError(
-                    "This revision includes values without a previous explicit setting."
+                    "That change can't be undone here, because some of those settings had never been set before. Change them by hand instead."
                 )
 
             def restore(current):
                 if any(current.get(key) != value for key, value in after.items()):
                     raise UsageError(
-                        "Those settings changed since this revision. Review the latest history."
+                        "Those settings have been changed again since then. `?staff configlog` shows the latest."
                     )
                 return before
 
@@ -506,7 +252,7 @@ class StaffCommands(commands.Cog):
             await ctx.send("Restored the reviewed settings and recorded the change.")
             return
         if confirmation:
-            raise UsageError("Use RESTORE to confirm.")
+            raise UsageError("Type RESTORE after the number to confirm.")
         if record_id is not None:
             records = [item for item in records if item["id"] == record_id]
         lines = []
@@ -532,8 +278,8 @@ class StaffCommands(commands.Cog):
                 embed=message, allowed_mentions=discord.AllowedMentions.none()
             )
         except discord.Forbidden:
-            raise UsageError("Allow DMs to see configuration history.") from None
-        await ctx.send("Sent the configuration history by DM.")
+            raise UsageError("Actualic couldn't DM you. Allow DMs from this server, then try again.") from None
+        await ctx.send("I've sent you the settings changes by DM.")
 
     @staff.command(name="retention", help="Keep new staff records for 7–365 days.")
     async def retention(self, ctx, days: int):
@@ -543,7 +289,7 @@ class StaffCommands(commands.Cog):
     async def toggle_module(self, ctx, module: str, state: str):
         module = module.casefold()
         if module not in MODULES:
-            raise UsageError("Choose a module from the staff setup panel.")
+            raise UsageError("Choose a feature from the `?staff` panel.")
         await self.configure(ctx, module, {"enabled": state_value(state)})
 
     @staff.command(
@@ -615,7 +361,7 @@ class StaffCommands(commands.Cog):
         try:
             action = choose(action)
         except commands.BadArgument as error:
-            raise UsageError(str(error)) from None
+            raise UsageError(plain_reason(error)) from None
         patch = {"punish": action}
         if action == "timeout":
             seconds = duration_seconds(duration, maximum=28 * 86400)
@@ -639,7 +385,7 @@ class StaffCommands(commands.Cog):
         from security.threat_feed import ThreatFeed
 
         if not self.ops.allowed(ctx.guild, ctx.author, "scam"):
-            raise UsageError("You lack the scam settings permission.")
+            raise UsageError("Your role isn't allowed to change scam protection. Ask an administrator.")
         config = self.ops.config(ctx.guild).get("scam", {})
         now = datetime.now(timezone.utc)
         simulation = ThreatFeed()
@@ -676,7 +422,7 @@ class StaffCommands(commands.Cog):
         try:
             hostname = domain(hostname)
         except ValueError as error:
-            raise UsageError(str(error)) from None
+            raise UsageError(plain_reason(error)) from None
 
         def update(cfg):
             trusted = set(cfg.get("trusted", []))
@@ -688,13 +434,13 @@ class StaffCommands(commands.Cog):
     async def scam_moderator(self, ctx):
         """Fetch the moderator again and recheck the scam scope before any change."""
         if not self.ops.allowed(ctx.guild, ctx.author, "scam"):
-            raise UsageError("You lack the scam settings permission.")
+            raise UsageError("Your role isn't allowed to change scam protection. Ask an administrator.")
         try:
             actor = await ctx.guild.fetch_member(ctx.author.id)
         except discord.NotFound:
-            raise UsageError("You lack the scam settings permission.") from None
+            raise UsageError("Your role isn't allowed to change scam protection. Ask an administrator.") from None
         if not self.ops.allowed(ctx.guild, actor, "scam"):
-            raise UsageError("You lack the scam settings permission.")
+            raise UsageError("Your role isn't allowed to change scam protection. Ask an administrator.")
         return actor
 
     async def scam_change(self, ctx, method, *args, with_actor=False):
@@ -704,7 +450,7 @@ class StaffCommands(commands.Cog):
         try:
             return await asyncio.to_thread(method, ctx.guild.id, *args)
         except ValueError as error:
-            raise UsageError(str(error)) from None
+            raise UsageError(plain_reason(error)) from None
 
     @scam.command(name="block", help="Moderators: flag an exact link, or a whole domain you name, for 90 days.")
     async def scam_block(self, ctx, kind: str, value: str):
@@ -752,7 +498,7 @@ class StaffCommands(commands.Cog):
         try:
             number = await asyncio.to_thread(self.impl.links.report, ctx.guild.id, link, ctx.author.id)
         except ValueError as error:
-            raise UsageError(str(error)) from None
+            raise UsageError(plain_reason(error)) from None
         await ctx.send(f"Thanks. Report #{number} is waiting for a moderator.", delete_after=15)
 
     @scam.command(name="approve", help="Moderators: approve a report. Choose url (exact link) or domain.")
@@ -764,7 +510,7 @@ class StaffCommands(commands.Cog):
         try:
             value = await asyncio.to_thread(self.impl.links.decide, ctx.guild.id, report, actor.id, True, scope)
         except ValueError as error:
-            raise UsageError(str(error)) from None
+            raise UsageError(plain_reason(error)) from None
         await ctx.send(embed=card("Scam links", f"Report #{report} approved: `{safe(value, 200)}` now alerts staff.",
                                   colour=theme.SUCCESS))
 
@@ -774,26 +520,26 @@ class StaffCommands(commands.Cog):
         try:
             await asyncio.to_thread(self.impl.links.decide, ctx.guild.id, report, actor.id, False)
         except ValueError as error:
-            raise UsageError(str(error)) from None
+            raise UsageError(plain_reason(error)) from None
         await ctx.send(embed=card("Scam links", f"Report #{report} rejected.", colour=theme.SUCCESS))
 
     @commands.group(
         case_insensitive=True,
         invoke_without_command=True,
-        help="Configure account-age verification. Members use verify.",
+        help="Set up verification for new members, on verify.actualic.net.",
     )
     async def verification(self, ctx):
         await self.guide(ctx, "verification")
 
     @verification.command(
         name="setup",
-        help="Set minimum account age, a dedicated role and at least one gate channel.",
+        help="Choose the minimum account age, the verified role and the channels it opens.",
     )
     async def verification_setup(
         self, ctx, days: int, role: RoleReference, *gates: TextChannelReference
     ):
         if not gates:
-            raise UsageError("Select at least one gate channel, such as #members.")
+            raise UsageError("Choose at least one channel that opens once someone is verified, such as #members.")
         await self.configure(
             ctx,
             "verification",
@@ -805,17 +551,17 @@ class StaffCommands(commands.Cog):
         )
 
     @verification.command(
-        name="method", help="Verify with the command (account age only) or the website (check, sign-in and reviews)."
+        name="method", help="Choose how members verify: website (the default) or command, which only checks account age."
     )
     async def verification_method(self, ctx, method: str):
         method = method.casefold()
         if method not in ("command", "web", "website"):
-            raise UsageError("Choose `command` or `web`.")
+            raise UsageError("Choose `website` or `command`.")
         await self.configure(ctx, "verification", {"method": "command" if method == "command" else "web"})
 
     @verification.command(
         name="review",
-        help="Choose what sends a website verification to staff review: young, spammer, rejoin, default_avatar, raid. Use none for no reviews.",
+        help="Choose who waits for staff to approve them: young, spammer, rejoin, default_avatar, raid. Use none for no reviews.",
     )
     async def verification_review(self, ctx, *rules: str):
         from security.web_verification import RULES
@@ -827,24 +573,28 @@ class StaffCommands(commands.Cog):
         await self.configure(ctx, "verification", {"review": chosen})
 
     @verification.command(
-        name="panel", help="Post a Verify button for website verification in the channel new members can see."
+        name="panel", help="Post the verify message and its button in a channel new members can see."
     )
     async def verification_panel(self, ctx, channel: TextChannelReference):
         cog = ctx.bot.get_cog("WebVerification")
         if cog is None:
             raise UsageError("Website verification isn't available on this copy of Actualic.")
-        await cog.post_panel(ctx.guild, ctx.author, channel)
-        cfg = self.ops.config(ctx.guild).get("verification", {})
-        note = ""
-        if not cfg.get("lobby") and ctx.author.id == ctx.guild.owner_id:
-            try:
-                await self.ops.configure(ctx.guild, ctx.author, "verification", {"lobby": channel.id})
-                note = " Verified members won't see this channel any more."
-            except UsageError as error:
-                note = f" It's still visible to verified members: {error}"
-        elif not cfg.get("lobby"):
-            note = " The server owner can hide it from verified members with `verification lobby`."
-        await ctx.send(f"Posted the Verify button in {channel.mention}.{note}")
+        note = await cog.publish(ctx.guild, ctx.author, channel)
+        await ctx.send(embed=card("Verify message posted", note, colour=theme.SUCCESS))
+
+    @verification.command(
+        name="embed", aliases=["message"],
+        help="Change the title, text, colour, picture and button of the verify message, with a preview."
+    )
+    async def verification_embed(self, ctx):
+        from security.verify_message import MessageEditor
+
+        cog = ctx.bot.get_cog("WebVerification")
+        if cog is None:
+            raise UsageError("Website verification isn't available on this copy of Actualic.")
+        cog.require_staff(ctx.guild, ctx.author)
+        editor = MessageEditor(ctx, cog)
+        editor.message = await ctx.send("This is what new members see.", embed=editor.preview(), view=editor)
 
     @verification.command(
         name="extra", help="Give up to 5 more roles when someone verifies, such as Member. Use none to clear them."
@@ -874,7 +624,7 @@ class StaffCommands(commands.Cog):
         await self.private_result(ctx, "verification")
 
     @verification.command(
-        name="channel", help="Choose a private destination for verification logs."
+        name="channel", help="Choose a private staff channel for verification logs and reviews."
     )
     async def verification_channel(self, ctx, channel: TextChannelReference):
         await self.configure(ctx, "verification", {"channel": str(channel.id)})
@@ -955,12 +705,12 @@ class StaffCommands(commands.Cog):
         if not await self.impl.automate(
             ctx.guild, ctx.author, "command", name.casefold(), ctx.channel
         ):
-            raise UsageError("That custom command is unavailable in this channel.")
+            raise UsageError("There's no custom command with that name here.")
 
     @automation.command(name="list", help="List stable rule IDs, triggers and actions.")
     async def automation_list(self, ctx):
         if not self.ops.allowed(ctx.guild, ctx.author, "automation"):
-            raise UsageError("You lack the automation permission.")
+            raise UsageError("Your role isn't allowed to change automatic replies. Ask an administrator.")
         rules = self.ops.config(ctx.guild).get("automation", {}).get("rules", [])
         lines = [
             f"**{number}.** `{automation_rule_id(rule)}` · {rule['trigger'].title()} · {safe(rule.get('match') or 'New member',100)} → {rule['action']}"

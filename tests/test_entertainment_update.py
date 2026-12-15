@@ -1,3 +1,4 @@
+"""Exact copies of tests in test_offline_games and test_fun_and_profile_commands."""
 from types import SimpleNamespace as NS
 import unittest
 from unittest.mock import AsyncMock, patch

@@ -1,3 +1,4 @@
+"""The terminal version of the offline apps."""
 import unittest
 
 from ecosystem.simulation import hierarchy

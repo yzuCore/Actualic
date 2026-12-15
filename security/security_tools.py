@@ -17,7 +17,6 @@ from core.command_ui import (
     OwnedView,
     UsageError,
     card,
-    coded,
     field,
 )
 
@@ -200,7 +199,7 @@ class ServerSetupView(OwnedView):
         ],
     )
     async def choose(self, interaction, select):
-        from security.staff_commands import StaffSetup
+        from security.staff_panel import StaffSetup
 
         guild = interaction.guild
         member = guild.get_member(interaction.user.id) if guild else None
@@ -355,7 +354,7 @@ def install_security_tools(bot):
             if not (2 <= count <= 100 and 5 <= seconds <= 300):
                 raise UsageError("Choose 2–100 accounts and a window of 5–300 seconds.")
             changes.update(raid_count=count, raid_seconds=seconds)
-        await asyncio.to_thread(service.update, ctx.guild.id, **changes)
+        await service.change(ctx.guild.id, changes)
         monitor.windows.pop(ctx.guild.id, None)
         await show_security(ctx, service)
 
@@ -555,7 +554,7 @@ class SetupView(StaffView):
         self.service.check_alert_permissions(self.ctx.guild, channel)
         me = self.ctx.guild.me
         if not me or not me.guild_permissions.view_audit_log:
-            raise UsageError("Give Actualic View Audit Log to watch for destructive changes.")
+            raise UsageError("Give Actualic **View Audit Log**, so it can see who deletes things.")
         if self.recovery and self.reviewed["recovery"] == "off" and not administrator(me):
             raise UsageError("Actualic needs Administrator for deletion recovery. Choose Alerts only to continue without it.")
         return channel
@@ -565,7 +564,7 @@ class SetupView(StaffView):
         if self.reviewed["antinuke"] == "off":
             changes["antinuke"] = "alerts"
         if self.sensitivity != "current":
-            from security.security_features import preset_changes
+            from security.protection_rules import preset_changes
 
             if self.reviewed["antinuke"] == "quarantine":
                 raise UsageError("Automatic quarantine is already enabled. Use the Anti-nuke page to review a new preset.")
@@ -672,7 +671,7 @@ class SetupView(StaffView):
             await interaction.response.send_message("Only the server owner can apply this setup.", ephemeral=True)
             return
         if self.saving:
-            await interaction.response.send_message(coded("005", "Setup is already being saved."), ephemeral=True)
+            await interaction.response.send_message("Setup is already being saved.", ephemeral=True)
             return
         self.saving = True
         try:
@@ -682,15 +681,15 @@ class SetupView(StaffView):
             member = await guild.fetch_member(interaction.user.id)
             require_server_owner(guild, member)
             if self.is_finished() or selection != (self.channel_id, self.recovery, self.role_ids, self.sensitivity):
-                raise UsageError("The preview changed. Review it before saving.")
+                raise UsageError("The settings changed while this was open. Check them again before you save.")
             self.selected(self.channel_id)
             await self.service.apply_setup(guild.id, self.reviewed, self.changes(), expected_roles=self.reviewed_exempt_roles)
         except OwnerSettingsRequired:
-            await interaction.followup.send(coded("004", "Only the server owner can apply this setup."), ephemeral=True)
+            await interaction.followup.send("Only the server owner can apply this setup.", ephemeral=True)
             return
         except (UsageError, discord.HTTPException) as error:
             message = str(error) if isinstance(error, UsageError) else "Couldn’t check your current server permissions."
-            await interaction.followup.send(coded("006", message), ephemeral=True)
+            await interaction.followup.send(message, ephemeral=True)
             return
         finally:
             self.saving = False
@@ -702,7 +701,7 @@ class SetupView(StaffView):
     @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary, row=3)
     async def cancel(self, interaction, button):
         if self.saving:
-            await interaction.response.send_message(coded("005", "Setup is already being saved."), ephemeral=True)
+            await interaction.response.send_message("Setup is already being saved.", ephemeral=True)
             return
         self.stop()
         await interaction.response.edit_message(
@@ -779,7 +778,7 @@ class SecurityPanel(StaffView):
         if self.page == "home":
             return dashboard(self.ctx, self.service)
         if self.page == "antinuke":
-            from security.security_features import ACTION_COVERAGE, PRESETS, integration_summary
+            from security.protection_rules import ACTION_COVERAGE, PRESETS, integration_summary
 
             modes = {
                 "off": "Off",
@@ -903,7 +902,7 @@ class SecurityPanel(StaffView):
         except (UsageError, commands.BotMissingPermissions) as error:
             await interaction.response.send_message(str(error), ephemeral=True)
             return
-        self.service.update(guild.id, **{key: "alerts"})
+        await self.service.change(guild.id, lambda cfg: {key: "alerts"} if cfg[key] == "off" else {})
         await self.refresh(interaction)
 
     async def quarantine(self, interaction):
@@ -944,13 +943,18 @@ class ThresholdModal(discord.ui.Modal, title="Edit anti-nuke threshold"):
             )
             return
         try:
-            self.panel.service.set_threshold(
-                guild_id, int(self.count.value), int(self.seconds.value)
-            )
-        except ValueError, UsageError:
+            count, seconds = int(self.count.value), int(self.seconds.value)
+            if not 1 <= count <= 10 or not 5 <= seconds <= 60:
+                raise ValueError
+        except ValueError:
             await interaction.response.send_message(
                 "Enter 1–10 actions and 5–60 seconds.", ephemeral=True
             )
+            return
+        try:
+            await self.panel.service.set_threshold(guild_id, count, seconds, reviewed=self.snapshot)
+        except UsageError as error:
+            await interaction.response.send_message(str(error), ephemeral=True)
             return
         self.panel.page = "antinuke"
         await self.panel.refresh(interaction)

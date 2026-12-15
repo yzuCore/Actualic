@@ -81,11 +81,11 @@ class LastFmClient:
     ):
         if not self.api_key:
             raise LastFmError(
-                "Last.fm is not configured. Ask the bot owner to configure its API key."
+                "Last.fm isn't set up on this copy of Actualic. The person who runs it can turn it on."
             )
         if _signed and not self.can_auth:
             raise LastFmError(
-                "Last.fm account authorisation is not enabled yet. The bot owner must configure the Last.fm API secret."
+                "Last.fm sign-in isn't set up on this copy of Actualic. The person who runs it can turn it on."
             )
         if _signed or _post or _fresh or "sk" in params or "token" in params:
             return await self._fetch(method, _signed, _post, params)
@@ -135,7 +135,7 @@ class LastFmClient:
                     if response.status == 429:
                         metrics.event("lastfm_429")
                         raise LastFmError(
-                            "Last.fm is rate limiting requests.", code=29
+                            "Last.fm is busy. Try again in a minute.", code=29
                         )
                     result = await response.json()
                     # Last.fm can return useful API error codes with HTTP errors.
@@ -150,7 +150,7 @@ class LastFmClient:
                 raise LastFmError() from None
         if not isinstance(result, dict):
             metrics.event("lastfm_error")
-            raise LastFmError("Last.fm returned an unexpected response.")
+            raise LastFmError("Last.fm sent back something Actualic couldn't read. Try again in a minute.")
         if result.get("error"):
             try:
                 code = int(result["error"])
@@ -200,7 +200,7 @@ class WindowsProtector:
     def _transform(value, decrypt=False):
         if os.name != "nt":
             raise LastFmError(
-                "Secure Last.fm account storage currently requires Windows."
+                "Last.fm sign-in isn't set up on this copy of Actualic. The person who runs it can turn it on."
             )
 
         class Blob(ctypes.Structure):
@@ -268,7 +268,7 @@ class WindowsProtector:
             ).decode("utf-8")
         except ValueError, UnicodeError:
             raise LastFmError(
-                "Stored Last.fm authorisation cannot be read. Run ?fmlogin again."
+                "Your Last.fm sign-in couldn't be read. Run ?fmlogin again."
             ) from None
 
 

@@ -1,3 +1,4 @@
+"""Posts from followed social accounts."""
 import os
 import tempfile
 import unittest
@@ -16,7 +17,7 @@ YOUTUBE = b"""<?xml version="1.0"?>
 
 
 class ParsingTests(unittest.TestCase):
-    def test_accounts_are_normalised(self):
+    def test_social_links_and_names_become_one_account_format(self):
         self.assertEqual(s.clean_account("youtube", "https://www.youtube.com/channel/UCabcdefghijklmnopqrstuv"),
                          "UCabcdefghijklmnopqrstuv")
         with self.assertRaises(UsageError):

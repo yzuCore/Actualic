@@ -352,11 +352,11 @@ CATEGORY_ICONS = {
 
 
 # Titles that are the content itself (a verse, a search result, a member's name) stay plain.
-PLAIN_TITLES = frozenset({"bible", "quran", "search", "avatar", "userinfo", "randomwiki", "shazam"})
+PLAIN_TITLES = frozenset({"bible", "quran", "search", "avatar", "ui", "userinfo", "randomwiki", "shazam"})
 
 
 def category_icon(command):
-    from core.command_ui import CATEGORIES
+    from core.help_catalogue import CATEGORIES
 
     if command in PLAIN_TITLES:
         return None

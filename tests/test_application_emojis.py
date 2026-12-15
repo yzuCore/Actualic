@@ -1,3 +1,4 @@
+"""The bot's own emojis and the plain titles used without them."""
 import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
