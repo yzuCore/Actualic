@@ -1,7 +1,7 @@
 import asyncio
 from io import BytesIO
+import random
 import re
-import textwrap
 
 import discord
 from discord import app_commands
@@ -12,6 +12,7 @@ from core.command_ui import BriefUsageError, card, safe
 
 MAX_INPUT = 4 * 1024 * 1024
 MAX_PIXELS = 6_000_000
+PLAIN = ("uwuify", "reverse", "clap", "zalgo")  # Sent as ordinary text, not in an embed.
 
 
 async def reply_message(ctx):
@@ -26,11 +27,40 @@ async def reply_message(ctx):
         raise BriefUsageError("I couldn’t read that reply. Check that the message still exists.") from None
 
 
+# Links, mentions and custom emojis stop working if a single letter changes.
+UNTOUCHED = re.compile(r"(https?://\S+|<[^<>\s]+>)")
+
+
+def uwu(text):
+    """The text in uwu-speak, with links, mentions and custom emojis left working."""
+    parts = UNTOUCHED.split(text)
+    for index in range(0, len(parts), 2):
+        words = parts[index].translate(str.maketrans("lrLR", "wwWW"))
+        parts[index] = re.sub(r"(?i)\b(n)([aeiou])", r"\1y\2", words)
+    return "".join(parts)
+
+
+def zalgo(text):
+    """Text with stray accents piled on it, short enough to send."""
+    marks = [chr(code) for code in (*range(0x300, 0x315), *range(0x316, 0x333))]
+    each = min(4, max(1, (1900 - len(text)) // max(1, len(text))))
+    parts = UNTOUCHED.split(text)
+    for index in range(0, len(parts), 2):
+        parts[index] = "".join(char + "".join(random.choices(marks, k=each)) if char.isalnum() else char
+                               for char in parts[index])
+    return "".join(parts)
+
+
 def transform_text(kind, content):
     if kind == "uwuify":
-        content = content.translate(str.maketrans("lrLR", "wwWW"))
-        content = re.sub(r"(?i)\bn([aeiou])", r"ny\1", content)
-        return content + " uwu"
+        return uwu(content) + " uwu"
+    if kind == "reverse":
+        parts = UNTOUCHED.split(content)
+        return "".join(part if index % 2 else part[::-1] for index, part in reversed(list(enumerate(parts))))
+    if kind == "clap":
+        return " 👏 ".join(content.split())
+    if kind == "zalgo":
+        return zalgo(content)
     if kind == "brainrot":
         return "POV: " + content + " · plot twist unlocked"
     if kind == "mock":
@@ -53,8 +83,57 @@ def quote_card(text, source=None):
     return embed
 
 
+def wrap_caption(text, font, stroke, width):
+    """Lines that fit the width, measured in pixels. A word longer than a line is split."""
+    lines, line = [], ""
+    for word in text.split():
+        while word:
+            joined = f"{line} {word}" if line else word
+            if font.getlength(joined) + stroke * 2 <= width:
+                line, word = joined, ""
+            elif line:
+                lines.append(line)
+                line = ""
+            else:
+                cut = len(word)
+                while cut > 1 and font.getlength(word[:cut]) + stroke * 2 > width:
+                    cut -= 1
+                lines.append(word[:cut])
+                word = word[cut:]
+    return [*lines, line] if line else lines
+
+
+def meme_caption(original, caption):
+    """The image under a white bar with big, bold black text."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    if original.width < 480:
+        scale = min(480 / original.width, 900 / original.height)
+        if scale > 1:
+            original = original.resize((max(1, round(original.width * scale)), max(1, round(original.height * scale))),
+                                       Image.Resampling.LANCZOS)
+    width = max(480, original.width)
+    for size in range(width // 9, width // 22, -3):
+        font = ImageFont.load_default(size=size)
+        stroke = max(1, size // 24)  # The built-in font has no bold style, so thicken the letters.
+        lines = wrap_caption(caption, font, stroke, width - width // 12)
+        if len(lines) <= 4:
+            break
+    text, spacing = "\n".join(lines), size // 5
+    left, top, right, bottom = ImageDraw.Draw(original).multiline_textbbox(
+        (0, 0), text, font=font, spacing=spacing, align="center", stroke_width=stroke)
+    padding = round(size * 0.6)
+    bar = round(bottom - top) + padding * 2
+    canvas = Image.new("RGB", (width, bar + original.height), "#ffffff")
+    ImageDraw.Draw(canvas).multiline_text(
+        ((width - (right - left)) / 2 - left, padding - top), text, font=font, fill="#000000",
+        spacing=spacing, align="center", stroke_width=stroke, stroke_fill="#000000")
+    canvas.paste(original, ((width - original.width) // 2, bar))
+    return canvas
+
+
 def render_image(raw, effect, caption=""):
-    from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageOps, ImageFont
+    from PIL import Image, ImageEnhance, ImageFilter, ImageOps
 
     if len(raw) > MAX_INPUT:
         raise ValueError("Image exceeds the byte limit")
@@ -73,20 +152,7 @@ def render_image(raw, effect, caption=""):
         original = ImageEnhance.Contrast(original).enhance(1.7).filter(ImageFilter.SHARPEN)
         original = ImageOps.posterize(original, 4)
     elif effect == "caption":
-        width = max(350, original.width)
-        draw_font = ImageFont.load_default(size=max(17, min(width // 23, 32)))
-        lines = textwrap.fill(caption, width=max(18, width // 20), max_lines=6, placeholder="…")
-        canvas = Image.new("RGB", (width, original.height + draw_font.size * 7 + 16), "#161720")
-        drawing = ImageDraw.Draw(canvas)
-        bounds = drawing.multiline_textbbox((0, 0), lines, font=draw_font, spacing=4)
-        if bounds[2] > width - 20:
-            lines = textwrap.fill(caption, width=max(12, width // 24), max_lines=6, placeholder="…")
-            bounds = drawing.multiline_textbbox((0, 0), lines, font=draw_font, spacing=4)
-        top = bounds[3] + 20
-        canvas = Image.new("RGB", (width, original.height + top), "#161720")
-        ImageDraw.Draw(canvas).multiline_text((10, 6), lines, font=draw_font, fill="#ffffff", spacing=4)
-        canvas.paste(original, ((width-original.width)//2, top))
-        original = canvas
+        original = meme_caption(original, caption)
     else:
         raise ValueError("Unknown image effect")
     output = BytesIO()
@@ -130,6 +196,9 @@ class MessageEffects(commands.Cog, name="Message effects"):
             raise BriefUsageError("Add text or reply to a text message.")
         if len(text) > 1000:
             raise BriefUsageError("Choose up to 1,000 characters.")
+        if kind in PLAIN:
+            await ctx.send(transform_text(kind, text)[:2000], allowed_mentions=discord.AllowedMentions.none())
+            return
         if kind == "quote":
             embed = quote_card(text, source)
         elif kind == "achievement":
@@ -161,6 +230,9 @@ class MessageEffects(commands.Cog, name="Message effects"):
             except (discord.HTTPException, TimeoutError, ValueError, OSError, Image.DecompressionBombError):
                 raise BriefUsageError("Actualic couldn't open that image. Try a smaller PNG or JPEG.") from None
         file = discord.File(output, filename="actualic-effect.png")
+        if effect == "caption":  # A meme is the whole message, ready to save or forward.
+            await ctx.send(file=file, allowed_mentions=discord.AllowedMentions.none())
+            return
         embed = card(effect.title(), colour=theme.COMMUNITY)
         embed.set_image(url="attachment://actualic-effect.png")
         await ctx.send(embed=embed, file=file, allowed_mentions=discord.AllowedMentions.none())
@@ -183,7 +255,7 @@ def install_effects(cog):
         cog.bot.add_command(command)
         cog.registered.append(command)
 
-    for kind in ("uwuify", "brainrot", "mock", "quote", "achievement"):
+    for kind in (*PLAIN, "brainrot", "mock", "quote", "achievement"):
         register(kind)
     for kind in ("deepfry", "pixelate", "invert", "caption"):
         register(kind, image=True)

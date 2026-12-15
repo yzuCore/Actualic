@@ -11,7 +11,7 @@
     "Fun",
     "Utilities"
   ],
-  "total": 386,
+  "total": 436,
   "commands": [
     {
       "name": "about",
@@ -54,6 +54,18 @@
       "context": "server",
       "slash": true,
       "category": "Server tools"
+    },
+    {
+      "name": "adopt",
+      "description": "Ask to adopt someone. They have to accept.",
+      "usage": "?adopt <member>",
+      "example": "?adopt @Alex",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Fun"
     },
     {
       "name": "afk",
@@ -385,9 +397,9 @@
     },
     {
       "name": "automod",
-      "description": "Set spam handling: off, alerts or delete. Defaults off; handles mention spam and repeated text.",
-      "usage": "?automod [status|off|alerts|delete]",
-      "example": "?automod delete",
+      "description": "Set spam handling: off, alerts, delete, or timeout with a length such as 10m. Handles mention spam and repeated text.",
+      "usage": "?automod [status|off|alerts|delete|timeout] [length]",
+      "example": "?automod timeout 10m",
       "aliases": [],
       "permissions": [
         "Administrator"
@@ -594,6 +606,32 @@
       "category": "Community"
     },
     {
+      "name": "blacktea",
+      "description": "Type a word with the three letters before time runs out. Last one standing wins.",
+      "usage": "?blacktea",
+      "example": null,
+      "aliases": [
+        "greentea"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
+      "name": "bonk",
+      "description": "Bonk someone. Actualic keeps count.",
+      "usage": "?bonk <member>",
+      "example": "?bonk @Alex",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
       "name": "brainrot",
       "description": "Add text or reply to a message.",
       "usage": "?brainrot [text]",
@@ -790,6 +828,17 @@
           "owner_only": false,
           "context": "server",
           "slash": false
+        },
+        {
+          "name": "chatbackup server",
+          "description": "Back up every text channel: on or off. Off deletes all saved copies. Server owner only.",
+          "usage": "?chatbackup server <mode>",
+          "example": "?chatbackup server on",
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
         }
       ],
       "category": "Utilities"
@@ -807,6 +856,18 @@
       "category": "Fun"
     },
     {
+      "name": "clap",
+      "description": "Add text or reply to a message.",
+      "usage": "?clap [text]",
+      "example": "?clap read the rules",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Utilities"
+    },
+    {
       "name": "clearqueue",
       "description": "Remove queued tracks while keeping the current track.",
       "usage": "?clearqueue",
@@ -819,6 +880,18 @@
       "category": "Music"
     },
     {
+      "name": "clownboard",
+      "description": "Server owner: collect the worst messages in a channel: ?clownboard #channel 🤡 3. Use off to stop. Public text channels only.",
+      "usage": "?clownboard <#channel|off> [emoji] [count]",
+      "example": "?clownboard #clownboard 🤡 3",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": true,
+      "context": "any",
+      "slash": false,
+      "category": "Community"
+    },
+    {
       "name": "coinflip",
       "description": "Flip a coin and get heads or tails.",
       "usage": "?coinflip",
@@ -829,6 +902,18 @@
       "permissions": [],
       "owner_only": false,
       "context": "any",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
+      "name": "compliment",
+      "description": "Say something nice about someone.",
+      "usage": "?compliment [member]",
+      "example": "?compliment @Alex",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
       "slash": false,
       "category": "Fun"
     },
@@ -1075,6 +1160,30 @@
       "category": "Last.fm"
     },
     {
+      "name": "disown",
+      "description": "Remove a child you adopted.",
+      "usage": "?disown <member>",
+      "example": "?disown @Alex",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
+      "name": "divorce",
+      "description": "End your marriage in this server.",
+      "usage": "?divorce",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
       "name": "doctor",
       "description": "Check server setup, service health and backup age.",
       "usage": "?doctor",
@@ -1226,6 +1335,85 @@
       "category": "Fun"
     },
     {
+      "name": "fakepermissions",
+      "description": "Let a role or member moderate through Actualic, with limits. Server owner only.",
+      "usage": "?fakepermissions",
+      "example": null,
+      "aliases": [
+        "fakeperm",
+        "fakeperms"
+      ],
+      "permissions": [],
+      "owner_only": true,
+      "context": "server",
+      "slash": false,
+      "subcommands": [
+        {
+          "name": "fakepermissions give",
+          "description": "Give a role or member access, such as ban and kick, or all. Server owner only.",
+          "usage": "?fakepermissions give <target> [actions...]",
+          "example": "?fakepermissions give @Moderators ban kick timeout",
+          "aliases": [
+            "fakepermissions add"
+          ],
+          "permissions": [],
+          "owner_only": true,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "fakepermissions limit",
+          "description": "Choose how many of something is too many, and how many in an hour. Server owner only.",
+          "usage": "?fakepermissions limit <action> <count> <duration> [hour]",
+          "example": "?fakepermissions limit ban 5 15s 20",
+          "aliases": [],
+          "permissions": [],
+          "owner_only": true,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "fakepermissions remove",
+          "description": "Take access away, or all of it if you don't say which. Server owner only.",
+          "usage": "?fakepermissions remove <target> [actions...]",
+          "example": "?fakepermissions remove @Moderators ban",
+          "aliases": [
+            "fakepermissions take"
+          ],
+          "permissions": [],
+          "owner_only": true,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "fakepermissions restore",
+          "description": "Give access back to someone who reached a limit. Server owner only.",
+          "usage": "?fakepermissions restore <member>",
+          "example": "?fakepermissions restore @Alex",
+          "aliases": [],
+          "permissions": [],
+          "owner_only": true,
+          "context": "server",
+          "slash": false
+        }
+      ],
+      "category": "Staff & safety"
+    },
+    {
+      "name": "familytree",
+      "description": "See someone's family in this server.",
+      "usage": "?familytree [member]",
+      "example": "?familytree @Alex",
+      "aliases": [
+        "family"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
       "name": "fm",
       "description": "Share your current Last.fm track and personal play counts.",
       "usage": "?fm",
@@ -1333,6 +1521,18 @@
       "owner_only": false,
       "context": "any",
       "slash": true,
+      "category": "Last.fm"
+    },
+    {
+      "name": "fmroast",
+      "description": "Get your last week of listening roasted",
+      "usage": "?fmroast",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
       "category": "Last.fm"
     },
     {
@@ -1563,6 +1763,21 @@
       "category": "Community"
     },
     {
+      "name": "gtc",
+      "description": "Guess which colour matches a hex code. First right answer wins.",
+      "usage": "?gtc",
+      "example": null,
+      "aliases": [
+        "guessthecolor",
+        "guessthecolour"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
       "name": "gwk",
       "description": "Rank opted-in listeners across Actualic by indexed plays for an artist.",
       "usage": "?gwk [query]",
@@ -1649,6 +1864,32 @@
       "category": "Moderation"
     },
     {
+      "name": "howcooked",
+      "description": "Find out how cooked someone is today.",
+      "usage": "?howcooked [member]",
+      "example": "?howcooked @Alex",
+      "aliases": [
+        "cooked"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
+      "name": "hug",
+      "description": "Hug someone. Actualic keeps count.",
+      "usage": "?hug <member>",
+      "example": "?hug @Alex",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
       "name": "imagescan",
       "description": "Server owner: set up image checks: review channel, checked channels and threshold.",
       "usage": "?imagescan",
@@ -1672,7 +1913,7 @@
         },
         {
           "name": "imagescan add",
-          "description": "Server owner: check images in a channel, and post a monitoring notice there.",
+          "description": "Server owner: check images in a channel. With the whole server covered, this stops skipping it.",
           "usage": "?imagescan add <channel>",
           "example": "?imagescan add #general",
           "aliases": [],
@@ -1708,6 +1949,17 @@
           "description": "Server owner: stop checking images in a channel.",
           "usage": "?imagescan remove <channel>",
           "example": "?imagescan remove #general",
+          "aliases": [],
+          "permissions": [],
+          "owner_only": true,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "imagescan server",
+          "description": "Server owner: check every channel, including new ones. Use off to go back to chosen channels.",
+          "usage": "?imagescan server [mode=on]",
+          "example": "?imagescan server on",
           "aliases": [],
           "permissions": [],
           "owner_only": true,
@@ -2069,6 +2321,20 @@
       "context": "any",
       "slash": false,
       "category": "Last.fm"
+    },
+    {
+      "name": "marry",
+      "description": "Propose to someone. They have to accept.",
+      "usage": "?marry <member>",
+      "example": "?marry @Alex",
+      "aliases": [
+        "propose"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Fun"
     },
     {
       "name": "memory",
@@ -2565,6 +2831,18 @@
       "category": "Server tools"
     },
     {
+      "name": "petpet",
+      "description": "Pat someone's avatar, as a GIF.",
+      "usage": "?petpet [member]",
+      "example": "?petpet @Alex",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
       "name": "ping",
       "description": "Show the current Discord gateway latency.",
       "usage": "?ping",
@@ -2851,6 +3129,19 @@
       "slash": false,
       "subcommands": [
         {
+          "name": "quarantine cleanup",
+          "description": "Archive or delete old quarantine channels. Channels still in use are left alone.",
+          "usage": "?quarantine cleanup",
+          "example": "?q cleanup",
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
           "name": "quarantine release",
           "description": "Restore a quarantined member’s saved roles and access.",
           "usage": "?quarantine release <@member, name or ID>",
@@ -2931,6 +3222,18 @@
       "category": "Fun"
     },
     {
+      "name": "quotepic",
+      "description": "Reply to a message to turn it into a moody black and white picture.",
+      "usage": "?quotepic",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
       "name": "quran",
       "description": "Look up an English Quran verse by surah and ayah, for example 2:255.",
       "usage": "?quran <reference>",
@@ -2967,6 +3270,18 @@
       "context": "any",
       "slash": false,
       "category": "Community"
+    },
+    {
+      "name": "rate",
+      "description": "Get an honest rating out of 10 for anything.",
+      "usage": "?rate <thing>",
+      "example": "?rate pineapple on pizza",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Fun"
     },
     {
       "name": "reasons",
@@ -3202,6 +3517,18 @@
       "category": "Music"
     },
     {
+      "name": "reverse",
+      "description": "Add text or reply to a message.",
+      "usage": "?reverse [text]",
+      "example": "?reverse this song is great",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Utilities"
+    },
+    {
       "name": "riddle",
       "description": "Play riddle.",
       "usage": "?riddle",
@@ -3210,6 +3537,18 @@
       "permissions": [],
       "owner_only": false,
       "context": "any",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
+      "name": "roast",
+      "description": "Roast someone, gently.",
+      "usage": "?roast [member]",
+      "example": "?roast @Alex",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
       "slash": false,
       "category": "Fun"
     },
@@ -3300,6 +3639,58 @@
       "category": "Fun"
     },
     {
+      "name": "runaway",
+      "description": "Leave the person who adopted you.",
+      "usage": "?runaway",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
+      "name": "russianroulette",
+      "description": "Join in, and the loser is timed out for a minute. Off until staff turn it on.",
+      "usage": "?russianroulette",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "subcommands": [
+        {
+          "name": "russianroulette off",
+          "description": "Stop the game being used in this server.",
+          "usage": "?russianroulette off",
+          "example": null,
+          "aliases": [],
+          "permissions": [
+            "Manage Server"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "russianroulette on",
+          "description": "Allow the game in this server.",
+          "usage": "?russianroulette on",
+          "example": null,
+          "aliases": [],
+          "permissions": [
+            "Manage Server"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        }
+      ],
+      "category": "Fun"
+    },
+    {
       "name": "s",
       "description": "Show the last deleted message in this channel.",
       "usage": "?s",
@@ -3309,7 +3700,7 @@
         "Read Message History"
       ],
       "owner_only": false,
-      "context": "any",
+      "context": "server",
       "slash": false,
       "category": "Server tools"
     },
@@ -3690,6 +4081,18 @@
       "category": "Last.fm"
     },
     {
+      "name": "ship",
+      "description": "See how compatible two people are. The same pair always gets the same score.",
+      "usage": "?ship <first> [second]",
+      "example": "?ship @Alex @Sam",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
       "name": "shuffle",
       "description": "Switch queue shuffle on or off.",
       "usage": "?shuffle",
@@ -3714,6 +4117,18 @@
       "category": "Music"
     },
     {
+      "name": "slap",
+      "description": "Slap someone. Actualic keeps count.",
+      "usage": "?slap <member>",
+      "example": "?slap @Alex",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
       "name": "snipe",
       "description": "Show the last deleted message in this channel.",
       "usage": "?snipe",
@@ -3723,8 +4138,22 @@
         "Read Message History"
       ],
       "owner_only": false,
-      "context": "any",
+      "context": "server",
       "slash": false,
+      "category": "Server tools"
+    },
+    {
+      "name": "snipeaccess",
+      "description": "Choose who can use snipe: everyone, moderators, or chosen roles.",
+      "usage": "?snipeaccess [who]",
+      "example": "?snipeaccess mods",
+      "aliases": [],
+      "permissions": [
+        "Administrator"
+      ],
+      "owner_only": false,
+      "context": "server",
+      "slash": true,
       "category": "Server tools"
     },
     {
@@ -4129,6 +4558,18 @@
       "category": "Community"
     },
     {
+      "name": "tastebattle",
+      "description": "Put your top artists against someone else's and let the server vote: ?tastebattle @member",
+      "usage": "?tastebattle <member>",
+      "example": "?tastebattle @Alex",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Last.fm"
+    },
+    {
       "name": "ticket",
       "description": "Manage a ticket from inside its channel.",
       "usage": "?ticket <action> [@member ...]",
@@ -4382,6 +4823,144 @@
       "owner_only": false,
       "context": "any",
       "slash": false,
+      "category": "Fun"
+    },
+    {
+      "name": "uwulock",
+      "description": "Make a member talk in uwu-speak for a while, up to a day. Staff only.",
+      "usage": "?uwulock <member> [duration=10m]",
+      "example": "?uwulock @Alex 10m",
+      "aliases": [],
+      "permissions": [
+        "Manage Messages"
+      ],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "subcommands": [
+        {
+          "name": "uwulock list",
+          "description": "See who's uwulocked and when it ends.",
+          "usage": "?uwulock list",
+          "example": null,
+          "aliases": [],
+          "permissions": [
+            "Manage Messages"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "uwulock off",
+          "description": "Turn uwulock off here and release everyone. Administrators only.",
+          "usage": "?uwulock off",
+          "example": null,
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "uwulock on",
+          "description": "Let staff use uwulock in this server. Administrators only.",
+          "usage": "?uwulock on",
+          "example": null,
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "uwulock release",
+          "description": "Let a member talk normally again.",
+          "usage": "?uwulock release <member>",
+          "example": "?uwulock release @Alex",
+          "aliases": [
+            "uwulock remove",
+            "uwulock stop"
+          ],
+          "permissions": [
+            "Manage Messages"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        }
+      ],
+      "category": "Fun"
+    },
+    {
+      "name": "vape",
+      "description": "See who has the server's one shared vape.",
+      "usage": "?vape",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "subcommands": [
+        {
+          "name": "vape flavour",
+          "description": "See the flavours, or change it if you have the vape.",
+          "usage": "?vape flavour [flavour]",
+          "example": "?vape flavour mango",
+          "aliases": [
+            "vape flavor"
+          ],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "vape hit",
+          "description": "Take a puff, if you have the vape.",
+          "usage": "?vape hit",
+          "example": null,
+          "aliases": [
+            "vape puff"
+          ],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "vape steal",
+          "description": "Steal the vape from whoever has it.",
+          "usage": "?vape steal",
+          "example": null,
+          "aliases": [
+            "vape grab",
+            "vape take"
+          ],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "vape top",
+          "description": "See who's had the most puffs.",
+          "usage": "?vape top",
+          "example": null,
+          "aliases": [
+            "vape leaderboard"
+          ],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        }
+      ],
       "category": "Fun"
     },
     {
@@ -4746,6 +5325,20 @@
       "category": "Last.fm"
     },
     {
+      "name": "whosong",
+      "description": "Guess whose song it is, or use join and leave to choose whether yours can come up: ?whosong [join|leave]",
+      "usage": "?whosong [choice]",
+      "example": "?whosong join",
+      "aliases": [
+        "whosesong"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Last.fm"
+    },
+    {
       "name": "wk",
       "description": "Rank opted-in members by indexed plays for an artist in this server.",
       "usage": "?wk [query]",
@@ -4796,6 +5389,46 @@
       "category": "Server tools"
     },
     {
+      "name": "wordle",
+      "description": "Guess the daily five-letter word. Only you can see your guesses.",
+      "usage": "?wordle",
+      "example": null,
+      "aliases": [
+        "dailyword"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "subcommands": [
+        {
+          "name": "wordle stats",
+          "description": "See your wins and streaks.",
+          "usage": "?wordle stats",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "wordle top",
+          "description": "See who's won the most in this server.",
+          "usage": "?wordle top",
+          "example": null,
+          "aliases": [
+            "wordle leaderboard"
+          ],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        }
+      ],
+      "category": "Fun"
+    },
+    {
       "name": "wouldyourather",
       "description": "Play wouldyourather.",
       "usage": "?wouldyourather",
@@ -4818,6 +5451,18 @@
       "context": "any",
       "slash": false,
       "category": "Last.fm"
+    },
+    {
+      "name": "zalgo",
+      "description": "Add text or reply to a message.",
+      "usage": "?zalgo [text]",
+      "example": "?zalgo he is coming",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Utilities"
     }
   ],
   "app_commands": [
@@ -4900,6 +5545,11 @@
       "name": "mydata",
       "type": "slash",
       "description": "Get a private summary of your Actualic profile data."
+    },
+    {
+      "name": "snipeaccess",
+      "type": "slash",
+      "description": "Choose who can use snipe: everyone, mods, or up to 10 roles."
     },
     {
       "name": "snipecapture",

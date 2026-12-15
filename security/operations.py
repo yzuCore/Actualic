@@ -7,6 +7,7 @@ import time
 
 import discord
 from core.command_ui import UsageError
+from core.permissions import has_permission
 from database import cases
 from database.ops_store import OpsStore, event
 from security.ops_policy import (
@@ -80,8 +81,8 @@ class Operations:
                             "A role that isn't staff can see that channel. Remove its access first."
                         )
                 elif not isinstance(target, discord.Member) or not (
-                    target.guild_permissions.administrator
-                    or target.guild_permissions.view_audit_log
+                    has_permission(target, "administrator")
+                    or has_permission(target, "view_audit_log")
                 ):
                     raise UsageError(
                         "Someone who isn't staff can see that channel. Remove their access first."
@@ -275,7 +276,7 @@ class Operations:
                 self.private(guild, guild.get_channel(int(channel)))
             if (section == "scam" and "punish" in patch
                     and patch["punish"] != current.get(section, {}).get("punish", "alert")
-                    and actor.id != guild.owner_id and not actor.guild_permissions.administrator):
+                    and not has_permission(actor, "administrator")):
                 raise UsageError("Only the server owner or an administrator can change automatic punishments.")
             if section in ("scam", "appeals") and policy.get("enabled") and not channel:
                 raise UsageError(
@@ -603,7 +604,7 @@ class Operations:
         require(guild, actor, "appeals", self.config(guild))
         if (
             not self.enabled(guild, "appeals")
-            or not actor.guild_permissions.ban_members
+            or not has_permission(actor, "ban_members")
         ):
             raise UsageError("You need Ban Members to review appeals, and appeals have to be turned on.")
         if decision not in ("approve", "deny"):

@@ -59,6 +59,31 @@ class StarboardTests(CommunityCase):
             Community(self.root).config(guild.id)["stars"]["99"]["post"], 111
         )
 
+    async def test_clownboard_is_separate_from_the_starboard(self):
+        events.install(self.bot)
+        source, stars, clowns = self.guild.channel(), self.guild.channel(), self.guild.channel()
+        source.is_nsfw.return_value = False
+        source.permissions_for = lambda member: discord.Permissions.all()
+        stars.send = AsyncMock(return_value=NS(id=111))
+        clowns.send = AsyncMock(return_value=NS(id=222))
+        source.fetch_message = AsyncMock(return_value=NS(
+            content="a terrible take", author=NS(display_name="M"), attachments=[],
+            jump_url="https://discord.com", reactions=[NS(emoji="🤡", count=3), NS(emoji="⭐", count=1)]))
+        self.svc.change(
+            self.guild.id, modules={"starboard": True, "clownboard": True},
+            starboard=dict(channel=stars.id, count=3, emoji="⭐"),
+            clownboard=dict(channel=clowns.id, count=3, emoji="🤡"))
+        self.bot.get_guild = lambda gid: self.guild
+        payload = NS(guild_id=self.guild.id, emoji="🤡", message_id=99, channel_id=source.id)
+        for callback in self.bot.extra_events["on_raw_reaction_add"]:
+            await callback(payload)
+            await callback(payload)
+        clowns.send.assert_awaited_once()
+        stars.send.assert_not_awaited()
+        config = Community(self.root).config(self.guild.id)
+        self.assertEqual(config["clowns"]["99"]["post"], 222)
+        self.assertNotIn("99", config.get("stars", {}))
+
     async def test_cancelled_starboard_send_is_not_republished_when_history_is_empty(
         self,
     ):

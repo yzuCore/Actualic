@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock
 import discord
 from discord.ext import commands
 
-from moderation.archive_features import ArchiveManager, ArchiveView
+from moderation.archive_features import ArchiveManager, ArchiveView, install_archive_command
 from security.protection_common import compatible_private_overwrites, private_overwrites
 from tests.fixtures import ProtectionCase
 
@@ -73,6 +73,16 @@ class ChannelArchiveTests(ProtectionCase):
         await view.confirm.callback(i)
         await view.confirm.callback(i)
         manager.run.assert_awaited_once()
+
+    async def test_confirmation_is_short_and_says_nothing_is_deleted(self):
+        bot = commands.Bot(command_prefix="?", intents=discord.Intents.none(), help_command=None)
+        install_archive_command(bot, self.root)
+        self.ctx.channel = self.channel
+        self.ctx.send = AsyncMock()
+        await bot.get_command("archivenuke").callback(self.ctx)
+        embed = self.ctx.send.await_args.kwargs["embed"]
+        self.assertLess(len(embed.description), 100)
+        self.assertIn("Nothing is deleted", embed.description)
 
     async def test_cancelling_consumed_archive_does_not_report_false_cancellation(self):
         view = ArchiveView(

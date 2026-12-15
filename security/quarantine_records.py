@@ -262,3 +262,128 @@ class QuarantineRecords(OwnedView):
                     await self.message.edit(embed=self.render(), view=self)
                 except discord.HTTPException:
                     pass  # A deleted or inaccessible DM does not alter release state.
+
+
+class QuarantineCleanup(OwnedView):
+    """Archive or delete quarantine channels nobody is held in any more."""
+
+    PAGE = 25
+
+    def __init__(self, ctx, manager):
+        super().__init__(ctx)
+        self.manager, self.page, self.chosen = manager, 0, set()
+        self.asking = False  # Delete was pressed once and is waiting for a second press.
+        self.busy = False
+        self.note = ""
+        self.refresh()
+
+    def refresh(self):
+        self.rooms = self.manager.old_rooms(self.ctx.guild)
+        self.chosen &= {room.id for room in self.rooms}
+        pages = max(1, -(-len(self.rooms) // self.PAGE))
+        self.page = min(self.page, pages - 1)
+        shown = self.rooms[self.page * self.PAGE:(self.page + 1) * self.PAGE]
+        self.pick.disabled = not shown or self.busy
+        self.pick.options = [
+            discord.SelectOption(
+                label=f"#{room.name}"[:100], value=str(room.id), default=room.id in self.chosen,
+                description=f"{room.created_at:%d %b %Y}" + (" · archived" if self.manager.is_archived(room) else ""))
+            for room in shown] or [discord.SelectOption(label="No old channels", value="none")]
+        self.pick.max_values = len(self.pick.options)
+        self.everything.disabled = self.busy or not self.rooms or len(self.chosen) == len(self.rooms)
+        self.archive.disabled = self.busy or not any(
+            room.id in self.chosen and not self.manager.is_archived(room) for room in self.rooms)
+        self.delete.disabled = self.busy or not self.chosen
+        self.delete.label = f"Yes, delete {len(self.chosen)} for good" if self.asking else "Delete"
+        self.previous.disabled = self.busy or not self.page
+        self.next.disabled = self.busy or self.page + 1 >= pages
+
+    def embed(self):
+        count = len(self.rooms)
+        text = (f"**{count} old channel{'s' * (count != 1)}** · {len(self.chosen)} chosen" if count
+                else "There are no old quarantine channels to tidy up.")
+        if self.asking:
+            text += "\n\nDeleting removes these channels and their messages. **This can't be undone.**"
+        if self.note:
+            text += f"\n\n{self.note}"
+        embed = card("Old quarantine channels", text, colour=theme.SECURITY)
+        if count:
+            field(embed, "Archive", "Keeps the messages in a staff-only category.", inline=False)
+        embed.set_footer(text="Channels with someone in quarantine aren't listed")
+        embed.timestamp = None
+        return embed
+
+    async def redraw(self, interaction):
+        self.refresh()
+        await interaction.response.edit_message(embed=self.embed(), view=self)
+
+    async def work(self, interaction, action, done):
+        guild = self.ctx.guild
+        if self.busy:
+            await interaction.response.send_message("That's already running.", ephemeral=True)
+            return
+        rooms = [room for room in self.rooms if room.id in self.chosen]
+        self.busy, self.asking, self.note = True, False, f"Working through {len(rooms)}…"
+        await self.redraw(interaction)
+        finished = failed = 0
+        try:
+            actor = await guild.fetch_member(interaction.user.id)
+            if not administrator(actor):
+                self.note = "You need Administrator to do that."
+                return
+            for room in rooms:
+                try:
+                    finished += bool(await action(guild, room, actor))
+                except discord.NotFound:
+                    finished += 1
+                except (discord.HTTPException, OSError):
+                    failed += 1
+            self.note = f"{done} {finished} channel{'s' * (finished != 1)}."
+            if failed:
+                self.note += f" {failed} couldn't be changed. Check Actualic's permissions there."
+            if left := len(rooms) - finished - failed:
+                self.note += f" {left} skipped because someone is being held there again."
+        finally:
+            self.busy = False
+            self.chosen.clear()
+            self.refresh()
+            try:
+                await interaction.edit_original_response(embed=self.embed(), view=self)
+            except discord.HTTPException:
+                pass
+
+    @discord.ui.select(placeholder="Choose channels", min_values=0, row=0,
+                       options=[discord.SelectOption(label="No old channels", value="none")])
+    async def pick(self, interaction, select):
+        shown = {int(option.value) for option in select.options if option.value != "none"}
+        self.chosen = self.chosen - shown | {int(value) for value in select.values if value != "none"}
+        self.asking, self.note = False, ""
+        await self.redraw(interaction)
+
+    @discord.ui.button(label="Choose all", row=1)
+    async def everything(self, interaction, button):
+        self.chosen = {room.id for room in self.rooms}
+        self.asking, self.note = False, ""
+        await self.redraw(interaction)
+
+    @discord.ui.button(label="Archive", style=discord.ButtonStyle.primary, row=1)
+    async def archive(self, interaction, button):
+        await self.work(interaction, self.manager.archive_room, "Archived")
+
+    @discord.ui.button(label="Delete", style=discord.ButtonStyle.danger, row=1)
+    async def delete(self, interaction, button):
+        if not self.asking:
+            self.asking = True
+            await self.redraw(interaction)
+            return
+        await self.work(interaction, self.manager.delete_room, "Deleted")
+
+    @discord.ui.button(label="Previous", row=2)
+    async def previous(self, interaction, button):
+        self.page -= 1
+        await self.redraw(interaction)
+
+    @discord.ui.button(label="Next", row=2)
+    async def next(self, interaction, button):
+        self.page += 1
+        await self.redraw(interaction)

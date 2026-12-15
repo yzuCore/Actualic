@@ -140,7 +140,7 @@ class ArchiveView(OwnedView):
             item.disabled = True
         await interaction.response.edit_message(view=self)
         try:
-            replacement, old_id = await self.manager.run(self.ctx)
+            replacement, _ = await self.manager.run(self.ctx)
         except (
             commands.CommandError,
             discord.HTTPException,
@@ -150,19 +150,19 @@ class ArchiveView(OwnedView):
             reason = (
                 str(error)
                 if isinstance(error, commands.CommandError)
-                else "The operation could not finish. Nothing was deleted. Review the old channel, any replacement, and archive_state.json before retrying."
+                else "The operation could not finish. Nothing was deleted. Check the old channel and any new copy before trying again."
             )
             await interaction.followup.send(reason, ephemeral=True)
             return
         await interaction.followup.send(
-            f"Archived channel `{old_id}` for administrators. Fresh channel: {replacement.mention}. Messages and threads remain in the archive.",
+            embed=card("Channel archived", f"Here's the fresh one: {replacement.mention}"),
             ephemeral=True,
         )
         try:
             await replacement.send(
                 embed=card(
                     "Fresh channel",
-                    "The previous channel and its history are preserved in the administrator-only archive.",
+                    "The old one is safe in the archive.",
                 ),
                 allowed_mentions=discord.AllowedMentions.none(),
             )
@@ -205,8 +205,8 @@ def install_archive_command(bot, root):
         view = ArchiveView(ctx, manager)
         view.message = await ctx.send(
             embed=card(
-                "Archive and replace this channel?",
-                f"{ctx.channel.mention} will become administrator-only. A new channel keeps its name, settings and original placement. History and threads stay in the archive. Integrations and saved channel IDs still point to the old channel. Nothing is deleted.",
+                "Archive this channel?",
+                "It moves to a private archive and a fresh copy takes its place. Nothing is deleted.",
                 ctx=ctx,
             ),
             view=view,

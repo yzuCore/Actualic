@@ -17,6 +17,7 @@ import discord
 from discord.ext import commands
 
 from core.paths import RUNTIME
+from core.permissions import has_permission
 from database.data_manager import abandon_intent, confirm_intent, prepare_intent
 from security.action_notices import post
 
@@ -57,18 +58,18 @@ def missing_permission(guild, action):
     return None
 
 
-def protected(guild, member, bot):
-    """Why a member can't be punished automatically, or None."""
+def protected(guild, member, bot, *, owner_rule=False):
+    """Why a member can't be punished automatically, or None. A rule only the owner can set covers more people."""
     if member.bot:
         return "is a bot"
     if member.id == guild.owner_id:
         return "owns the server"
-    if member.guild_permissions.administrator:
+    if has_permission(member, "administrator") and not owner_rule:
         return "is an administrator"
     if member.top_role >= guild.me.top_role:
         return "has a role at or above Actualic's"
     protection = getattr(bot, "protection", None)
-    if protection is not None and protection.exempt(guild, member.id, member):
+    if protection is not None and not owner_rule and protection.exempt(guild, member.id, member):
         return "is exempt from protection"
     return None
 
@@ -87,7 +88,7 @@ async def journaled(guild, member, action, reason, counters, perform):
 
 
 async def punish(bot, guild, member_id, action, reason, *, seconds=TIMEOUT_DEFAULT, source="automatic",
-                 still_authorized=None, channel=None, label=None):
+                 still_authorized=None, channel=None, label=None, owner_rule=False):
     """Apply one automatic punishment. Returns a short outcome for staff alerts.
 
     With a channel and label, a mute or quarantine is also noted in that channel with an undo for staff."""
@@ -102,7 +103,7 @@ async def punish(bot, guild, member_id, action, reason, *, seconds=TIMEOUT_DEFAU
         return "Not applied: the member already left"
     except discord.HTTPException:
         return "Not applied: Discord didn't return the member"
-    why = protected(guild, member, bot)
+    why = protected(guild, member, bot, owner_rule=owner_rule)
     if why:
         return f"Not applied: the member {why}"
     if still_authorized is not None and not still_authorized():
@@ -129,7 +130,8 @@ async def punish(bot, guild, member_id, action, reason, *, seconds=TIMEOUT_DEFAU
             return "Banned"
         if action == "quarantine":
             result = await bot.protection.quarantine.apply(
-                guild, member.id, reason, automatic=source, still_authorized=still_authorized)
+                guild, member.id, reason, automatic=source, still_authorized=still_authorized,
+                **({"owner_rule": True} if owner_rule else {}))
             record = bot.protection.quarantine.active(guild.id, member.id) or {}
             if record.get("status") != "active":
                 return f"Quarantine needs review: {result}"

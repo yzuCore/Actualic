@@ -15,6 +15,9 @@ class Role:
     def __lt__(self, other):
         return self.position < other.position
 
+    def is_default(self):
+        return self.id == 100
+
     def __ge__(self, other):
         return self.position >= other.position
 
@@ -91,7 +94,7 @@ class Guild:
     async def category(self, name, *, overwrites, reason):
         return self.channel(name, overwrites=overwrites, category=True)
 
-    async def text(self, name, *, category, overwrites, reason):
+    async def text(self, name, *, category=None, overwrites, reason, topic=None):
         return self.channel(name, parent=category, overwrites=overwrites)
 
     async def role(self, *, name, permissions, reason):

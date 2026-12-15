@@ -21,6 +21,8 @@ _EVENTS = dict.fromkeys(
         "moderation_recovery_error",
         "starboard_retries_success",
         "starboard_retries_error",
+        "clownboard_retries_success",
+        "clownboard_retries_error",
         "message_recovery_success",
         "message_recovery_error",
         "message_capture_busy",

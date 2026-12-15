@@ -113,6 +113,26 @@ class PilotTests(unittest.IsolatedAsyncioTestCase):
         await self.cog.on_message(self.message())
         self.assertEqual(self.cog.queue.qsize(), s.PER_MESSAGE)
 
+    async def test_whole_server_covers_new_channels_and_threads_but_not_exemptions(self):
+        self.guild.system_channel = self.guild.rules_channel = None
+        self.guild.text_channels = [self.review, self.general]
+        self.channels[3] = Channel(3)
+        await self.cog.set_scope(self.guild, 99, True)
+        self.review.send.assert_not_awaited()
+        self.general.send.assert_awaited_once()  # One notice for the whole server, somewhere public.
+        await self.cog.set_exempt(self.guild, 99, [self.channels[3]])
+        cfg = self.cog.config(10)
+        thread, skipped = Channel(40), Channel(41)
+        thread.parent_id, skipped.parent_id = 9, 3
+        for channel, checked in ((Channel(9), True), (thread, True), (self.channels[3], False), (skipped, False),
+                                 (self.review, False)):
+            self.assertIs(s.covers(cfg, channel), checked, channel.id)
+        self.assertIn("whole server, except 1 channel", self.cog.status(self.guild).description)
+        await self.cog.set_scope(self.guild, 99, False)
+        cfg = self.cog.config(10)
+        self.assertEqual((s.covers(cfg, self.general), s.covers(cfg, Channel(9))), (True, False))
+        self.assertFalse(s.covers(dict(cfg, scope="server", enabled=False), self.general))
+
     async def test_queue_depth_and_rate_are_bounded(self):
         with patch.object(s, "GUILD_RATE", (1000, 60.0)):
             for _ in range(s.QUEUE_DEPTH + 5):

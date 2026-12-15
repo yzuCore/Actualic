@@ -18,6 +18,7 @@ from discord.ext import commands, tasks
 from core.command_input import RoleReference, TextChannelReference
 from core.command_ui import UsageError, card, field
 from core.paths import RUNTIME
+from core.permissions import confirm_permission
 from database.configuration import Configuration
 
 log = logging.getLogger(__name__)
@@ -283,9 +284,7 @@ class Social(commands.Cog, name="Social"):
 
 
     async def can_manage(self, ctx):
-        member = await ctx.guild.fetch_member(ctx.author.id)
-        if ctx.guild.owner_id != member.id and not member.guild_permissions.manage_guild:
-            raise commands.MissingPermissions(["manage_guild"])
+        await confirm_permission(ctx.guild, ctx.author.id, "manage_guild")
 
     @commands.group(name="social", aliases=["socials", "feeds"], invoke_without_command=True, case_insensitive=True,
                     help="Post new YouTube videos, Bluesky posts and Twitch streams in a channel.")

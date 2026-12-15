@@ -7,7 +7,7 @@ const fields = {
   "badwords logging": [["Private alert channel", "channel"]],
   prefix: [["Prefix", "text"]],
   antinuke: [["Mode", ["status", "alerts", "quarantine", "off"]]],
-  automod: [["Mode", ["status", "alerts", "delete", "off"]]],
+  automod: [["Mode", ["status", "alerts", "delete", "timeout", "off"]], ["Timeout length, e.g. 10m (timeout only)", "tail"]],
   "protection recovery": [["Mode", ["status", "approval", "auto", "off"]]],
   "protection threshold": [
     ["Actions", "number"],
@@ -56,7 +56,13 @@ const fields = {
     ["Reaction emoji", "text"],
     ["Required reactions", "number"],
   ],
+  clownboard: [
+    ["Destination", "channel"],
+    ["Reaction emoji", "text"],
+    ["Required reactions", "number"],
+  ],
   snipecapture: [["Capture deleted messages", ["off", "on"]]],
+  snipeaccess: [["everyone, mods, or role IDs separated by spaces", "tail"]],
   snipepolicy: [
     ["Retention in seconds", "number"],
     ["Excluded channel IDs separated by spaces", "tail"],

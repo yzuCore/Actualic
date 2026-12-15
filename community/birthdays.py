@@ -19,6 +19,7 @@ from core.theme import COMMUNITY, NEUTRAL
 from core.command_input import RoleReference, TextChannelReference
 from core.command_ui import UsageError, card, field
 from core.paths import RUNTIME
+from core.permissions import confirm_permission, has_permission
 from database.configuration import Configuration
 
 log = logging.getLogger(__name__)
@@ -87,9 +88,7 @@ class Birthdays(commands.Cog, name="Birthdays"):
         return self.store.data.get(guild_key(guild_id)) or {}
 
     async def can_manage(self, ctx):
-        member = await ctx.guild.fetch_member(ctx.author.id)
-        if ctx.guild.owner_id != member.id and not member.guild_permissions.manage_guild:
-            raise commands.MissingPermissions(["manage_guild"])
+        member = await confirm_permission(ctx.guild, ctx.author.id, "manage_guild")
         return member
 
 
@@ -230,11 +229,11 @@ class Birthdays(commands.Cog, name="Birthdays"):
         cfg = self.settings(ctx.guild.id)
         channel = ctx.guild.get_channel(cfg.get("channel") or 0)
         role = ctx.guild.get_role(cfg.get("role") or 0)
-        if channel or role or ctx.author.guild_permissions.manage_guild:
+        if channel or role or has_permission(ctx.author, "manage_guild"):
             settings = f"Announcements in {channel.mention}" if channel else "Announcements off"
             if role:
                 settings += f" · {role.mention}"
-            if not channel and ctx.author.guild_permissions.manage_guild:
+            if not channel and has_permission(ctx.author, "manage_guild"):
                 settings += f" · `{ctx.clean_prefix}birthday channel #channel`"
             field(embed, "Server settings", settings, inline=False)
         await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())

@@ -90,10 +90,10 @@ ACTIONS = {
     "Logging": ["eventlog"],
     "Levels": ["levelcooldown", "levelmessage", "levelreward", "insights"],
     "Greetings": ["greeting"],
-    "Starboard": ["starboard"],
+    "Starboard": ["starboard", "clownboard"],
     "Voice rooms": ["voice setup", "voice template", "voice disable"],
     "Music": ["modules"],
-    "Privacy": ["snipecapture", "snipepolicy", "activityretention"],
+    "Privacy": ["snipecapture", "snipeaccess", "snipepolicy", "activityretention"],
 }
 
 
@@ -225,6 +225,7 @@ class Dashboard(DashboardAuth):
                             "goodbye",
                             "eventlog",
                             "starboard",
+                            "clownboard",
                             "rewards",
                             "level_message",
                             "xp_cooldown",

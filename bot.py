@@ -27,6 +27,7 @@ from core.command_input import (
     send_slash_error,
     suggestions,
 )
+from community.privacy import access_text, can_snipe
 from core.command_ui import (
     ActualicContext,
     UsageError,
@@ -215,6 +216,7 @@ class ActualicBot(commands.Bot):
             "database_maintenance",
             "moderation_recovery",
             "starboard_retries",
+            "clownboard_retries",
             "newyear_worker",
             "panic_expiry",
             "poll_expiry",
@@ -683,11 +685,19 @@ async def write_snipe_policy(guild_id, disabled):
             clear_snipes(guild_id, None)
 
 
+async def start_snipe(guild_id):
+    """Turn snipe on. A server using it for the first time starts with moderators only."""
+    if snipe_disabled.get(str(guild_id), True) and "snipe_access" not in bot.community.config(guild_id):
+        await asyncio.to_thread(bot.community.change, guild_id, snipe_access="mods")
+    await write_snipe_policy(guild_id, False)
+
+
 async def forget_snipe_policy(guild_id):
     await write_snipe_policy(guild_id, None)
 
 
 bot.write_snipe_policy = write_snipe_policy
+bot.start_snipe = start_snipe
 bot.snipe_enabled = lambda guild_id: not snipe_disabled.get(str(guild_id), True)
 
 
@@ -736,64 +746,48 @@ async def on_message_delete(message):
     }
 
 
+async def show_snipe(ctx):
+    if snipe_blocked(ctx.guild.id, ctx.channel.id):
+        sniped_messages.pop(ctx.channel.id, None)
+        await ctx.send("Snipe is disabled for this channel or server.")
+        return
+    access = bot.community.config(ctx.guild.id).get("snipe_access")
+    if not can_snipe(ctx.author, access):
+        raise UsageError(f"Snipe is limited to {access_text(access)} here.")
+    snipe_data = sniped_messages.get(ctx.channel.id)
+    if snipe_data is None:
+        await ctx.send("There's nothing to snipe!")
+        return
+    if expired_snipe(snipe_data, discord.utils.utcnow()):
+        sniped_messages.pop(ctx.channel.id, None)
+        await ctx.send("There is no recent deleted message to snipe.")
+        return
+    embed = discord.Embed(
+        title="Recently deleted message",
+        description=snipe_data["content"] or "This message had no text content.",
+        color=theme.INFORMATION,
+        timestamp=snipe_data["time"],
+    )
+    embed.set_author(
+        name=str(snipe_data["author"]), icon_url=snipe_data["author"].display_avatar.url
+    )
+    await ctx.send(embed=embed)
+
+
 @bot.command()
+@commands.guild_only()
 @commands.has_permissions(read_message_history=True)
 async def snipe(ctx):
     """Show the last deleted message in this channel."""
-    if snipe_blocked(ctx.guild.id, ctx.channel.id):
-        sniped_messages.pop(ctx.channel.id, None)
-        await ctx.send("Snipe is disabled for this channel or server.")
-        return
-
-    if ctx.channel.id not in sniped_messages:
-        await ctx.send("There's nothing to snipe!")
-        return
-
-    snipe_data = sniped_messages[ctx.channel.id]
-    if expired_snipe(snipe_data, discord.utils.utcnow()):
-        sniped_messages.pop(ctx.channel.id, None)
-        await ctx.send("There is no recent deleted message to snipe.")
-        return
-    embed = discord.Embed(
-        title="Recently deleted message",
-        description=snipe_data["content"] or "This message had no text content.",
-        color=theme.INFORMATION,
-        timestamp=snipe_data["time"],
-    )
-    embed.set_author(
-        name=str(snipe_data["author"]), icon_url=snipe_data["author"].display_avatar.url
-    )
-    await ctx.send(embed=embed)
+    await show_snipe(ctx)
 
 
 @bot.command()
+@commands.guild_only()
 @commands.has_permissions(read_message_history=True)
 async def s(ctx):
     """Show the last deleted message in this channel."""
-    if snipe_blocked(ctx.guild.id, ctx.channel.id):
-        sniped_messages.pop(ctx.channel.id, None)
-        await ctx.send("Snipe is disabled for this channel or server.")
-        return
-
-    if ctx.channel.id not in sniped_messages:
-        await ctx.send("There's nothing to snipe!")
-        return
-
-    snipe_data = sniped_messages[ctx.channel.id]
-    if expired_snipe(snipe_data, discord.utils.utcnow()):
-        sniped_messages.pop(ctx.channel.id, None)
-        await ctx.send("There is no recent deleted message to snipe.")
-        return
-    embed = discord.Embed(
-        title="Recently deleted message",
-        description=snipe_data["content"] or "This message had no text content.",
-        color=theme.INFORMATION,
-        timestamp=snipe_data["time"],
-    )
-    embed.set_author(
-        name=str(snipe_data["author"]), icon_url=snipe_data["author"].display_avatar.url
-    )
-    await ctx.send(embed=embed)
+    await show_snipe(ctx)
 
 
 @bot.tree.command(name="disable_snipe", description="Disable the snipe command")
@@ -812,9 +806,11 @@ async def disable_snipe(interaction: discord.Interaction):
 @app_commands.checks.has_permissions(administrator=True)
 async def enable_snipe(interaction: discord.Interaction):
     await interaction.response.defer(thinking=True)
-    await write_snipe_policy(interaction.guild.id, False)
+    await start_snipe(interaction.guild.id)
+    access = access_text(bot.community.config(interaction.guild.id).get("snipe_access"))
     await interaction.edit_original_response(
-        content="Snipe is now on in this server."
+        content=f"Snipe is now on for {access}. Change who can use it with `/snipeaccess`.",
+        allowed_mentions=discord.AllowedMentions.none(),
     )
 
 

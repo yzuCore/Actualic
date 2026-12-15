@@ -4,10 +4,11 @@ import json
 
 import discord
 from discord.ext import commands
-from core.command_input import TextChannelReference
+from core.command_input import RoleReference, TextChannelReference
 from discord.ext.commands.view import StringView
 from core.paths import RUNTIME
-from core.command_ui import OwnedView
+from core.command_ui import OwnedView, UsageError, card, field
+from core.theme import COMMUNITY
 from database.storage import _connection, update_record
 from lastfm.listening import clear_index
 from security.recovery_store import prepare as prepare_message_recovery
@@ -15,6 +16,25 @@ from security.chat_backup import author_counts as chat_backup_counts, author_mes
 from security.chat_backup import forget_author as forget_chat_backup
 from security.web_verification import forget_member as forget_verification_reviews
 from core.modules import known_modules
+from core.permissions import has_permission
+
+
+def can_snipe(member, access):
+    """access is "everyone" (also when unset, for servers that used snipe before), "mods", or role IDs."""
+    if access in (None, "everyone"):
+        return True
+    permissions = member.guild_permissions
+    if permissions.administrator:
+        return True
+    if access == "mods":
+        return permissions.manage_messages or permissions.moderate_members
+    return bool(set(access) & {role.id for role in member.roles})
+
+
+def access_text(access):
+    if access in (None, "everyone"):
+        return "everyone"
+    return "moderators" if access == "mods" else " ".join(f"<@&{role}>" for role in access) + " and administrators"
 
 
 def erase_profile(root, uid):
@@ -129,6 +149,9 @@ def export_profile(root, uid):
         milestone_marks = db.execute(
             "SELECT artist,mark FROM fm_milestone_marks WHERE member=? ORDER BY artist", (str(uid),),
         ).fetchall() if "fm_milestone_marks" in tables else []
+        away = db.execute(
+            "SELECT guild,reason,since,expires FROM afk WHERE member=? ORDER BY guild", (uid,),
+        ).fetchall() if "afk" in tables else []
         scam_reports = db.execute(
             """SELECT id,guild,url,created,status FROM scam_reports
                WHERE reporter=? ORDER BY created,id""", (uid,),
@@ -173,6 +196,8 @@ def export_profile(root, uid):
             {"id": ref, "guild_id": guild, "url": url, "created": created, "status": status}
             for ref, guild, url, created, status in scam_reports
         ],
+        "away_statuses": [{"guild_id": guild, "message": reason, "since": since, "expires": expires}
+                          for guild, reason, since, expires in away],
         "playlists": {
             name: [entry[1] for entry in tracks]
             for name, tracks in library.get("queues", {}).items()
@@ -244,6 +269,53 @@ class DataView(OwnedView):
         )
 
 
+class SnipeAccess(OwnedView):
+    """Administrators choose who can bring back a deleted message."""
+
+    def __init__(self, ctx, cog):
+        super().__init__(ctx)
+        self.cog = cog
+        self.refresh()
+
+    def access(self):
+        return self.cog.bot.community.config(self.ctx.guild.id).get("snipe_access")
+
+    def refresh(self):
+        access = self.access()
+        self.everyone.disabled = access in (None, "everyone")
+        self.mods.disabled = access == "mods"
+        self.roles.default_values = [discord.Object(role) for role in access
+                                     if self.ctx.guild.get_role(role)] if isinstance(access, list) else []
+
+    def embed(self):
+        on = self.cog.bot.snipe_enabled(self.ctx.guild.id)
+        embed = card("Snipe access", f"**{access_text(self.access()).capitalize()}** can bring back the last deleted message.",
+                     colour=COMMUNITY)
+        field(embed, "Snipe", "On" if on else "Off. Turn it on with `/enable_snipe`.", inline=False)
+        field(embed, "Always allowed", "Administrators", inline=False)
+        return embed
+
+    async def save(self, interaction, access):
+        if not has_permission(interaction.user, "administrator"):
+            await interaction.response.send_message("You need Administrator to change this.", ephemeral=True)
+            return
+        await self.cog.set_snipe_access(self.ctx.guild, access)
+        self.refresh()
+        await interaction.response.edit_message(embed=self.embed(), view=self)
+
+    @discord.ui.select(cls=discord.ui.RoleSelect, placeholder="Only these roles", min_values=1, max_values=10, row=0)
+    async def roles(self, interaction, select):
+        await self.save(interaction, [role.id for role in select.values])
+
+    @discord.ui.button(label="Moderators only", row=1)
+    async def mods(self, interaction, button):
+        await self.save(interaction, "mods")
+
+    @discord.ui.button(label="Everyone", row=1)
+    async def everyone(self, interaction, button):
+        await self.save(interaction, "everyone")
+
+
 class Privacy(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
@@ -254,12 +326,47 @@ class Privacy(commands.Cog):
     @commands.guild_only()
     @commands.has_guild_permissions(administrator=True)
     async def snipecapture(self, ctx, enabled: bool):
-        await self.bot.write_snipe_policy(ctx.guild.id, not enabled)
+        if enabled:
+            await self.bot.start_snipe(ctx.guild.id)
+        else:
+            await self.bot.write_snipe_policy(ctx.guild.id, True)
         await ctx.send(
-            "Snipe capture enabled."
+            f"Snipe capture enabled. Choose who can use it with `{ctx.clean_prefix}snipeaccess`."
             if enabled
             else "Snipe capture disabled and cached messages cleared."
         )
+
+    @commands.hybrid_command(
+        description="Choose who can use snipe: everyone, mods, or up to 10 roles."
+    )
+    @commands.guild_only()
+    @commands.has_guild_permissions(administrator=True)
+    async def snipeaccess(self, ctx, *, who: str = ""):
+        if who:
+            await self.set_snipe_access(ctx.guild, await self.parse_access(ctx, who))
+        view = SnipeAccess(ctx, self)
+        view.message = await ctx.send(embed=view.embed(), view=view, allowed_mentions=discord.AllowedMentions.none())
+
+    async def parse_access(self, ctx, who):
+        word = who.strip().casefold()
+        if word in {"everyone", "mods"}:
+            return word
+        roles, words = [], StringView(who)
+        while True:
+            words.skip_ws()
+            if words.eof:
+                break
+            roles.append(await RoleReference().convert(ctx, words.get_quoted_word()))
+        return [role.id for role in roles]
+
+    async def set_snipe_access(self, guild, access):
+        if isinstance(access, list):
+            access = sorted(set(access))
+            if not 1 <= len(access) <= 10:
+                raise UsageError("Choose 1 to 10 roles, or use everyone or mods.")
+            if guild.default_role.id in access:
+                access = "everyone"
+        await asyncio.to_thread(self.bot.community.change, guild.id, snipe_access=access)
 
     @commands.hybrid_command(
         description="Set snipe retention and excluded channels. Enable capture separately with /enable_snipe."
@@ -364,6 +471,9 @@ class Privacy(commands.Cog):
             for name in ("birthdays.json", "confessions.json"):
                 await asyncio.to_thread(lambda path: Configuration(path).invalidate(), RUNTIME / name)
             self.bot.forget_user_snipes(user_id)
+            away = self.bot.get_cog("Community")
+            if away is not None:
+                away.forget_away(user_id)
 
     @commands.Cog.listener()
     async def on_guild_remove(self, guild):

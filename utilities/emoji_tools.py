@@ -9,6 +9,7 @@ import discord
 from discord.ext import commands
 
 from core.command_ui import UsageError, card, field
+from core.permissions import has_permission
 
 EMOJI_BYTES = 256 * 1024  # Discord's upload limit.
 BULK_LIMIT = 20
@@ -88,7 +89,7 @@ class EmojiTools(commands.Cog):
 
     @staticmethod
     def check_access(guild, member):
-        if not member.guild_permissions.manage_expressions:
+        if not has_permission(member, "manage_expressions"):
             raise UsageError("You need Manage Expressions to change emojis.")
         if not guild.me.guild_permissions.manage_expressions:
             raise UsageError("Actualic needs Manage Expressions to change emojis.")
@@ -176,7 +177,7 @@ class EmojiTools(commands.Cog):
             for number, source in enumerate(sources, 1):
                 # Recheck each time: permissions can change during a slow bulk upload.
                 member = ctx.guild.get_member(ctx.author.id)
-                if member is None or not member.guild_permissions.manage_expressions:
+                if member is None or not has_permission(member, "manage_expressions"):
                     failed.append((source, "you no longer have Manage Expressions"))
                     break
                 try:

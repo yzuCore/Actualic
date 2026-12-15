@@ -16,6 +16,9 @@ def restricted_roles(guild, svc):
         ticket.get("staff")
         for ticket in svc.config(guild.id).get("tickets", {}).values()
     )
+    access = getattr(svc.bot, "fake_permissions", None)
+    if access:
+        restricted |= access.role_ids(guild.id)
     ops = getattr(svc.bot, "staff_ops", None)
     if ops:
         settings = ops.config(guild)

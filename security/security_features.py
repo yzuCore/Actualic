@@ -10,10 +10,11 @@ from uuid import uuid4
 from collections import Counter, OrderedDict, deque
 import discord
 from discord.ext import commands
-from core.command_input import require_server_owner
+from core.command_input import duration_label, require_server_owner
 from core.command_ui import safe
 from core.command_ui import UsageError
 from core.command_ui import card, field
+from core.permissions import has_permission
 from security.protection_common import StateFile, administrator
 from security.quarantine_features import QuarantineManager
 from security.protection_rules import (
@@ -99,7 +100,7 @@ class Protection:
     async def apply_setup(self, guild_id, reviewed, changes, *, expected_roles=None):
         def commit(current):
             current = current or {}
-            reviewed_keys = {"alert_channel", "antinuke", "raid_mode", "recovery", "exempt_roles", "preset", "threshold", "window"}
+            reviewed_keys = {"alert_channel", "antinuke", "automod", "raid_mode", "recovery", "exempt_roles", "preset", "threshold", "window"}
             if any(current.get(key, DEFAULTS[key]) != reviewed[key] for key in reviewed_keys):
                 raise UsageError("These settings changed. Reopen guided setup to review the latest settings.")
             if expected_roles is not None and self.exemption_ids(guild_id, "roles", current) != expected_roles:
@@ -728,8 +729,8 @@ class Protection:
             return False
         # Human moderators are checked through audit events, not ordinary spam rules.
         if (
-            message.author.guild_permissions.manage_messages
-            or message.author.guild_permissions.administrator
+            has_permission(message.author, "manage_messages")
+            or has_permission(message.author, "administrator")
         ):
             return False
         reason = None
@@ -771,6 +772,8 @@ class Protection:
             if deleted
             else "Alert only; message was not deleted."
         )
+        if cfg["automod"] == "delete" and cfg["spam_timeout"]:
+            outcome += "\n" + await self.time_out_spammer(message, cfg["spam_timeout"])
         await self.alert(
             guild,
             "Automoderation",
@@ -792,6 +795,19 @@ class Protection:
                 key="raid",
             )
         return deleted
+
+    async def time_out_spammer(self, message, seconds):
+        from security.auto_actions import punish
+
+        guild = message.guild
+
+        def still_on():
+            now = self.config(guild.id)
+            return now["automod"] == "delete" and now["spam_timeout"] == seconds
+
+        result = await punish(self.bot, guild, message.author.id, "timeout", "Spam filter", seconds=seconds,
+                              source="the spam filter", still_authorized=still_on)
+        return f"Timed out for {duration_label(seconds)}." if result == "Timed out" else f"Timeout · {result}."
 
     def quarantine_prompt(self, ctx, preset=None):
         cfg = dict(self.config(ctx.guild.id), **preset_changes(preset)) if preset else self.config(ctx.guild.id)
@@ -824,6 +840,17 @@ class Protection:
             return {"threshold": count, "window": seconds, "preset": "custom"}
 
         await self.change(guild_id, changes)
+
+    async def set_spam_response(self, guild, mode, seconds=0):
+        """off, alerts, delete, or timeout (which also deletes the message)."""
+        if mode != "off":
+            self.validate_alert_channel(guild)
+        missing = [flag for flag, modes in (("manage_messages", ("delete", "timeout")), ("moderate_members", ("timeout",)))
+                   if mode in modes and not getattr(guild.me.guild_permissions, flag)]
+        if missing:
+            raise commands.BotMissingPermissions(missing)
+        await self.change(guild.id, {"automod": "delete" if mode == "timeout" else mode,
+                                     "spam_timeout": seconds if mode == "timeout" else 0})
 
     def validate_antinuke(self, guild, mode):
         if mode != "off":

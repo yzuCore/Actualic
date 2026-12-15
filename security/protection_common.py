@@ -1,5 +1,6 @@
 import discord
 from database.configuration import Configuration as StateFile
+from core.permissions import has_permission
 
 
 def encode_overwrites(channel):
@@ -16,7 +17,7 @@ def encode_overwrites(channel):
 
 
 def administrator(member):
-    return member is not None and member.guild_permissions.administrator
+    return has_permission(member, "administrator")
 
 
 def private_overwrites(guild, staff_roles=()):

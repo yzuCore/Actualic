@@ -13,7 +13,7 @@ from discord.ext import commands
 from core.command_ui import UsageError
 from database.storage import load_json
 from security.quarantine_features import QuarantineManager
-from security.quarantine_records import EnableQuarantineView
+from security.quarantine_records import EnableQuarantineView, QuarantineCleanup
 from tests.fixtures import ProtectionCase
 from tests.support import Role, off_loop_database
 
@@ -29,6 +29,19 @@ class QuarantineTests(ProtectionCase):
             await self.service.audit(self.entry(2, action=discord.AuditLogAction.ban))
             self.assertEqual(apply.call_args.args[1], 4)
             self.assertIn("audit entry 2", apply.call_args.args[2])
+
+    async def test_owner_limits_reach_exempt_members_and_other_rules_do_not(self):
+        self.service.update(100, antinuke="quarantine", protected_members=[4])
+        apply = self.service.quarantine.apply
+        with patch.object(self.service, "exempt", return_value=True):
+            with self.assertRaises(commands.CheckFailure):
+                await apply(self.guild, 4, "Scam link", automatic="scam links")
+            self.service.update(100, protected_members=[])
+            self.assertIn("exempt", await apply(self.guild, 4, "Scam link", automatic="scam links"))
+            self.assertIsNone(self.service.quarantine.active(100, 4))
+            self.service.update(100, protected_members=[4])
+            await apply(self.guild, 4, "Reached the limit", automatic="fake permissions", owner_rule=True)
+        self.assertEqual(self.service.quarantine.active(100, 4)["status"], "active")
 
     async def test_member_saved_during_a_new_quarantine_is_kept(self):
         from database import configuration
@@ -303,3 +316,58 @@ class QuarantineRecordTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("7", data["members"])
             await manager.prune_releases(2, days=0)
             self.assertEqual(manager.retention_days(2), 0)
+
+
+class OldRoomTests(ProtectionCase):
+    def interaction(self):
+        return NS(user=self.guild.members[1], guild=self.guild, response=AsyncMock(),
+                  edit_original_response=AsyncMock(), followup=AsyncMock())
+
+    def rooms(self, count=3):
+        rooms = [self.guild.channel(f"q-{n}") for n in range(count)]
+        for room in rooms:
+            room.created_at = discord.utils.utcnow()
+        manager = self.service.quarantine
+        manager.state.mutate(100, lambda _: {
+            "room_ids": [room.id for room in rooms], "category_ids": [],
+            "members": {"4": {"room_id": rooms[0].id, "status": "active"}}})
+        return manager, rooms
+
+    async def test_rooms_in_use_are_never_listed_or_deleted(self):
+        manager, rooms = self.rooms()
+        self.assertEqual(manager.old_rooms(self.guild), rooms[1:])
+        self.assertFalse(await manager.delete_room(self.guild, rooms[0], self.ctx.author))
+        rooms[0].delete.assert_not_awaited()
+
+    async def test_deleting_needs_a_second_press_and_forgets_the_room(self):
+        manager, rooms = self.rooms()
+        self.service.recovery = NS(own_deletion=AsyncMock())
+        view = QuarantineCleanup(self.ctx, manager)
+        click = self.interaction()
+        await view.everything.callback(click)
+        await view.delete.callback(click)
+        rooms[1].delete.assert_not_awaited()
+        self.assertIn("can't be undone", view.embed().description)
+        original = manager.delete_room
+
+        async def back_in_use(guild, room, actor):
+            manager.state.mutate(100, lambda data: dict(data, members={"5": {"room_id": rooms[2].id}}))
+            return await original(guild, room, actor)
+
+        with patch.object(manager, "delete_room", back_in_use):
+            await view.delete.callback(click)
+        rooms[1].delete.assert_awaited_once()
+        rooms[2].delete.assert_not_awaited()
+        self.assertIn("1 skipped", view.note)
+        self.service.recovery.own_deletion.assert_awaited_once_with(self.guild, rooms[1].id)
+        self.assertNotIn(rooms[1].id, manager.state.data["100"]["room_ids"])
+
+    async def test_archiving_keeps_the_channel_staff_only_in_one_category(self):
+        manager, rooms = self.rooms()
+        for room in rooms[1:]:
+            self.assertTrue(await manager.archive_room(self.guild, room, self.ctx.author))
+            self.assertIs(room.overwrites[self.guild.default_role].view_channel, False)
+        self.guild.create_category.assert_awaited_once()
+        self.assertEqual(rooms[1].category_id, rooms[2].category_id)
+        self.assertTrue(manager.is_archived(rooms[1]))
+        self.assertIn(rooms[1].category_id, manager.state.data["100"]["category_ids"])

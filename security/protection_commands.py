@@ -19,6 +19,7 @@ from core.command_input import (
     require_server_owner,
 )
 from core.command_ui import safe, BriefUsageError, UsageError, card, field
+from core.permissions import confirm_permission
 from security.protection_rules import (
     PRESETS,
     preset_changes,
@@ -27,19 +28,14 @@ from security.protection_rules import (
     exemption_command,
 )
 from security.quarantine_features import ManualQuarantineView
-from security.quarantine_records import QuarantineRecords
+from security.quarantine_records import QuarantineCleanup, QuarantineRecords
 from security.recovery_features import install_recovery
 from security.security_features import Protection
 from security.security_tools import show_security
 
 
-def install_protection(bot, root, legacy=None):
-    service = Protection(bot, root, legacy)
-    bot.protection = service
-    bot.add_listener(service.audit, "on_audit_log_entry_create")
-    from security.action_notices import UndoButton
-    bot.add_dynamic_items(UndoButton)
-
+def add_listeners(bot, service):
+    """Events that protection reacts to."""
     async def resume_quarantines():
         for guild in bot.guilds:
             try:
@@ -97,16 +93,9 @@ def install_protection(bot, root, legacy=None):
     bot.add_listener(new_channel, "on_guild_channel_create")
     bot.add_listener(changed_channel, "on_guild_channel_update")
 
-    @bot.group(
-        case_insensitive=True,
-        invoke_without_command=True,
-        help="Configure opt-in anti-nuke, spam rules, alert channel and exemptions.",
-    )
-    @commands.guild_only()
-    @commands.has_permissions(administrator=True)
-    async def protection(ctx):
-        await show_security(ctx, service, "home")
 
+def add_overview(service, protection):
+    """What is on, and which bots and webhooks can change the server."""
     @protection.command(
         name="status",
         help="Show protection enforcement, thresholds and alert readiness.",
@@ -182,6 +171,9 @@ def install_protection(bot, root, legacy=None):
         else:
             await ctx.send(f"Alerts for {kind} are {mode}.")
 
+
+def add_watchers(service, protection):
+    """Alerts for risky changes, without acting on them."""
     watchers = {
         "escalation": ("Role permission grants", "A role gains a sensitive permission, or a member is given such a role."),
         "overwrites": ("Channel permission grants", "A channel override hands a role or member a sensitive permission."),
@@ -216,6 +208,9 @@ def install_protection(bot, root, legacy=None):
         embed.set_footer(text=f"Change one with {ctx.clean_prefix}protection watch <name> on|off")
         await ctx.send(embed=embed)
 
+
+def add_quarantine_check(service, protection):
+    """Check that a quarantined member really is kept out."""
     @protection.command(name="quarantinecheck", help="Check whether a quarantined member can see other channels.")
     @commands.has_guild_permissions(administrator=True)
     @commands.cooldown(1, 10, commands.BucketType.guild)
@@ -225,9 +220,8 @@ def install_protection(bot, root, legacy=None):
             raise UsageError("That member has no active quarantine record.")
         member = await ctx.guild.fetch_member(member.id)
         channels = await ctx.guild.fetch_channels()
-        actor = await ctx.guild.fetch_member(ctx.author.id)
-        if not actor.guild_permissions.administrator:
-            raise UsageError("You need Administrator to run this check.")
+        await confirm_permission(ctx.guild, ctx.author.id, "administrator",
+                                 UsageError("You need Administrator to run this check."))
         if service.quarantine.active(ctx.guild.id, member.id) != current:
             raise UsageError("The quarantine changed. Run the check again.")
         channel_id = current.get("room_id")
@@ -258,6 +252,9 @@ def install_protection(bot, root, legacy=None):
         else:
             await ctx.send("Quarantine needs attention. Details sent by DM.")
 
+
+def add_settings(service, protection):
+    """Who is protected, where alerts go and the limits."""
     @protection.command(name="protected", help="Allow only the owner to moderate protected members with Actualic.")
     async def protected(ctx, mode: str = "status", member: MemberIDReference = None):
         if ctx.author.id != ctx.guild.owner_id:
@@ -385,6 +382,9 @@ def install_protection(bot, root, legacy=None):
         )
         await ctx.send("Spam thresholds updated.")
 
+
+def add_modes(bot, service):
+    """Switch anti-nuke and the message filters."""
     @bot.command(
         help="Review anti-nuke or choose alerts, off, quarantine, light, medium or harsh."
     )
@@ -414,26 +414,29 @@ def install_protection(bot, root, legacy=None):
         )
 
     @bot.command(
-        help="Set spam handling: off, alerts or delete. Defaults off; handles mention spam and repeated text."
+        help="Set spam handling: off, alerts, delete, or timeout with a length such as 10m. Handles mention spam and repeated text."
     )
     @commands.guild_only()
     @commands.has_permissions(administrator=True)
-    async def automod(ctx, mode: str = "status"):
+    async def automod(ctx, mode: str = "status", *, length: str = ""):
         require_server_owner(ctx.guild, ctx.author)
         if mode == "status":
             await show_security(ctx, service, "spam")
             return
-        if mode not in ("off", "alerts", "delete"):
-            raise UsageError("Use off, alerts or delete.")
-        if mode != "off":
-            service.validate_alert_channel(ctx.guild)
-        if mode == "delete" and not ctx.guild.me.guild_permissions.manage_messages:
-            raise commands.BotMissingPermissions(["manage_messages"])
-        await service.change(ctx.guild.id, {"automod": mode})
-        await ctx.send(
-            f"Automoderation: {mode}. Moderators bypass message spam rules; their destructive actions are checked by anti-nuke."
-        )
+        mode = mode.casefold()
+        if mode not in ("off", "alerts", "delete", "timeout") or (length and mode != "timeout"):
+            raise UsageError("Use off, alerts, delete, or timeout with a length such as 10m.")
+        seconds = 0
+        if mode == "timeout":
+            seconds = duration_seconds(length or "10m", maximum=28 * 86400) or 0
+            if seconds < 60:
+                raise UsageError("Choose a timeout from 1 minute to 28 days, such as 10m, 1h or 1d.")
+        await service.set_spam_response(ctx.guild, mode, seconds)
+        await show_security(ctx, service, "spam")
 
+
+def add_quarantine(bot, service):
+    """Quarantine a member, and look after old quarantine rooms."""
     @bot.group(
         case_insensitive=True,
         aliases=["q"],
@@ -509,6 +512,16 @@ def install_protection(bot, root, legacy=None):
         await ctx.send(result)
 
     @quarantine.command(
+        name="cleanup",
+        help="Archive or delete old quarantine channels. Channels still in use are left alone.",
+    )
+    @commands.guild_only()
+    @commands.has_permissions(administrator=True)
+    async def cleanup(ctx):
+        view = QuarantineCleanup(ctx, service.quarantine)
+        view.message = await ctx.send(embed=view.embed(), view=view)
+
+    @quarantine.command(
         name="retention",
         help="Set how long dated completed releases are kept. Off keeps them indefinitely.",
     )
@@ -526,6 +539,33 @@ def install_protection(bot, root, legacy=None):
             value = service.quarantine.retention_days(ctx.guild.id)
         label = duration_label(value * 86400) if value else "indefinitely"
         await ctx.send(f"Completed quarantine cases are kept {label}.")
+
+
+def install_protection(bot, root, legacy=None):
+    service = Protection(bot, root, legacy)
+    bot.protection = service
+    bot.add_listener(service.audit, "on_audit_log_entry_create")
+    from security.action_notices import UndoButton
+    bot.add_dynamic_items(UndoButton)
+
+    add_listeners(bot, service)
+
+    @bot.group(
+        case_insensitive=True,
+        invoke_without_command=True,
+        help="Configure opt-in anti-nuke, spam rules, alert channel and exemptions.",
+    )
+    @commands.guild_only()
+    @commands.has_permissions(administrator=True)
+    async def protection(ctx):
+        await show_security(ctx, service, "home")
+
+    add_overview(service, protection)
+    add_watchers(service, protection)
+    add_quarantine_check(service, protection)
+    add_settings(service, protection)
+    add_modes(bot, service)
+    add_quarantine(bot, service)
 
     service.recovery = install_recovery(bot, root, service, protection)
     return service

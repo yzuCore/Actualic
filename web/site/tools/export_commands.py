@@ -40,6 +40,9 @@ def _check_permissions(command):
     required = []
     for check in command.checks:
         qualname = getattr(check, "__qualname__", "")
+        if qualname.startswith("staff_permissions."):
+            required.extend(check.perms)
+            continue
         if not qualname.startswith(("has_permissions.", "has_guild_permissions.")):
             continue
         perms = inspect.getclosurevars(check).nonlocals.get("perms") or {}

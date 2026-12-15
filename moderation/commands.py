@@ -18,14 +18,18 @@ from core.command_input import (
 )
 from core.command_ui import BriefUsageError, RestrictedView, UsageError, avatar_url, card, field, safe, send_record_pages
 from core.paths import RUNTIME as BASE_DIR
+from core.permissions import confirm_permission, has_permission
 from database.data_manager import abandon_intent, confirm_intent, load_data, prepare_intent, record_action
 from moderation.authorization import (
     approve_removal,
     check_protected_member,
     check_target,
     check_timeout_target,
+    given_access,
+    has_access,
     recheck_removal,
     require_moderation_scope,
+    staff_permissions,
 )
 from moderation.moderation_notices import notify, perform, receipt
 from moderation.reason_templates import expand_reason
@@ -83,7 +87,8 @@ async def apply_recorded_action(
                 if protection and protection.config(ctx.guild.id).get("independent_removal") and approver is None:
                     raise UsageError("A second moderator now has to approve this. Run the command again.")
                 if approver is not None:
-                    await recheck_removal(approver, target, action, severity_warning=ctx.command.name == "mw")
+                    await recheck_removal(approver, target, action, severity_warning=ctx.command.name == "mw",
+                                          approving=True)
             await operation(brief + marker)
         except UsageError, discord.Forbidden, discord.NotFound:
             await asyncio.to_thread(abandon_intent, intent)
@@ -121,7 +126,7 @@ async def apply_recorded_action(
 
 
 @commands.command(name="ban", help="Ban someone.")
-@commands.has_permissions(ban_members=True)
+@staff_permissions("ban", ban_members=True)
 @commands.bot_has_permissions(ban_members=True)
 async def ban(ctx, member: str, *, reason: str = "No reason provided."):
     reason = expand_reason(ctx.bot, ctx.guild, reason)
@@ -179,7 +184,7 @@ async def ban_error(ctx, error):
 
 
 @commands.command()
-@commands.has_permissions(kick_members=True)
+@staff_permissions("kick", kick_members=True)
 @commands.bot_has_permissions(kick_members=True)
 async def kick(ctx, member: MemberReference, *, reason=None):
     reason = expand_reason(ctx.bot, ctx.guild, reason)
@@ -224,7 +229,7 @@ async def kick_error(ctx, error):
 
 
 @commands.command(aliases=["timeout"], help="Time out a member. Example: ?mute @member 1h [reason]. Also ?timeout.")
-@commands.has_permissions(moderate_members=True)
+@staff_permissions("timeout", moderate_members=True)
 @commands.bot_has_permissions(moderate_members=True)
 async def mute(
     ctx, member: MemberReference, duration: str = None, *, reason="No reason provided."
@@ -286,7 +291,7 @@ async def mute_error(ctx, error):
 
 @commands.command(name="purge", help="Delete 1–1,000 messages posted before this command.")
 @commands.guild_only()
-@commands.has_permissions(manage_messages=True, read_message_history=True)
+@staff_permissions("purge", manage_messages=True, read_message_history=True)
 @commands.bot_has_permissions(manage_messages=True, read_message_history=True)
 async def purge(ctx, amount: int):
     if not 1 <= amount <= 1000:
@@ -303,7 +308,7 @@ async def purge(ctx, amount: int):
 
 
 @commands.command()
-@commands.has_permissions(manage_messages=True)
+@staff_permissions("warn", manage_messages=True)
 async def warn(ctx, member: MemberReference, *, reason="No reason provided"):
     reason = expand_reason(ctx.bot, ctx.guild, reason)
     if not await check_target(ctx, member):
@@ -341,7 +346,7 @@ async def warn_error(ctx, error):
 
 
 @commands.command(aliases=["untimeout"], help="Remove a member's timeout. Example: ?unmute @member [reason]. Also ?untimeout.")
-@commands.has_permissions(moderate_members=True)
+@staff_permissions("timeout", moderate_members=True)
 @commands.bot_has_permissions(moderate_members=True)
 async def unmute(ctx, member: MemberReference, *, reason="No reason provided."):
     if not await check_target(ctx, member):
@@ -381,7 +386,7 @@ async def unmute_error(ctx, error):
 
 
 @commands.command(name="unban", help="Unban someone.")
-@commands.has_permissions(ban_members=True)
+@staff_permissions("ban", ban_members=True)
 @commands.bot_has_permissions(ban_members=True)
 async def unban(ctx, user_id: str):
     if isinstance(user_id, str):
@@ -448,7 +453,7 @@ async def unban_error(ctx, error):
 
 
 @commands.command(name="timeoutlist", help="See which members are timed out and when they can talk again.")
-@commands.has_permissions(moderate_members=True)
+@staff_permissions("timeout", moderate_members=True)
 async def timeoutlist(ctx):
     members = sorted(
         (member for member in ctx.guild.members if member.is_timed_out()),
@@ -506,7 +511,7 @@ async def nuke(ctx):
             )
             return
 
-        if view.is_finished() or not interaction.user.guild_permissions.administrator:
+        if view.is_finished() or not has_permission(interaction.user, "administrator"):
             await interaction.response.send_message(
                 "Confirmation expired or permission was revoked.", ephemeral=True
             )
@@ -563,7 +568,7 @@ async def nuke(ctx):
 
 
 @commands.command()
-@commands.has_permissions(manage_messages=True)
+@staff_permissions("warn", manage_messages=True)
 async def mw(ctx, member: MemberReference, severity: str):
     if not await check_target(ctx, member):
         return
@@ -575,7 +580,7 @@ async def mw(ctx, member: MemberReference, severity: str):
     command, permission = (
         ("ban", "ban_members") if removal else ("mute", "moderate_members")
     )
-    if not getattr(ctx.author.guild_permissions, permission) or not getattr(
+    if not has_access(ctx.bot, ctx.guild, ctx.author, permission, "ban" if removal else "timeout") or not getattr(
         ctx.guild.me.guild_permissions, permission
     ):
         await ctx.send(
@@ -624,14 +629,15 @@ async def mw(ctx, member: MemberReference, severity: str):
 
 
 @commands.command(aliases=["warns"])
-@commands.has_permissions(manage_messages=True)
+@staff_permissions("warn", manage_messages=True)
 async def cases(ctx, user: str, before: int = None, *, action: str = None):
     """Review a member's recent moderation cases. ?warns @member shows only warnings, including image scan warns."""
     from core.command_input import select_member_id
     import sqlite3
 
     uid = await select_member_id(ctx, user)
-    if not ctx.channel.permissions_for(ctx.author).manage_messages:
+    if not (ctx.channel.permissions_for(ctx.author).manage_messages
+            or given_access(ctx.bot, ctx.guild, ctx.author, "warn")):
         raise commands.MissingPermissions(["manage_messages"])
     require_moderation_scope(ctx, "cases", ctx.author)
     member = ctx.guild.get_member(uid)
@@ -711,7 +717,7 @@ async def parse_case_reference(ctx, reference):
 
 @commands.command(help="Search moderation case reasons in this server.")
 @commands.guild_only()
-@commands.has_permissions(manage_messages=True)
+@staff_permissions("warn", manage_messages=True)
 @commands.cooldown(2, 15, commands.BucketType.member)
 async def casefind(ctx, *, phrase: str):
     from database.cases import search_reasons
@@ -786,9 +792,7 @@ async def casehistory(ctx, reference: str):
         read_edit_history, BASE_DIR, ctx.guild.id, member, number, before
     )
     # Recheck Discord authority after reading sensitive history.
-    actor = await ctx.guild.fetch_member(ctx.author.id)
-    if not actor.guild_permissions.administrator:
-        raise commands.CheckFailure()
+    actor = await confirm_permission(ctx.guild, ctx.author.id, "administrator", commands.CheckFailure())
     embed = card(
         f"Case edit history · {reference}",
         "No retained edits." if not history else None,

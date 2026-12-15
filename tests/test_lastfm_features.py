@@ -272,6 +272,9 @@ class LastFmCommandTests(LastFmCase):
                 "discoveries",
                 "artistmilestone",
                 "discover",
+                "tastebattle",
+                "fmroast",
+                "whosong",
             },
         )
         self.assertIs(bot.get_command("artist"), bot.get_command("fmartist"))

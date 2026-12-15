@@ -11,6 +11,7 @@ from core import application_emojis as icons, theme
 from core.command_input import CategoryReference, MemberReference, RoleReference
 from community.roles import safe_role
 from core.command_ui import UsageError, card, safe
+from core.permissions import has_permission
 
 
 def ticket_visibility(
@@ -339,38 +340,8 @@ class Panel(discord.ui.View):
             )
 
 
-def install(bot):
-    svc = bot.community
-    svc.ticket_locks = WeakValueDictionary()
-
-    async def persist(gid, mid, cfg):
-        await svc.change_entries(gid, "panels", set_values={str(mid): cfg})
-
-    async def forget_panels(guild_id, message_ids):
-        if guild_id is None:
-            return
-        records = svc.config(guild_id).get("panels", {})
-        removed = {str(mid) for mid in message_ids}.intersection(records)
-        if removed:
-            await svc.change_entries(guild_id, "panels", remove=removed)
-
-    async def deleted_panel(payload):
-        await forget_panels(payload.guild_id, (payload.message_id,))
-
-    async def deleted_panels(payload):
-        await forget_panels(payload.guild_id, payload.message_ids)
-
-    async def deleted_room(channel):
-        guild_id = channel.guild.id
-        key = str(channel.id)
-        if key in svc.config(guild_id).get("tickets", {}):
-            async with svc.ticket_locks.setdefault(guild_id, asyncio.Lock()):
-                await svc.change_entries(guild_id, "tickets", remove=(key,))
-
-    bot.add_listener(deleted_panel, "on_raw_message_delete")
-    bot.add_listener(deleted_panels, "on_raw_bulk_message_delete")
-    bot.add_listener(deleted_room, "on_guild_channel_delete")
-
+def add_restoring(bot, svc):
+    """Bring saved panels back after a restart."""
     async def restore_guild(guild):
         for mid, cfg in svc.config(guild.id).get("panels", {}).items():
             roles = [
@@ -388,6 +359,9 @@ def install(bot):
     bot.add_listener(restore, "on_ready")
     bot.add_listener(restore_guild, "on_guild_available")
 
+
+def add_tickets(bot, svc, persist):
+    """Ticket panels, ticket types and the commands used inside a ticket."""
     @bot.command(
         help="Publish a ticket panel here: ?ticketpanel CATEGORY STAFF_ROLE Your panel text"
     )
@@ -458,7 +432,7 @@ def install(bot):
                 raise UsageError("This only works inside a ticket. Open one, then run it there.")
             record = dict(tickets[key])
             staff = (
-                ctx.author.guild_permissions.administrator
+                has_permission(ctx.author, "administrator")
                 or ctx.guild.get_role(record["staff"]) in ctx.author.roles
             )
             if not staff:
@@ -475,7 +449,7 @@ def install(bot):
                     member is None
                     or not svc.enabled(ctx.guild.id, "tickets")
                     or not (
-                        member.guild_permissions.administrator
+                        has_permission(member, "administrator")
                         or ctx.guild.get_role(record["staff"]) in member.roles
                     )
                 ):
@@ -508,7 +482,7 @@ def install(bot):
             elif action == "unclaim":
                 if (
                     record["claimed"] != ctx.author.id
-                    and not ctx.author.guild_permissions.administrator
+                    and not has_permission(ctx.author, "administrator")
                 ):
                     raise UsageError(
                         "Only the person handling this ticket, or an administrator, can give it up."
@@ -517,7 +491,7 @@ def install(bot):
             elif action == "transfer":
                 if (
                     record["claimed"] != ctx.author.id
-                    and not ctx.author.guild_permissions.administrator
+                    and not has_permission(ctx.author, "administrator")
                 ):
                     raise UsageError(
                         "Only the person handling this ticket, or an administrator, can pass it on."
@@ -527,7 +501,7 @@ def install(bot):
                     or assignee.bot
                     or assignee.guild.id != ctx.guild.id
                     or not (
-                        assignee.guild_permissions.administrator
+                        has_permission(assignee, "administrator")
                         or ctx.guild.get_role(record["staff"]) in assignee.roles
                     )
                     or bot.protection.quarantine.active(ctx.guild.id, assignee.id)
@@ -541,7 +515,7 @@ def install(bot):
                 if action == "reopen" and not record["closed"]:
                     raise UsageError("This ticket is already open.")
                 if action == "access":
-                    if not ctx.author.guild_permissions.administrator:
+                    if not has_permission(ctx.author, "administrator"):
                         raise commands.MissingPermissions(["administrator"])
                     channel = await ctx.guild.fetch_channel(ctx.channel.id)
                 else:
@@ -553,7 +527,7 @@ def install(bot):
 
                 if action == "access":
                     actor = ctx.guild.get_member(ctx.author.id)
-                    if actor is None or not actor.guild_permissions.administrator:
+                    if actor is None or not has_permission(actor, "administrator"):
                         raise commands.MissingPermissions(["administrator"])
                     if not svc.enabled(ctx.guild.id, "tickets"):
                         raise UsageError("Tickets are turned off in this server. An administrator can turn them on with `?modules tickets on`.")
@@ -689,6 +663,9 @@ def install(bot):
             )
             await ctx.send(embed=card(labels[action], detail, ctx=ctx))
 
+
+def add_role_panels(bot, svc, persist):
+    """Role panels, with buttons or reactions."""
     @bot.command(
         help="Publish cosmetic role controls: ?rolepanel button|dropdown @Role [@Role ...], or ?rolepanel reaction EMOJI @Role"
     )
@@ -772,3 +749,40 @@ def install(bot):
 
     bot.add_listener(added, "on_raw_reaction_add")
     bot.add_listener(removed, "on_raw_reaction_remove")
+
+
+def install(bot):
+    svc = bot.community
+    svc.ticket_locks = WeakValueDictionary()
+
+    async def persist(gid, mid, cfg):
+        await svc.change_entries(gid, "panels", set_values={str(mid): cfg})
+
+    async def forget_panels(guild_id, message_ids):
+        if guild_id is None:
+            return
+        records = svc.config(guild_id).get("panels", {})
+        removed = {str(mid) for mid in message_ids}.intersection(records)
+        if removed:
+            await svc.change_entries(guild_id, "panels", remove=removed)
+
+    async def deleted_panel(payload):
+        await forget_panels(payload.guild_id, (payload.message_id,))
+
+    async def deleted_panels(payload):
+        await forget_panels(payload.guild_id, payload.message_ids)
+
+    async def deleted_room(channel):
+        guild_id = channel.guild.id
+        key = str(channel.id)
+        if key in svc.config(guild_id).get("tickets", {}):
+            async with svc.ticket_locks.setdefault(guild_id, asyncio.Lock()):
+                await svc.change_entries(guild_id, "tickets", remove=(key,))
+
+    bot.add_listener(deleted_panel, "on_raw_message_delete")
+    bot.add_listener(deleted_panels, "on_raw_bulk_message_delete")
+    bot.add_listener(deleted_room, "on_guild_channel_delete")
+
+    add_restoring(bot, svc)
+    add_tickets(bot, svc, persist)
+    add_role_panels(bot, svc, persist)

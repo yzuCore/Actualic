@@ -41,43 +41,48 @@ def member_xp(root, guild, member):
         return row[0] if row else 0
 
 
-def install(bot, root):
-    svc = bot.community
-    with _connection(root) as db:
-        db.execute("""CREATE TABLE IF NOT EXISTS community_insights(
-           guild INTEGER, hour INTEGER, kind TEXT, channel INTEGER, count INTEGER,
-           PRIMARY KEY(guild,hour,kind,channel)) WITHOUT ROWID""")
-        db.execute("CREATE INDEX IF NOT EXISTS community_insights_expiry ON community_insights(hour)")
-        db.execute("""CREATE TABLE IF NOT EXISTS activity (
-           guild INTEGER, member INTEGER, xp INTEGER NOT NULL, last INTEGER NOT NULL,
-           PRIMARY KEY(guild,member)) WITHOUT ROWID""")
+class LevelStore:
+    """Reads and writes XP and waiting role rewards. Call it through asyncio.to_thread."""
 
-        db.execute("""CREATE TABLE IF NOT EXISTS pending_level_rewards (
-           guild INTEGER, member INTEGER, level INTEGER, role INTEGER NOT NULL,
-           PRIMARY KEY(guild,member,level)) WITHOUT ROWID""")
-        db.execute("""CREATE TABLE IF NOT EXISTS activity_daily (
-            guild INTEGER, day INTEGER, member INTEGER, xp INTEGER NOT NULL,
-            PRIMARY KEY(guild,day,member)) WITHOUT ROWID""")
-        db.execute(
-            "CREATE INDEX IF NOT EXISTS activity_daily_member ON activity_daily(member)"
-        )
-        db.execute("""CREATE TABLE IF NOT EXISTS level_reward_attempts (
-            guild INTEGER, member INTEGER, level INTEGER, attempted INTEGER NOT NULL,
-            PRIMARY KEY(guild, member, level)) WITHOUT ROWID""")
-        db.execute("""CREATE TRIGGER IF NOT EXISTS clear_level_reward_attempt
-            AFTER DELETE ON pending_level_rewards BEGIN
-            DELETE FROM level_reward_attempts
-            WHERE guild=OLD.guild AND member=OLD.member AND level=OLD.level;
-            END""")
+    def __init__(self, root):
+        self.root = root
 
-        db.execute("""CREATE TRIGGER IF NOT EXISTS cleanup_level_rewards
-           AFTER DELETE ON activity BEGIN
-           DELETE FROM pending_level_rewards
-           WHERE guild=OLD.guild AND member=OLD.member;
-           END""")
+    def create(self):
+        with _connection(self.root) as db:
+            db.execute("""CREATE TABLE IF NOT EXISTS community_insights(
+               guild INTEGER, hour INTEGER, kind TEXT, channel INTEGER, count INTEGER,
+               PRIMARY KEY(guild,hour,kind,channel)) WITHOUT ROWID""")
+            db.execute("CREATE INDEX IF NOT EXISTS community_insights_expiry ON community_insights(hour)")
+            db.execute("""CREATE TABLE IF NOT EXISTS activity (
+               guild INTEGER, member INTEGER, xp INTEGER NOT NULL, last INTEGER NOT NULL,
+               PRIMARY KEY(guild,member)) WITHOUT ROWID""")
 
-    def award_points(guild_id, user_id, now, cooldown, rewards):
-        with _connection(root) as db:
+            db.execute("""CREATE TABLE IF NOT EXISTS pending_level_rewards (
+               guild INTEGER, member INTEGER, level INTEGER, role INTEGER NOT NULL,
+               PRIMARY KEY(guild,member,level)) WITHOUT ROWID""")
+            db.execute("""CREATE TABLE IF NOT EXISTS activity_daily (
+                guild INTEGER, day INTEGER, member INTEGER, xp INTEGER NOT NULL,
+                PRIMARY KEY(guild,day,member)) WITHOUT ROWID""")
+            db.execute(
+                "CREATE INDEX IF NOT EXISTS activity_daily_member ON activity_daily(member)"
+            )
+            db.execute("""CREATE TABLE IF NOT EXISTS level_reward_attempts (
+                guild INTEGER, member INTEGER, level INTEGER, attempted INTEGER NOT NULL,
+                PRIMARY KEY(guild, member, level)) WITHOUT ROWID""")
+            db.execute("""CREATE TRIGGER IF NOT EXISTS clear_level_reward_attempt
+                AFTER DELETE ON pending_level_rewards BEGIN
+                DELETE FROM level_reward_attempts
+                WHERE guild=OLD.guild AND member=OLD.member AND level=OLD.level;
+                END""")
+
+            db.execute("""CREATE TRIGGER IF NOT EXISTS cleanup_level_rewards
+               AFTER DELETE ON activity BEGIN
+               DELETE FROM pending_level_rewards
+               WHERE guild=OLD.guild AND member=OLD.member;
+               END""")
+
+    def award_points(self, guild_id, user_id, now, cooldown, rewards):
+        with _connection(self.root) as db:
             # Messages inside the cooldown only read. A read needs no write
             # lock, so it never queues behind another writer; the guarded
             # upsert below still settles races between concurrent messages.
@@ -121,108 +126,28 @@ def install(bot, root):
             )
             return xp, pending
 
-    def clear_reward(guild_id, user_id, level, role):
-        with _connection(root) as db:
+    def clear_reward(self, guild_id, user_id, level, role):
+        with _connection(self.root) as db:
             db.execute(
                 """DELETE FROM pending_level_rewards
                    WHERE guild=? AND member=? AND level=? AND role=?""",
                 (guild_id, user_id, level, role),
             )
 
-    def defer_reward(guild_id, user_id, level, until):
+    def defer_reward(self, guild_id, user_id, level, until):
         # The pending query retries rows whose attempt time has passed, so a
         # future timestamp schedules the next attempt without a schema change.
-        with _connection(root) as db:
+        with _connection(self.root) as db:
             db.execute(
                 """UPDATE level_reward_attempts SET attempted=?
                    WHERE guild=? AND member=? AND level=?""",
                 (until, guild_id, user_id, level),
             )
 
-    async def grant(guild, user, reward_level, reward_id, now):
-        """Try one queued reward. Returns True once it is settled (granted or obsolete)."""
-        cfg = svc.config(guild.id)
-        role = guild.get_role(reward_id)
-        if (
-            cfg.get("rewards", {}).get(str(reward_level)) == reward_id
-            and role is not None
-            and role not in user.roles
-        ):
-            me = guild.me
-            assignable = me.guild_permissions.manage_roles and role < me.top_role
-            if not assignable or not safe_role(guild, role, svc):
-                # Never grant a role while it is unsafe, but keep the
-                # earned reward queued: an owner may correct the role.
-                if assignable:
-                    log.warning(
-                        "Deferred an unsafe level reward guild=%s level=%s role=%s",
-                        guild.id, reward_level, reward_id,
-                    )
-                await asyncio.to_thread(
-                    defer_reward, guild.id, user.id, reward_level,
-                    now + REWARD_BACKOFF_SECONDS,
-                )
-                return False
-            try:
-                await user.add_roles(
-                    role, reason=f"Activity level {reward_level}"
-                )
-            except discord.Forbidden:
-                await asyncio.to_thread(
-                    defer_reward, guild.id, user.id, reward_level,
-                    now + REWARD_BACKOFF_SECONDS,
-                )
-                return False
-            except discord.HTTPException:
-                return False
-        await asyncio.to_thread(
-            clear_reward, guild.id, user.id, reward_level, reward_id
-        )
-        return True
-
-    async def award(message):
-        guild, user = message.guild, message.author
-        if (
-            not guild
-            or user.bot
-            or not svc.enabled(guild.id, "levels")
-            or not message.content.strip()
-        ):
-            return
-        now = int(time.time())
-        cfg = svc.config(guild.id)
-        xp, pending = await asyncio.to_thread(
-            award_points,
-            guild.id,
-            user.id,
-            now,
-            cfg.get("xp_cooldown", 60),
-            cfg.get("rewards", {}),
-        )
-        if xp is None:
-            return
-        cfg = svc.config(guild.id)
-        if pending and not bot.protection.quarantine.active(guild.id, user.id):
-            for reward_level, reward_id in pending:
-                await grant(guild, user, reward_level, reward_id, now)
-        level = xp // 100
-        if xp % 100:
-            return
-        await message.channel.send(
-            render(
-                cfg.get("level_message", "{user} reached level {level}!"),
-                user,
-                level=level,
-            ),
-            allowed_mentions=discord.AllowedMentions.none(),
-        )
-
-    bot.award_xp = award
-
-    def retarget_level(guild_id, level, role_id):
+    def retarget_level(self, guild_id, level, role_id):
         # Earned rewards for this level follow the corrected role and retry on
         # the member's next message instead of waiting out the backoff.
-        with _connection(root) as db:
+        with _connection(self.root) as db:
             if role_id:
                 db.execute(
                     "UPDATE pending_level_rewards SET role=? WHERE guild=? AND level=?",
@@ -233,16 +158,16 @@ def install(bot, root):
                 (guild_id, level),
             )
 
-    def release_role(guild_id, role_id):
-        with _connection(root) as db:
+    def release_role(self, guild_id, role_id):
+        with _connection(self.root) as db:
             db.execute(
                 """DELETE FROM level_reward_attempts WHERE guild=? AND (member, level) IN (
                    SELECT member, level FROM pending_level_rewards WHERE guild=? AND role=?)""",
                 (guild_id, guild_id, role_id),
             )
 
-    def reward_counts(guild_id, now):
-        with _connection(root) as db:
+    def reward_counts(self, guild_id, now):
+        with _connection(self.root) as db:
             return {
                 level: (waiting, blocked or 0)
                 for level, waiting, blocked in db.execute(
@@ -254,8 +179,8 @@ def install(bot, root):
                 )
             }
 
-    def members_at_level(guild_id, level):
-        with _connection(root) as db:
+    def members_at_level(self, guild_id, level):
+        with _connection(self.root) as db:
             return {
                 member
                 for (member,) in db.execute(
@@ -264,8 +189,8 @@ def install(bot, root):
                 )
             }
 
-    def queue_rewards(guild_id, level, role_id, members):
-        with _connection(root) as db:
+    def queue_rewards(self, guild_id, level, role_id, members):
+        with _connection(self.root) as db:
             before = db.total_changes
             db.executemany(
                 "INSERT OR IGNORE INTO pending_level_rewards(guild,member,level,role) VALUES (?,?,?,?)",
@@ -273,8 +198,8 @@ def install(bot, root):
             )
             return db.total_changes - before
 
-    def due_rewards(guild_id, now, limit):
-        with _connection(root) as db:
+    def due_rewards(self, guild_id, now, limit):
+        with _connection(self.root) as db:
             rows = db.execute(
                 """SELECT reward.member, reward.level, reward.role FROM pending_level_rewards AS reward
                    LEFT JOIN level_reward_attempts AS attempt USING(guild, member, level)
@@ -288,177 +213,9 @@ def install(bot, root):
             )
             return rows
 
-    class LevelRewards:
-        """XP roles shared by the Discord commands and the dashboard."""
 
-        def __init__(self):
-            self.previews = {}
-            self.workers = {}
-
-        def require(self, guild, actor_id):
-            if (
-                guild is None
-                or guild.unavailable
-                or bot.get_guild(guild.id) is not guild
-                or guild.owner_id != actor_id
-            ):
-                raise RewardAccessError("Only the server owner can change XP roles.")
-
-        def status(self, guild, role_id):
-            role = guild.get_role(role_id)
-            problems = role_problems(guild, role, svc)
-            return role, problems
-
-        async def rows(self, guild, actor_id):
-            self.require(guild, actor_id)
-            counts = await asyncio.to_thread(reward_counts, guild.id, int(time.time()))
-            self.require(guild, actor_id)
-            rows = []
-            for key, role_id in svc.config(guild.id).get("rewards", {}).items():
-                if not str(key).isdecimal():
-                    continue
-                role, problems = self.status(guild, role_id)
-                waiting, blocked = counts.get(int(key), (0, 0))
-                rows.append(dict(
-                    level=int(key), role=str(role_id),
-                    role_name=role.name if role else "Deleted role",
-                    ready=not problems, problems=problems,
-                    waiting=waiting, blocked=blocked,
-                ))
-            return sorted(rows, key=lambda row: row["level"])
-
-        def choices(self, guild):
-            """Roles for the picker, most useful first, each with its fix-it notes."""
-            rows = []
-            for role in reversed(guild.roles):
-                if role.is_default() or role.managed:
-                    continue
-                problems = role_problems(guild, role, svc)
-                rows.append(dict(id=str(role.id), name=role.name, ready=not problems, problems=problems))
-            return rows
-
-        async def set(self, guild, actor_id, level, role):
-            self.require(guild, actor_id)
-            if type(level) is not int or not 1 <= level <= MAX_REWARD_LEVEL:
-                raise UsageError(f"Choose a level from 1 to {MAX_REWARD_LEVEL}.")
-            key = str(level)
-            current = svc.config(guild.id).get("rewards", {})
-            if role is not None:
-                problems = role_problems(guild, role, svc)
-                if problems:
-                    raise UsageError("Actualic can't give " + role.name + " yet. " + " ".join(problems))
-                if key not in current and len(current) >= MAX_REWARDS:
-                    raise UsageError(f"Servers can have up to {MAX_REWARDS} XP roles. Remove one first.")
-            self.require(guild, actor_id)
-            await svc.change_entries(
-                guild.id,
-                "rewards",
-                set_values={key: role.id} if role else None,
-                remove=() if role else (key,),
-            )
-            await asyncio.to_thread(retarget_level, guild.id, level, role.id if role else 0)
-            self.previews.pop(guild.id, None)
-            return (
-                f"Members who reach level {level} will get {role.name}."
-                if role else f"Removed the XP role for level {level}."
-            )
-
-        def eligible(self, guild, level, role, members):
-            for member_id in members:
-                member = guild.get_member(member_id)
-                if member is not None and not member.bot and role not in member.roles:
-                    yield member
-
-        async def preview(self, guild, actor_id, level):
-            self.require(guild, actor_id)
-            role_id = svc.config(guild.id).get("rewards", {}).get(str(level))
-            role = guild.get_role(role_id) if role_id else None
-            if role is None:
-                raise UsageError(f"Level {level} has no XP role. Add one first.")
-            problems = role_problems(guild, role, svc)
-            if problems:
-                raise UsageError("That role can't be given out yet, so nobody was changed. " + " ".join(problems))
-            members = await asyncio.to_thread(members_at_level, guild.id, level)
-            self.require(guild, actor_id)
-            chosen = list(self.eligible(guild, level, role, members))
-            token = secrets.token_urlsafe(16)
-            self.previews[guild.id] = dict(
-                token=token, level=level, role=role.id, actor=actor_id,
-                members=frozenset(m.id for m in chosen),
-                expires=time.monotonic() + PREVIEW_SECONDS,
-            )
-            return dict(
-                level=level, role=role.name, count=len(chosen), token=token,
-                sample=[m.display_name for m in chosen[:10]],
-                minutes=PREVIEW_SECONDS // 60,
-            )
-
-        async def confirm(self, guild, actor_id, token):
-            self.require(guild, actor_id)
-            preview = self.previews.get(guild.id)
-            if (
-                not preview
-                or not isinstance(token, str)
-                or not secrets.compare_digest(preview["token"], token)
-                or preview["actor"] != actor_id
-                or preview["expires"] < time.monotonic()
-            ):
-                raise UsageError("This preview is out of date. Run `?levelbackfill` again for a new one.")
-            level, role_id = preview["level"], preview["role"]
-            role = guild.get_role(role_id)
-            if svc.config(guild.id).get("rewards", {}).get(str(level)) != role_id or role is None:
-                raise UsageError("The role for this level has changed. Run `?levelbackfill` again for a new preview.")
-            problems = role_problems(guild, role, svc)
-            if problems:
-                raise UsageError("That role can't be given out yet, so nobody was changed. " + " ".join(problems))
-            current = await asyncio.to_thread(members_at_level, guild.id, level)
-            self.require(guild, actor_id)
-            if self.previews.get(guild.id) is not preview:
-                raise UsageError("This preview is out of date. Run `?levelbackfill` again for a new one.")
-            del self.previews[guild.id]
-            # Never grant to anyone who was not in the preview.
-            members = [m.id for m in self.eligible(guild, level, role, current & preview["members"])]
-            queued = await asyncio.to_thread(queue_rewards, guild.id, level, role_id, members)
-            self.start(guild)
-            return dict(level=level, role=role.name, queued=queued)
-
-        def start(self, guild):
-            worker = self.workers.get(guild.id)
-            if worker is None or worker.done():
-                self.workers[guild.id] = asyncio.create_task(self.drain(guild.id))
-
-        async def drain(self, guild_id):
-            handled = 0
-            while handled < BACKFILL_LIMIT:
-                guild = bot.get_guild(guild_id)
-                if guild is None or guild.unavailable or not svc.enabled(guild_id, "levels"):
-                    return
-                now = int(time.time())
-                rows = await asyncio.to_thread(due_rewards, guild_id, now, BACKFILL_BATCH)
-                if not rows:
-                    return
-                for member_id, level, role_id in rows:
-                    handled += 1
-                    member = guild.get_member(member_id)
-                    if member is None or bot.protection.quarantine.active(guild_id, member_id):
-                        # Left queued: it is granted on the member's next message.
-                        await asyncio.to_thread(
-                            defer_reward, guild_id, member_id, level, now + REWARD_BACKOFF_SECONDS
-                        )
-                        continue
-                    await grant(guild, member, level, role_id, now)
-                    await asyncio.sleep(BACKFILL_DELAY)
-
-    rewards_service = LevelRewards()
-    bot.level_rewards = rewards_service
-
-    async def role_corrected(before, after):
-        # A role an owner fixed in Discord is retried at once, not after the backoff.
-        if after.id in svc.config(after.guild.id).get("rewards", {}).values():
-            await asyncio.to_thread(release_role, after.guild.id, after.id)
-
-    bot.add_listener(role_corrected, "on_guild_role_update")
-
+def add_level_commands(bot, root, svc):
+    """?rank, ?leaderboard and the activity commands."""
     def enabled(ctx):
         if not ctx.guild or not svc.enabled(ctx.guild.id, "levels"):
             raise UsageError("Levels are turned off in this server. An administrator can turn them on with `?modules levels on`.")
@@ -550,6 +307,9 @@ def install(bot, root):
         view = PagesView(ctx, pages)
         view.message = await ctx.send(embed=view.embed(), view=view)
 
+
+def add_reward_commands(bot, svc, rewards_service):
+    """Level messages, the XP wait and role rewards."""
     @bot.command(
         help="Set the minimum time between XP awards per member (15–3600 seconds)."
     )
@@ -634,3 +394,263 @@ def install(bot, root):
         )
         view = ConfirmBackfill(ctx, preview["token"])
         view.message = await ctx.send(embed=embed, view=view)
+
+
+def install(bot, root):
+    svc = bot.community
+    store = LevelStore(root)
+    store.create()
+
+    async def grant(guild, user, reward_level, reward_id, now):
+        """Try one queued reward. Returns True once it is settled (granted or obsolete)."""
+        cfg = svc.config(guild.id)
+        role = guild.get_role(reward_id)
+        if (
+            cfg.get("rewards", {}).get(str(reward_level)) == reward_id
+            and role is not None
+            and role not in user.roles
+        ):
+            me = guild.me
+            assignable = me.guild_permissions.manage_roles and role < me.top_role
+            if not assignable or not safe_role(guild, role, svc):
+                # Never grant a role while it is unsafe, but keep the
+                # earned reward queued: an owner may correct the role.
+                if assignable:
+                    log.warning(
+                        "Deferred an unsafe level reward guild=%s level=%s role=%s",
+                        guild.id, reward_level, reward_id,
+                    )
+                await asyncio.to_thread(
+                    store.defer_reward, guild.id, user.id, reward_level,
+                    now + REWARD_BACKOFF_SECONDS,
+                )
+                return False
+            try:
+                await user.add_roles(
+                    role, reason=f"Activity level {reward_level}"
+                )
+            except discord.Forbidden:
+                await asyncio.to_thread(
+                    store.defer_reward, guild.id, user.id, reward_level,
+                    now + REWARD_BACKOFF_SECONDS,
+                )
+                return False
+            except discord.HTTPException:
+                return False
+        await asyncio.to_thread(
+            store.clear_reward, guild.id, user.id, reward_level, reward_id
+        )
+        return True
+
+    async def award(message):
+        guild, user = message.guild, message.author
+        if (
+            not guild
+            or user.bot
+            or not svc.enabled(guild.id, "levels")
+            or not message.content.strip()
+        ):
+            return
+        now = int(time.time())
+        cfg = svc.config(guild.id)
+        xp, pending = await asyncio.to_thread(
+            store.award_points,
+            guild.id,
+            user.id,
+            now,
+            cfg.get("xp_cooldown", 60),
+            cfg.get("rewards", {}),
+        )
+        if xp is None:
+            return
+        cfg = svc.config(guild.id)
+        if pending and not bot.protection.quarantine.active(guild.id, user.id):
+            for reward_level, reward_id in pending:
+                await grant(guild, user, reward_level, reward_id, now)
+        level = xp // 100
+        if xp % 100:
+            return
+        await message.channel.send(
+            render(
+                cfg.get("level_message", "{user} reached level {level}!"),
+                user,
+                level=level,
+            ),
+            allowed_mentions=discord.AllowedMentions.none(),
+        )
+
+    bot.award_xp = award
+
+    class LevelRewards:
+        """XP roles shared by the Discord commands and the dashboard."""
+
+        def __init__(self):
+            self.previews = {}
+            self.workers = {}
+
+        def require(self, guild, actor_id):
+            if (
+                guild is None
+                or guild.unavailable
+                or bot.get_guild(guild.id) is not guild
+                or guild.owner_id != actor_id
+            ):
+                raise RewardAccessError("Only the server owner can change XP roles.")
+
+        def status(self, guild, role_id):
+            role = guild.get_role(role_id)
+            problems = role_problems(guild, role, svc)
+            return role, problems
+
+        async def rows(self, guild, actor_id):
+            self.require(guild, actor_id)
+            counts = await asyncio.to_thread(store.reward_counts, guild.id, int(time.time()))
+            self.require(guild, actor_id)
+            rows = []
+            for key, role_id in svc.config(guild.id).get("rewards", {}).items():
+                if not str(key).isdecimal():
+                    continue
+                role, problems = self.status(guild, role_id)
+                waiting, blocked = counts.get(int(key), (0, 0))
+                rows.append(dict(
+                    level=int(key), role=str(role_id),
+                    role_name=role.name if role else "Deleted role",
+                    ready=not problems, problems=problems,
+                    waiting=waiting, blocked=blocked,
+                ))
+            return sorted(rows, key=lambda row: row["level"])
+
+        def choices(self, guild):
+            """Roles for the picker, most useful first, each with its fix-it notes."""
+            rows = []
+            for role in reversed(guild.roles):
+                if role.is_default() or role.managed:
+                    continue
+                problems = role_problems(guild, role, svc)
+                rows.append(dict(id=str(role.id), name=role.name, ready=not problems, problems=problems))
+            return rows
+
+        async def set(self, guild, actor_id, level, role):
+            self.require(guild, actor_id)
+            if type(level) is not int or not 1 <= level <= MAX_REWARD_LEVEL:
+                raise UsageError(f"Choose a level from 1 to {MAX_REWARD_LEVEL}.")
+            key = str(level)
+            current = svc.config(guild.id).get("rewards", {})
+            if role is not None:
+                problems = role_problems(guild, role, svc)
+                if problems:
+                    raise UsageError("Actualic can't give " + role.name + " yet. " + " ".join(problems))
+                if key not in current and len(current) >= MAX_REWARDS:
+                    raise UsageError(f"Servers can have up to {MAX_REWARDS} XP roles. Remove one first.")
+            self.require(guild, actor_id)
+            await svc.change_entries(
+                guild.id,
+                "rewards",
+                set_values={key: role.id} if role else None,
+                remove=() if role else (key,),
+            )
+            await asyncio.to_thread(store.retarget_level, guild.id, level, role.id if role else 0)
+            self.previews.pop(guild.id, None)
+            return (
+                f"Members who reach level {level} will get {role.name}."
+                if role else f"Removed the XP role for level {level}."
+            )
+
+        def eligible(self, guild, level, role, members):
+            for member_id in members:
+                member = guild.get_member(member_id)
+                if member is not None and not member.bot and role not in member.roles:
+                    yield member
+
+        async def preview(self, guild, actor_id, level):
+            self.require(guild, actor_id)
+            role_id = svc.config(guild.id).get("rewards", {}).get(str(level))
+            role = guild.get_role(role_id) if role_id else None
+            if role is None:
+                raise UsageError(f"Level {level} has no XP role. Add one first.")
+            problems = role_problems(guild, role, svc)
+            if problems:
+                raise UsageError("That role can't be given out yet, so nobody was changed. " + " ".join(problems))
+            members = await asyncio.to_thread(store.members_at_level, guild.id, level)
+            self.require(guild, actor_id)
+            chosen = list(self.eligible(guild, level, role, members))
+            token = secrets.token_urlsafe(16)
+            self.previews[guild.id] = dict(
+                token=token, level=level, role=role.id, actor=actor_id,
+                members=frozenset(m.id for m in chosen),
+                expires=time.monotonic() + PREVIEW_SECONDS,
+            )
+            return dict(
+                level=level, role=role.name, count=len(chosen), token=token,
+                sample=[m.display_name for m in chosen[:10]],
+                minutes=PREVIEW_SECONDS // 60,
+            )
+
+        async def confirm(self, guild, actor_id, token):
+            self.require(guild, actor_id)
+            preview = self.previews.get(guild.id)
+            if (
+                not preview
+                or not isinstance(token, str)
+                or not secrets.compare_digest(preview["token"], token)
+                or preview["actor"] != actor_id
+                or preview["expires"] < time.monotonic()
+            ):
+                raise UsageError("This preview is out of date. Run `?levelbackfill` again for a new one.")
+            level, role_id = preview["level"], preview["role"]
+            role = guild.get_role(role_id)
+            if svc.config(guild.id).get("rewards", {}).get(str(level)) != role_id or role is None:
+                raise UsageError("The role for this level has changed. Run `?levelbackfill` again for a new preview.")
+            problems = role_problems(guild, role, svc)
+            if problems:
+                raise UsageError("That role can't be given out yet, so nobody was changed. " + " ".join(problems))
+            current = await asyncio.to_thread(store.members_at_level, guild.id, level)
+            self.require(guild, actor_id)
+            if self.previews.get(guild.id) is not preview:
+                raise UsageError("This preview is out of date. Run `?levelbackfill` again for a new one.")
+            del self.previews[guild.id]
+            # Never grant to anyone who was not in the preview.
+            members = [m.id for m in self.eligible(guild, level, role, current & preview["members"])]
+            queued = await asyncio.to_thread(store.queue_rewards, guild.id, level, role_id, members)
+            self.start(guild)
+            return dict(level=level, role=role.name, queued=queued)
+
+        def start(self, guild):
+            worker = self.workers.get(guild.id)
+            if worker is None or worker.done():
+                self.workers[guild.id] = asyncio.create_task(self.drain(guild.id))
+
+        async def drain(self, guild_id):
+            handled = 0
+            while handled < BACKFILL_LIMIT:
+                guild = bot.get_guild(guild_id)
+                if guild is None or guild.unavailable or not svc.enabled(guild_id, "levels"):
+                    return
+                now = int(time.time())
+                rows = await asyncio.to_thread(store.due_rewards, guild_id, now, BACKFILL_BATCH)
+                if not rows:
+                    return
+                for member_id, level, role_id in rows:
+                    handled += 1
+                    member = guild.get_member(member_id)
+                    if member is None or bot.protection.quarantine.active(guild_id, member_id):
+                        # Left queued: it is granted on the member's next message.
+                        await asyncio.to_thread(
+                            store.defer_reward, guild_id, member_id, level, now + REWARD_BACKOFF_SECONDS
+                        )
+                        continue
+                    await grant(guild, member, level, role_id, now)
+                    await asyncio.sleep(BACKFILL_DELAY)
+
+    rewards_service = LevelRewards()
+    bot.level_rewards = rewards_service
+
+    async def role_corrected(before, after):
+        # A role an owner fixed in Discord is retried at once, not after the backoff.
+        if after.id in svc.config(after.guild.id).get("rewards", {}).values():
+            await asyncio.to_thread(store.release_role, after.guild.id, after.id)
+
+    bot.add_listener(role_corrected, "on_guild_role_update")
+
+    add_level_commands(bot, root, svc)
+    add_reward_commands(bot, svc, rewards_service)

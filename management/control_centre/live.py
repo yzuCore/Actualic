@@ -143,6 +143,7 @@ def local_regression_running(root):
 class LocalBackend:
     title = "management console"
     demo = False
+    keeps_readings = True  # for the shell's graph command
     classic = True
     instances = ("local",)
     poll_interval = 2.0
@@ -480,6 +481,7 @@ def github_regressions():
 class VpsBackend:
     title = "vps console"
     demo = False
+    keeps_readings = True  # for the shell's graph command
     classic = True
     instances = ("production", "beta")
     poll_interval = 5.0

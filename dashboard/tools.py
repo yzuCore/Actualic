@@ -411,6 +411,11 @@ async def chat_backup_change(bot, guild, uid, data, ops):
             raise UsageError("Choose on or off.")
         message = await cog.change_autorestore(guild, owner, data["on"])
         audit = {"setting": "chat backup autorestore", "after": data["on"]}
+    elif op == "server":
+        if type(data.get("on")) is not bool:
+            raise UsageError("Choose on or off.")
+        message = await cog.change_server(guild, owner, data["on"], bot.community.guild_prefix(guild.id))
+        audit = {"setting": "chat backup whole server", "after": data["on"]}
     elif op == "restore":
         if not isinstance(data.get("channel"), str) or not data["channel"].isdigit():
             raise UsageError("Choose a deleted channel.")

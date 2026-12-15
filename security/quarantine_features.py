@@ -163,19 +163,21 @@ class QuarantineManager:
                 "Choose a different member whose highest role is below yours."
             )
 
-    async def apply(self, guild, member_id, reason, *, requester_id=None, still_authorized=None, automatic=None):
+    async def apply(self, guild, member_id, reason, *, requester_id=None, still_authorized=None, automatic=None,
+                    owner_rule=False):
         """automatic names an opt-in detection feature (honeypot, scam links) whose own
-        setting chose quarantine; anti-nuke still follows its own setting."""
+        setting chose quarantine; anti-nuke still follows its own setting. owner_rule is for limits only the
+        server owner can set, which also cover exempt and protected members."""
         key = (guild.id, member_id)
         if key in self.running:
             return "Quarantine is already being processed for this member."
         self.running.add(key)
         try:
-            return await self._apply(guild, member_id, reason, requester_id, still_authorized, automatic)
+            return await self._apply(guild, member_id, reason, requester_id, still_authorized, automatic, owner_rule)
         finally:
             self.running.discard(key)
 
-    async def _apply(self, guild, member_id, reason, requester_id, still_authorized, automatic=None):
+    async def _apply(self, guild, member_id, reason, requester_id, still_authorized, automatic=None, owner_rule=False):
         async with self.guard:
             if self.active(guild.id, member_id):
                 return "A quarantine record already exists; review it before another attempt."
@@ -186,10 +188,10 @@ class QuarantineManager:
             elif automatic is None and self.settings.config(guild.id)["antinuke"] != "quarantine":
                 return "Automatic quarantine was disabled; no action applied."
             self.validate(guild, member)
-            if (requester_id != guild.owner_id and member_id in
+            if (requester_id != guild.owner_id and not owner_rule and member_id in
                     self.settings.config(guild.id).get("protected_members", ())):
                 raise commands.CheckFailure("Only the server owner can quarantine this protected member.")
-            if self.settings.exempt(guild, member_id, member):
+            if not owner_rule and self.settings.exempt(guild, member_id, member):
                 return "This member is exempt; no quarantine applied."
             data = copy.deepcopy(self.state.data.get(str(guild.id), {}))
             if data.get("staff_pending"):
@@ -257,7 +259,7 @@ class QuarantineManager:
             elif automatic is None and self.settings.config(guild.id)["antinuke"] != "quarantine":
                 return "Automatic quarantine was disabled; no action applied."
             self.validate(guild, member)
-            if self.settings.exempt(guild, member_id, member):
+            if not owner_rule and self.settings.exempt(guild, member_id, member):
                 return "This member became exempt; no quarantine applied."
             if still_authorized is not None and not still_authorized():
                 return "Protection settings changed; no member roles were changed."
@@ -636,6 +638,63 @@ class QuarantineManager:
                 else ""
             )
         )
+
+    def old_rooms(self, guild):
+        """Quarantine channels nobody is being held in, oldest first."""
+        data = self.state.data.get(str(guild.id), {})
+        in_use = {record.get("room_id") for record in data.get("members", {}).values()}
+        rooms = (guild.get_channel(room) for room in data.get("room_ids", ()) if room not in in_use)
+        return sorted((room for room in rooms if room is not None), key=lambda room: room.id)
+
+    def is_archived(self, room):
+        data = self.state.data.get(str(room.guild.id), {})
+        return room.category_id is not None and room.category_id in data.get("archive_ids", ())
+
+    async def delete_room(self, guild, room, actor):
+        """Delete one finished quarantine channel. Nothing happens if it's in use again."""
+        if room.id not in {old.id for old in self.old_rooms(guild)}:
+            return False
+        # Recorded first, so deletion recovery and its alerts treat this as Actualic's own work.
+        recovery = getattr(self.settings, "recovery", None)
+        if recovery is not None:
+            await recovery.own_deletion(guild, room.id)
+        await room.delete(reason=f"Old quarantine channel removed by {actor.id}")
+
+        def forget(data):
+            data = data or {}
+            data["room_ids"] = [saved for saved in data.get("room_ids", ()) if saved != room.id]
+            return data
+
+        await asyncio.to_thread(self.state.mutate, guild.id, forget)
+        return True
+
+    async def archive_room(self, guild, room, actor):
+        """Move one finished quarantine channel into a staff-only archive category."""
+        if room.id not in {old.id for old in self.old_rooms(guild)}:
+            return False
+        if self.is_archived(room):
+            return True
+        staff = [role for role_id in self.settings.config(guild.id)["staff_roles"] if (role := guild.get_role(role_id))]
+        wanted = private_overwrites(guild, staff)
+        archive = None
+        for saved in self.state.data.get(str(guild.id), {}).get("archive_ids", ()):
+            category = guild.get_channel(saved)
+            if category is not None and len(category.channels) < 50 and compatible_private_overwrites(category, wanted):
+                archive = category
+                break
+        if archive is None:
+            archive = await guild.create_category("Quarantine archive", overwrites=wanted,
+                                                  reason=f"Quarantine archive requested by {actor.id}")
+
+            def remember(data):
+                data = data or {}
+                for key in ("archive_ids", "category_ids"):  # category_ids keeps staff access up to date.
+                    data[key] = sorted({*data.get(key, ()), archive.id})
+                return data
+
+            await asyncio.to_thread(self.state.mutate, guild.id, remember)
+        await room.edit(category=archive, overwrites=wanted, reason=f"Quarantine channel archived by {actor.id}")
+        return True
 
     def retention_days(self, guild_id):
         return self.state.data.get(str(guild_id), {}).get("release_retention_days", 0)

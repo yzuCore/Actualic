@@ -629,14 +629,17 @@ function addTools() {
     const d = backupData;
     if (!d) return;
     const on = d.channels.filter(c => c.on).length;
-    el("backup-state").textContent = "Keeps each chosen channel's newest " + d.messages + " text messages for up to "
-      + d.days + " days. " + on + " of " + d.limit + " channels in use. Members can opt out with "
+    const waiting = d.starts && d.starts * 1000 > Date.now();
+    el("backup-state").textContent = "Keeps each backed-up channel's newest " + d.messages + " text messages for up to "
+      + d.days + " days. " + (d.server ? (waiting ? "Starts on " + new Date(d.starts * 1000).toLocaleDateString() + ". " : "")
+        + on + " channels covered. " : on + " of " + d.limit + " channels in use. ") + "Members can opt out with "
       + (data?.prefix || "?") + "chatbackup optout.";
     el("backup-auto").checked = d.autorestore;
+    el("backup-server").checked = d.server;
     const query = el("backup-search").value.trim().toLowerCase();
     el("backup-channels").replaceChildren(...[...d.channels].sort((a, b) => b.on - a.on).filter(c => !query || c.name.includes(query)).map(c =>
       backupRow("#" + c.name, c.on ? messages(c.count) + " kept" : "",
-        c.on ? backupButton("Stop", {op: "channel", channel: c.id, on: false}, "Stop backing up #" + c.name + " and delete its " + messages(c.count) + "?")
+        c.on ? backupButton(d.server ? "Leave out" : "Stop", {op: "channel", channel: c.id, on: false}, "Stop backing up #" + c.name + " and delete its " + messages(c.count) + "?")
              : backupButton("Back up", {op: "channel", channel: c.id, on: true}))));
     el("backup-deleted").replaceChildren(...(d.deleted.length ? d.deleted.map(c =>
       backupRow("#" + c.name, messages(c.count) + (c.reposted ? " · reposted" : ""),
@@ -664,6 +667,14 @@ function addTools() {
     if (current(gid, version)) await chatBackup().catch(error);
   }
   el("backup-auto").onchange = () => backupChange({op: "autorestore", on: el("backup-auto").checked}, el("backup-auto"));
+  el("backup-server").onchange = () => {
+    const box = el("backup-server");
+    if (!box.checked && !window.confirm("Turn message backup off and delete every saved copy in this server?")) {
+      box.checked = true;
+      return;
+    }
+    backupChange({op: "server", on: box.checked}, box);
+  };
   el("backup-search").oninput = paintBackup;
   document.addEventListener("actualic:server-loading", () => {
     backupData = null;

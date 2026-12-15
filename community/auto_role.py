@@ -7,13 +7,14 @@ import discord
 from discord.ext import commands
 
 from core.command_ui import UsageError, card, field
+from core.permissions import has_permission
 from security.permission_doctor import POWERFUL, granted
 
 log = logging.getLogger(__name__)
 ROLE_LIMIT = 5
 
 
-def role_problem(guild, actor, role):
+def role_problem(guild, actor, role, *, access=None):
     """Why this role can't be given automatically, or None. Shared by setup and every join."""
     if role is None or role == guild.default_role or role.managed:
         return "Choose a normal role from this server."
@@ -22,6 +23,8 @@ def role_problem(guild, actor, role):
     if actor is not None and actor.id != guild.owner_id and role.position >= actor.top_role.position:
         return f"@{role.name} is above your highest role."
     risky = granted(role.permissions, POWERFUL + ("mention_everyone",))
+    if access is not None and role.id in access.role_ids(guild.id):
+        return f"@{role.name} carries fake permissions, so it can't be given to everyone who joins."
     if risky:
         return f"@{role.name} has powerful permissions, so it can't be given to everyone who joins."
     return None
@@ -55,10 +58,10 @@ class AutoRole(commands.Cog):
 
     async def change(self, guild, actor, role, add):
         """Shared by the commands; checks the member and the role every time."""
-        if not (actor.guild_permissions.manage_guild and actor.guild_permissions.manage_roles):
+        if not (has_permission(actor, "manage_guild") and has_permission(actor, "manage_roles")):
             raise UsageError("You need Manage Server and Manage Roles to change auto roles.")
         if add:
-            problem = role_problem(guild, actor, role)
+            problem = role_problem(guild, actor, role, access=getattr(self.bot, "fake_permissions", None))
             if problem:
                 raise UsageError(problem)
             if not guild.me.guild_permissions.manage_roles:
@@ -117,7 +120,8 @@ class AutoRole(commands.Cog):
         for role_id in self.roles(guild):
             role = guild.get_role(role_id)
             # Rechecked at every join: the role's permissions or position may have changed since setup.
-            if role_problem(guild, None, role) is None and role not in member.roles:
+            access = getattr(self.bot, "fake_permissions", None)
+            if role_problem(guild, None, role, access=access) is None and role not in member.roles:
                 roles.append(role)
         if not roles or not guild.me.guild_permissions.manage_roles:
             return

@@ -1,4 +1,6 @@
 """The control centre's shell: typed commands for the bots, releases and modules.
+Pipes, variables, aliases and scripts are in shell_language.py, jobs in
+shell_jobs.py, pkg in shell_packages.py and graph in shell_readings.py.
 
 One registry serves two front ends: the panel inside the control centre (press :) and a plain
 line-based shell for SSH sessions and scripts (python -m management.control_centre --shell).
@@ -13,7 +15,6 @@ import io
 import json
 import os
 import re
-import shlex
 import subprocess
 import sys
 import threading
@@ -27,6 +28,10 @@ from rich.text import Text
 from core.diagnostic_events import describe_event, parse_event
 
 from management.control_centre.backend import Back, LogLine, failure_message
+from management.control_centre.shell_jobs import Jobs
+from management.control_centre.shell_language import Language
+from management.control_centre.shell_packages import PACKAGES, Packages
+from management.control_centre.shell_readings import Readings
 from management.control_centre.status import LABELS, MAINTENANCE_MEANINGS, Mood, classify, duration, health_note, meaning, size
 
 TEXT, DIM, FAINT, PURPLE, AMBER, RED, GREEN, CYAN = (
@@ -72,9 +77,10 @@ class Command:
     group: str = "Bots"
     aliases: tuple = ()
     words: tuple = ()  # completions for the first argument
+    reads: bool = False  # works on another command's output, after a |
 
 
-class Shell:
+class Shell(Language, Jobs, Packages, Readings):
     def __init__(self, backend, host, root=None, runtime=None):
         from core.paths import ROOT, RUNTIME
 
@@ -88,14 +94,15 @@ class Shell:
         self.commands = {}
         self.names = {}
         self.actions = {}
+        self.start_language()
+        self.start_jobs()
+        self.start_readings()
         self._builtins()
         for action in host.actions():
             self._add_action(action)
+        self.aliases = self.load_aliases()
 
     # Output ------------------------------------------------------------------------------------
-
-    def say(self, text="", style=TEXT):
-        self.host.write(text if isinstance(text, Text) else Text(str(text), style=style))
 
     def lines(self, rows, style=TEXT):
         for row in rows:
@@ -125,44 +132,45 @@ class Shell:
 
     # Running -----------------------------------------------------------------------------------
 
-    def execute(self, line):
-        line = line.strip()
-        if not line:
-            return
-        self.history.append(line)
+    def run_command(self, command, args):
+        """Run one command. True if it worked; it has already explained itself if not."""
+        before, self.failed = self.failed, False
         try:
-            words = shlex.split(line, posix=True)
-        except ValueError:
-            self.say("Unbalanced quotes. Check the line and try again.", AMBER)
-            return
-        command = self.resolve(words[0])
-        if command is None:
-            self.say(f"No command called {words[0]}. Type help to list them.", AMBER)
-            return
-        try:
-            command.run(words[1:])
+            command.run(*args)
         except Back:
-            self.say("Back without changes.", DIM)
+            self.note("Back without changes.")
         except (KeyboardInterrupt, EOFError):
-            self.say("Interrupted.", AMBER)
+            self.complain("Interrupted.")
         except LookupError as error:  # a missing prerequisite with its own explanation
-            self.say(str(error), AMBER)
+            self.complain(str(error))
         except Exception as error:
-            self.say(failure_message(command.name.capitalize(), error), RED)
+            self.complain(failure_message(command.name.capitalize(), error), RED)
+        worked, self.failed = not self.failed, before
+        return worked
 
     def cancel(self):
+        if self.following:
+            return self.stop_job(self.following)
+        self.cancelled = True
         with self.lock:
             process = self.process
         if process is not None and process.poll() is None:
             process.terminate()
             return True
-        return False
+        return self.scripts > 0
 
     def complete(self, text):
         """Candidates for the last word of a partly typed line."""
+        cut = max(text.rfind("|"), text.rfind(";")) + 1
+        if cut:
+            cut += len(text[cut:]) - len(text[cut:].lstrip())
+            found = self.complete(text[cut:])
+            if text[:cut].rstrip().endswith("|"):
+                found = [word for word in found if " " in word or self.resolve(word).reads]
+            return [text[:cut] + word for word in found]
         words = text.split(" ")
         if len(words) == 1:
-            return sorted(name for name in self.names if name.startswith(words[0].lower()))
+            return sorted(name for name in (*self.names, *self.aliases) if name.startswith(words[0].lower()))
         command = self.resolve(words[0])
         if command is None:
             return []
@@ -175,7 +183,17 @@ class Shell:
         if (command.name == "preview" and len(words) == 2) or (
                 command.name == "module" and len(words) >= 3 and words[1] in ("preview", "check")):
             options += self.module_names()
-        if command.group == "Bots" or command.name == "diff":
+        if len(words) == 2 and command.name in ("cd", "ls"):
+            options += self.places(last)
+        if len(words) == 2 and command.name in ("cat", "run"):
+            options += self.file_names(".ash" if command.name == "run" else "")
+        if len(words) == 2 and command.name in ("man", "help"):
+            options += self.names
+        if command.name == "pkg" and len(words) == 3:
+            options += PACKAGES
+        if command.name == "pkg" and len(words) == 4:
+            options += ["--stable", "--dev"]
+        if command.group == "Bots" or command.name in ("diff", "inspect"):
             options += [f"@{name}" for name in self.backend.instances]
         prefix = " ".join(words[:-1]) + " "
         return sorted({prefix + option for option in options if option.startswith(last)})
@@ -202,13 +220,16 @@ class Shell:
     # Bot commands ------------------------------------------------------------------------------
 
     def run_action(self, action, args):
+        if self.buffers:
+            self.complain(f"{action.label} changes a bot, so run it on its own, without |, > or $( ).")
+            return
         instance, rest = self.target(args)
         if instance not in action.instances:
-            self.say(f"{action.label} isn't available for {instance}.", AMBER)
+            self.complain(f"{action.label} isn't available for {instance}.")
             return
         if slug(action.label) == "maintenance" and rest:
             if rest[0] not in ("on", "off", "status") or len(rest) > 1:
-                self.say("Use: maintenance on, maintenance off or maintenance status.", AMBER)
+                self.complain("Use: maintenance on, maintenance off or maintenance status.")
                 return
             self.host.refresh()
             snap = self.host.snapshot(instance)
@@ -223,7 +244,16 @@ class Shell:
                 self.say(f"Maintenance on {instance} is {already}{state}.")
                 return
         elif rest:
-            self.say(f"{action.label} takes no arguments here. Usage: {slug(action.label)} [@bot]", AMBER)
+            self.complain(f"{action.label} takes no arguments here. Usage: {slug(action.label)} [@bot]")
+            return
+        if (self.scripts or self.in_job) and action.needs_confirm(instance):
+            self.complain(f"{action.label} needs {action.confirm} typed by a person, so a script or job can't run it.")
+            return
+        if self.scripts or self.in_job:
+            if getattr(action, "terminal", False):
+                self.complain(f"{action.label} asks questions, so a script or job can't run it.")
+            elif not self.host.script_action(action, instance):
+                self.failed = True
             return
         message = self.host.start_action(action, instance)
         if message:
@@ -253,7 +283,8 @@ class Shell:
                 self.say(f"           ▲ {note}", AMBER)
 
     def logs(self, args):
-        count, level, wanted, words = 30, None, None, []
+        # Piped or saved, it's every line held here, so a count isn't of the last 30 only.
+        count, level, wanted, words = 500 if self.buffers else 30, None, None, []
         incidents = False
         for word in args:
             if word.isdigit():
@@ -271,11 +302,11 @@ class Shell:
                 and (not incidents or parse_event(line.text) is not None)
                 and all(word in line.text.lower() for word in words)][-count:]
         if not rows:
-            self.say("No matching log lines yet.", DIM)
+            self.note("No matching log lines yet.")
         for line in rows:
             colour = {"WARNING": AMBER, "ERROR": RED, "CRITICAL": RED}.get(line.level, DIM)
             text = Text(f"{line.stamp} ", style=FAINT)
-            text.append(f"{line.level[:4]:<5}", style=colour)
+            text.append(f"{line.level:<9}" if self.buffers else f"{line.level[:4]:<5}", style=colour)
             if line.instance:
                 text.append(f"{'prod' if line.instance == 'production' else line.instance:<6}",
                             style=AMBER if line.instance == "beta" else PURPLE)
@@ -295,10 +326,11 @@ class Shell:
             groups[(line.instance, key)] += 1
             latest[(line.instance, key)] = line.stamp
         if not groups:
-            self.say("No warnings or errors since the control centre opened.", GREEN)
+            self.note("No warnings or errors since the control centre opened.", GREEN)
             return
-        self.say(f"{sum(groups.values())} warnings and errors since the control centre opened:", DIM)
-        for (instance, key), count in groups.most_common(15):
+        self.note(f"{sum(groups.values())} warnings and errors since the control centre opened:")
+        shown = len(groups) if self.buffers else 15
+        for (instance, key), count in groups.most_common(shown):
             row = Text(f"{count:>5}  ", style=RED if count >= 5 else AMBER)
             if instance:
                 row.append(f"{'prod' if instance == 'production' else instance:<6}",
@@ -306,8 +338,8 @@ class Shell:
             row.append(key, style=TEXT)
             row.append(f"   last {latest[(instance, key)]}", style=FAINT)
             self.say(row)
-        if len(groups) > 15:
-            self.say(f"…and {len(groups) - 15} more kinds. See them with logs warnings.", DIM)
+        if len(groups) > shown:
+            self.note(f"…and {len(groups) - shown} more kinds. See them with logs warnings.", DIM)
 
     def use(self, args):
         if not args:
@@ -315,7 +347,7 @@ class Shell:
             return
         name = ALIASES.get(args[0].lstrip("@").lower())
         if name not in self.backend.instances:
-            self.say(f"No bot called {args[0]}. Bots: {', '.join(self.backend.instances)}.", AMBER)
+            self.complain(f"No bot called {args[0]}. Bots: {', '.join(self.backend.instances)}.")
             return
         self.host.select(name)
         self.say(f"Commands now go to {name}.", DIM)
@@ -351,8 +383,7 @@ class Shell:
             source = getattr(self.backend, "source_folder", None)
             folder = source(instance) if source else None
             if not live:
-                self.say(f"{instance}'s live version isn't known yet. Try diff <version>, e.g. diff 2026.12.12.8.",
-                         AMBER)
+                self.complain(f"{instance}'s live version isn't known yet. Try diff <version>, e.g. diff 2026.12.12.8.")
                 return
         self.lines(release_diff.describe(release_diff.build(live, self.root, folder), limit=20))
 
@@ -360,7 +391,7 @@ class Shell:
         try:
             data = json.loads((self.root / "config/release_notes.json").read_text(encoding="utf-8-sig"))
         except (OSError, ValueError):
-            self.say("config/release_notes.json is missing or isn't valid JSON.", RED)
+            self.complain("config/release_notes.json is missing or isn't valid JSON.", RED)
             return
         self.say(f"{data.get('version')} · {data.get('title')}", f"bold {TEXT}")
         if data.get("description"):
@@ -416,6 +447,8 @@ class Shell:
         finally:
             if update:
                 update(instance, result, label)
+        if result == "failed":
+            self.failed = True  # so a script stops here
 
     def run_test_process(self, command):
         started = time.monotonic()
@@ -487,8 +520,7 @@ class Shell:
         if args[:1] == ["preview"]:
             return self.preview(args[1:])
         if not args or args[0] not in ("list", "check", "new"):
-            self.say("Use: module list, module check [name ...], module new <name> or module preview <name>.",
-                     AMBER)
+            self.complain("Use: module list, module check [name ...], module new <name> or module preview <name>.")
             return
         from management import cli
 
@@ -509,15 +541,15 @@ class Shell:
         from management.embed_preview import problems, render, summary
 
         if not args:
-            self.say("Use: preview <module>. Type modules to list them.", AMBER)
+            self.complain("Use: preview <module>. Type modules to list them.")
             return
         module = next((m for m in cli.registry().modules if m.name == args[0]), None)
         if module is None:
-            self.say(f"No module called {args[0]}. Type modules to list them.", AMBER)
+            self.complain(f"No module called {args[0]}. Type modules to list them.")
             return
         built = cli.build_previews(module)
         if isinstance(built, Exception):
-            self.say(f"{module.name}'s previews fail: {type(built).__name__}: {built}", RED)
+            self.complain(f"{module.name}'s previews fail: {type(built).__name__}: {built}", RED)
             return
         if not built:
             self.say(f"{module.name} has no previews yet.", DIM)
@@ -536,7 +568,7 @@ class Shell:
         if args:
             command = self.resolve(args[0])
             if command is None:
-                self.say(f"No command called {args[0]}.", AMBER)
+                self.complain(f"No command called {args[0]}.")
                 return
             self.say(command.usage or command.name, f"bold {PURPLE}")
             self.say(f"  {command.summary}")
@@ -546,7 +578,7 @@ class Shell:
         groups = {}
         for command in self.commands.values():
             groups.setdefault(command.group, []).append(command)
-        for group in ("Bots", "Releases", "Modules", "Control centre"):
+        for group in ("Bots", "Releases", "Modules", "Shell", "After a |", "Control centre"):
             if group not in groups:
                 continue
             self.say(group, f"bold {TEXT}")
@@ -554,7 +586,8 @@ class Shell:
                 row = Text(f"  {command.name:<13}", style=PURPLE)
                 row.append(command.summary, style=DIM)
                 self.say(row)
-        self.say("Commands go to the bot the eye is on; add @beta or @production to choose. Tab completes.", DIM)
+        self.say("Commands go to the bot the eye is on; add @beta or @production to choose. Tab completes. "
+                 "Type man <command> for examples.", DIM)
 
     def show_history(self, args):
         for number, line in enumerate(self.history[-30:], max(1, len(self.history) - 29)):
@@ -601,6 +634,10 @@ class Shell:
 
     def _builtins(self):
         add = self.add
+        self.add_language(Command)
+        self.add_jobs(Command)
+        self.add_packages(Command)
+        self.add_readings(Command)
         add(Command("eye", "List or change the ASCII eye theme", self.eye,
                     "eye themes | eye theme [name|random|reset]", "Control centre", words=("themes", "theme")))
         add(Command("status", "Every bot's state, release, uptime and resources", self.status, "status [@bot|all]"))
@@ -690,6 +727,11 @@ class ReplHost:
     def width(self):
         return self.console.width
 
+    def script_action(self, action, instance):
+        self.worked = True
+        self.write(Text(self.start_action(action, instance), style=DIM))
+        return self.worked
+
     def start_action(self, action, instance):
         if action.needs_confirm(instance):
             if not self.interactive:
@@ -707,6 +749,7 @@ class ReplHost:
         except Back:
             return f"{action.label}: back without changes."
         except (Exception, SystemExit) as error:
+            self.worked = False
             return failure_message(action.label, error)
         self.snaps = {}
         return result or f"{action.label} finished."
@@ -737,18 +780,20 @@ def repl(backend, commands=None, console=None, ask=input, interactive=None):
     if commands is not None:
         for line in commands:
             shell.execute(line)
+        shell.wait_for_jobs()
         return 0
     console.print(Text(f"Actualic shell · {backend.title}. Type help for commands, exit to leave.", style=DIM))
     shell.execute("status")
     while host.open:
         try:
-            line = ask(f"{host.current} > ")
+            line = ask(f"{host.current if shell.cwd == '/' else shell.cwd} > ")
         except EOFError:
             break
         except KeyboardInterrupt:
             console.print()
             continue
         shell.execute(line)
+    shell.stop_jobs()
     return 0
 
 

@@ -14,6 +14,7 @@ from discord.ext import commands, tasks
 from discord.ui import Button
 from core.command_input import MemberReference, RoleReference, TextChannelReference, duration_seconds
 from core.command_ui import OwnedView, PagesView, RestrictedView, card, field, safe
+from core.permissions import has_permission
 from database.configuration import Configuration
 from database.storage import load_json, save_json, update_record
 from management.maintenance import LABELS as MAINTENANCE_LABELS
@@ -778,7 +779,7 @@ def install_utility_commands(bot, root):
         channel = channel or ctx.channel
         if not channel.permissions_for(ctx.author).view_channel:
             raise commands.CheckFailure("You cannot view that channel.")
-        if member.id != ctx.author.id and not ctx.author.guild_permissions.manage_roles:
+        if member.id != ctx.author.id and not has_permission(ctx.author, "manage_roles"):
             raise commands.MissingPermissions(["manage_roles"])
         flags = channel.permissions_for(member)
         if not flags.view_channel:
@@ -792,7 +793,7 @@ def install_utility_commands(bot, root):
                     ("embed_links", "Embed links"), ("manage_messages", "Manage messages"),
                 )
             )
-            if member.id == ctx.guild.owner_id or member.guild_permissions.administrator:
+            if has_permission(member, "administrator"):
                 text += "\n-# Administrator or server owner bypasses channel overrides."
             else:
                 text += "\n-# Includes role permissions, channel overrides and active timeouts."

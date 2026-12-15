@@ -5,6 +5,7 @@ from hashlib import sha256
 import json
 
 from core.command_ui import UsageError
+from core.permissions import has_permission
 from security.threat_feed import domain
 
 MODULES = (
@@ -80,14 +81,13 @@ def access(guild, member, scope, settings):
         return True
     if scope in ("delegation", "purge", "retention"):
         return False
-    perms = member.guild_permissions
-    if perms.administrator:
+    if has_permission(member, "administrator"):
         return True
     policy = settings.get("delegation", {})
     return bool(
         scope in SCOPES
         and policy.get("enabled")
-        and getattr(perms, SCOPES[scope], False)
+        and has_permission(member, SCOPES[scope])
         and any(
             scope in policy.get("grants", {}).get(str(role.id), ())
             for role in member.roles

@@ -5,6 +5,7 @@ import discord
 from discord.ext import commands, tasks
 
 from security.protection_common import StateFile
+from core.permissions import has_permission
 
 log = logging.getLogger(__name__)
 HONEYPOT_ACTIONS = ("softban", "ban", "kick", "timeout", "quarantine", "alert")
@@ -221,7 +222,7 @@ class Honeypot:
         try:
             member = await guild.fetch_member(user_id)
             if (
-                member.guild_permissions.administrator
+                has_permission(member, "administrator")
                 or member.top_role >= guild.me.top_role
                 or self.bot.protection.exempt(guild, user_id, member)
                 or (member.joined_at and member.joined_at > message.created_at)

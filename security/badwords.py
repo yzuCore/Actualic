@@ -13,6 +13,7 @@ from discord.ext import commands
 from core.command_input import TextChannelReference, duration_label, duration_seconds, is_server_owner
 from core.command_ui import UsageError, card, field, safe
 from core.paths import RUNTIME
+from core.permissions import has_permission
 from core.theme import SECURITY, SUCCESS
 from security.word_import import FORMAT, ImportWords, word_file
 from database.data_manager import (
@@ -648,7 +649,7 @@ class BadWords(commands.Cog):
                 valid = (
                     current.id != guild.owner_id
                     and current.top_role < guild.me.top_role
-                    and not current.guild_permissions.administrator
+                    and not has_permission(current, "administrator")
                     and cfg == self.config(guild.id)
                     and tier
                     == find_match(

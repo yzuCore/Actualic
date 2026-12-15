@@ -26,6 +26,7 @@ core/diagnostic_events.py
 core/help_catalogue.py
 core/at_rest.py
 core/paths.py
+core/permissions.py
 core/theme.py
 core/update_announcer.py
 dashboard/__init__.py
@@ -57,10 +58,8 @@ core/builtin_modules.py
 tests/test_modules.py
 management/cli.py
 management/setup.py
-tests/test_self_host_setup.py
 tests/test_cli.py
 tests/test_maintenance.py
-tests/test_embed_preview.py
 tests/test_doctor.py
 scripts/actualic.bat
 tests/test_crowns.py
@@ -149,11 +148,9 @@ tests/test_nuke_presets.py
 tests/test_offline_games.py
 tests/test_personal_data.py
 tests/test_polls.py
-tests/test_production_process.py
 tests/test_protection_settings.py
 tests/test_quarantine.py
 tests/test_quarantine_release.py
-tests/test_readable_tests.py
 tests/test_role_panels.py
 tests/test_saved_music.py
 tests/test_scam_alerts.py
@@ -163,7 +160,6 @@ tests/test_starboard.py
 tests/test_sticky_and_snipe.py
 tests/test_tickets.py
 tests/test_command_guidance.py
-tests/test_console.py
 tests/test_dashboard.py
 tests/test_honeypot.py
 tests/test_lastfm_features.py
@@ -219,10 +215,7 @@ tests/test_diagnostic_eval.py
 lastfm/music_profiles.py
 lastfm/history_commands.py
 lastfm/profile_cards.py
-tests/operator_checks/__init__.py
-tests/operator_checks/test_stable_release.py
 management/release.py
-tests/operator_checks/test_local_release.py
 tests/original_command_names.json
 dashboard/auth.py
 moderation/authorization.py
@@ -306,3 +299,11 @@ tests/test_embed_redesign.py
 LICENSE.md
 SELF_HOSTING.md
 README.md
+community/families.py
+lastfm/music_games.py
+moderation/fake_permissions.py
+moderation/uwulock.py
+utilities/fun_commands.py
+utilities/fun_games.py
+utilities/fun_images.py
+utilities/word_list.txt

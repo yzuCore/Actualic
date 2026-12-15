@@ -6,9 +6,10 @@ from discord.ext import commands
 
 from core.command_input import MemberReference
 from core.command_ui import UsageError, card, field, safe
+from core.permissions import has_permission
 from core.theme import SUCCESS, WARNING
 from database.data_manager import abandon_intent, confirm_intent, prepare_intent
-from moderation.authorization import blocked_target, check_protected_member, require_moderation_scope
+from moderation.authorization import blocked_target, check_protected_member, has_access, require_moderation_scope
 
 
 def nickname_value(value):
@@ -43,10 +44,10 @@ def install_nickname(bot, root):
             if not me.guild_permissions.manage_nicknames:
                 raise commands.BotMissingPermissions(["manage_nicknames"])
             if staff.id == target.id:
-                if not staff.guild_permissions.change_nickname:
+                if not has_permission(staff, "change_nickname"):
                     raise commands.MissingPermissions(["change_nickname"])
             else:
-                if not staff.guild_permissions.manage_nicknames:
+                if not has_access(bot, guild, staff, "manage_nicknames", "nickname"):
                     raise commands.MissingPermissions(["manage_nicknames"])
                 require_moderation_scope(ctx, "nickname", staff)
                 check_protected_member(ctx, target.id)

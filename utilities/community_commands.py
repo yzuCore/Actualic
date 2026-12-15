@@ -1,7 +1,8 @@
 import asyncio
 from collections import OrderedDict, deque
-from time import monotonic
+from time import monotonic, time
 import html
+import logging
 import re
 from urllib.parse import quote
 import random
@@ -16,6 +17,12 @@ from core import theme
 from core.application_emojis import prefix
 from core.command_input import MemberReference
 from core.command_ui import BriefUsageError, avatar_url, card, field, safe
+from database.storage import _connection
+
+AFK_SECONDS = 7 * 86400
+AFK_LIMIT = 10_000
+
+log = logging.getLogger(__name__)
 
 TRIVIA_FALLBACK = (
     ("Which planet is known as the Red Planet?", "Mars"),
@@ -59,6 +66,41 @@ async def send_passage(ctx, title, text, translation, source):
     await ctx.send(embed=embed, view=view)
 
 
+def prepare_afk(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS afk (
+        guild INTEGER, member INTEGER, reason TEXT NOT NULL, since INTEGER NOT NULL, expires INTEGER NOT NULL,
+        PRIMARY KEY(guild, member)) WITHOUT ROWID""")
+
+
+def load_afk(root, now):
+    with _connection(root) as db:
+        prepare_afk(db)
+        db.execute("DELETE FROM afk WHERE expires<=?", (now,))
+        return db.execute("SELECT guild,member,expires,since,reason FROM afk ORDER BY since").fetchall()
+
+
+def store_afk(root, key, entry):
+    """Make the saved row match what's in memory. An entry of None removes it."""
+    with _connection(root) as db:
+        prepare_afk(db)
+        if entry is None:
+            db.execute("DELETE FROM afk WHERE guild=? AND member=?", key)
+        else:
+            expires, since, reason = entry
+            db.execute("INSERT OR REPLACE INTO afk VALUES (?,?,?,?,?)", (*key, reason, since, expires))
+
+
+def forget_member(db, member):
+    prepare_afk(db)
+    db.execute("DELETE FROM afk WHERE member=?", (member,))
+
+
+def forget_guild(root, guild):
+    with _connection(root) as db:
+        prepare_afk(db)
+        db.execute("DELETE FROM afk WHERE guild=?", (guild,))
+
+
 def plain(embed, description):
     """The same card without heading markup, for a server's custom {result} text."""
     classic = embed.copy()
@@ -90,13 +132,39 @@ def dice_card(rolls, sides, results):
 
 
 class CommunityCommands(commands.Cog, name="Community"):
-    def __init__(self, bot=None):
+    def __init__(self, bot=None, root=None):
         self.bot = bot
+        self.root = root  # Without one, away statuses last until the bot restarts.
+        self.afk_lock = asyncio.Lock()
         self.trivia_questions = deque()
         self.trivia_lock = asyncio.Lock()
         self.trivia_retry_at = 0.0
         self.away = OrderedDict()
         self.away_notices = OrderedDict()
+
+    async def cog_load(self):
+        if self.root is None:
+            return
+        try:
+            rows = await asyncio.to_thread(load_afk, self.root, int(time()))
+        except OSError:
+            log.warning("Saved away statuses couldn't be loaded.")
+            return
+        for guild, member, *entry in rows[-AFK_LIMIT:]:
+            self.away[guild, member] = tuple(entry)
+
+    async def keep_afk(self, key):
+        if self.root is None:
+            return
+        async with self.afk_lock:
+            try:
+                await asyncio.to_thread(store_afk, self.root, key, self.away.get(key))
+            except OSError:
+                log.warning("An away status couldn't be saved.")
+
+    def forget_away(self, member):
+        for key in [key for key in self.away if key[1] == member]:
+            self.away.pop(key, None)
 
     async def next_trivia(self):
         async with self.trivia_lock:
@@ -141,11 +209,14 @@ class CommunityCommands(commands.Cog, name="Community"):
     async def afk(self, ctx, *, reason: str = ""):
         """Mark yourself away in this server until you send your next regular message."""
         key = (ctx.guild.id, ctx.author.id)
-        self.away[key] = monotonic() + 86400, reason.strip()[:100]
+        now = int(time())
+        self.away[key] = now + AFK_SECONDS, now, reason.strip()[:100]
         self.away.move_to_end(key)
-        while len(self.away) > 2048:
-            self.away.popitem(last=False)
-        description = "Your next regular message clears this status. It expires after `24 hours`."
+        while len(self.away) > AFK_LIMIT:
+            oldest, _ = self.away.popitem(last=False)
+            await self.keep_afk(oldest)
+        await self.keep_afk(key)
+        description = "Your next regular message clears this status. It expires after `7 days`."
         if not ctx.channel.permissions_for(ctx.guild.me).embed_links:
             await ctx.send("You're marked away. " + description)
             return
@@ -164,6 +235,7 @@ class CommunityCommands(commands.Cog, name="Community"):
             context = await self.bot.get_context(message)
             if context.prefix is None:
                 self.away.pop(key, None)
+                await self.keep_afk(key)
         now = monotonic()
         lines = []
         for member in message.mentions[:10]:
@@ -171,9 +243,10 @@ class CommunityCommands(commands.Cog, name="Community"):
             entry = self.away.get(key)
             if not entry:
                 continue
-            expiry, reason = entry
-            if expiry <= now:
+            expiry, since, reason = entry
+            if expiry <= time():
                 self.away.pop(key, None)
+                await self.keep_afk(key)
                 continue
             notice = (guild_id, message.channel.id, member.id)
             if now - self.away_notices.get(notice, -60) < 30:
@@ -184,7 +257,7 @@ class CommunityCommands(commands.Cog, name="Community"):
                 self.away_notices.popitem(last=False)
             name = discord.utils.escape_mentions(safe(member.display_name, 80))
             reason = discord.utils.escape_mentions(safe(reason, 100)) if reason else ""
-            lines.append(name + " is away" + (f" · {reason}" if reason else "."))
+            lines.append(f"{name} is away" + (f" · {reason}" if reason else "") + f" · <t:{since}:R>")
             if len(lines) == 3:
                 break
         if lines:

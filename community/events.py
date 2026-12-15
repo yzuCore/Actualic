@@ -6,7 +6,7 @@ from collections import OrderedDict
 from datetime import datetime
 import discord
 from discord.ext import commands
-from community.starboard import install as install_starboard
+from community.starboard import CLOWNS, install as install_starboard
 from core.command_input import TextChannelReference, require_server_owner
 from core.command_ui import UsageError, card, field, safe
 from core import theme
@@ -183,7 +183,11 @@ def audit_card(entry, origin=None, reason=None):
 
 def install(bot):
     svc = bot.community
-    retract = install_starboard(bot)
+    boards = (install_starboard(bot), install_starboard(bot, CLOWNS))
+
+    async def retract(*args, **kwargs):
+        for board in boards:
+            await board(*args, **kwargs)
 
     events = {"delete", "edit", "ban", "kick", "mute", "role", "channel", "protection"}
 

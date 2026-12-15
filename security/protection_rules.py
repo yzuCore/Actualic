@@ -54,6 +54,7 @@ DEFAULTS = {
     "antinuke": "off",
     "preset": "custom",
     "automod": "off",
+    "spam_timeout": 0,  # Seconds. Only used while automod is "delete", which older releases understand.
     "recovery": "off",
     "alert_channel": None,
     "threshold": 3,

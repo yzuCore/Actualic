@@ -22,6 +22,7 @@ from community.music_library import (
     soundcloud_track,
 )
 from core.command_ui import PagesView, UsageError, card, safe
+from core.permissions import has_permission
 from community.music_ui import PlaybackControls, music_card, refresh_playback_card
 from community.music_voice import Voice, search_player_type
 from community.track_search import source_problem, select_track
@@ -44,93 +45,8 @@ from community.player_controls import (
 VOTE_QUORUM = 50  # percent of listeners a vote skip needs unless the server sets another
 
 
-def install(bot):
-    locks = WeakValueDictionary()
-    refreshes = {}
-    retry_pickers = {}
-    bot.music_card_refreshes = refreshes
-    bot.music_retry_pickers = retry_pickers
-    library_path = RUNTIME / LIBRARY
-    mixtapes = RUNTIME / "guild_mixtape.json"
-
-    async def track_changed(event):
-        signal_player(event.player)
-
-    def offer_recording_retry(player, track):
-        if player.guild_id in retry_pickers:
-            return
-        retry = track.extra.pop("recording_retry", None)
-        if not retry:
-            return
-        ctx, voice, choices = retry
-        task = asyncio.create_task(retry_recording(ctx, voice, choices))
-        retry_pickers[player.guild_id] = task
-
-        def finished(done):
-            if retry_pickers.get(player.guild_id) is done:
-                retry_pickers.pop(player.guild_id, None)
-            if not done.cancelled() and done.exception():
-                from logging import getLogger
-
-                getLogger(__name__).warning("Could not show the SoundCloud retry picker.")
-
-        task.add_done_callback(finished)
-
-    async def retry_recording(ctx, voice, choices):
-        try:
-            track = await choose_recording(ctx, choices, "That recording failed. Choose another within 45 seconds.")
-            if track is None:
-                return
-            retry_pickers.pop(ctx.guild.id, None)
-            remaining = [choice for choice in choices if choice is not track]
-            if remaining:
-                track.extra["recording_retry"] = (ctx, voice, remaining)
-            await run_music(ctx, "play", "", ctx.guild, voice, track)
-        except (UsageError, ServiceError) as error:
-            await send_command_error(ctx, error)
-
-    def start_card_refresh(message, player, shown, guild, voice, view):
-        if not message.embeds or shown is None:
-            return
-        previous = refreshes.pop(guild.id, None)
-        if previous:
-            previous.cancel()
-
-        def active():
-            vc = guild.voice_client
-            return (
-                isinstance(vc, Voice)
-                and vc.channel == voice
-                and bot.community.enabled(guild.id, "music")
-            )
-
-        wake = asyncio.Event()
-        player.store("card_wake", wake)
-
-        async def run():
-            try:
-                await refresh_playback_card(
-                    message, player, shown, active, follow_queue=True, displayed=view,
-                    wake=wake,
-                )
-            finally:
-                if player.fetch("card_wake") is wake:
-                    player.store("card_wake", None)
-                view.stop()
-                try:
-                    await message.edit(view=None)
-                except discord.HTTPException:
-                    pass
-
-        task = asyncio.create_task(run())
-        refreshes[guild.id] = task
-
-        def finished(done):
-            if refreshes.get(guild.id) is done:
-                refreshes.pop(guild.id, None)
-
-        task.add_done_callback(finished)
-
+def connect_audio(bot, library_path, track_changed):
+    """Open the audio connection when it is first needed, and tidy up players nobody is using."""
     async def backend():
         if not hasattr(bot, "audio"):
             try:
@@ -225,6 +141,439 @@ def install(bot):
                 )
 
     bot.music_sweep = sweep
+    return backend, sweep
+
+
+def add_dashboard_controls(bot, locks, validate_voice, require_dj):
+    """Let the dashboard's playback buttons follow the same rules as the commands."""
+    def dashboard_controls(guild, actor):
+        voice = actor.voice.channel if actor.voice else None
+        try:
+            if voice is not None and validate_voice(guild, actor, voice):
+                require_dj(guild, actor)
+                return True
+        except UsageError:
+            pass
+        return False
+
+    async def dashboard_playback(guild, actor, action, expected, index=None):
+        async with locks.setdefault(guild.id, asyncio.Lock()):
+            if bot.get_guild(guild.id) is not guild or guild.unavailable or guild.owner_id != actor.id:
+                raise UsageError("You can't control the music in that server any more.")
+            if bot.feature_state.data.get("maintenance") or not dashboard_controls(guild, actor):
+                raise UsageError("Join the voice channel Actualic is in, then try again.")
+            audio = vars(bot).get("audio")
+            player = audio.player_manager.get(guild.id) if audio else None
+            if not player or not player.is_connected:
+                raise UsageError("Nothing is playing right now. Start a song with `?play`.")
+            tracks = [track for track in player.queue if soundcloud_track(track)]
+            if player_revision(player, tracks) != expected:
+                raise UsageError("The song or queue changed while you were choosing. Refresh, then try again.")
+            if action == "toggle":
+                await player.set_pause(not player.paused)
+            elif action == "skip":
+                await skip_track(player)
+            elif action in {"remove", "up"} and type(index) is int and 0 <= index < len(tracks):
+                track = tracks[index]
+                raw_index = next(i for i, item in enumerate(player.queue) if item is track)
+                if action == "up":
+                    if index == 0:
+                        raise UsageError("This track is already first.")
+                    previous = next(i for i, item in enumerate(player.queue) if item is tracks[index - 1])
+                    player.queue.insert(previous, player.queue.pop(raw_index))
+                else:
+                    player.queue.pop(raw_index)
+            else:
+                raise UsageError("Choose one of the playback buttons.")
+            signal_player(player)
+
+    bot.dashboard_playback = dashboard_playback
+    bot.dashboard_music_controls = dashboard_controls
+
+
+def player_controls(bot, locks, validate_voice, require_dj):
+    """The buttons under the player card."""
+    control_limits = commands.CooldownMapping.from_cooldown(
+        5, 10, lambda i: (i.guild_id, i.user.id)
+    )
+
+    def controls(ctx, voice, player):
+        guild = ctx.guild
+        shown = player._next or player.current
+        busy = False
+
+        async def apply(interaction, action):
+            nonlocal busy
+            if busy:
+                await interaction.followup.send(
+                    "A playback change is already in progress.", ephemeral=True
+                )
+                return
+            bucket = control_limits.get_bucket(interaction)
+            retry = bucket.update_rate_limit() if bucket else None
+            if retry:
+                await interaction.followup.send(
+                    f"Try again in {max(1,round(retry))} seconds.", ephemeral=True
+                )
+                return
+            busy = True
+            guard = getattr(bot, "feature_state", None)
+            try:
+                async with locks.setdefault(guild.id, asyncio.Lock()):
+                    if interaction.guild_id != guild.id or (
+                        guard and guard.data.get("maintenance")
+                    ):
+                        raise UsageError("These buttons don't work any more. Run `?nowplaying` for new ones.")
+                    member = guild.get_member(interaction.user.id)
+                    if member is None or not validate_voice(guild, member, voice):
+                        raise UsageError(
+                            "Join the voice channel Actualic is in, then try again."
+                        )
+                    require_dj(guild, member)
+                    if (
+                        player._next or player.current
+                    ) is not view.displayed_track or view.displayed_track is None:
+                        raise UsageError(
+                            f"Playback changed. Open `{ctx.clean_prefix}nowplaying` for fresh controls."
+                        )
+                    if action == "toggle":
+                        await player.set_pause(not player.paused)
+                        reply = "Paused." if player.paused else "Resumed."
+                    elif action == "skip":
+                        await skip_track(player)
+                        reply = "Skipped."
+                    elif action.startswith("filter:"):
+                        reply = await set_audio_filter(
+                            player, action.removeprefix("filter:")
+                        )
+                    else:
+                        raise UsageError("Choose a playback control.")
+                    signal_player(player)
+            except UsageError as error:
+                reply = str(error)
+            finally:
+                busy = False
+            await interaction.followup.send(reply, ephemeral=True)
+
+        if shown is None:
+            return None
+        view = PlaybackControls(ctx, apply)
+        view.displayed_track = shown
+        return view
+    return controls
+
+
+def add_mixtape(bot, mixtapes, validate_voice, library_voice):
+    """The server's shared mixtape."""
+    @bot.command(help="View the shared SoundCloud mixtape. Use open, add, play, close, remove or reset.")
+    @commands.guild_only()
+    @commands.cooldown(3, 10, commands.BucketType.user)
+    async def mixtape(ctx, action: str = "show", position: int = 0):
+        action = action.casefold()
+        guild = ctx.guild
+        if not bot.community.enabled(guild.id, "music"):
+            raise UsageError("Mixtapes use music, which is turned off in this server. An administrator can turn it on with `?modules music on`.")
+        saved = await asyncio.to_thread(get_record, mixtapes, guild.id) or {}
+        if action == "suggest":
+            voice = ctx.author.voice.channel if ctx.author.voice else None
+            if voice is None or not validate_voice(guild, ctx.author, voice):
+                raise UsageError("Join the voice channel Actualic is in, then try again.")
+            participants = [member.id for member in voice.members if not member.bot][:30]
+            results = await asyncio.gather(*(asyncio.to_thread(
+                get_record, RUNTIME / "passport.json", user) for user in participants))
+            from collections import Counter
+            names = {}
+            for record in results:
+                if record and not record.get("private") and record.get("artist"):
+                    names.setdefault(record["artist"].casefold(), record["artist"])
+            counts = Counter(record["artist"].casefold() for record in results if record and not record.get("private") and record.get("artist"))
+            artists = [safe(names[key], 100) for key, count in counts.most_common(5) if count >= 2]
+            await ctx.send(embed=card("Mixtape suggestions", ", ".join(artists)
+                if artists else "Nobody shares a favourite artist on this voice channel’s Passports yet.", colour=theme.MUSIC))
+            return
+        if action in {"show", "recap"}:
+            tracks = saved.get("tracks", ())
+            text = "\n".join(f"{i}. {safe(title, 72)}" for i, (_, title) in enumerate(tracks, 1))
+            heading = "Open for additions" if saved.get("open") else "Closed for additions"
+            if action == "recap":
+                heading = f"{len(tracks)} saved tracks · community listening recap"
+            embed = card("Community mixtape", f"**{heading}**\n{text or 'No tracks yet.'}", colour=theme.MUSIC)
+            embed.remove_footer()
+            await ctx.send(embed=embed)
+            return
+        if action == "play":
+            await library_voice(ctx, "play", "mixtape", shared=saved.get("tracks", []))
+            return
+        if action not in {"open", "add", "close", "reset", "remove"}:
+            raise UsageError(f"Use {ctx.clean_prefix}mixtape show, open, add, play, close, suggest or recap.")
+        if action != "add" and not has_permission(ctx.author, "manage_guild"):
+            raise commands.MissingPermissions(["manage_guild"])
+        track = None
+        if action == "add":
+            voice = ctx.author.voice.channel if ctx.author.voice else None
+            if voice is None or not validate_voice(guild, ctx.author, voice):
+                raise UsageError("Join Actualic’s active voice channel to add its current song.")
+            client = vars(bot).get("audio")
+            player = client.player_manager.get(guild.id) if client else None
+            track = packed(player.current) if player else None
+            if track is None:
+                raise UsageError("There's no song playing that can be saved. Play one first.")
+        def change(record):
+            record = record or {"tracks": []}
+            if action == "reset":
+                return None
+            if action == "open":
+                record["open"] = True
+            elif action == "close":
+                record["open"] = False
+            elif action == "remove":
+                tracks = record["tracks"]
+                if not 1 <= position <= len(tracks):
+                    raise UsageError("Choose a track number from the mixtape.")
+                tracks.pop(position - 1)
+            else:
+                if not record.get("open"):
+                    raise UsageError("A server manager needs to open the mixtape first.")
+                if any(row[0] == track[0] for row in record["tracks"]):
+                    raise UsageError("That recording is already on the mixtape.")
+                if len(record["tracks"]) >= MAX_TRACKS:
+                    raise UsageError(f"The mixtape holds up to {MAX_TRACKS} tracks.")
+                record["tracks"].append(track)
+            return record
+        if action == "reset":
+            raise UsageError(f"Use {ctx.clean_prefix}mixtapeclear CLEAR to confirm clearing the shared list.")
+        await asyncio.to_thread(update_record, mixtapes, guild.id, change)
+        await ctx.send({"open": "Mixtape open. Members in Actualic’s voice channel can add tracks.",
+                        "close": "Mixtape closed for additions. Saved tracks can still play.",
+                        "remove": "Track removed from the server mixtape.",
+                        "add": "Added the current track to the server mixtape."}[action])
+
+    @bot.command(hidden=True)
+    @commands.guild_only()
+    @commands.has_guild_permissions(manage_guild=True)
+    async def mixtapeclear(ctx, confirmation: str = ""):
+        if confirmation != "CLEAR":
+            raise UsageError(f"Type {ctx.clean_prefix}mixtapeclear CLEAR to confirm.")
+        await asyncio.to_thread(update_record, mixtapes, ctx.guild.id, lambda _: None)
+        await ctx.send("Server mixtape cleared.")
+
+
+def add_shortcuts(bot, music):
+    """?play, ?skip and the rest: each one runs the matching ?music action."""
+    def add_shortcut(name, description, aliases=(), takes_query=False):
+        if takes_query:
+
+            async def shortcut(ctx, *, query: str = ""):
+                await music.callback(ctx, name, query=query)
+
+        else:
+
+            async def shortcut(ctx):
+                await music.callback(ctx, name)
+
+        command = commands.Command(
+            shortcut, name=name, aliases=list(aliases), help=description
+        )
+        command.add_check(commands.guild_only().predicate)
+        command._buckets = music._buckets
+        bot.add_command(command)
+
+    add_shortcut(
+        "play",
+        "Search by song and artist and add a track to the queue.",
+        takes_query=True,
+    )
+    add_shortcut(
+        "queue", "See the queue, or search it: queue <title or uploader>.", ("qmusic",),
+        takes_query=True,
+    )
+    add_shortcut("nowplaying", "Show the current track and playback controls.", ("np",))
+    add_shortcut(
+        "seek",
+        "Jump to a point in the current track, for example 1:30.",
+        takes_query=True,
+    )
+    add_shortcut("volume", "Set playback volume from 0 to 100.", takes_query=True)
+    add_shortcut(
+        "musicfilter", "Set the audio preset to flat or bass.", takes_query=True
+    )
+    add_shortcut("shuffle", "Switch queue shuffle on or off.")
+    add_shortcut(
+        "remove", "Remove a queued track by its queue position.", takes_query=True
+    )
+    add_shortcut(
+        "movequeue", "Move a queued track, for example movequeue 3 1.", takes_query=True
+    )
+    add_shortcut("clearqueue", "Remove queued tracks while keeping the current track.")
+    add_shortcut("skip", "Skip the current track.")
+    add_shortcut("pause", "Pause playback.")
+    add_shortcut("resume", "Resume playback.")
+    add_shortcut("loop", "Set repeat mode to off, track, or queue.", takes_query=True)
+    add_shortcut(
+        "disconnect", "Disconnect Actualic from your voice channel.", ("leavevoice",)
+    )
+    add_shortcut("join", "Connect Actualic to your voice channel.", ("joinvoice",))
+
+
+def add_vote_skip(bot, locks, validate_voice):
+    """Vote to skip the current track."""
+    skip_votes = {}  # guild id -> (track, voter ids); a different track starts a fresh vote
+
+    @bot.command(
+        name="voteskip",
+        aliases=["vs"],
+        help="Vote to skip the current track. Server staff: voteskip quorum 25-100 sets the share of listeners needed.",
+    )
+    @commands.guild_only()
+    @commands.cooldown(3, 10, commands.BucketType.member)
+    async def voteskip(ctx, setting: str = "", value: str = ""):
+        guild = ctx.guild
+        if setting.casefold() == "quorum":
+            if not has_permission(ctx.author, "manage_guild"):
+                raise commands.MissingPermissions(["manage_guild"])
+            if not value.isascii() or not value.isdecimal() or not 25 <= int(value) <= 100:
+                raise UsageError("Choose how many listeners have to agree, from 25 to 100 percent.")
+            await asyncio.to_thread(bot.community.change, guild.id, music_vote_quorum=int(value))
+            await ctx.send(embed=skip_card(
+                "Vote skip quorum set",
+                f"A skip now needs **{int(value)}%** of the listeners in Actualic's voice channel.",
+                theme.SUCCESS,
+            ))
+            return
+        if setting:
+            raise UsageError(f"Use `{ctx.clean_prefix}voteskip`, or `{ctx.clean_prefix}voteskip quorum <25-100>`.")
+        if not bot.community.enabled(guild.id, "music"):
+            raise UsageError("Music is turned off in this server. An administrator can turn it on with `?modules music on`.")
+        voice = ctx.author.voice.channel if ctx.author.voice else None
+        if not isinstance(voice, discord.VoiceChannel):
+            raise UsageError("Join Actualic's voice channel to vote.")
+        async with locks.setdefault(guild.id, asyncio.Lock()):
+            if not validate_voice(guild, ctx.author, voice):
+                raise UsageError("Actualic isn’t in voice.")
+            audio = vars(bot).get("audio")
+            player = audio.player_manager.get(guild.id) if audio else None
+            current = player.current if player else None
+            if current is None or player._next is not None:
+                raise UsageError("Nothing is playing right now.")
+            listeners = skip_listeners(voice)
+            if ctx.author.id not in listeners:
+                raise UsageError("Undeafen to vote. Only members who can hear the music count.")
+            track, voters = skip_votes.get(guild.id, (None, set()))
+            # Votes from members who left or deafened no longer count.
+            voters = ({*voters} if track is current else set()) & listeners | {ctx.author.id}
+            quorum = bot.community.config(guild.id).get("music_vote_quorum", VOTE_QUORUM)
+            needed = votes_needed(listeners, quorum)
+            title = safe(getattr(current, "title", "this track"), 150)
+            queued_it = getattr(current, "requester", None) == ctx.author.id
+            if queued_it or len(voters) >= needed:
+                await skip_track(player)
+                signal_player(player)
+                skip_votes.pop(guild.id, None)
+                reason = ("You queued it, so your vote is enough." if queued_it
+                          else f"{len(voters)} of {len(listeners)} listeners voted.")
+                embed = skip_card("Skipped", f"**{title}** was skipped. {reason}")
+            else:
+                skip_votes[guild.id] = (current, voters)
+                embed = skip_card("Vote to skip", f"**{title}**")
+                embed.add_field(name="Votes", value=f"{vote_bar(len(voters), needed)} **{len(voters)}/{needed}**")
+                embed.add_field(name="Needed", value=f"{quorum}% of {len(listeners)} listeners")
+                embed.add_field(
+                    name="Add yours",
+                    value=f"Others in the channel can use `{ctx.clean_prefix}voteskip`. "
+                          "Votes reset when the track changes.",
+                    inline=False,
+                )
+        await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+
+
+def install(bot):
+    locks = WeakValueDictionary()
+    refreshes = {}
+    retry_pickers = {}
+    bot.music_card_refreshes = refreshes
+    bot.music_retry_pickers = retry_pickers
+    library_path = RUNTIME / LIBRARY
+    mixtapes = RUNTIME / "guild_mixtape.json"
+
+    async def track_changed(event):
+        signal_player(event.player)
+
+    def offer_recording_retry(player, track):
+        if player.guild_id in retry_pickers:
+            return
+        retry = track.extra.pop("recording_retry", None)
+        if not retry:
+            return
+        ctx, voice, choices = retry
+        task = asyncio.create_task(retry_recording(ctx, voice, choices))
+        retry_pickers[player.guild_id] = task
+
+        def finished(done):
+            if retry_pickers.get(player.guild_id) is done:
+                retry_pickers.pop(player.guild_id, None)
+            if not done.cancelled() and done.exception():
+                from logging import getLogger
+
+                getLogger(__name__).warning("Could not show the SoundCloud retry picker.")
+
+        task.add_done_callback(finished)
+
+    async def retry_recording(ctx, voice, choices):
+        try:
+            track = await choose_recording(ctx, choices, "That recording failed. Choose another within 45 seconds.")
+            if track is None:
+                return
+            retry_pickers.pop(ctx.guild.id, None)
+            remaining = [choice for choice in choices if choice is not track]
+            if remaining:
+                track.extra["recording_retry"] = (ctx, voice, remaining)
+            await run_music(ctx, "play", "", ctx.guild, voice, track)
+        except (UsageError, ServiceError) as error:
+            await send_command_error(ctx, error)
+
+    def start_card_refresh(message, player, shown, guild, voice, view):
+        if not message.embeds or shown is None:
+            return
+        previous = refreshes.pop(guild.id, None)
+        if previous:
+            previous.cancel()
+
+        def active():
+            vc = guild.voice_client
+            return (
+                isinstance(vc, Voice)
+                and vc.channel == voice
+                and bot.community.enabled(guild.id, "music")
+            )
+
+        wake = asyncio.Event()
+        player.store("card_wake", wake)
+
+        async def run():
+            try:
+                await refresh_playback_card(
+                    message, player, shown, active, follow_queue=True, displayed=view,
+                    wake=wake,
+                )
+            finally:
+                if player.fetch("card_wake") is wake:
+                    player.store("card_wake", None)
+                view.stop()
+                try:
+                    await message.edit(view=None)
+                except discord.HTTPException:
+                    pass
+
+        task = asyncio.create_task(run())
+        refreshes[guild.id] = task
+
+        def finished(done):
+            if refreshes.get(guild.id) is done:
+                refreshes.pop(guild.id, None)
+
+        task.add_done_callback(finished)
+
+    backend, sweep = connect_audio(bot, library_path, track_changed)
 
     def validate_voice(guild, member, voice):
         if (
@@ -246,7 +595,7 @@ def install(bot):
             roles
             and member.id != guild.owner_id
             and not (
-                member.guild_permissions.manage_guild
+                has_permission(member, "manage_guild")
                 or any(role.id in roles for role in member.roles)
             )
         ):
@@ -360,209 +709,9 @@ def install(bot):
             else "Playback is available to members in the same voice channel."
         )
 
-    def dashboard_controls(guild, actor):
-        voice = actor.voice.channel if actor.voice else None
-        try:
-            if voice is not None and validate_voice(guild, actor, voice):
-                require_dj(guild, actor)
-                return True
-        except UsageError:
-            pass
-        return False
-
-    async def dashboard_playback(guild, actor, action, expected, index=None):
-        async with locks.setdefault(guild.id, asyncio.Lock()):
-            if bot.get_guild(guild.id) is not guild or guild.unavailable or guild.owner_id != actor.id:
-                raise UsageError("You can't control the music in that server any more.")
-            if bot.feature_state.data.get("maintenance") or not dashboard_controls(guild, actor):
-                raise UsageError("Join the voice channel Actualic is in, then try again.")
-            audio = vars(bot).get("audio")
-            player = audio.player_manager.get(guild.id) if audio else None
-            if not player or not player.is_connected:
-                raise UsageError("Nothing is playing right now. Start a song with `?play`.")
-            tracks = [track for track in player.queue if soundcloud_track(track)]
-            if player_revision(player, tracks) != expected:
-                raise UsageError("The song or queue changed while you were choosing. Refresh, then try again.")
-            if action == "toggle":
-                await player.set_pause(not player.paused)
-            elif action == "skip":
-                await skip_track(player)
-            elif action in {"remove", "up"} and type(index) is int and 0 <= index < len(tracks):
-                track = tracks[index]
-                raw_index = next(i for i, item in enumerate(player.queue) if item is track)
-                if action == "up":
-                    if index == 0:
-                        raise UsageError("This track is already first.")
-                    previous = next(i for i, item in enumerate(player.queue) if item is tracks[index - 1])
-                    player.queue.insert(previous, player.queue.pop(raw_index))
-                else:
-                    player.queue.pop(raw_index)
-            else:
-                raise UsageError("Choose one of the playback buttons.")
-            signal_player(player)
-
-    bot.dashboard_playback = dashboard_playback
-    bot.dashboard_music_controls = dashboard_controls
-
-    control_limits = commands.CooldownMapping.from_cooldown(
-        5, 10, lambda i: (i.guild_id, i.user.id)
-    )
-
-    def controls(ctx, voice, player):
-        guild = ctx.guild
-        shown = player._next or player.current
-        busy = False
-
-        async def apply(interaction, action):
-            nonlocal busy
-            if busy:
-                await interaction.followup.send(
-                    "A playback change is already in progress.", ephemeral=True
-                )
-                return
-            bucket = control_limits.get_bucket(interaction)
-            retry = bucket.update_rate_limit() if bucket else None
-            if retry:
-                await interaction.followup.send(
-                    f"Try again in {max(1,round(retry))} seconds.", ephemeral=True
-                )
-                return
-            busy = True
-            guard = getattr(bot, "feature_state", None)
-            try:
-                async with locks.setdefault(guild.id, asyncio.Lock()):
-                    if interaction.guild_id != guild.id or (
-                        guard and guard.data.get("maintenance")
-                    ):
-                        raise UsageError("These buttons don't work any more. Run `?nowplaying` for new ones.")
-                    member = guild.get_member(interaction.user.id)
-                    if member is None or not validate_voice(guild, member, voice):
-                        raise UsageError(
-                            "Join the voice channel Actualic is in, then try again."
-                        )
-                    require_dj(guild, member)
-                    if (
-                        player._next or player.current
-                    ) is not view.displayed_track or view.displayed_track is None:
-                        raise UsageError(
-                            f"Playback changed. Open `{ctx.clean_prefix}nowplaying` for fresh controls."
-                        )
-                    if action == "toggle":
-                        await player.set_pause(not player.paused)
-                        reply = "Paused." if player.paused else "Resumed."
-                    elif action == "skip":
-                        await skip_track(player)
-                        reply = "Skipped."
-                    elif action.startswith("filter:"):
-                        reply = await set_audio_filter(
-                            player, action.removeprefix("filter:")
-                        )
-                    else:
-                        raise UsageError("Choose a playback control.")
-                    signal_player(player)
-            except UsageError as error:
-                reply = str(error)
-            finally:
-                busy = False
-            await interaction.followup.send(reply, ephemeral=True)
-
-        if shown is None:
-            return None
-        view = PlaybackControls(ctx, apply)
-        view.displayed_track = shown
-        return view
-
-    @bot.command(help="View the shared SoundCloud mixtape. Use open, add, play, close, remove or reset.")
-    @commands.guild_only()
-    @commands.cooldown(3, 10, commands.BucketType.user)
-    async def mixtape(ctx, action: str = "show", position: int = 0):
-        action = action.casefold()
-        guild = ctx.guild
-        if not bot.community.enabled(guild.id, "music"):
-            raise UsageError("Mixtapes use music, which is turned off in this server. An administrator can turn it on with `?modules music on`.")
-        saved = await asyncio.to_thread(get_record, mixtapes, guild.id) or {}
-        if action == "suggest":
-            voice = ctx.author.voice.channel if ctx.author.voice else None
-            if voice is None or not validate_voice(guild, ctx.author, voice):
-                raise UsageError("Join the voice channel Actualic is in, then try again.")
-            participants = [member.id for member in voice.members if not member.bot][:30]
-            results = await asyncio.gather(*(asyncio.to_thread(
-                get_record, RUNTIME / "passport.json", user) for user in participants))
-            from collections import Counter
-            names = {}
-            for record in results:
-                if record and not record.get("private") and record.get("artist"):
-                    names.setdefault(record["artist"].casefold(), record["artist"])
-            counts = Counter(record["artist"].casefold() for record in results if record and not record.get("private") and record.get("artist"))
-            artists = [safe(names[key], 100) for key, count in counts.most_common(5) if count >= 2]
-            await ctx.send(embed=card("Mixtape suggestions", ", ".join(artists)
-                if artists else "Nobody shares a favourite artist on this voice channel’s Passports yet.", colour=theme.MUSIC))
-            return
-        if action in {"show", "recap"}:
-            tracks = saved.get("tracks", ())
-            text = "\n".join(f"{i}. {safe(title, 72)}" for i, (_, title) in enumerate(tracks, 1))
-            heading = "Open for additions" if saved.get("open") else "Closed for additions"
-            if action == "recap":
-                heading = f"{len(tracks)} saved tracks · community listening recap"
-            embed = card("Community mixtape", f"**{heading}**\n{text or 'No tracks yet.'}", colour=theme.MUSIC)
-            embed.remove_footer()
-            await ctx.send(embed=embed)
-            return
-        if action == "play":
-            await library_voice(ctx, "play", "mixtape", shared=saved.get("tracks", []))
-            return
-        if action not in {"open", "add", "close", "reset", "remove"}:
-            raise UsageError(f"Use {ctx.clean_prefix}mixtape show, open, add, play, close, suggest or recap.")
-        if action != "add" and not ctx.author.guild_permissions.manage_guild:
-            raise commands.MissingPermissions(["manage_guild"])
-        track = None
-        if action == "add":
-            voice = ctx.author.voice.channel if ctx.author.voice else None
-            if voice is None or not validate_voice(guild, ctx.author, voice):
-                raise UsageError("Join Actualic’s active voice channel to add its current song.")
-            client = vars(bot).get("audio")
-            player = client.player_manager.get(guild.id) if client else None
-            track = packed(player.current) if player else None
-            if track is None:
-                raise UsageError("There's no song playing that can be saved. Play one first.")
-        def change(record):
-            record = record or {"tracks": []}
-            if action == "reset":
-                return None
-            if action == "open":
-                record["open"] = True
-            elif action == "close":
-                record["open"] = False
-            elif action == "remove":
-                tracks = record["tracks"]
-                if not 1 <= position <= len(tracks):
-                    raise UsageError("Choose a track number from the mixtape.")
-                tracks.pop(position - 1)
-            else:
-                if not record.get("open"):
-                    raise UsageError("A server manager needs to open the mixtape first.")
-                if any(row[0] == track[0] for row in record["tracks"]):
-                    raise UsageError("That recording is already on the mixtape.")
-                if len(record["tracks"]) >= MAX_TRACKS:
-                    raise UsageError(f"The mixtape holds up to {MAX_TRACKS} tracks.")
-                record["tracks"].append(track)
-            return record
-        if action == "reset":
-            raise UsageError(f"Use {ctx.clean_prefix}mixtapeclear CLEAR to confirm clearing the shared list.")
-        await asyncio.to_thread(update_record, mixtapes, guild.id, change)
-        await ctx.send({"open": "Mixtape open. Members in Actualic’s voice channel can add tracks.",
-                        "close": "Mixtape closed for additions. Saved tracks can still play.",
-                        "remove": "Track removed from the server mixtape.",
-                        "add": "Added the current track to the server mixtape."}[action])
-
-    @bot.command(hidden=True)
-    @commands.guild_only()
-    @commands.has_guild_permissions(manage_guild=True)
-    async def mixtapeclear(ctx, confirmation: str = ""):
-        if confirmation != "CLEAR":
-            raise UsageError(f"Type {ctx.clean_prefix}mixtapeclear CLEAR to confirm.")
-        await asyncio.to_thread(update_record, mixtapes, ctx.guild.id, lambda _: None)
-        await ctx.send("Server mixtape cleared.")
+    add_dashboard_controls(bot, locks, validate_voice, require_dj)
+    controls = player_controls(bot, locks, validate_voice, require_dj)
+    add_mixtape(bot, mixtapes, validate_voice, library_voice)
 
     @bot.command(
         help="Experimental music: ?music join, play SONG TITLE AND ARTIST, queue, pause, resume, skip, loop off|track|queue, disconnect."
@@ -845,124 +994,5 @@ def install(bot):
             if live_track is not None:
                 start_card_refresh(view.message, player, live_track, guild, voice, view)
 
-    def add_shortcut(name, description, aliases=(), takes_query=False):
-        if takes_query:
-
-            async def shortcut(ctx, *, query: str = ""):
-                await music.callback(ctx, name, query=query)
-
-        else:
-
-            async def shortcut(ctx):
-                await music.callback(ctx, name)
-
-        command = commands.Command(
-            shortcut, name=name, aliases=list(aliases), help=description
-        )
-        command.add_check(commands.guild_only().predicate)
-        command._buckets = music._buckets
-        bot.add_command(command)
-
-    add_shortcut(
-        "play",
-        "Search by song and artist and add a track to the queue.",
-        takes_query=True,
-    )
-    add_shortcut(
-        "queue", "See the queue, or search it: queue <title or uploader>.", ("qmusic",),
-        takes_query=True,
-    )
-    add_shortcut("nowplaying", "Show the current track and playback controls.", ("np",))
-    add_shortcut(
-        "seek",
-        "Jump to a point in the current track, for example 1:30.",
-        takes_query=True,
-    )
-    add_shortcut("volume", "Set playback volume from 0 to 100.", takes_query=True)
-    add_shortcut(
-        "musicfilter", "Set the audio preset to flat or bass.", takes_query=True
-    )
-    add_shortcut("shuffle", "Switch queue shuffle on or off.")
-    add_shortcut(
-        "remove", "Remove a queued track by its queue position.", takes_query=True
-    )
-    add_shortcut(
-        "movequeue", "Move a queued track, for example movequeue 3 1.", takes_query=True
-    )
-    add_shortcut("clearqueue", "Remove queued tracks while keeping the current track.")
-    add_shortcut("skip", "Skip the current track.")
-    add_shortcut("pause", "Pause playback.")
-    add_shortcut("resume", "Resume playback.")
-    add_shortcut("loop", "Set repeat mode to off, track, or queue.", takes_query=True)
-    add_shortcut(
-        "disconnect", "Disconnect Actualic from your voice channel.", ("leavevoice",)
-    )
-    add_shortcut("join", "Connect Actualic to your voice channel.", ("joinvoice",))
-
-    skip_votes = {}  # guild id -> (track, voter ids); a different track starts a fresh vote
-
-    @bot.command(
-        name="voteskip",
-        aliases=["vs"],
-        help="Vote to skip the current track. Server staff: voteskip quorum 25-100 sets the share of listeners needed.",
-    )
-    @commands.guild_only()
-    @commands.cooldown(3, 10, commands.BucketType.member)
-    async def voteskip(ctx, setting: str = "", value: str = ""):
-        guild = ctx.guild
-        if setting.casefold() == "quorum":
-            if not (ctx.author.id == guild.owner_id or ctx.author.guild_permissions.manage_guild):
-                raise commands.MissingPermissions(["manage_guild"])
-            if not value.isascii() or not value.isdecimal() or not 25 <= int(value) <= 100:
-                raise UsageError("Choose how many listeners have to agree, from 25 to 100 percent.")
-            await asyncio.to_thread(bot.community.change, guild.id, music_vote_quorum=int(value))
-            await ctx.send(embed=skip_card(
-                "Vote skip quorum set",
-                f"A skip now needs **{int(value)}%** of the listeners in Actualic's voice channel.",
-                theme.SUCCESS,
-            ))
-            return
-        if setting:
-            raise UsageError(f"Use `{ctx.clean_prefix}voteskip`, or `{ctx.clean_prefix}voteskip quorum <25-100>`.")
-        if not bot.community.enabled(guild.id, "music"):
-            raise UsageError("Music is turned off in this server. An administrator can turn it on with `?modules music on`.")
-        voice = ctx.author.voice.channel if ctx.author.voice else None
-        if not isinstance(voice, discord.VoiceChannel):
-            raise UsageError("Join Actualic's voice channel to vote.")
-        async with locks.setdefault(guild.id, asyncio.Lock()):
-            if not validate_voice(guild, ctx.author, voice):
-                raise UsageError("Actualic isn’t in voice.")
-            audio = vars(bot).get("audio")
-            player = audio.player_manager.get(guild.id) if audio else None
-            current = player.current if player else None
-            if current is None or player._next is not None:
-                raise UsageError("Nothing is playing right now.")
-            listeners = skip_listeners(voice)
-            if ctx.author.id not in listeners:
-                raise UsageError("Undeafen to vote. Only members who can hear the music count.")
-            track, voters = skip_votes.get(guild.id, (None, set()))
-            # Votes from members who left or deafened no longer count.
-            voters = ({*voters} if track is current else set()) & listeners | {ctx.author.id}
-            quorum = bot.community.config(guild.id).get("music_vote_quorum", VOTE_QUORUM)
-            needed = votes_needed(listeners, quorum)
-            title = safe(getattr(current, "title", "this track"), 150)
-            queued_it = getattr(current, "requester", None) == ctx.author.id
-            if queued_it or len(voters) >= needed:
-                await skip_track(player)
-                signal_player(player)
-                skip_votes.pop(guild.id, None)
-                reason = ("You queued it, so your vote is enough." if queued_it
-                          else f"{len(voters)} of {len(listeners)} listeners voted.")
-                embed = skip_card("Skipped", f"**{title}** was skipped. {reason}")
-            else:
-                skip_votes[guild.id] = (current, voters)
-                embed = skip_card("Vote to skip", f"**{title}**")
-                embed.add_field(name="Votes", value=f"{vote_bar(len(voters), needed)} **{len(voters)}/{needed}**")
-                embed.add_field(name="Needed", value=f"{quorum}% of {len(listeners)} listeners")
-                embed.add_field(
-                    name="Add yours",
-                    value=f"Others in the channel can use `{ctx.clean_prefix}voteskip`. "
-                          "Votes reset when the track changes.",
-                    inline=False,
-                )
-        await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+    add_shortcuts(bot, music)
+    add_vote_skip(bot, locks, validate_voice)

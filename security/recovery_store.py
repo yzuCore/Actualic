@@ -5,6 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import time
 
+from core import at_rest
 from core.command_input import duration_label, retention_days
 from database.storage import _connection
 
@@ -16,6 +17,42 @@ GUILD_MESSAGE_LIMIT = 2000
 GUILD_BYTE_LIMIT = 4 * 1024 * 1024
 FOREVER = -2
 NO_EXPIRY = 2**63 - 1
+PURPOSE = "message-recovery"
+# Marks encrypted text in the content column, which older releases wrote as plain text.
+SEALED = "\x01sealed:"
+
+
+def seal(content):
+    """Encrypted text, or the text as it is when this copy of Actualic has no encryption key."""
+    try:
+        return SEALED + at_rest.cipher(PURPOSE).encrypt(content.encode()).decode("ascii")
+    except at_rest.Unavailable:
+        return content
+
+
+def unseal(content):
+    """The original text, or None when the key that sealed it is missing or has changed."""
+    if not content.startswith(SEALED):
+        return content
+    from cryptography.fernet import InvalidToken
+
+    try:
+        return at_rest.cipher(PURPOSE).decrypt(content[len(SEALED):].encode("ascii")).decode()
+    except (at_rest.Unavailable, InvalidToken):
+        return None
+
+
+def seal_saved(root):
+    """Encrypt copies earlier releases saved as plain text. Returns how many changed."""
+    with _connection(root) as db:
+        db.execute("BEGIN IMMEDIATE")
+        prepare(db)
+        rows = db.execute("SELECT content,guild,channel,message FROM recovery_messages WHERE substr(content,1,?)<>?",
+                          (len(SEALED), SEALED)).fetchall()
+        sealed = [(seal(content), *key) for content, *key in rows]
+        sealed = [row for row in sealed if row[0].startswith(SEALED)]
+        db.executemany("UPDATE recovery_messages SET content=? WHERE guild=? AND channel=? AND message=?", sealed)
+        return len(sealed)
 
 
 async def finish_capture_io(operation, invalidated):
@@ -206,6 +243,7 @@ def remember(
         days, applied_scope = capture_policy(db, guild, channel, category)
         if not days or (invalidated and invalidated.is_set()):
             return False
+        content = seal(content)
         content_size = len(content.encode())
         if content_size > GUILD_BYTE_LIMIT:
             return False
@@ -263,12 +301,13 @@ def remember(
 def read_saved(root, guild, channel, author, now):
     with _connection(root) as db:
         prepare(db)
-        return db.execute(
+        rows = db.execute(
             """SELECT content FROM recovery_messages
             WHERE guild=? AND channel=? AND author=? AND expires>? AND epoch=''
             ORDER BY message DESC LIMIT 100""",
             (guild, channel, author, now),
         ).fetchall()
+    return [(text,) for (content,) in rows if (text := unseal(content)) is not None]
 
 
 def confirm_channel_loss(root, guild, channel, epoch, now=None):
