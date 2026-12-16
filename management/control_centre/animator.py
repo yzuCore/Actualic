@@ -7,7 +7,7 @@ import random
 from dataclasses import dataclass
 
 from management.control_centre.eye import Look
-from management.control_centre.eye_preferences import THEMES
+from management.control_centre.eye_preferences import BACKGROUNDS, FORMS, THEMES
 from management.control_centre.status import Mood
 
 AMBER = (1.0, 0.66, 0.22)
@@ -32,6 +32,13 @@ STYLES = {
     Mood.ERROR: Style((1.0, 0.22, 0.30), 1.0, 0.55, veins=1.25),
     Mood.LOST: Style((0.66, 0.50, 0.56), 0.72, 1.2, veins=0.7),
 }
+
+
+# What the "auto" background shows for each state.
+SCENES = {Mood.OFFLINE: "none", Mood.ONLINE: "stars", Mood.STARTING: "warp", Mood.MAINTENANCE: "embers",
+          Mood.TESTING: "rain", Mood.ERROR: "storm", Mood.LOST: "ripples"}
+FADE_SECONDS = 0.6
+PULSE_SECONDS = 1.3
 
 
 def _lerp(a, b, k):
@@ -71,6 +78,11 @@ class Animator:
         self.changed_at = 0.0
         self.theme = self.theme_from = "original"
         self.theme_started = -1.0
+        self.form = self.next_form = "human"
+        self.background = "none"  # what was chosen, which may be "auto"
+        self.scene = "none"  # what's on screen
+        self.backdrop = 1.0
+        self.pulsed_at = -9.0
 
     # Inputs -------------------------------------------------------------------------------------
 
@@ -81,6 +93,7 @@ class Animator:
             self.next_glitch = self.t + 0.2
             if not self.reduced_motion:
                 self.blink_at = self.t  # a blink hides the change of colour
+                self.pulsed_at = self.t
         self.accent = accent
 
     def point(self, gx, gy):
@@ -114,6 +127,41 @@ class Animator:
             self.theme = name
             self.theme_started = self.t
 
+    def set_form(self, name, *, immediately=False):
+        """Change shape. The eye blinks, and opens as something else."""
+        if name not in FORMS:
+            raise ValueError("Unknown eye form.")
+        self.next_form = name
+        if self.reduced_motion or immediately or self.mood == Mood.OFFLINE:
+            self.form = name
+        elif name != self.form:
+            self.blink_at, self.double_blink = self.t, False
+
+    def set_background(self, name, *, immediately=False):
+        if name not in BACKGROUNDS:
+            raise ValueError("Unknown eye background.")
+        self.background = name
+        if self.reduced_motion or immediately:
+            self.scene, self.backdrop = self.wanted_scene(), 1.0
+
+    def wanted_scene(self):
+        return SCENES[self.mood] if self.background == "auto" else self.background
+
+    def _change_scene(self, dt):
+        wanted = self.wanted_scene()
+        if self.reduced_motion:
+            self.scene, self.backdrop = wanted, 1.0
+        elif self.scene != wanted:
+            self.backdrop -= dt / FADE_SECONDS
+            if self.backdrop <= 0 or self.scene == "none":
+                self.scene, self.backdrop = wanted, 0.0
+        else:
+            self.backdrop = min(1.0, self.backdrop + dt / FADE_SECONDS)
+        if self.form != self.next_form and self._blink(self.t) > 0.9:
+            self.form = self.next_form
+        elif self.form != self.next_form and self.t - self.blink_at > 0.3:
+            self.form = self.next_form  # A slow frame skipped the shut moment.
+
     def theme_progress(self):
         if self.reduced_motion or self.theme == self.theme_from:
             return 1.0
@@ -138,7 +186,6 @@ class Animator:
         target = self._target(t)
         # A stiff, slightly underdamped spring gives quick saccades that settle without wobbling.
         stiffness, damping = (60.0, 13.0) if not self.reduced_motion else (14.0, 8.0)
-        # Slow draws must not give the spring time to overshoot on every frame.
         steps = max(1, math.ceil(dt * 30))
         step = dt / steps
         for _ in range(steps):
@@ -147,6 +194,7 @@ class Animator:
                 self.velocity[i] += force * step
                 self.gaze[i] += self.velocity[i] * step
         self._blink_schedule(t)
+        self._change_scene(dt)
         self._effects(t)
 
     def _target(self, t):
@@ -248,14 +296,29 @@ class Animator:
             theme_from=self.theme_from,
             theme_mix=transition ** 2 * (3 - 2 * transition),
             still=self.reduced_motion,
+            form=self.form,
+            background=self.scene,
+            backdrop=round(max(0.0, self.backdrop), 3),
+            pulse=self.pulse(),
         )
+
+    def pulse(self):
+        """0 to 1 while a ring of light spreads out after something changed, otherwise None."""
+        since = (self.t - self.pulsed_at) / PULSE_SECONDS
+        return since if 0 <= since < 1 and not self.reduced_motion else None
 
     def animating(self):
         """True while something on screen moves on its own, so idle frames can be skipped."""
         if self.reduced_motion:
             return False
+        if self.backdrop < 1 or self.form != self.next_form or self.pulse() is not None:
+            return True
         if self.theme_progress() < 1 or (self.theme != "original" and self.style.openness > 0.02):
             return True
         if self.mood in (Mood.STARTING, Mood.MAINTENANCE, Mood.LOST, Mood.OFFLINE):
             return True
         return self.t < self.glitch_until
+
+    def drifting(self):
+        """True while only the scene, or the form's own slow movement, is on the go. That needs fewer frames."""
+        return not self.reduced_motion and (self.scene != "none" or self.form in ("orb", "insect", "planet", "hologram", "classic"))

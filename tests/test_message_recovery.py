@@ -251,8 +251,8 @@ class MessageRecoveryTests(IsolatedAsyncioTestCase):
         ctx = SimpleNamespace(author=SimpleNamespace(id=1))
         choice = discord.SelectOption(label="restored", value="2:9")
         for admin, personal, expected in (
-            (True, False, {"Enable", "Disable", "Default retention", "My recovery", "Test recovery"}),
-            (False, False, {"My recovery", "Test recovery"}),
+            (True, False, {"Enable", "Disable", "Default retention", "My saved messages", "Test recovery"}),
+            (False, False, {"My saved messages", "Test recovery"}),
             (False, True, {"Enable auto-save", "Disable auto-save", "Erase my copies", "Test recovery"}),
         ):
             view = recovery.RecoveryStatusView(ctx, None, [choice], admin=admin, personal=personal)

@@ -1,5 +1,6 @@
 """Atlas: who can see and use each channel in a server, and what changed between two snapshots."""
 
+from functools import partial
 import asyncio
 
 from rich.text import Text
@@ -11,7 +12,7 @@ from textual.widgets import DataTable, Select, Static
 from ecosystem.simulation import FLAGS, atlas
 
 from ..parts import Box, ChoiceScreen, Panel
-from ..style import AMBER_HEX, DIM, FAINT, GREEN, RED, TEXT, plural, tint
+from ..style import AMBER_HEX, DIM, FAINT, GREEN, RED, RULE, TEXT, plural, tint
 from .base import Room
 
 TEAL = "#5cc8d6"
@@ -106,6 +107,21 @@ class Atlas(Room):
         if self.changed:
             return Text(f"{self.changed} changed", style=self.accent)
         return Text(plural(len(self.snapshots[-1]["channels"]), "channel"), style=DIM)
+
+    def glance(self):
+        total = len(self.snapshots[-1]["channels"])
+        if self.changed:
+            return Text(f"Access changed in {plural(self.changed, 'channel')} of {total}", style=self.accent)
+        return Text(f"{plural(total, 'channel')} mapped", style=DIM)
+
+    def find(self):
+        def show(key):
+            if key in self.rows:
+                table = self.query_one("#grid", DataTable)
+                table.move_cursor(row=self.rows.index(key))
+                table.focus()
+        return [(("# " if key[2] == "text" else "◖ ") + key[1], f"channel in {key[0]}", partial(show, key))
+                for key in self.rows if key]
 
     def action_server(self):
         if self.sources is None or not self.sources.secrets().get("DISCORD_TOKEN"):
@@ -253,7 +269,7 @@ class Atlas(Room):
             elif flag in after:
                 text.append(letter, style=TEXT)
             else:
-                text.append("·", style=FAINT)
+                text.append("·", style=RULE)
         return text
 
     @on(DataTable.RowHighlighted, "#grid")

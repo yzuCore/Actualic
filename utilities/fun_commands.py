@@ -365,6 +365,7 @@ class FunCommands(commands.Cog, name="Fun extras"):
 
 MODULE = Module(
     name="fun-extras",
+    optional=True,
     title="Fun extras",
     summary="Shipping, petting, hugging, roasting, quote pictures and a shared vape.",
     category="Fun",

@@ -1,5 +1,6 @@
 """Museum: walk through every old version of Actualic, from Corgi onwards, without running any of it."""
 
+from functools import partial
 import asyncio
 
 from rich.syntax import Syntax
@@ -143,6 +144,20 @@ class Museum(Room):
 
     def status(self):
         return Text(plural(len(self.versions), "version"), style=DIM) if self.versions else None
+
+    def glance(self):
+        if not self.versions:
+            return None
+        return Text(f"{plural(len(self.versions), 'version')}, back to {self.versions[0].title}", style=DIM)
+
+    def find(self):
+        def show(item):
+            self.query_one("#museum-search", Input).value = ""
+            self.query_text, self.current, self.against = "", item, None
+            self.redraw()
+            self.query_one("#versions", DataTable).focus()
+        return [(item.title, f"old version, {item.when.isoformat()}", partial(show, item))
+                for item in reversed(self.versions)]
 
     # Drawing ---------------------------------------------------------------------------------------
 

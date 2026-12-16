@@ -197,7 +197,7 @@ def check_runtime(runtime=RUNTIME, root=ROOT):
         out.append(Finding(WARN, "runtime", f"Only {free / 2**20:.0f} MB free on this drive.",
                            "Backups and SQLite need room to write. Free some space."))
     try:
-        from security.image_safety import MODEL_PATH, MODEL_SIZE
+        from security.image_classifier import MODEL_PATH, MODEL_SIZE
     except Exception:
         MODEL_PATH = MODEL_SIZE = None
     if MODEL_PATH is not None:

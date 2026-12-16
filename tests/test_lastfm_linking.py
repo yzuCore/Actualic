@@ -188,6 +188,6 @@ class OlderLinkTests(unittest.IsolatedAsyncioTestCase):
                 botmod.lastfm_features, "login", new_callable=AsyncMock
             ) as login,
         ):
-            await botmod.verifyfm.callback(ctx)
+            await botmod.bot.get_command("verifyfm").callback(ctx)
             login.assert_awaited_once_with(ctx, expected="tester")
             self.assertFalse(botmod.user_data["1"]["verified"])

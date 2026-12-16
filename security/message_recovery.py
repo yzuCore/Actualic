@@ -73,7 +73,7 @@ class MessageRecovery(commands.Cog):
         self.prune.start()
 
     async def set_backup(self, guild_id, author_id, allowed):
-        """Keep a member's one choice in step with the server's chat backup. Returns copies deleted there."""
+        """Keep a member out of the server's chat backup, or let them back in. Returns copies deleted there."""
         backup = getattr(self.bot, "get_cog", lambda _: None)("ChatBackup")
         return await backup.opt_out(guild_id, author_id, not allowed) if backup else 0
 
@@ -82,10 +82,15 @@ class MessageRecovery(commands.Cog):
             await asyncio.to_thread(forget, self.root, guild_id, author=author_id)
 
     async def set_auto(self, guild_id, author_id, on):
-        """Turn automatic saving on or off for one member. Off erases their copies, here and in chat backup."""
+        """Turn automatic saving on or off for one member.
+
+        Off erases their copies, here and in chat backup. On leaves an earlier chat backup opt-out alone:
+        agreeing to keep your own copies isn't agreeing to the server keeping some.
+        """
         async with self.guild_guard(guild_id):
             await asyncio.to_thread(consent, self.root, guild_id, author_id, on, int(time()))
-        await self.set_backup(guild_id, author_id, on)
+        if not on:
+            await self.set_backup(guild_id, author_id, False)
 
     async def cog_unload(self):
         self.prune.cancel()
@@ -118,7 +123,7 @@ class MessageRecovery(commands.Cog):
         if days not in {-1, 0} and channel.is_nsfw():
             raise UsageError("Choose a text channel that isn't age-restricted.")
         await confirm_permission(ctx.guild, ctx.author.id, "administrator",
-                                 UsageError("You need Administrator to change message recovery settings."))
+                                 UsageError("You need Administrator to change saved message settings."))
         async with self.guild_guard(ctx.guild.id):
             await asyncio.to_thread(
                 configure, self.root, ctx.guild.id, channel.id, days
@@ -197,9 +202,10 @@ class MessageRecovery(commands.Cog):
             )
         await self.set_auto(ctx.guild.id, ctx.author.id, mode == "on")
         await ctx.send(
-            "Your future messages can be saved in eligible channels in this server. Turn it off to erase your copies here."
+            "Your future messages can be saved in eligible channels in this server. Turn it off to erase your copies here. "
+            "This doesn't change your chat backup choice."
             if mode == "on"
-            else "Automatic saving is off, and your copies in this server were erased, including any in its message backup."
+            else "Automatic saving is off, and your copies in this server were erased, including any in its chat backup."
         )
 
     @commands.Cog.listener()
@@ -298,7 +304,7 @@ class MessageRecovery(commands.Cog):
             or message.channel.is_nsfw()
         ):
             await interaction.followup.send(
-                "Choose a message with text, in a channel that message recovery covers.", ephemeral=True
+                "Choose a message with text, in a channel that saved messages cover.", ephemeral=True
             )
             return
         if (
@@ -375,7 +381,7 @@ class MessageRecovery(commands.Cog):
             )
         if not saved:
             raise UsageError(
-                "That wasn't saved. Message recovery doesn't cover this channel, or there's no space left."
+                "That wasn't saved. Saved messages don't cover this channel, or there's no space left."
             )
 
     @recovermessages.command()
@@ -420,7 +426,7 @@ class MessageRecovery(commands.Cog):
         )
         reason = self.recording_block(ctx.guild, ctx.channel, days)
         if admin and not people:
-            reason = reason or "Nobody has opted into auto-save. Members can opt in under My recovery."
+            reason = reason or "Nobody has opted into auto-save. Members can opt in under My saved messages."
         if not admin and not auto_enabled:
             reason = reason or "Your auto-save is off. You can save individual messages or opt in."
         state = "Disabled" if not available else "Enabled but not recording" if reason else "Enabled"
@@ -433,7 +439,7 @@ class MessageRecovery(commands.Cog):
         backup = getattr(self.bot, "get_cog", lambda _: None)("ChatBackup")
         if backup:
             covered = backup.covered(ctx.channel) if ctx.channel else False
-            lines.append("Server backup here · " + ("On" if covered else "Off")
+            lines.append("Chat backup here · " + ("On" if covered else "Off")
                          + f" · `{ctx.clean_prefix}chatbackup` shows more")
         if personal:
             lines.append(f"Your auto-save · {'On' if auto_enabled else 'Off'}")
@@ -494,8 +500,8 @@ class MessageRecovery(commands.Cog):
                 )
         view = RecoveryStatusView(ctx, self, choices, admin=admin, personal=bool(personal),
                                   available=available, auto=auto_enabled)
-        headline, *details = lines[:24] or ["Open **My recovery** to manage your saved messages and consent."]
-        embed = card("Your recovery" if personal else "Message recovery",
+        headline, *details = lines[:24] or ["Open **My saved messages** to manage your copies and consent."]
+        embed = card("Your saved messages" if personal else "Saved messages",
                      headline + ("\n\n" + "\n".join(details) if details else ""))
         embed.remove_footer()
         embed.timestamp = None
@@ -547,7 +553,7 @@ class MessageRecovery(commands.Cog):
         channel = await ctx.guild.fetch_channel(ctx.channel.id)
         if not isinstance(channel, discord.TextChannel) or channel.is_nsfw():
             raise UsageError(
-                "Message recovery only works in text channels that aren't age-restricted."
+                "Saved messages only work in text channels that aren't age-restricted."
             )
         permissions = channel.permissions_for(member)
         if not permissions.view_channel or not permissions.read_message_history:

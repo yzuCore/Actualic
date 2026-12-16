@@ -17,6 +17,9 @@ from moderation.reconciliation import read_intent
 JOURNAL = re.compile(r" \[Actualic:([0-9a-f]{32})\]$")
 
 
+LOG_EVENTS = frozenset({"delete", "edit", "ban", "kick", "mute", "role", "channel", "protection"})
+
+
 def moderation_source(entry, root):
     reason = entry.reason or ""
     match = JOURNAL.search(reason)
@@ -189,7 +192,7 @@ def install(bot):
         for board in boards:
             await board(*args, **kwargs)
 
-    events = {"delete", "edit", "ban", "kick", "mute", "role", "channel", "protection"}
+    events = LOG_EVENTS
 
     @bot.command(
         help="Show event logging or set a private staff channel and the events to log."

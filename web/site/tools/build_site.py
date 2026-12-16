@@ -106,7 +106,7 @@ CATEGORY_DETAILS = {
     "Moderation": ("moderation", "ban", "Bans, timeouts, warnings, cases and the protection tools."),
     "Staff & safety": ("staff-safety", "users", "Staff records, applications, appeals, verification and automation."),
     "Community": ("community", "sparkles", "Levels, greetings, starboards, tickets, role panels and server settings."),
-    "Server tools": ("server-tools", "sliders", "Setup checks, message recovery, sticky messages and server information."),
+    "Server tools": ("server-tools", "sliders", "Setup checks, message copies, sticky messages and server information."),
     "Fun": ("fun", "smile", "Games, image and text effects, polls and quick lookups."),
     "Utilities": ("utilities", "terminal", "Profiles, help, reminders and everyday tools."),
 }
@@ -145,7 +145,7 @@ PAGES = (
         "/features",
         "Features · Actualic",
         "Everything Actualic does: moderation and case history, anti-nuke protection, music, Last.fm, levels, "
-        "tickets, message recovery, games and the dashboard.",
+        "tickets, chat backup, games and the dashboard.",
         source="features.html",
     ),
     Page(

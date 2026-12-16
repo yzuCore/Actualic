@@ -31,7 +31,7 @@ from security.quarantine_features import ManualQuarantineView
 from security.quarantine_records import QuarantineCleanup, QuarantineRecords
 from security.recovery_features import install_recovery
 from security.security_features import Protection
-from security.security_tools import show_security
+from security.security_setup import show_security
 
 
 def add_listeners(bot, service):

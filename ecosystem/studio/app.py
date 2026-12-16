@@ -9,16 +9,17 @@ from textual.binding import Binding
 from textual.containers import Horizontal
 from textual.widgets import ContentSwitcher, DataTable, OptionList
 
-from .parts import AskScreen, ChoiceScreen, HelpScreen, KeyBar, Masthead, Rail, SettingsScreen, SourceScreen
+from .parts import AskScreen, ChoiceScreen, FindScreen, HelpScreen, KeyBar, Masthead, Rail, SettingsScreen, SourceScreen
 from .style import BG, TEXT, theme
 
 ORDER = ("laboratory", "atlas", "blueprint", "archive", "frequencies", "composer", "timeline", "museum")
 NARROW = 100
-DIALOGS = (AskScreen, ChoiceScreen, HelpScreen, SettingsScreen, SourceScreen)
+DIALOGS = (AskScreen, ChoiceScreen, FindScreen, HelpScreen, SettingsScreen, SourceScreen)
 
 
 class Studio(App):
     TITLE = "Actualic Studio"
+    ENABLE_COMMAND_PALETTE = False  # Textual's own one changes themes, which would undo the room colours; f finds things
     CSS = f"""
     Screen {{ background: {BG}; color: {TEXT}; }}
     #body {{ height: 1fr; }}
@@ -36,6 +37,7 @@ class Studio(App):
         Binding("question_mark", "help", "Help"),
         Binding("o", "open", "Open file"),
         Binding("s", "settings", "Settings"),
+        Binding("f,ctrl+p", "find", "Find"),
         Binding("escape", "rail", "Room list", show=False),
         *(Binding(str(n), f"room({n})", show=False) for n in range(9)),
     ]
@@ -133,6 +135,25 @@ class Studio(App):
             self.action_room(0)
         else:
             self.query_one(Rail).focus()
+
+    def action_find(self):
+        if isinstance(self.screen, DIALOGS):
+            return
+        blueprint = self.rooms.get("blueprint")
+        if blueprint is not None and not blueprint.shown:
+            blueprint.shown = True
+            blueprint.first_show()
+
+        def chosen(answer):
+            if answer:
+                key, show = answer
+                self.switch(key)
+                if show is None:
+                    self.room.focus_first()
+                else:
+                    self.call_after_refresh(show)
+
+        self.push_screen(FindScreen(self.rooms.values()), chosen)
 
     def action_help(self):
         self.push_screen(HelpScreen())

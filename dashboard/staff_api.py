@@ -59,7 +59,8 @@ async def staff_api(req, guild, actor, service):
                 }
             )
         if page == "verification_reviews":
-            from security.web_verification import RULES, reviews
+            from security.web_verification import RULES
+            from security.web_verification_store import reviews
 
             if not service.allowed(guild, actor, "verification"):
                 raise web.HTTPForbidden()

@@ -171,6 +171,15 @@ class Frequencies(Room):
             return Text(f"{stats['playingPlayers']} playing", style=GREEN)
         return Text("healthy", style=DIM) if not self.report["warning"] else Text("check", style=AMBER_HEX)
 
+    def glance(self):
+        if self.reachable is False:
+            return Text("The music node isn't answering", style=RED if self.live else DIM)
+        if self.report["warning"]:
+            return Text("The music node's versions need checking", style=AMBER_HEX)
+        stats = self.report["stats"]
+        playing = f", {stats['playingPlayers']:,} playing" if "playingPlayers" in stats else ""
+        return Text(f"Music node healthy{playing}", style=DIM)
+
     # Drawing -------------------------------------------------------------------------------------
 
     def redraw(self):

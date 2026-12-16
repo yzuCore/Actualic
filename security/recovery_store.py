@@ -7,7 +7,7 @@ from time import time
 
 from core import at_rest
 from core.command_input import duration_label, retention_days
-from database.storage import _connection
+from database.storage import _connection, add_column
 
 
 DAY = 86400
@@ -89,11 +89,7 @@ def prepare(db):
     db.execute("""CREATE TABLE IF NOT EXISTS recovery_message_channels (
         guild INTEGER, channel INTEGER, days INTEGER NOT NULL,
         PRIMARY KEY(guild,channel)) WITHOUT ROWID""")
-    if not any(
-        column[1] == "retire_at"
-        for column in db.execute("PRAGMA table_info(recovery_message_channels)")
-    ):
-        db.execute("ALTER TABLE recovery_message_channels ADD COLUMN retire_at INTEGER")
+    add_column(db, "recovery_message_channels", "retire_at", "INTEGER")
     db.execute("""CREATE TABLE IF NOT EXISTS recovery_message_scopes (
         guild INTEGER, scope INTEGER, days INTEGER NOT NULL,
         PRIMARY KEY(guild,scope)) WITHOUT ROWID""")
@@ -104,13 +100,7 @@ def prepare(db):
         guild INTEGER, channel INTEGER, message INTEGER, author INTEGER NOT NULL,
         observed INTEGER NOT NULL, expires INTEGER NOT NULL, content TEXT NOT NULL, epoch TEXT NOT NULL,
         PRIMARY KEY(guild,channel,message)) WITHOUT ROWID""")
-    if not any(
-        column[1] == "epoch"
-        for column in db.execute("PRAGMA table_info(recovery_messages)")
-    ):
-        db.execute(
-            "ALTER TABLE recovery_messages ADD COLUMN epoch TEXT NOT NULL DEFAULT 'unverified'"
-        )
+    add_column(db, "recovery_messages", "epoch", "TEXT NOT NULL DEFAULT 'unverified'")
     db.execute(
         "CREATE INDEX IF NOT EXISTS recovery_message_expiry ON recovery_messages(expires)"
     )

@@ -38,32 +38,32 @@ class StickyAndSnipeTests(TempFolderCase):
             content="private",
         )
         with (
-            patch.dict(botmod.snipe_disabled, {"100": True}, clear=True),
-            patch.dict(botmod.sniped_messages, {}, clear=True),
+            patch.dict(botmod.bot.snipes.disabled, {"100": True}, clear=True),
+            patch.dict(botmod.bot.snipes.messages, {}, clear=True),
         ):
             await botmod.on_message_delete(msg)
-            self.assertEqual(botmod.sniped_messages, {})
+            self.assertEqual(botmod.bot.snipes.messages, {})
 
     async def test_expired_snipe_is_removed(self):
         ctx = context()
         with patch.dict(
-            botmod.sniped_messages,
+            botmod.bot.snipes.messages,
             {200: {"time": botmod.discord.utils.utcnow() - timedelta(hours=2)}},
             clear=True,
         ):
-            await botmod.snipe.callback(ctx)
-            self.assertNotIn(200, botmod.sniped_messages)
+            await botmod.bot.get_command("snipe").callback(ctx)
+            self.assertNotIn(200, botmod.bot.snipes.messages)
 
     async def test_old_snipes_are_removed_without_waiting_for_another_deletion(self):
         now = discord.utils.utcnow()
         with patch.dict(
-            bot.sniped_messages,
+            bot.bot.snipes.messages,
             {1: {"time": now - timedelta(hours=2)}, 2: {"time": now}},
             clear=True,
         ):
-            with patch.object(bot, "snipe_blocked", return_value=False):
-                await bot.expire_snipes.coro()
-            self.assertEqual(set(bot.sniped_messages), {2})
+            with patch.object(bot.bot.snipes, "blocked", return_value=False):
+                await bot.bot.snipes.sweep()
+            self.assertEqual(set(bot.bot.snipes.messages), {2})
 
     async def test_only_allowed_members_can_snipe(self):
         def member(*roles, **permissions):
@@ -79,10 +79,10 @@ class StickyAndSnipeTests(TempFolderCase):
         community = NS(config=lambda gid: saved.get(gid, {}),
                        change=lambda gid, **kw: saved.setdefault(gid, {}).update(kw))
         with (
-            patch.dict(botmod.snipe_disabled, {"2": False}, clear=True),
+            patch.dict(botmod.bot.snipes.disabled, {"2": False}, clear=True),
             patch.object(botmod.bot, "community", community),
-            patch.object(botmod, "write_snipe_policy", new_callable=AsyncMock),
+            patch.object(botmod.bot.snipes, "write_policy", new_callable=AsyncMock),
         ):
-            await botmod.start_snipe(1)
-            await botmod.start_snipe(2)  # Already on, so everyone keeps the access they had.
+            await botmod.bot.snipes.start(1)
+            await botmod.bot.snipes.start(2)  # Already on, so everyone keeps the access they had.
         self.assertEqual(saved, {1: {"snipe_access": "mods"}})

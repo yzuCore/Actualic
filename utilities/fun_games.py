@@ -619,6 +619,7 @@ class FunGames(commands.Cog, name="Fun games"):
 
 MODULE = Module(
     name="fun-games",
+    optional=True,
     title="Fun games",
     summary="A daily word with streaks, guess the colour, russian roulette and blacktea.",
     category="Fun",

@@ -25,6 +25,7 @@ from core.paths import CONFIG, ROOT
 LOG = logging.getLogger("actualic.modules")
 NAME = re.compile(r"[a-z][a-z0-9-]{1,39}")
 LOADED = "loaded"
+FAILED = "%s could not load; the bot carries on without it."  # management/monitor.py names the feature in the log
 
 
 @dataclass(frozen=True)
@@ -185,16 +186,19 @@ class Registry:
         if not module.optional:
             raise error
         self.states[module.name] = f"failed: {type(error).__name__}"
-        LOG.exception("%s could not load; the bot carries on without it.", module.title)
+        LOG.exception(FAILED, module.title)
 
     def install_all(self, bot, runtime):
         for module in self.modules:
             if module.install is None or module.name in self.installed or not self.ready(module):
                 continue
+            undo = remember_commands(bot) if module.optional else None
             try:
                 module.install(self.context(bot, runtime))
                 self.installed.add(module.name)
             except Exception as error:
+                if undo:
+                    undo()
                 self.failed(module, error)
 
     async def setup_all(self, bot, runtime, *, offline=False):
@@ -221,6 +225,22 @@ class Registry:
                 for name in added:
                     await bot.remove_cog(name)
                 self.failed(module, error)
+
+
+def remember_commands(bot):
+    """Return a function that removes every command and listener added after this call."""
+    commands, slash = set(bot.commands), set(bot.tree.get_commands())
+    events = {name: list(listeners) for name, listeners in bot.extra_events.items()}
+
+    def undo():
+        for command in set(bot.commands) - commands:
+            bot.remove_command(command.name)
+        for command in set(bot.tree.get_commands()) - slash:
+            bot.tree.remove_command(command.name)
+        bot.extra_events.clear()
+        bot.extra_events.update(events)
+
+    return undo
 
 
 async def add_feature_cog(bot, cog, *, offline=False):

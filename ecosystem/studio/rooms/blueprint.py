@@ -1,6 +1,7 @@
 """Blueprint: find your way around Actualic's source by module, command, table and test."""
 
 import asyncio
+from functools import partial
 
 from rich.text import Text
 from textual import on
@@ -54,7 +55,7 @@ class Blueprint(Room):
     Blueprint #search { margin-bottom: 1; }
     Blueprint #bp-summary { height: 1; padding: 0 1; margin-bottom: 1; }
     Blueprint #bp-main { height: 1fr; }
-    Blueprint #module-box { width: 44; }
+    Blueprint #module-box { width: 48; }
     Blueprint #card-box { width: 1fr; margin-left: 1; }
     Blueprint #module-head { height: auto; padding-bottom: 1; }
     Blueprint #links { height: 1fr; background: transparent; border: none; }
@@ -118,7 +119,30 @@ class Blueprint(Room):
     def status(self):
         if self.index is None:
             return None
-        return Text(f"{len(self.index['modules'])} modules", style=DIM)
+        return Text(plural(self.source_count(), "module"), style=DIM)
+
+    def source_count(self):
+        return sum(not name.startswith("tests.") for name in self.index["modules"])
+
+    def glance(self):
+        if self.index is None:
+            return Text("Modules, commands and tables, read when you open it", style=DIM)
+        modules = self.index["modules"]
+        return Text(f"{plural(self.source_count(), 'module')}, "
+                    f"{plural(sum(len(module['commands']) for module in modules.values()), 'command')}", style=DIM)
+
+    def find(self):
+        def show(name):
+            self.query_one("#search", Input).value = ""
+            self.filter("")
+            table = self.query_one("#modules", DataTable)
+            table.move_cursor(row=table.get_row_index(name))
+            self.open_module(name)
+            self.query_one("#links", OptionList).focus()
+        modules = self.index["modules"] if self.index else {}
+        found = [(f"?{command}", f"command in {module['path']}, line {line}", partial(show, name))
+                 for name, module in modules.items() for command, line in module["commands"].items()]
+        return found + [(name, "module", partial(show, name)) for name in modules]
 
     def action_search(self):
         self.query_one("#search", Input).focus()

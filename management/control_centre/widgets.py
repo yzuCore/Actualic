@@ -12,19 +12,11 @@ from textual.widget import Widget
 from textual.widgets import Input, Static
 
 from management.control_centre.animator import STYLES
+from management.control_centre.palette import AMBER as AMBER_HEX
+from management.control_centre.palette import BG, DIM, FAINT, LINE, LINE_HI, PANEL, PURPLE, RED, RULE, TEXT
 from management.control_centre.status import LABELS, Mood, classify, duration, health_note, meaning, size
 
 
-BG = "#0b0a0f"
-PANEL = "#100e16"
-LINE = "#2a2338"
-LINE_HI = "#6e5e9c"
-TEXT = "#d4cfe0"
-DIM = "#6f6884"
-FAINT = "#433c55"
-PURPLE = "#9d8cd6"
-AMBER_HEX = "#e8a547"
-RED = "#ef5a6f"
 SPARK = "▁▂▃▄▅▆▇█"
 PING_SCALE = 200  # ms at the top of the ping graph unless a reading goes higher
 LOG_FILTERS = {
@@ -118,13 +110,13 @@ def progress_of(snap):
 def bar(fraction, width, colour):
     fraction = max(0.0, min(1.0, fraction))
     full = int(fraction * width)
-    text = Text("▕", style=FAINT)
+    text = Text("▕", style=RULE)
     text.append("█" * full, style=colour)
     if full < width:
         partial_cell = " ▏▎▍▌▋▊▉"[int((fraction * width - full) * 8)]
         text.append(partial_cell, style=colour)
-        text.append("░" * (width - full - 1), style=FAINT)
-    text.append("▏", style=FAINT)
+        text.append("░" * (width - full - 1), style=RULE)
+    text.append("▏", style=RULE)
     return text
 
 
@@ -270,7 +262,8 @@ class HelpScreen(ModalScreen):
         rows += [(":", "Shell: type commands (help lists them), Esc closes"),
                  ("p / b", "Point the eye at production / beta"), ("tab", "Move between cards"),
                  ("f", "Log filter: all / warnings / errors"), ("m", "Reduced motion on or off"),
-                 ("v", "Animation quality"), ("w", "Cycle eye theme"), ("q", "Quit")]
+                 ("v", "Animation quality"), ("w", "Cycle eye theme"),
+                 ("i / u", "Cycle the eye's form / its background"), ("q", "Quit")]
         if app.backend.demo:
             rows += [("1-7", "Demo: offline, online, starting, maintenance, testing, error, lost"),
                      ("a", "Demo: replay the guided tour"), ("y", "Demo: start or stop the theme showcase")]

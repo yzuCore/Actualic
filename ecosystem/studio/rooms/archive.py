@@ -1,5 +1,6 @@
 """Archive: a personal listening history from Last.fm, kept on this device."""
 
+from functools import partial
 import asyncio
 from datetime import datetime, timezone
 
@@ -12,7 +13,7 @@ from textual.widgets import DataTable, Input, Select, TabbedContent, TabPane
 from ecosystem.history import archive_store, listening_rows, listening_summary
 
 from ..parts import AskScreen, Panel, Stat
-from ..style import AMBER_HEX, DIM, FAINT, TEXT, bar, columns, plural, shades, short_number
+from ..style import AMBER_HEX, DIM, FAINT, RULE, TEXT, bar, columns, plural, shades, short_number
 from .base import Room
 
 PINK = "#f07fa8"
@@ -172,6 +173,23 @@ class Archive(Room):
             return Text("syncing", style=AMBER_HEX)
         return Text(short_number(len(self.rows)), style=DIM) if self.rows else None
 
+    def glance(self):
+        if not self.rows:
+            return None
+        artist, count = self.summary_data[0].most_common(1)[0]
+        return Text(f"{plural(len(self.rows), 'play')}, led by {artist} with {count:,}", style=DIM)
+
+    def find(self):
+        def show(row):
+            self.query_one("#archive-tabs", TabbedContent).active = "tab-rankings"
+            self.query_one("#rank-kind", Select).value = 0
+            self.show_rankings(0)
+            table = self.query_one("#rankings", DataTable)
+            table.move_cursor(row=row)
+            table.focus()
+        return [(artist, f"artist, {plural(count, 'play')}", partial(show, row))
+                for row, (artist, count) in enumerate(self.summary_data[0].most_common(100))]
+
     def action_user(self):
         if self.sources is None:
             self.notify("Studio was started with --sample, so it only shows sample data.", severity="warning")
@@ -296,7 +314,7 @@ class Archive(Room):
                 if count:
                     text.append("█" * cell, style=steps[min(3, (count * 4 - 1) // peak)])
                 else:
-                    text.append("·".ljust(cell), style=FAINT)
+                    text.append("·".ljust(cell), style=RULE)
             text.append("\n")
         count, day, hour = busiest[0], -busiest[1], -busiest[2]
         text.append("\n less ", style=DIM)

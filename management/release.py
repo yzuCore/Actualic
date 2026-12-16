@@ -35,6 +35,7 @@ BLOCKED = {
     "utilities/diagnostic_eval.py",
     "tests/test_diagnostic_eval.py",
     "community/music.py",
+    "community/music_controls.py",
 }
 PROBE = """
 import sys
@@ -377,6 +378,7 @@ def release_path(name, *, full=False):
     if name in {
         "bot.py",
         "community/music.py",
+        "community/music_controls.py",
         "config/release_notes.json",
         "config/requirements.txt",
         "config/requirements-dev.txt",

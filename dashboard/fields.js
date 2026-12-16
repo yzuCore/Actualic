@@ -6,7 +6,7 @@ const fields = {
   "badwords mode": [["Word filter", ["on", "off"]]],
   "badwords logging": [["Private alert channel", "channel"]],
   prefix: [["Prefix", "text"]],
-  antinuke: [["Mode", ["status", "alerts", "quarantine", "off"]]],
+  antinuke: [["Mode", ["status", "alerts", "light", "medium", "harsh", "quarantine", "off"]]],
   automod: [["Mode", ["status", "alerts", "delete", "timeout", "off"]], ["Timeout length, e.g. 10m (timeout only)", "tail"]],
   "protection recovery": [["Mode", ["status", "approval", "auto", "off"]]],
   "protection threshold": [

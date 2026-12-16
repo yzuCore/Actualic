@@ -7,6 +7,7 @@ import re
 import discord
 from discord import app_commands
 from discord.ext import commands
+from discord.ext.commands.view import StringView
 
 from core import application_emojis, theme
 from core.diagnostic_events import incident_message
@@ -97,6 +98,57 @@ def reference_text(argument):
     return value
 
 
+def matching_choices(options, typed):
+    """Slash command choices that match what's typed so far, best matches first.
+
+    Each option is the text to send, or (text to show, text to send). Discord shows at most 25, of up to 100 characters.
+    """
+    typed = typed.strip().casefold()
+    found = {}
+    for option in options:
+        shown, value = option if isinstance(option, tuple) else (option, option)
+        if typed in shown.casefold() and len(str(value)) <= 100:
+            found.setdefault(value, shown)
+    best = sorted(found.items(), key=lambda item: not item[1].casefold().startswith(typed))
+    return [app_commands.Choice(name=shown if len(shown) <= 100 else shown[:99] + "…", value=value)
+            for value, shown in best[:25]]
+
+
+def list_suggestions(names, typed, words=()):
+    """Choices for an option that takes several names: they finish the last one and keep the others.
+
+    words are answers that only make sense on their own, such as everyone.
+    """
+    if typed.count('"') % 2:
+        start = typed.rfind('"')
+    else:
+        start = len(typed) if typed.endswith('"') else typed.rfind(" ") + 1
+    before, current = typed[:start].rstrip(), typed[start:].strip('"# ').casefold()
+    used, view = set(), StringView(before)
+    while not view.eof:
+        view.skip_ws()
+        if view.eof:
+            break
+        try:
+            used.add(view.get_quoted_word().removeprefix("#").casefold())
+        except commands.ArgumentParsingError:
+            return []
+    reserved = {word.casefold() for word in words}
+    options = [] if before else [word for word in words if current in word.casefold()]
+    for name in names:
+        plain = name.removeprefix("#")
+        if '"' in name or plain.casefold() in used or current not in plain.casefold():
+            continue
+        quoted = f'"{name}"' if " " in name or name.casefold() in reserved else name
+        options.append(f"{before} {quoted}".strip())
+    return matching_choices(options, "")
+
+
+async def picked_channel(value):
+    """The server's channel for one picked in a slash command. Discord only sends a summary of it."""
+    return value.resolve() or await value.fetch()
+
+
 def unique_named(argument, candidates, labels):
     name = argument.casefold()
     matches = [
@@ -109,7 +161,18 @@ def unique_named(argument, candidates, labels):
     return next(iter(matches), None)
 
 
-class MemberReference(commands.MemberConverter):
+class MemberReference(commands.MemberConverter, app_commands.Transformer):
+    """A member from a mention, ID or name. Slash commands show Discord's own member list."""
+
+    @property
+    def type(self):
+        return discord.AppCommandOptionType.user
+
+    async def transform(self, interaction, value):
+        if not isinstance(value, discord.Member):
+            raise commands.MemberNotFound(str(value))
+        return value
+
     async def convert(self, ctx, argument):
         argument = reference_text(argument)
         if re.fullmatch(r"(?:[0-9]{15,20}|<@!?[0-9]{15,20}>)", argument):
@@ -181,7 +244,20 @@ class MemberOrRoleReference(commands.Converter):
         return matches[0]
 
 
-class CategoryReference(commands.CategoryChannelConverter):
+class CategoryReference(commands.CategoryChannelConverter, app_commands.Transformer):
+    """A category from its ID or name. Slash commands show Discord's own list."""
+
+    @property
+    def type(self):
+        return discord.AppCommandOptionType.channel
+
+    @property
+    def channel_types(self):
+        return [discord.ChannelType.category]
+
+    async def transform(self, interaction, value):
+        return await picked_channel(value)
+
     async def convert(self, ctx, argument):
         argument = reference_text(argument)
         if not ctx.guild or re.fullmatch(r"(?:[0-9]{15,20}|<#[0-9]{15,20}>)", argument):
@@ -200,7 +276,20 @@ class CategoryReference(commands.CategoryChannelConverter):
         return category
 
 
-class TextChannelReference(commands.TextChannelConverter):
+class TextChannelReference(commands.TextChannelConverter, app_commands.Transformer):
+    """A text channel from a mention, ID or name. Slash commands show Discord's own list."""
+
+    @property
+    def type(self):
+        return discord.AppCommandOptionType.channel
+
+    @property
+    def channel_types(self):
+        return [discord.ChannelType.text, discord.ChannelType.news]
+
+    async def transform(self, interaction, value):
+        return await picked_channel(value)
+
     async def convert(self, ctx, argument):
         argument = reference_text(argument)
         if not ctx.guild or re.fullmatch(r"(?:[0-9]{15,20}|<#[0-9]{15,20}>)", argument):
@@ -390,9 +479,12 @@ def typing_problem(ctx, error):
         return "Check the quotation marks", 'Put a name with spaces in "double quotes", with one at each end.'
     if isinstance(error, commands.TooManyArguments):
         return "That’s a bit too much", "There was more after the command than it can use."
+    if isinstance(error, commands.RangeError):
+        return "That number is out of range", f"Choose a number from {error.minimum} to {error.maximum}."
     option = getattr(ctx, "current_parameter", None)
     label = OPTION_NAMES.get(getattr(option, "name", None), str(getattr(option, "name", "")).replace("_", " "))
-    if label and getattr(option, "annotation", None) is int:
+    kind = getattr(option, "annotation", None)
+    if label and int in (kind, getattr(kind, "annotation", None)):
         return "That needs a number", f"The **{label}** has to be a whole number, such as 5."
     if isinstance(error, commands.BadBoolArgument):
         return "Choose on or off", "That has to be `on` or `off`."

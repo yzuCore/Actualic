@@ -1,7 +1,7 @@
 from core import application_emojis as icons
 import logging
 from time import perf_counter
-from core import metrics, theme
+from core import metrics
 from core.paths import ROOT, RUNTIME, CONFIG
 
 if __name__ == "__main__":
@@ -15,51 +15,30 @@ if __name__ == "__main__":
     relocate(ROOT)
 
 import discord
-from utilities.community_commands import CommunityCommands
-from utilities.service_commands import newyear, shazam
-from security.security_tools import show_security
 from utilities.utility_features import maintenance_notice, panel
 from core.clear_errors import problem_embed
 from core.command_input import (
-    MemberOrRoleReference,
-    MemberReference,
     send_command_error,
     send_slash_error,
     suggestions,
 )
-from community.privacy import access_text, can_snipe
 from core.command_ui import (
     ActualicContext,
     UsageError,
-    ProfileView,
-    PagesView,
-    card,
-    field,
-    safe,
-    avatar_url,
     RestrictedView,
     send_embed_pages,
 )
-from core.help_ui import HelpLayout, search_help_pages
 from moderation.authorization import check_target, require_moderation_scope
 from moderation.commands import (
-    CASE_LABELS,
     apply_recorded_action,
     ban,
     ban_error,
-    casefind,
-    casehistory,
-    casereason,
-    cases,
     kick,
     kick_error,
-    modstats,
-    ms,
     mute,
     mute_error,
     mw,
     nuke,
-    parse_case_reference,
     purge,
     timeoutlist,
     unban,
@@ -69,20 +48,28 @@ from moderation.commands import (
     warn,
     warn_error,
 )
+from moderation.case_commands import (
+    CASE_LABELS,
+    casefind,
+    casehistory,
+    casereason,
+    cases,
+    modstats,
+    ms,
+    parse_case_reference,
+)
 from core.modules import Registry
 from discord.ext import commands
-import re
 import aiohttp
 import os
 from dotenv import load_dotenv
 from discord import app_commands
 import asyncio
-from discord.ext import tasks
 from database.storage import load_json, update_record
 from contextlib import suppress
 from core.update_announcer import UpdateAnnouncer
 from lastfm.lastfm_client import LastFmClient
-from lastfm import track_lookup
+from lastfm.now_playing import NowPlaying
 from lastfm.lastfm_features import (
     LastFmFeatures,
     install_lastfm_commands,
@@ -202,7 +189,8 @@ class ActualicBot(commands.Bot):
             )
 
     async def close(self):
-        expire_snipes.cancel()
+        if getattr(self, "snipes", None):
+            self.snipes.sweep.cancel()
         if getattr(self, "sessions_runner", None):
             await self.sessions_runner.cleanup()
         if getattr(self, "dashboard_runner", None):
@@ -377,161 +365,8 @@ def save_user_data(user_id, record):
 user_data = load_user_data()
 
 
-@bot.command(
-    name="setfm",
-    help="Link your Last.fm account through Last.fm.",
-)
-@commands.cooldown(2, 60, commands.BucketType.user)
-async def setfm(ctx, lastfm_username):
-    from lastfm.account_views import username_value
-
-    try:
-        await lastfm_features.login(ctx, expected=username_value(lastfm_username))
-    except ValueError as error:
-        raise UsageError(str(error)) from None
-
-
 async def lastfm_request(method, **params):
     return await lastfm_client.request(method, **params)
-
-
-recent_tracks = track_lookup.recent_tracks
-
-
-@bot.command(
-    name="verifyfm", help="Prove you own the account by approving Actualic on Last.fm."
-)
-@commands.cooldown(2, 60, commands.BucketType.user)
-async def verifyfm(ctx):
-    record = user_data.get(str(ctx.author.id), {})
-    try:
-        await lastfm_features.login(ctx, expected=record.get("lastfm_username"))
-    except ValueError as error:
-        raise UsageError(str(error)) from None
-
-
-async def currentfm(lastfm_username, *, include_recent=False, fresh=False):
-    return await track_lookup.current_track(
-        lastfm_request, lastfm_username, include_recent=include_recent, fresh=fresh
-    )
-
-
-@bot.hybrid_command(
-    name="fm",
-    help="Share your current track, album artwork and personal scrobble counts.",
-)
-@app_commands.allowed_installs(guilds=True, users=True)
-@app_commands.allowed_contexts(guilds=True, dms=True, private_channels=True)
-@commands.cooldown(3, 5, commands.BucketType.user)
-@commands.max_concurrency(4, per=commands.BucketType.default, wait=False)
-async def fm(ctx):
-    await send_fm(ctx)
-
-
-
-@bot.command(
-    aliases=["fmrefresh"],
-    help="Check Last.fm directly and show your latest track if playback looks out of sync.",
-)
-@commands.cooldown(1, 10, commands.BucketType.user)
-@commands.max_concurrency(2, per=commands.BucketType.default, wait=False)
-async def outofsync(ctx):
-    await send_fm(ctx, fresh=True)
-
-
-def fm_reply_is_private(ctx, interaction):
-    # Keep /fm private wherever the server or channel denies external apps by
-    # default, for both install types.
-    if interaction.guild_id is None:
-        return False
-    if not interaction.permissions.use_external_apps:
-        return True
-    channel = getattr(interaction, "channel", None)
-    if isinstance(channel, discord.Thread):
-        channel = channel.parent
-    guild = getattr(ctx, "guild", None)
-    overwrites_for = getattr(channel, "overwrites_for", None)
-    return bool(guild and overwrites_for and
-                overwrites_for(guild.default_role).use_external_apps is False)
-
-
-async def send_fm(ctx, *, fresh=False):
-    record = user_data.get(str(ctx.author.id))
-    interaction = getattr(ctx, "interaction", None)
-    if not record or not record.get("verified"):
-        login = "/fmlogin" if interaction else f"{ctx.clean_prefix}fmlogin"
-        await ctx.send(f"Use `{login}` to link your Last.fm account.", ephemeral=bool(interaction))
-        return
-    private = False
-    if interaction:
-        private = fm_reply_is_private(ctx, interaction)
-        if not interaction.response.is_done():
-            await interaction.response.defer(ephemeral=private, thinking=True)
-    generation = lastfm_features.generation(ctx.author.id)
-    username = record["lastfm_username"]
-    try:
-        track = await currentfm(username, include_recent=True, fresh=fresh)
-        if track is None:
-            await ctx.send(
-                "Last.fm returned no recent tracks. If a song is playing, check that your music app is scrobbling."
-            )
-            return
-    except aiohttp.ClientError, asyncio.TimeoutError, ValueError:
-        raise UsageError(
-            "Last.fm isn't responding right now. Try again in a minute."
-        ) from None
-
-    async def track_details():
-        try:
-            return await lastfm_features.track_metadata(
-                username, track["artist"], track["song"]
-            )
-        except aiohttp.ClientError, asyncio.TimeoutError, ValueError:
-            return None, None
-
-    async def artist_total():
-        return (
-            await get_artist_scrobbles(username, track["artist"])
-            if settings["scrobbles"]
-            else None
-        )
-
-    settings = lastfm_features.settings(ctx.author.id)
-    artwork_colour, scrobbles, (track_scrobbles, loved) = await asyncio.gather(
-        lastfm_features.track_colour(ctx.author.id, track),
-        artist_total(),
-        (
-            track_details()
-            if settings["scrobbles"] or settings["buttons"]
-            else asyncio.sleep(0, result=(None, None))
-        ),
-    )
-    if generation is not lastfm_features.generation(ctx.author.id):
-        raise UsageError(
-            "Your Last.fm account changed while loading the track. Run the command again."
-        )
-    embed = lastfm_features.render_track(
-        ctx.author.id,
-        username,
-        track,
-        scrobbles,
-        ctx.author.display_avatar.url,
-        artwork_colour=artwork_colour,
-        track_scrobbles=track_scrobbles,
-        display_name=getattr(ctx.author, "display_name", None),
-    )
-    view = lastfm_features.track_view(ctx.author.id, track, loved)
-    message = await ctx.send(embed=embed, view=view)
-    if interaction is None or (not private and interaction.is_guild_integration() and ctx.guild and ctx.guild.me):
-        await lastfm_features.react(ctx.author.id, message)
-
-
-async def get_artist_scrobbles(username, artist):
-    return await track_lookup.artist_total(lastfm_request, username, artist)
-
-
-async def get_scrobbles(username, artist, track):
-    return await track_lookup.track_total(lastfm_request, username, artist, track)
 
 
 lastfm_features = LastFmFeatures(
@@ -545,6 +380,7 @@ lastfm_features = LastFmFeatures(
 bot.lastfm_service = lastfm_features
 bot.lastfm_features = lastfm_features
 install_lastfm_commands(bot, lastfm_features)
+bot.now_playing = NowPlaying(lastfm_features, lambda method, **params: lastfm_request(method, **params), lambda: user_data)
 
 
 bot.add_command(ban)
@@ -552,174 +388,7 @@ bot.add_command(kick)
 bot.add_command(mute)
 
 
-async def send_profile(ctx, member):
-    from core.badges import change_badges, badge_labels
-
-    target = member or ctx.author
-    official_bot = isinstance(getattr(bot.user, "id", None), int) and target.id == bot.user.id
-    is_owner = await bot.is_owner(target) if bot.user is not None and not official_bot else False
-    custom = await asyncio.to_thread(change_badges, BASE_DIR, target.id, "list")
-    from database.storage import get_record
-
-    from community.levels import member_xp
-
-    prefs, xp = await asyncio.gather(
-        asyncio.to_thread(get_record, BASE_DIR / "passport.json", target.id),
-        asyncio.to_thread(member_xp, BASE_DIR, ctx.guild.id, target.id)
-        if bot.community.enabled(ctx.guild.id, "levels") else asyncio.sleep(0, result=None),
-    )
-    badges = badge_labels(custom, owner=is_owner, official_bot=official_bot)
-    view = ProfileView(ctx, target, presences=bot.intents.presences, badges=badges, music=None if (prefs or {}).get("private") and ctx.author.id != target.id else prefs, xp=xp)
-    view.message = await ctx.send(embed=view.overview(), view=view)
-
-
-@bot.command()
-@commands.guild_only()
-async def ui(ctx, member: MemberReference = None):
-    await send_profile(ctx, member)
-
-
-@bot.command(aliases=["passport"], help="View a member’s server profile, badges, roles and avatar.")
-@commands.guild_only()
-async def userinfo(ctx, member: MemberReference = None):
-    await send_profile(ctx, member)
-
-
-@bot.command(help="Share favourite music on your public Passport or use off to hide it. Example: ?passportmusic Artist | Album")
-@commands.guild_only()
-@commands.cooldown(2, 15, commands.BucketType.user)
-async def passportmusic(ctx, *, favourites: str = ""):
-    from database.storage import update_record
-
-    value = favourites.strip()
-    if not value:
-        raise UsageError(f"Use {ctx.clean_prefix}passportmusic Artist | Album, or {ctx.clean_prefix}passportmusic off.")
-    if value.casefold() == "off":
-        def hide(current):
-            remaining = dict(current or {})
-            remaining.pop("artist", None)
-            remaining.pop("album", None)
-            return remaining or None
-        await asyncio.to_thread(update_record, BASE_DIR / "passport.json", ctx.author.id, hide)
-        await ctx.send("Music is hidden from your Passport.")
-        return
-    items = [item.strip() for item in value.split("|")]
-    if len(items) > 2 or any(not item or len(item) > 100 for item in items):
-        raise UsageError("Type an artist, and an album if you like, with up to 100 characters each.")
-    await asyncio.to_thread(
-        update_record, BASE_DIR / "passport.json", ctx.author.id,
-        lambda current: dict(current or {}, artist=items[0], album=items[1] if len(items) == 2 else ""),
-    )
-    await ctx.send("Your favourites are now visible on your Passport.")
-
-@bot.command(help="Opt in or out of linked-account comparisons when someone uses fmcompare with your Discord mention.")
-@commands.guild_only()
-@commands.cooldown(2, 15, commands.BucketType.user)
-async def fmshare(ctx, mode: str = "status"):
-    from database.storage import get_record, update_record
-
-    path = BASE_DIR / "passport.json"
-    mode = mode.casefold()
-    if mode not in {"on", "off", "status"}:
-        raise UsageError("Choose on, off or status.")
-    account = None
-    if mode == "on":
-        from lastfm.lastfm_client import LastFmError
-        try:
-            account = lastfm_features.account(ctx.author.id).casefold()
-        except LastFmError as error:
-            raise UsageError(str(error)) from None
-    if mode != "status":
-        def change(current):
-            current = current or {}
-            if mode == "on":
-                current["compare"] = account
-            else:
-                current.pop("compare", None)
-            return current or None
-        record = await asyncio.to_thread(update_record, path, ctx.author.id, change)
-    else:
-        record = await asyncio.to_thread(get_record, path, ctx.author.id)
-    await ctx.send("Linked-account comparisons are on." if (record or {}).get("compare") else "Linked-account comparisons are off.")
-
-
 bot.add_command(panel)
-
-
-SNIPE_FILE = BASE_DIR / "snipe_settings.json"
-snipe_disabled = load_json(SNIPE_FILE)
-
-sniped_messages = {}
-
-
-def snipe_blocked(guild_id, channel_id):
-    return snipe_disabled.get(
-        str(guild_id), True
-    ) or channel_id in bot.community.config(guild_id).get("snipe_exclusions", [])
-
-
-def expired_snipe(record, now):
-    seconds = bot.community.config(record.get("guild_id")).get("snipe_seconds", 3600)
-    return (now - record["time"]).total_seconds() >= seconds
-
-
-def clear_snipes(guild_id, channel_ids):
-    for cid, record in list(sniped_messages.items()):
-        if record.get("guild_id") == guild_id and (
-            channel_ids is None or cid in channel_ids
-        ):
-            sniped_messages.pop(cid, None)
-
-
-snipe_policy_lock = asyncio.Lock()
-
-
-async def write_snipe_policy(guild_id, disabled):
-    async with snipe_policy_lock:
-        await asyncio.to_thread(update_record, SNIPE_FILE, guild_id, lambda _: disabled)
-        if disabled is None:
-            snipe_disabled.pop(str(guild_id), None)
-        else:
-            snipe_disabled[str(guild_id)] = disabled
-        if disabled is not False:
-            clear_snipes(guild_id, None)
-
-
-async def start_snipe(guild_id):
-    """Turn snipe on. A server using it for the first time starts with moderators only."""
-    if snipe_disabled.get(str(guild_id), True) and "snipe_access" not in bot.community.config(guild_id):
-        await asyncio.to_thread(bot.community.change, guild_id, snipe_access="mods")
-    await write_snipe_policy(guild_id, False)
-
-
-async def forget_snipe_policy(guild_id):
-    await write_snipe_policy(guild_id, None)
-
-
-bot.write_snipe_policy = write_snipe_policy
-bot.start_snipe = start_snipe
-bot.snipe_enabled = lambda guild_id: not snipe_disabled.get(str(guild_id), True)
-
-
-def forget_user_snipes(user_id):
-    for channel_id, item in list(sniped_messages.items()):
-        if getattr(item.get("author"), "id", None) == user_id:
-            sniped_messages.pop(channel_id, None)
-
-
-bot.forget_user_snipes = forget_user_snipes
-bot.forget_snipe_policy = forget_snipe_policy
-bot.clear_snipes = clear_snipes
-
-
-@tasks.loop(minutes=1)
-async def expire_snipes():
-    now = discord.utils.utcnow()
-    for channel_id, cached in list(sniped_messages.items()):
-        if expired_snipe(cached, now) or snipe_blocked(
-            cached.get("guild_id"), channel_id
-        ):
-            sniped_messages.pop(channel_id, None)
 
 
 @bot.event
@@ -727,91 +396,7 @@ async def on_message_delete(message):
     if bot.protection.was_deleted(message.id):
         return
     await sticky_service.repost(message.channel, message.id)
-    if (
-        message.author.bot
-        or message.guild is None
-        or snipe_blocked(message.guild.id, message.channel.id)
-    ):
-        return
-    if not expire_snipes.is_running():
-        expire_snipes.start()
-    sniped_messages.pop(message.channel.id, None)
-    if len(sniped_messages) >= 2048:
-        sniped_messages.pop(next(iter(sniped_messages)))
-    sniped_messages[message.channel.id] = {
-        "guild_id": message.guild.id,
-        "content": message.content,
-        "author": message.author,
-        "time": discord.utils.utcnow(),
-    }
-
-
-async def show_snipe(ctx):
-    if snipe_blocked(ctx.guild.id, ctx.channel.id):
-        sniped_messages.pop(ctx.channel.id, None)
-        await ctx.send("Snipe is disabled for this channel or server.")
-        return
-    access = bot.community.config(ctx.guild.id).get("snipe_access")
-    if not can_snipe(ctx.author, access):
-        raise UsageError(f"Snipe is limited to {access_text(access)} here.")
-    snipe_data = sniped_messages.get(ctx.channel.id)
-    if snipe_data is None:
-        await ctx.send("There's nothing to snipe!")
-        return
-    if expired_snipe(snipe_data, discord.utils.utcnow()):
-        sniped_messages.pop(ctx.channel.id, None)
-        await ctx.send("There is no recent deleted message to snipe.")
-        return
-    embed = discord.Embed(
-        title="Recently deleted message",
-        description=snipe_data["content"] or "This message had no text content.",
-        color=theme.INFORMATION,
-        timestamp=snipe_data["time"],
-    )
-    embed.set_author(
-        name=str(snipe_data["author"]), icon_url=snipe_data["author"].display_avatar.url
-    )
-    await ctx.send(embed=embed)
-
-
-@bot.command()
-@commands.guild_only()
-@commands.has_permissions(read_message_history=True)
-async def snipe(ctx):
-    """Show the last deleted message in this channel."""
-    await show_snipe(ctx)
-
-
-@bot.command()
-@commands.guild_only()
-@commands.has_permissions(read_message_history=True)
-async def s(ctx):
-    """Show the last deleted message in this channel."""
-    await show_snipe(ctx)
-
-
-@bot.tree.command(name="disable_snipe", description="Disable the snipe command")
-@app_commands.guild_only()
-@app_commands.checks.has_permissions(administrator=True)
-async def disable_snipe(interaction: discord.Interaction):
-    await interaction.response.defer(thinking=True)
-    await write_snipe_policy(interaction.guild.id, True)
-    await interaction.edit_original_response(
-        content="Snipe is now off in this server."
-    )
-
-
-@bot.tree.command(name="enable_snipe", description="Enable the snipe command")
-@app_commands.guild_only()
-@app_commands.checks.has_permissions(administrator=True)
-async def enable_snipe(interaction: discord.Interaction):
-    await interaction.response.defer(thinking=True)
-    await start_snipe(interaction.guild.id)
-    access = access_text(bot.community.config(interaction.guild.id).get("snipe_access"))
-    await interaction.edit_original_response(
-        content=f"Snipe is now on for {access}. Change who can use it with `/snipeaccess`.",
-        allowed_mentions=discord.AllowedMentions.none(),
-    )
+    bot.snipes.remember(message)
 
 
 # Removed remote Python execution (?eval). Never execute Discord message content.
@@ -855,67 +440,9 @@ bot.add_command(unmute)
 bot.add_command(unban)
 
 
-@bot.command(name="updates", help="Get the most recent updates")
-async def updates(ctx):
-    if bot.update_announcer is None:
-        await ctx.send(
-            "There are no update notes to show right now."
-        )
-        return
-    await ctx.send(
-        embed=bot.update_announcer.current_embed(),
-        allowed_mentions=discord.AllowedMentions.none(),
-    )
-
-
-@bot.command(name="ping", help="Show the current Discord gateway latency.")
-async def ping(ctx):
-    from math import isfinite
-
-    latency = bot.latency * 1000
-    if not isfinite(latency):
-        embed = discord.Embed(
-            title="Connection status",
-            description="Waiting for Discord’s heartbeat.",
-            colour=theme.NEUTRAL,
-        )
-        classic = None
-    else:
-        classic = discord.Embed(title="Connection status", description=f"**{latency:.0f} ms** to Discord")
-        colour, label = (
-            (theme.SUCCESS, "Fast")
-            if latency < 100
-            else (theme.WARNING, "Steady") if latency < 250 else (theme.ERROR, "Slow")
-        )
-        embed = discord.Embed(
-            title="Connection status",
-            description=f"## {latency:.0f} ms\n-# {label} · Discord gateway heartbeat",
-            colour=colour,
-        )
-    await ctx.send(embed=embed, classic=classic)
-
-
 bot.add_command(timeoutlist)
 bot.add_command(nuke)
 bot.add_command(mw)
-
-
-bot.remove_command("help")
-
-
-@bot.command()
-async def help(ctx, *, name: str = ""):
-    """Browse categories or look up a command by name or alias."""
-    if name:
-        pages = search_help_pages(ctx, bot, name)
-        if len(pages) == 1:
-            await ctx.send(embed=pages[0])
-        else:
-            view = PagesView(ctx, pages)
-            view.message = await ctx.send(embed=view.embed(), view=view)
-        return
-    view = HelpLayout(ctx, bot)
-    view.message = await ctx.send(view=view)
 
 
 bot.add_command(cases)
@@ -924,32 +451,6 @@ bot.add_command(casereason)
 bot.add_command(casehistory)
 bot.add_command(modstats)
 bot.add_command(ms)
-
-
-@bot.command(name="wl", help="Manage the whitelist (add/remove users or roles).")
-@commands.has_permissions(administrator=True)
-async def whitelist(ctx, action: str, target: MemberOrRoleReference):
-    from security.protection_rules import exemption_command
-
-    await exemption_command(ctx, ctx.bot.protection, action, target)
-
-
-@bot.command(name="setup-antinuke", help="Setup anti-nuke settings for your server.")
-@commands.has_permissions(administrator=True)
-async def setup_antinuke(ctx):
-    await show_security(ctx, bot.protection, "antinuke")
-
-
-@bot.command(name="antinuke-status", help="Show the anti-nuke status.")
-@commands.has_permissions(administrator=True)
-async def antinuke_status(ctx):
-    await show_security(ctx, bot.protection, "antinuke")
-
-
-@bot.command(name="setguild-antinuke", help="Setup anti-nuke for your server.")
-@commands.has_permissions(administrator=True)
-async def setup_guild_antinuke(ctx):
-    await setup_antinuke.callback(ctx)
 
 
 bot.module_registry.install_all(bot, BASE_DIR)

@@ -19,6 +19,8 @@ from security.ops_policy import (
 )
 
 LOG = logging.getLogger(__name__)
+SAVED = object()  # Use what the server has saved.
+OWNER_ONLY = {"role": None, "gates": None, "extra": [], "lobby": None, "unverified": None, "server": False}
 RECORDS = {
     "staff": ("staff_read", ("note", "infraction")),
     "appeals": ("appeals", ("appeal_open", "appeal_review")),
@@ -94,7 +96,30 @@ class Operations:
             )
         return channel
 
-    def role(self, guild, actor, role_id, *, verification=False, gates=None):
+    def protected_channels(self, guild):
+        """Staff, log, ticket and quarantine channels and categories, by ID. Verification never opens these."""
+        protection = self.bot.protection
+        cfg = self.bot.community.config(guild.id)
+        resources = protection.quarantine.state.data.get(str(guild.id), {})
+        protected = set(resources.get("category_ids", [])) | set(
+            resources.get("room_ids", [])
+        )
+        protected.add(protection.config(guild.id).get("alert_channel"))
+        protected.add(cfg.get("eventlog", {}).get("channel"))
+        protected.update(int(key) for key in cfg.get("tickets", {}))
+        protected.update(
+            panel.get("category")
+            for panel in cfg.get("panels", {}).values()
+            if panel.get("kind") == "ticket"
+        )
+        protected.update(
+            int(policy["channel"])
+            for policy in self.config(guild).values()
+            if isinstance(policy, dict) and policy.get("channel")
+        )
+        return protected - {None, 0}
+
+    def role(self, guild, actor, role_id, *, verification=False, gates=None, unverified=SAVED):
         role = guild.get_role(role_id)
         if (
             role is None
@@ -124,12 +149,27 @@ class Operations:
             privileged.update(
                 ticket.get("staff") for ticket in cfg.get("tickets", {}).values()
             )
-            if (
-                role.permissions.value
-                or role.id in privileged
-                or str(role.id)
-                in self.config(guild).get("delegation", {}).get("grants", {})
-            ):
+            if unverified is SAVED:
+                unverified = self.config(guild).get("verification", {}).get("unverified")
+            staff_role = role.id in privileged or str(role.id) in self.config(guild).get("delegation", {}).get("grants", {})
+            if unverified:
+                # With an Unverified role, Verified is an ordinary member role, so it may open any public channel.
+                from community.auto_role import role_problem
+
+                problem = role_problem(guild, None, role, access=getattr(self.bot, "fake_permissions", None))
+                if problem or staff_role:
+                    raise UsageError(problem or f"@{role.name} is a staff role, so it can't be the verified role.")
+                protected = self.protected_channels(guild)
+                for channel in guild.channels:
+                    if (channel.overwrites_for(role).view_channel is True
+                            and (channel.id in protected or getattr(channel, "category_id", None) in protected)
+                            and not channel.permissions_for(guild.default_role).view_channel):
+                        raise UsageError(
+                            f"@{role.name} can open {channel.mention}, which is a staff, log, ticket or quarantine "
+                            "channel. Remove the role from that channel's permissions first."
+                        )
+                return role
+            if role.permissions.value or staff_role:
                 raise UsageError(
                     "Choose a role that gives no permissions and isn't used for staff."
                 )
@@ -151,25 +191,7 @@ class Operations:
                     raise UsageError(
                         "The verified role can't see one of the channels you chose, or the channel was deleted. Give the role **View Channel** there first."
                     )
-            resources = protection.quarantine.state.data.get(str(guild.id), {})
-            protected = set(resources.get("category_ids", [])) | set(
-                resources.get("room_ids", [])
-            )
-            if security.get("alert_channel"):
-                protected.add(security["alert_channel"])
-            if cfg.get("eventlog", {}).get("channel"):
-                protected.add(cfg["eventlog"]["channel"])
-            protected.update(int(key) for key in cfg.get("tickets", {}))
-            protected.update(
-                panel.get("category")
-                for panel in cfg.get("panels", {}).values()
-                if panel.get("kind") == "ticket" and panel.get("category")
-            )
-            protected.update(
-                int(policy["channel"])
-                for policy in self.config(guild).values()
-                if isinstance(policy, dict) and policy.get("channel")
-            )
+            protected = self.protected_channels(guild)
             forbidden = int(discord.Permissions(view_channel=True).value)
             for channel in guild.channels:
                 granted = channel.overwrites_for(role).pair()[0].value
@@ -206,8 +228,23 @@ class Operations:
         security = self.bot.protection.config(guild.id)
         staff = set(security["staff_roles"]) | self.bot.protection.exemption_ids(guild.id, "roles")
         if (role.id in staff or str(role.id) in self.config(guild).get("delegation", {}).get("grants", {})
-                or (verification_role is not None and role.id == int(verification_role))):
+                or (verification_role is not None and role.id == int(verification_role))
+                or str(role.id) == self.config(guild).get("verification", {}).get("unverified")):
             return f"@{role.name} is a staff or verification role, so it can't be an extra role."
+        return None
+
+    def unverified_problem(self, guild, role, cfg):
+        """Why this can't be the Unverified role, or None. Used at setup and for every new member."""
+        from community.auto_role import role_problem
+
+        problem = role_problem(guild, None, role, access=getattr(self.bot, "fake_permissions", None))
+        if problem:
+            return problem
+        staff = set(self.bot.protection.config(guild.id)["staff_roles"]) | self.bot.protection.exemption_ids(guild.id, "roles")
+        if role.id in staff or str(role.id) in self.config(guild).get("delegation", {}).get("grants", {}):
+            return f"@{role.name} is a staff role, so it can't be the Unverified role."
+        if str(role.id) == cfg.get("role") or str(role.id) in cfg.get("extra", []):
+            return f"Members get @{role.name} when they verify, so it can't be the Unverified role too."
         return None
 
     def verification_roles(self, guild, role, cfg):
@@ -220,12 +257,13 @@ class Operations:
         return roles
 
     @staticmethod
-    def lobby_problem(guild, channel, gates):
+    def lobby_problem(guild, channel, gates, unverified=None):
         if not isinstance(channel, discord.TextChannel) or channel.guild.id != guild.id:
             return "Choose a text channel in this server for the verify channel."
         if str(channel.id) in gates:
             return "The verify channel can't also be a gate channel."
-        if not channel.permissions_for(guild.default_role).view_channel:
+        if not (channel.permissions_for(guild.default_role).view_channel
+                or (unverified is not None and channel.permissions_for(unverified).view_channel)):
             return f"New members can't see {channel.mention}. Let @everyone view it first."
         if not channel.permissions_for(guild.me).manage_roles:
             return f"Actualic needs Manage Permissions in {channel.mention} to hide it from verified members."
@@ -233,7 +271,7 @@ class Operations:
 
     async def sync_lobby(self, guild, before, after):
         """Hide the verify channel from the verification role; on a change, put back only what Actualic changed."""
-        from security.web_verification import PRIOR_VALUE, lobby_save, lobby_take
+        from security.web_verification_store import lobby_save, lobby_take, PRIOR_VALUE
 
         old = (before.get("lobby"), before.get("role"))
         new = (after.get("lobby"), after.get("role"))
@@ -271,6 +309,14 @@ class Operations:
             if section == "retention" or patch == {"enabled": False}:
                 return
             policy = dict(current.get(section, {}), **patch)
+            if section == "verification" and actor.id != guild.owner_id:
+                before = current.get(section, {})
+                changed = {key for key, default in OWNER_ONLY.items()
+                           if key in patch and patch[key] != before.get(key, default)}
+                if changed:
+                    raise UsageError("Only the server owner can choose the verified role, and what it opens.")
+            if section == "verification" and patch.get("enabled") is False and not any(patch.values()):
+                return  # Turning it off has to work even when a role or channel has gone.
             channel = policy.get("channel")
             if channel:
                 self.private(guild, guild.get_channel(int(channel)))
@@ -288,14 +334,6 @@ class Operations:
 
                     if not configured():
                         raise UsageError("Website verification isn't set up on this copy of Actualic yet.")
-                if actor.id != guild.owner_id:
-                    if any(
-                        key in patch and patch[key] != current.get(section, {}).get(key, [] if key == "extra" else None)
-                        for key in ("role", "gates", "extra", "lobby")
-                    ):
-                        raise UsageError(
-                            "Only the server owner can choose the verified role."
-                        )
                 role = policy.get("role")
                 if policy.get("enabled") and not role:
                     raise UsageError(
@@ -308,7 +346,14 @@ class Operations:
                         int(role),
                         verification=True,
                         gates=policy.get("gates", []),
+                        unverified=policy.get("unverified"),
                     )
+                waiting = policy.get("unverified")
+                if waiting:
+                    problem = self.unverified_problem(guild, guild.get_role(int(waiting)), policy)
+                    if problem:
+                        raise UsageError(problem)
+                    self.role(guild, actor, int(waiting))
                 before = current.get(section, {})
                 for rid in set(patch.get("extra", [])) - set(before.get("extra", [])):
                     problem = self.extra_problem(guild, actor, guild.get_role(int(rid)), role)
@@ -318,7 +363,10 @@ class Operations:
                     if not role:
                         raise UsageError("Choose the verified role first, with `?verification setup`.")
                     problem = self.lobby_problem(guild, guild.get_channel(int(patch["lobby"])),
-                                                 set(policy.get("gates", [])))
+                                                 set(policy.get("gates", [])),
+                                                 # A whole-server setup opens the verify channel to Unverified itself.
+                                                 guild.me if policy.get("server") else
+                                                 guild.get_role(int(waiting)) if waiting else None)
                     if problem:
                         raise UsageError(problem)
             if section == "delegation":
@@ -377,7 +425,14 @@ class Operations:
                 guild.id, actor.id, section, patch, lambda _: None
             )
             if section == "verification":
-                await self.sync_lobby(guild, current.get(section, {}), self.config(guild).get(section, {}))
+                before, after = current.get(section, {}), self.config(guild).get(section, {})
+                if after.get("enabled") and after.get("unverified") and not (
+                        before.get("enabled") and before.get("unverified")):
+                    from security.web_verification_store import joins_seen
+
+                    # Only people who join from now on are held. Everyone already here keeps their access.
+                    await asyncio.to_thread(joins_seen, self.root, guild.id, int(time.time()))
+                await self.sync_lobby(guild, before, after)
 
     async def record(
         self, guild, kind, actor=None, subject=None, details=None, *, days=None

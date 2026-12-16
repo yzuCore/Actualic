@@ -20,7 +20,7 @@ class UserInstallTests(unittest.IsolatedAsyncioTestCase):
     async def test_slash_link_guidance_is_private(self):
         ctx = NS(author=NS(id=987), interaction=NS(), clean_prefix="?", send=AsyncMock())
         with patch.object(app, "user_data", {}):
-            await app.send_fm(ctx)
+            await app.bot.now_playing.send(ctx)
         ctx.send.assert_awaited_once_with("Use `/fmlogin` to link your Last.fm account.", ephemeral=True)
 
     async def test_fm_selects_visibility_in_the_real_discord_callback_payload(self):
@@ -47,9 +47,9 @@ class UserInstallTests(unittest.IsolatedAsyncioTestCase):
             token = async_context.set(adapter)
             try:
                 users = {"987": {"verified": True, "lastfm_username": "fixture"}} if linked else {}
-                with patch.object(app, "user_data", users), patch.object(app, "currentfm", AsyncMock(return_value=None)), \
+                with patch.object(app, "user_data", users), patch.object(app.bot.now_playing, "current", AsyncMock(return_value=None)), \
                      patch("discord.interactions.InteractionCallbackResponse"):
-                    await app.send_fm(ctx)
+                    await app.bot.now_playing.send(ctx)
             finally:
                 async_context.reset(token)
             payload = adapter.create_interaction_response.call_args.kwargs["params"].payload

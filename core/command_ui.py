@@ -177,6 +177,22 @@ def embed_text(embed):
 
 
 class ActualicContext(commands.Context):
+    @property
+    def clean_prefix(self):
+        """The prefix to show in replies.
+
+        Discord.py says "/" for slash commands, but most commands have no slash version. Replies name the server's own
+        prefix wherever Actualic can read messages, and keep "/" where it can't, such as servers it hasn't joined.
+        """
+        interaction = getattr(self, "interaction", None)
+        if interaction is None:
+            return super().clean_prefix
+        reads_here = interaction.context.dm_channel or (self.guild and self.bot.get_guild(self.guild.id))
+        community = getattr(self.bot, "community", None)
+        if not reads_here or community is None:
+            return super().clean_prefix
+        return community.guild_prefix(self.guild.id if self.guild else None)
+
     async def send(self, content=None, *, classic=None, **kwargs):
         """classic is a plain version of the embed, for servers whose custom text fills in {result}."""
         can_embed = True

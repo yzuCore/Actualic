@@ -16,6 +16,7 @@ from core.command_ui import (
     command_description,
     PagesView,
 )
+from core.command_input import matching_choices
 from core.help_catalogue import CATEGORIES, HELP_STYLE
 from core.theme import BRAND
 
@@ -117,6 +118,23 @@ def search_help_pages(ctx, bot, query):
     return pages
 
 
+# Shown in /help before anything is typed.
+GOOD_STARTS = ("autosetup", "play", "fm", "remind", "poll", "download", "afk", "ticketpanel", "voice", "mydata", "about")
+
+
+def help_suggestions(bot, typed, prefix="?"):
+    """Commands matching what's typed into /help, by name first and then by what they do."""
+    if typed.strip():
+        found = sorted((c for c in bot.walk_commands() if public_command(c)), key=lambda c: c.qualified_name)
+    else:
+        found = [c for name in GOOD_STARTS if (c := bot.get_command(name)) and public_command(c)]
+    use = type("CommandHelp", (), {"clean_prefix": prefix})()
+    return matching_choices(
+        [(f"{c.qualified_name} · {command_description(use, c)}", c.qualified_name) for c in found],
+        typed.strip().removeprefix(prefix).removeprefix("/"),
+    )
+
+
 def search_help(ctx, bot, query):
     return search_help_pages(ctx, bot, query)[0]
 
@@ -180,7 +198,7 @@ class HelpView(OwnedView):
                     (
                         f"`{prefix}fm` · Share what you’re listening to",
                         f"`{prefix}play Stay by Rihanna` · Search for a song in voice",
-                        f"`{prefix}autosetup` · Safe starter setup in one click (server owner)",
+                        f"`{prefix}autosetup` · Set up the whole server in a few clicks (server owner)",
                         f"`{prefix}help mute` · See exactly how a command works",
                     )
                 ),

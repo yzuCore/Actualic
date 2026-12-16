@@ -5,6 +5,7 @@ import time
 import logging
 import sqlite3
 
+from discord import app_commands
 from discord.ext import commands, tasks
 from database.storage import _connection
 from security.scam_links import REPORT_DAYS
@@ -67,7 +68,8 @@ class Retention(commands.Cog):
     )
     @commands.guild_only()
     @commands.has_guild_permissions(administrator=True)
-    async def activityretention(self, ctx, days: int):
+    @app_commands.describe(days="Days without activity before XP goes, up to 3650. 0 keeps it for good")
+    async def activityretention(self, ctx, days: commands.Range[int, 0, 3650]):
         if not 0 <= days <= 3650:
             raise commands.BadArgument("Choose 0–3650 days.")
         await asyncio.to_thread(

@@ -65,6 +65,29 @@ class GiveawayTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNotNone(g.unmet(record, self.members[1], 4))
         self.assertIsNone(g.unmet(record, self.members[1], 5))
 
+    async def test_a_busy_database_delays_the_draw_instead_of_dropping_entrants(self):
+        key = "1500000000000000500"
+        self.add(entrants=[1, 2], winners=2, level=5)
+        self.cog.level = AsyncMock(side_effect=OSError("busy"))
+        with self.assertLogs(g.log, "ERROR"):
+            await self.cog.expire.coro(self.cog)
+        self.assertFalse(self.cog.store.data[key].get("ended"))
+        self.channel.send.assert_not_awaited()
+        self.cog.level = AsyncMock(return_value=5)
+        await self.cog.expire.coro(self.cog)
+        self.assertEqual(self.cog.store.data[key]["won"], [1, 2])
+
+    async def test_a_busy_database_asks_the_member_to_enter_again(self):
+        self.add(ends=time.time() + 600, level=5)
+        self.cog.level = AsyncMock(side_effect=OSError("busy"))
+        attempt = self.click(self.members[1])
+        with self.assertLogs(g.log, "WARNING"):
+            await self.cog.toggle(attempt)
+        self.assertIn("Click Enter again", attempt.response.send_message.await_args.args[0])
+
+    async def test_levels_never_used_here_count_as_level_zero(self):
+        self.assertEqual(await g.Giveaways(self.bot, root=self.root).level(10, 1), 0)
+
     async def test_the_draw_skips_members_who_left_and_announces_winners(self):
         self.add(entrants=[1, 2, 404], winners=5)  # 404 left the server.
         winners = await self.cog.finish("1500000000000000500")

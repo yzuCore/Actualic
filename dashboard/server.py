@@ -104,6 +104,27 @@ def connection(bot):
     return {"online": online, "latency": round(latency * 1000) if online else None}
 
 
+def readable(guild, value):
+    """Settings with Discord's IDs swapped for names.
+
+    Browsers round whole numbers this long, so an ID sent as a number would show wrong.
+    """
+    if isinstance(value, dict):
+        return {key: readable(guild, item) for key, item in value.items()}
+    if isinstance(value, (list, tuple, set)):
+        return [readable(guild, item) for item in value]
+    digits = str(value)
+    if isinstance(value, bool) or not (digits.isascii() and digits.isdecimal() and 17 <= len(digits) <= 20):
+        return value
+    number = int(digits)
+    if channel := guild.get_channel(number):
+        return "#" + channel.name
+    if role := guild.get_role(number):
+        return "@" + role.name
+    member = guild.get_member(number)
+    return member.display_name if member else digits
+
+
 def staff_dashboard_access(ops, guild, actor):
     return actor is not None and (
         ops.delegated(guild, actor) or any(
@@ -216,7 +237,7 @@ class Dashboard(DashboardAuth):
                         else "?"
                     ),
                     settings={
-                        k: v
+                        k: readable(guild, v)
                         for k, v in config.items()
                         if k
                         in {
@@ -236,7 +257,7 @@ class Dashboard(DashboardAuth):
                         }
                     },
                     capture=self.bot.snipe_enabled(guild.id),
-                    protection={
+                    protection=readable(guild, {
                         **{
                             key: value
                             for key, value in self.bot.protection.config(guild.id).items()
@@ -246,7 +267,7 @@ class Dashboard(DashboardAuth):
                             f"exempt_{kind}": sorted(self.bot.protection.exemption_ids(guild.id, kind))
                             for kind in ("users", "roles")
                         },
-                    },
+                    }),
                     panic=(self.bot.panic_service.summary(guild.id, markdown=False) if vars(self.bot).get("panic_service") is not None else "Unavailable"),
                     cases=history,
                     activity=activity,

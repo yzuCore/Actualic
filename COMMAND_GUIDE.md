@@ -1,9 +1,5 @@
 # Actualic command guide
 
-Browse by topic below, or use `?help <command>` in Discord for the options available on your server.
-
-[First steps](#start-in-a-new-server) · [Server setup](#configure-a-server-from-discord) · [Protection](#user-install-and-protection-presets) · [Recovery and roles](#message-recovery-and-member-roles) · [Music](#listen-together) · [Community](#giveaways-birthdays-confessions-and-social-notifications) · [Error codes](#error-codes)
-
 Use `?ping` to check Actualic’s Discord connection or `?serverinfo` to see server
 counts and the creation date. Replace `?` with your server prefix if it differs.
 
@@ -36,9 +32,11 @@ Staff commands below need Manage Server.
 
 Run `?help` for categories and search, or `?help verification setup` for a command's arguments and examples. Use your server's prefix in place of `?`. Command names and shortcuts from earlier releases still work.
 
-## Message recovery and member roles
+## Saved messages, chat backup and member roles
 
-- Open `?recovermessages` to check availability, recording readiness, recent captures and your private retrieval options. In **My recovery**, enable auto-save for your future text or turn it off and erase your saved copies. **Test recovery** uses an isolated synthetic copy and makes no Discord changes.
+Three features sound alike. **Channel recovery** puts a deleted channel back. **Chat backup** (`?chatbackup`) reposts its recent messages. **Saved messages** (`?recovermessages`) are copies only you can get back, by direct message.
+
+- Open `?recovermessages` to check availability, recording readiness, recent captures and your private retrieval options. In **My saved messages**, enable auto-save for your future text or turn it off and erase your saved copies. **Test recovery** uses an isolated synthetic copy and makes no Discord changes.
 - Use `?recovermessages server forever` or **Default retention** → `forever` to keep new eligible copies without a time limit. The default covers new channels too. Channel and category overrides, server and channel quotas, individual consent, and deletion safeguards still apply. Existing expiry dates stay in force. After a bot disconnect, unconfirmed no-expiry copies are removed after seven days because Discord may have missed a deletion. Confirmed copies remain subject to the existing restoration history and access checks.
 - Chat backup covers a server's text channels by default, starting 7 days after a notice. The server owner can stop it with `?chatbackup server off`, which also deletes the copies, and members can use `?chatbackup optout`. Age-restricted channels, tickets and quarantine rooms are never included.
 - `?chatbackup on #channel` (server owner) keeps the channel's newest 500 text messages for up to 30 days and posts a notice there. When deletion recovery restores the channel, automatically or with `?protection restore`, Actualic reposts the history there through a webhook, with each author's name, avatar and original time and no pings, and says so in the alert channel. If the channel was recreated another way, an administrator runs `?chatbackup restore OLD_CHANNEL_ID`; Actualic finds a recreated channel with the same name, or you can name one. Members can use `?chatbackup optout`. `?chatbackup` shows what's backed up.
@@ -67,7 +65,7 @@ Run `?help` for categories and search, or `?help verification setup` for a comma
 
 | Area | Entry point and example |
 |---|---|
-| Starter setup | `?autosetup` (server owner; fills in only what's missing: private alerts channel, anti-nuke and raid alerts, word filter, scam-link alerts and music. Automatic quarantine is a separate confirmation). Mention Actualic or run `?about` for its prefix and links |
+| Quick setup | `?autosetup` (server owner; pick a kind of server, check the changes, then apply. It fills in only what's missing: a private alerts channel, anti-nuke and raid alerts, word filter, scam-link alerts and music, plus welcomes, levels, starboard, suggestions, voice rooms, tickets and a server log if you choose them. Afterwards it can post a guide for members. Automatic quarantine is a separate confirmation). Mention Actualic or run `?about` for its prefix and links |
 | Community modules and prefix | `?modules`, `?prefix !` |
 | Command responses | `?response warn fields case,reason` |
 | Welcome and goodbye | `?greeting welcome #arrivals embed Welcome {user}!` |
@@ -81,7 +79,7 @@ Run `?help` for categories and search, or `?help verification setup` for a comma
 | Staff activity | `?staff leaderboard` |
 | Delegation | `?staff permissions`, `?staff scopes`, `?staff grant @Moderators staff_read staff_write` |
 | Scam screening | `?scam`, `?scam channel #staff-log`, `?scam mode alert`, `?scam trust add example.com` |
-| Member verification | Open `?verification` and select **Set up verification**, or run `?verification setup 7 @Verified #members`. Members use `?verify`. |
+| Member verification | The server owner runs `?verification server` and presses **Set it up**. New members get an Unverified role and see one channel until they use `?verify`. To open only a few channels instead, use `?verification setup 7 @Verified #members`. |
 | Appeals | `?appeals channel #staff-log`, `?appeals inbox`, `?appeals review 24 approve Review complete`. Banned members DM `?appeal SERVER_ID REASON`. |
 | Automation | `?automation reply rules Read the server rules.`, `?automation template welcome #arrivals`, `?automation list` |
 | Staff retention and audit | `?staff retention 90`, `?staff expiry 30`, `?staff audit`, `?staff incidents` |
@@ -152,12 +150,12 @@ Default moderation receipts include the action, member, case number and duration
 - `?protection integrations` shows integration alert settings. Use `?protection integrations webhooks on` or `?protection integrations bots on` after configuring a private alert channel. The existing staff exemptions apply. These switches send alerts only and are off by default.
 - `?panel` shows when maintenance status was checked. Use **Refresh status** to update it after another console or panel changes the setting.
 
-### SoundCloud, message recovery and profile privacy
+### SoundCloud, saved messages and profile privacy
 
 - `?play TITLE by ARTIST` searches SoundCloud. Legacy non-SoundCloud recordings remain saved but are skipped when loading a mixed playlist. Last.fm service links still open externally.
 - `?musicfilter bass` applies a mild bass boost. `?musicfilter flat` removes it. The normal music voice-channel and DJ permissions apply.
 - With channel recovery enabled, an administrator can use `?recovermessages configure #channel DAYS` for 1–7 days or 0 to disable and purge. The limit is 20 channels per server and 100 selected messages per channel. Members reply to their own text with `?recovermessages save`; Actualic keeps up to 1,500 characters and no attachments. A valid completed channel restoration and current read permissions are required to DM an author their copies. Edits and individual or bulk deletes observed by the bot invalidate copies. Only channel deletions observed during the same uninterrupted gateway connection qualify. Older unconfirmed copies expire without being disclosed. `?recovermessages forget` clears the caller’s copies for the current server.
-- `?mydata` or `/mydata` sends a private summary. `?forgetprofile DELETE` includes saved recovery copies. Backups have separate retention.
+- `?mydata`, `?privacy` or `/mydata` sends a private summary of what's stored about you. Used in a server, its menu also lets you keep your messages out of chat backup, turn saved messages on or off, and delete your listening history. Turning saved messages on never undoes a chat backup opt-out. `?forgetprofile DELETE` includes both kinds of message copies, and keeps chat backup opt-outs. Backups have separate retention.
 - `?protection integrations contain on` adds enabled bot-add and webhook events to the existing anti-nuke burst policy. Configure the private alert channel, integration alerts and anti-nuke quarantine first. Existing exemptions apply. Actualic quarantines the responsible actor after the configured threshold. It leaves the new integration in place for staff review.
 - `?protection integrations guard on` contains new bots and webhooks straight away when a member who isn't exempt adds them: the bot is quarantined (its own role's permissions are cleared and come back on release) and the webhook is deleted. While anti-nuke is set to quarantine, the member who added it is quarantined too. Off by default; needs Administrator and an alert channel. Exempt trusted bots that create their own webhooks.
 
@@ -165,7 +163,7 @@ Default moderation receipts include the action, member, case number and duration
 
 - `?setup` shows feature readiness and recommends manual approval for recovery. `?protection status` opens the protection overview.
 - `?recovermessages status` sends your recoverable copies and their locations privately. Administrators also see channel policies and storage totals. **Save for channel recovery** is available in the message context menu. It uses the same author, channel, retention, and deletion checks as the reply command. Saved text is kept in full within Discord's message limit. Older snapshots that were already truncated cannot be reconstructed.
-- Message recovery carries retention settings forward to an eligible replacement channel. Old policies retire after seven days. `?recovermessages read OLD_CHANNEL_ID` returns all eligible copies within the per-channel limit.
+- Saved messages carry retention settings forward to an eligible replacement channel. Old policies retire after seven days. `?recovermessages read OLD_CHANNEL_ID` returns all eligible copies within the per-channel limit.
 - `?serveractivity` shows 7-, 30-, and 90-day activity totals. Counts cover qualifying XP awards since tracking started. The dashboard uses the same data. No message content is used for activity analytics.
 - `/mydata` sends private export and privacy controls. The export contains profile metadata and your music library and history. Last.fm authorisation credentials are excluded. Recovered message content uses the channel-authorisation workflow.
 - `?library` offers a private playlist chooser. Rename with `?library rename "old name" new name` and remove a track with `?library remove 3 playlist name`.
@@ -198,7 +196,7 @@ Timeout durations accept weeks within Discord’s 28-day limit. Use `?q retentio
 
 `?badwords` posts a compact overview in the command channel. **Settings** keeps Normal/Priority actions, exemptions and exclusions together and opens privately in that same server. The panel belongs to the administrator who opened it. **Import words** accepts pasted text or one UTF-8 `.txt` file up to 32 KiB. Enter `priority: cool / normal: hello` or put each entry on its own line. Escape a literal slash as \/. The preview lists duplicates, invalid entry numbers, and the words that will be imported. **Confirm append** keeps existing entries, while **Confirm replace** replaces both word lists and requires a valid import. Other filter settings are preserved. **Export** downloads the list privately.
 
-`?recovermessages` and its status subcommand post server controls in the command channel. **My recovery** opens a private view for preferences and retrieval. Recovered message content is still sent only to its author by DM. Private channel overrides are omitted from the public summary.
+`?recovermessages` and its status subcommand post server controls in the command channel. **My saved messages** opens a private view for preferences and retrieval. Recovered message content is still sent only to its author by DM. Private channel overrides are omitted from the public summary.
 
 ### Recovery retention and word-list files
 
@@ -283,7 +281,10 @@ If something breaks, the reply ends with a reference, such as `ACT-MUSIC-02`, an
 - `?discover [week|month|year|all]` (also `?fmdiscover`) suggests artists you haven't played yet, based on Last.fm's similar artists for your top artists.
 - `?milestonealerts on` opts you in to announcements such as 1,000 plays of an artist or 10,000 scrobbles in that server. Someone with Manage Server picks the channel with `?milestonealerts channel #channel`. Milestones passed before you opt in aren't announced.
 - `?emoji add name link`, `?emoji copy :emoji: :emoji:`, `?emoji bulk link link …` (up to 20), `?emoji rename` and `?emoji remove` need Manage Expressions. Links can be Discord images or emoji.gg images: on emoji.gg, right-click the emoji image and copy its link.
-- Members verify at verify.actualic.net (development only for now). Set it up with `?verification`: press **Set up verification**, then **Enable**, then **Verify message** to change the wording, colour, picture and button and post it. `?verification embed` opens the same editor with a preview, and `?verification panel #verify` posts the message straight away. Servers that already had verification keep their role, channels and minimum age. Members press the button, or use `?verify`, for a private link that works once for 10 minutes. They pass a Cloudflare Turnstile check and sign in with Discord (Actualic only sees who they are). Accounts that match the server's review rules wait for a moderator instead of getting the role. Choose them with `?verification review young spammer rejoin default_avatar raid`, or `none`. Moderators approve or deny from the card in the staff channel or the dashboard's **Verification reviews** tab. Actualic doesn't store IP addresses or track devices. `?verification method command` goes back to checking account age only.
+- Members verify at verify.actualic.net (development only for now). Set it up with `?verification server`, or `?verification` and **Set up verification**. Then **Verify message** changes the wording, colour, picture and button. `?verification embed` opens the same editor with a preview, and `?verification panel #verify` posts the message straight away. Servers that already had verification keep their role, channels and minimum age. Members press the button, or use `?verify`, for a private link that works once for 10 minutes. They pass a Cloudflare Turnstile check and sign in with Discord (Actualic only sees who they are). Accounts that match the server's review rules wait for a moderator instead of getting the role. Choose them with `?verification review young spammer rejoin default_avatar raid`, or `none`. Moderators approve or deny from the card in the staff channel or the dashboard's **Verification reviews** tab. Actualic doesn't store IP addresses or track devices. `?verification method command` goes back to checking account age only.
+- `?verification server` (server owner) locks the whole server behind verification. Pick an Unverified role, a Verified role and a verify channel, or leave them empty and Actualic makes them. It shows how many channels will change before anything happens. Unverified is then denied every channel and category except the verify channel, and Verified can see every channel @everyone can. Private and staff channels are never opened. New members get Unverified when they join, new channels are hidden from it too, and anyone who joined while Actualic was offline is caught up. Members already in the server keep their access.
+- `?verify` checks account age first, then shows the Verify button for verify.actualic.net. When they finish there, Unverified comes off and Verified goes on. Where the website isn't connected, account age is the only check, and the button works the same way.
+- `?verification undo` puts every channel permission back and turns verification off. Anything you changed yourself since is left alone. `?verification unverified @Unverified` uses the role without changing any channels, and `off` stops it. All three are owner-only.
 - Verification can give more roles than the verified role, such as Member: `?verification extra @Member` (up to five, nothing powerful or staff). `?verification lobby #verify` hides the verify channel from people once they're verified. Posting the website panel does this for the server owner automatically. Both are owner-only.
 - `?autorole add @role` gives a role to people when they join (Manage Server and Manage Roles, up to five roles). Roles with powerful permissions are refused. Members waiting on Discord's membership screening get the role once they've agreed to the rules, bots are skipped, and nothing is given while panic mode is on.
 
