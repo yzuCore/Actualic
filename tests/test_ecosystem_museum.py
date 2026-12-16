@@ -173,7 +173,7 @@ class LauncherTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         launchers = sorted((root / "apps").glob("*.bat"))
         self.assertEqual([path.stem for path in launchers],
-                         ["Control Centre (demo)", "Control Centre", "Museum", "Studio"])
+                         ["Control Centre (demo)", "Control Centre", "Eye", "Museum", "Studio"])
         for path in launchers:
             with self.subTest(launcher=path.name):
                 call = path.read_text(encoding="utf-8").splitlines()[-1]

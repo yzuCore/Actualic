@@ -21,9 +21,10 @@ class Home(Room):
     summary = "Start here"
     about = ("Eight rooms for running and understanding Actualic. Rooms show live data, and say "
              "so when they can't reach it. The Laboratory's rehearsals are always made up, so nothing real breaks. Studio only ever reads.")
-    HINTS = (("1-8", "rooms"), ("w", "eye theme"), ("i", "eye form"), ("u", "eye background"))
+    HINTS = (("1-8", "rooms"), ("w", "eye theme"), ("i", "eye form"), ("u", "eye background"),
+             ("h", "full-screen eye"))
     BINDINGS = [Binding("w", "eye('theme')", "Eye theme"), Binding("i", "eye('form')", "Eye form"),
-                Binding("u", "eye('background')", "Eye background")]
+                Binding("u", "eye('background')", "Eye background"), Binding("h", "full_eye", "Full-screen eye")]
 
     DEFAULT_CSS = """
     Home Horizontal { height: 1fr; }
@@ -77,6 +78,12 @@ class Home(Room):
             text.append("\nShowing sample data everywhere (started with --sample).\n\n", style=FAINT)
         text.append("Press a number to open a room, or f to find anything.", style=FAINT)
         return text
+
+    def action_full_eye(self):
+        from management.control_centre.eye_screen import EyeScreen
+
+        # Opened after this key press is over, or the same h would close it again.
+        self.app.call_later(self.app.push_screen, EyeScreen(self.motion, resting=self.query_one(Eye)))
 
     def action_eye(self, kind):
         try:

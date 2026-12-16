@@ -19,6 +19,8 @@ from .eye_text import CHARSET, GLYPHS, Frame, blank, tear, to_frame
 __all__ = ("CHARSET", "GLYPHS", "Frame", "Look", "blank", "render")
 # How much of a cell's own light fills in behind its character, by detail level.
 SHADE = (0.0, 0.42, 0.50)
+# Above this many cells the form is lit on a coarser grid and scaled up, so a full-screen eye stays smooth.
+FULL_DETAIL_CELLS = 7200
 BACKDROP_SHADE = 0.45  # Less of it behind the eye, so stars and sparks stay points.
 
 
@@ -73,10 +75,29 @@ def _draw_form(scene, t):
 
 
 @lru_cache(maxsize=6)
-def _pixels(width, height, aspect):
-    x = (np.arange(width * 2, dtype=np.float32)[None, :] + 0.5) / 2 - width / 2
-    y = ((np.arange(height * 3, dtype=np.float32)[:, None] + 0.5) / 3 - height / 2) * aspect
+def _pixels(width, height, aspect, scale=1.0):
+    columns, rows = max(1, round(width * 2 * scale)), max(1, round(height * 3 * scale))
+    x = (np.arange(columns, dtype=np.float32)[None, :] + 0.5) * (width / columns) - width / 2
+    y = ((np.arange(rows, dtype=np.float32)[:, None] + 0.5) * (height / rows) - height / 2) * aspect
     return x, y
+
+
+@lru_cache(maxsize=8)
+def _between(small, large):
+    """For each of `large` points: the two nearest of `small` points, and how far it is between them."""
+    place = np.clip((np.arange(large, dtype=np.float32) + 0.5) * (small / large) - 0.5, 0, small - 1)
+    first = place.astype(np.int64)
+    return first, np.minimum(first + 1, small - 1), (place - first).astype(np.float32)
+
+
+def _enlarge(image, rows, columns):
+    """Scale a (rows, columns, ...) picture up, blending between neighbours."""
+    for axis, size in ((0, rows), (1, columns)):
+        first, second, part = _between(image.shape[axis], size)
+        part = part.reshape([-1 if i == axis else 1 for i in range(image.ndim)])
+        near = image.take(first, axis)
+        image = near + (image.take(second, axis) - near) * part
+    return image
 
 
 def _classic(width, height, look, t, aspect, charset):
@@ -110,9 +131,14 @@ def render(width, height, look, t=0.0, aspect=2.0, charset=CHARSET):
     if look.form == "classic":
         return _classic(width, height, look, float(t), aspect, charset)
     x, y = _pixels(width, height, aspect)
+    scale = min(1.0, (FULL_DETAIL_CELLS / (width * height)) ** 0.5)
     behind = look.background in eye_backgrounds.BACKGROUNDS and look.backdrop > 0
     rim = eye_backgrounds.rim_light(look.background if behind else "none", look.iris) * (0.35 + 0.65 * behind)
-    picture, cover = _draw_form(Scene(x, y, width, height * aspect, look, float(t), rim.astype(np.float32)), t)
+    grid = _pixels(width, height, aspect, scale)
+    picture, cover = _draw_form(Scene(*grid, width, height * aspect, look, float(t), rim.astype(np.float32)), t)
+    if scale < 1:
+        cover = np.broadcast_to(cover, (grid[1].size, grid[0].size))
+        picture, cover = (_enlarge(part, height * 3, width * 2) for part in (picture, cover))
 
     letters, shade = None, SHADE[min(2, max(0, int(look.detail)))]
     if behind:

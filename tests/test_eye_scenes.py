@@ -187,6 +187,18 @@ class MotionTests(unittest.TestCase):
         motion.set_mood(mood)
         return motion
 
+    def test_a_very_large_eye_is_lit_coarsely_and_looks_the_same(self):
+        import numpy as np
+
+        from management.control_centre import eye
+
+        look = eye.Look(gaze_x=0.2, still=True)
+        large = eye.render(240, 66, look)
+        with patch.object(eye, "FULL_DETAIL_CELLS", 10 ** 9):
+            exact = eye.render(240, 66, look)
+        self.assertEqual(large.chars.shape, (66, 240))
+        self.assertLess(np.abs(large.rgb.astype(int) - exact.rgb).mean(), 6)
+
     def test_the_form_changes_while_the_eye_is_shut(self):
         motion = self.motion()
         for _ in range(60):
@@ -252,6 +264,85 @@ class ControlCentreTests(SavedEye):
                         await pilot.pause(0.05)
                 self.assertEqual((app.motion.theme, app.motion.form, app.motion.background), saved.LOOKS["wyrm"])
                 self.assertGreater(len(app.eye_view.styles_cache), 10)
+
+        asyncio.run(run())
+
+    def test_full_screen_eye_shares_the_mood_and_hands_back_control(self):
+        from management.control_centre.app import ControlCentre
+        from management.control_centre.demo import DemoBackend
+        from management.control_centre.eye_screen import EyeScreen
+
+        async def run():
+            app = ControlCentre(DemoBackend(tour=False), quality="low")
+            app.alerts.notify = lambda title, body: True
+            async with app.run_test(size=(140, 46)) as pilot:
+                await pilot.pause(0.2)
+                await pilot.press("h")
+                await pilot.pause(0.3)
+                full = app.screen
+                self.assertIsInstance(full, EyeScreen)
+                self.assertEqual((full.view.size.width, full.view.size.height), (140, 46))
+                self.assertIs(full.motion, app.motion)
+                ticks = []
+                with patch.object(app.eye_view, "_strips", side_effect=ticks.append):
+                    await pilot.pause(0.4)
+                self.assertEqual(ticks, [])  # only one view may move the eye
+                await pilot.press("s")  # Start, in the Control Centre
+                self.assertFalse(app.working)
+                app.motion.set_mood(Mood.ERROR)
+                full.say()
+                self.assertIn("error", str(full.query_one("#eye-name").content))
+                await pilot.press("escape")
+                await pilot.pause(0.3)
+                self.assertNotIsInstance(app.screen, EyeScreen)
+                self.assertTrue(app.eye_view.timer._active.is_set())
+
+        asyncio.run(run())
+
+    def test_a_slideshow_never_replaces_the_saved_eye(self):
+        from management.control_centre.eye_screen import EyeApp
+
+        saved.save_theme("oracle")
+        saved.save_scene("dragon", "embers")
+
+        async def run():
+            app = EyeApp(quality="low")
+            async with app.run_test(size=(120, 36)) as pilot:
+                await pilot.pause(0.2)
+                await pilot.press("a")
+                self.assertIsNotNone(app.eye.slides)
+                await pilot.press("5")
+                self.assertEqual(app.motion.mood, Mood.ERROR)
+                await pilot.press("a")
+                self.assertEqual((app.motion.theme, app.motion.next_form, app.motion.background), ("oracle", "dragon", "embers"))
+                await pilot.press("l")
+                self.assertEqual((saved.load_theme(), *saved.load_scene()), saved.LOOKS["actualic"])
+                app.eye.shown_at -= 10
+                app.eye.captions()
+                self.assertFalse(app.eye.query_one("#eye-keys").display)  # nothing but the eye
+                await pilot.press("escape")
+                await pilot.pause(0.2)
+            self.assertFalse(app.is_running)
+
+        asyncio.run(run())
+
+    def test_studio_opens_the_eye_from_its_start_screen(self):
+        from ecosystem.__main__ import ROOT
+        from ecosystem.studio.launch import build
+        from management.control_centre.eye_screen import EyeScreen
+
+        async def run():
+            app = build(root=ROOT, reduced_motion=True)
+            async with app.run_test(size=(140, 44)) as pilot:
+                await pilot.pause()
+                await pilot.press("h")
+                await pilot.pause()
+                self.assertIsInstance(app.screen, EyeScreen)
+                await pilot.press("3")  # a room key behind it
+                self.assertEqual(app.room.key, "home")
+                await pilot.press("escape")
+                await pilot.pause()
+                self.assertNotIsInstance(app.screen, EyeScreen)
 
         asyncio.run(run())
 
