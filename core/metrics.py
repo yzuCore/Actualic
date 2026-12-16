@@ -3,10 +3,12 @@
 import asyncio
 from collections import deque
 from threading import Lock
-from time import perf_counter, time_ns
+from time import monotonic, perf_counter, time_ns
 
 _TIMINGS = {name: deque(maxlen=256) for name in ("command", "first_reply", "sqlite")}
 _TIMINGS["loop_delay"] = deque(maxlen=2400)  # 20 minutes at two samples a second
+_RECENT = {}  # name: (when, milliseconds), so an old spike can be told from a current one
+RECENT_SECONDS = 600
 _MEMORY = {}
 _EVENTS = dict.fromkeys(
     (
@@ -38,8 +40,15 @@ _lock = Lock()
 
 
 def observe(name, seconds):
+    taken = round(seconds * 1000, 2)
     with _lock:
-        _TIMINGS[name].append(round(seconds * 1000, 2))
+        _TIMINGS[name].append(taken)
+        if name != "loop_delay":  # Its samples are evenly spaced, so they already have a time limit.
+            _RECENT.setdefault(name, deque(maxlen=2048)).append((monotonic(), taken))
+
+
+def p95(ordered):
+    return ordered[(95 * len(ordered) + 99) // 100 - 1]
 
 
 def event(name):
@@ -75,7 +84,10 @@ def snapshot():
                 ordered = sorted(entries)
                 result[name] = {
                     "samples": len(ordered),
-                    "p95_ms": ordered[(95 * len(ordered) + 99) // 100 - 1],
+                    "p95_ms": p95(ordered),
                     "max_ms": ordered[-1],
                 }
+                recent = sorted(taken for when, taken in _RECENT.get(name, ()) if monotonic() - when <= RECENT_SECONDS)
+                if recent:
+                    result[name].update(recent_p95_ms=p95(recent), recent_max_ms=recent[-1])
         return result

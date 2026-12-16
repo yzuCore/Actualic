@@ -86,7 +86,7 @@ class Voice(discord.VoiceProtocol):
 
 
 def search_player_type(lavalink):
-    from lavalink.errors import RequestError
+    from lavalink.errors import ClientError, RequestError
 
     class SearchPlayer(lavalink.DefaultPlayer):
         async def _voice_state_update(self, data):
@@ -114,6 +114,23 @@ def search_player_type(lavalink):
             if not soundcloud_track(track):
                 raise UsageError("Actualic can only play songs from SoundCloud.")
             return await super().play_track(track, *args, **kwargs)
+
+        async def change_node(self, node):
+            """Carry on after the music server restarts.
+
+            Lavalink.py restores players one after another and stops at the first error, so one
+            that can't be restored must not raise. A player that has left voice isn't restored.
+            """
+            if self.client.player_manager.get(self.guild_id) is not self:
+                return
+            waiting, self._next = self._next, None
+            try:
+                await super().change_node(node)
+                if self.current is None and (waiting or self.queue):
+                    await self.play(waiting)
+            except (ClientError, RequestError, aiohttp.ClientError, TimeoutError, UsageError):
+                self.store("last_problem", "The music server restarted and this track couldn't carry on.")
+                getLogger("community.music").warning("A player could not be restored after the music server restarted")
 
         async def set_pause(self, pause):
             track = self.current

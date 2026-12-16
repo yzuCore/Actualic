@@ -27,6 +27,7 @@ ROOM_CAP = 50
 CREATE_COOLDOWN = 10.0
 RENAMES = (2, 600.0)  # Discord allows two channel renames per ten minutes.
 EMPTY_GRACE = 1.5
+CLEANUP_RETRIES = (60, 600)  # seconds to wait before trying again to delete an empty room
 ACTION_WINDOW = (6, 20.0)  # Room changes per member per 20 seconds.
 MAX_ACTIVE_CONTROLS = 4096
 LINK = re.compile(r"(?:https?://|discord(?:app)?\.(?:gg|com/invite)|@everyone|@here)", re.I)
@@ -351,7 +352,12 @@ class VoiceRooms(commands.Cog):
                 room_name(cfg.get("template"), member), category=category,
                 reason=f"Voice room for member {member.id}",
             )
-            await self.remember(guild.id, room.id, member.id)
+            try:
+                await self.remember(guild.id, room.id, member.id)
+            except (OSError, RuntimeError):
+                # An untracked room would never be tidied up.
+                await room.delete(reason="Voice room could not be saved")
+                raise
             try:
                 await room.set_permissions(guild.me, overwrite=BOT_ALLOW, reason="Voice room upkeep")
                 await room.set_permissions(member, view_channel=True, connect=True, reason="Voice room owner")
@@ -371,24 +377,32 @@ class VoiceRooms(commands.Cog):
             self.cleanups[channel.id] = asyncio.create_task(self.cleanup(channel.guild, channel.id))
 
     async def cleanup(self, guild, channel_id, grace=EMPTY_GRACE):
-        await asyncio.sleep(grace)
+        """Delete an empty room, trying a few more times if Discord won't let it go."""
+        for wait in (grace, *CLEANUP_RETRIES):
+            await asyncio.sleep(wait)
+            if await self.remove_if_empty(guild, channel_id):
+                return
+
+    async def remove_if_empty(self, guild, channel_id):
+        """Returns False only when the room is still there and should be tried again."""
         async with self.room_lock(channel_id):
             channel = guild.get_channel(channel_id)
             if channel_id not in self.rooms(guild.id):
-                return
+                return True
             if channel is None:
                 await self.forget(guild.id, channel_id)
-                return
+                return True
             if any(not m.bot for m in channel.members):
-                return
+                return True
             try:
                 await channel.delete(reason="Voice room empty")
             except discord.NotFound:
                 pass
             except discord.HTTPException:
                 self.logger.warning("Empty voice room could not be deleted in guild %s.", guild.id)
-                return
+                return False
             await self.forget(guild.id, channel_id)
+            return True
 
     async def reconcile(self, guild):
         """After a restart: forget rooms that vanished and remove ones left empty."""
@@ -404,7 +418,10 @@ class VoiceRooms(commands.Cog):
     @commands.Cog.listener()
     async def on_ready(self):
         for guild in self.bot.guilds:
-            await self.reconcile(guild)
+            try:
+                await self.reconcile(guild)
+            except (OSError, RuntimeError):
+                self.logger.warning("Voice rooms could not be checked in guild %s.", guild.id)
 
     @commands.Cog.listener()
     async def on_guild_available(self, guild):

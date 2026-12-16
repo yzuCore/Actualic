@@ -1,27 +1,23 @@
 {
-  "version": "2026.12.16.1",
-  "title": "Set up your server in a few clicks",
-  "description": "Easier setup, clearer privacy choices and slash commands that help you fill them in.",
+  "version": "2026.12.16.2",
+  "title": "Steadier, and better at fixing itself",
+  "description": "This update is about staying online and recovering when something goes wrong.",
   "sections": [
     {
-      "name": "Quick setup",
-      "value": "Server owners can run `autosetup`, pick a kind of server, check every change, then apply. Anything you've already set up is kept."
+      "name": "Recovery",
+      "value": "If one of Actualic's background jobs stops, it's now started again by itself. If Actualic ever freezes, it restarts."
     },
     {
-      "name": "Verification",
-      "value": "`verification server` sets up Unverified and Verified roles across your server. You see every change first, and `verification undo` puts it back."
+      "name": "Restarts",
+      "value": "Actualic now signs out of Discord and saves its work before it restarts, so recent activity counts aren't lost."
+    },
+    {
+      "name": "Music and voice rooms",
+      "value": "Music recovers more reliably when its server changes. Empty temporary voice rooms are tidied up even if the first try fails."
     },
     {
       "name": "Slash commands",
-      "value": "`/help`, `/about`, `/autosetup` and `/verify` are new. Options now have descriptions, and many suggest answers as you type."
-    },
-    {
-      "name": "Your privacy",
-      "value": "Use `mydata` or `privacy` to see what's stored about you and change your choices in one place."
-    },
-    {
-      "name": "Dashboard",
-      "value": "Pages are grouped, phones get a proper menu, and settings show channel and role names."
+      "value": "If Discord doesn't accept the command list the first time, Actualic keeps trying until it does."
     }
   ]
 }

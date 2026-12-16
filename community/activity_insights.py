@@ -151,6 +151,15 @@ def install_insights(bot, root, svc):
                             if ch.permissions_for(guild.default_role).view_channel)
                 if voice:
                     count_insight(guild, "voice_minutes", voice * 5)
+        await save_pending()
+
+    @insight_flush.after_loop
+    async def save_before_stopping():
+        # Counts wait up to five minutes to be saved, so a restart mustn't lose them.
+        if pending and insight_flush.is_being_cancelled():
+            await save_pending()
+
+    async def save_pending():
         snapshot = pending.copy()
         for key in snapshot:
             pending.pop(key, None)

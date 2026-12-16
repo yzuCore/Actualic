@@ -1,19 +1,23 @@
 """Local process identity, bounded operational logs and bot heartbeat."""
 
 import asyncio
+import atexit
 from collections import Counter
 import hashlib
 import logging
-from logging.handlers import RotatingFileHandler
+from logging.handlers import QueueHandler, QueueListener, RotatingFileHandler
 import math
 import os
 from pathlib import Path
+from queue import SimpleQueue
+import re
+import signal
 from tempfile import gettempdir
 import time
 import uuid
 
 import psutil
-from core import metrics
+from core import metrics, supervisor
 from core.diagnostic_events import parse_event, record_failure
 from core.modules import FAILED as MODULE_FAILED, known_modules
 from core.paths import ROOT, RUNTIME
@@ -54,6 +58,28 @@ def lock_instance():
     return handle
 
 
+def gateway_event(record):
+    """Why Discord's connection changed, in our own words. Its messages can hold a session ID."""
+    message, args = str(record.msg), record.args if isinstance(record.args, tuple) else ()
+    if "heartbeat blocked" in message and len(args) > 1 and isinstance(args[1], (int, float)):
+        return f"Discord heartbeat blocked for {args[1]:.0f} seconds"
+    if "websocket is" in message and "behind" in message:
+        return "Discord connection is falling behind"
+    if "stopped responding to the gateway" in message:
+        return "Discord stopped answering; reconnecting"
+    if "session has been invalidated" in message:
+        return "Discord ended the session; signing in again"
+    if "successfully RESUMED" in message:
+        return "Discord connection resumed"
+    if message.startswith("Attempting a reconnect") and record.exc_info and record.exc_info[1]:
+        error = record.exc_info[1]
+        code = getattr(error, "code", None)
+        name = type(error).__name__
+        if re.fullmatch(r"[A-Za-z_]\w{0,47}", name):
+            return f"Connection lost: {name}{f' {code}' if type(code) is int else ''}"
+    return "Discord event"
+
+
 class SafeEvents(logging.Formatter):
     """Allowlist event labels. Never persist message arguments, URLs or tracebacks."""
 
@@ -78,9 +104,11 @@ class SafeEvents(logging.Formatter):
                 "Dashboard origin invalid",
                 "Maintenance on",
                 "Maintenance off",
+                "Slash commands synced",
+                "Slash command sync failed; trying again later",
             )
             else (
-                "Discord event"
+                gateway_event(record)
                 if record.name.startswith("discord.")
                 else f"{area} warning (details withheld)" if record.levelno >= logging.WARNING else f"{area} activity"
             )
@@ -97,6 +125,8 @@ class SafeEvents(logging.Formatter):
             "Diagnostic command failed",
         ):
             event = record.msg
+        if record.name == "actualic.supervisor":
+            event = supervisor.plain_message(record) or event
         if record.name == "community.music" and record.msg == "Disconnected from Discord; Lavalink cleanup unavailable":
             event = record.msg
         if record.name == "actualic.modules" and record.msg == MODULE_FAILED:
@@ -116,9 +146,20 @@ class SafeEvents(logging.Formatter):
 
 def start_logging():
     handler = RotatingFileHandler(LOG, maxBytes=262144, backupCount=2, encoding="utf-8")
-    handler.setFormatter(SafeEvents())
-    logging.getLogger().addHandler(handler)
+    # A thread writes the file, so a slow disk can't hold up the bot. Lines are cleaned before they're queued.
+    lines = QueueHandler(SimpleQueue())
+    lines.setFormatter(SafeEvents())
+    writer = QueueListener(lines.queue, handler)
+    writer.start()
+    atexit.register(writer.stop)
+    logging.getLogger().addHandler(lines)
     logging.getLogger().setLevel(logging.INFO)
+    return writer
+
+
+def online(bot):
+    """Whether Discord is really connected. is_ready() stays true after the connection drops."""
+    return bool(bot.is_ready() and not bot.is_closed() and math.isfinite(bot.latency))
 
 
 def server_details(guild):
@@ -156,6 +197,25 @@ async def apply_maintenance_request(bot, logger, runtime=None):
     return now
 
 
+def stop_frozen():
+    """End a frozen process so systemd starts a new one. Nothing on the event loop can be asked to."""
+    time.sleep(1)  # Let the log thread write why.
+    os._exit(75)
+
+
+def close_on_stop_signal(bot, logger):
+    """systemd stops the bot with SIGTERM, which would otherwise end it without saving or leaving voice."""
+    def stopping():
+        if getattr(bot, "stopping", None) is None:
+            logger.info("Stopping")
+            bot.stopping = asyncio.create_task(bot.close())
+
+    try:
+        asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, stopping)
+    except (NotImplementedError, RuntimeError, ValueError):
+        pass  # Windows has no such signal; the console asks through a file instead.
+
+
 def install_monitor(bot):
     identity = uuid.uuid4().hex
     process = psutil.Process()
@@ -165,6 +225,11 @@ def install_monitor(bot):
     logger = logging.getLogger("actualic.lifecycle")
 
     async def monitor():
+        jobs = supervisor.Supervisor(bot)
+        close_on_stop_signal(bot, logger)
+        watchdog = supervisor.Watchdog(
+            asyncio.get_running_loop(), stop_process=stop_frozen if supervisor.under_systemd() else None
+        ).start()
         try:
             while not bot.is_closed():
                 if request.exists():
@@ -173,7 +238,8 @@ def install_monitor(bot):
                     await bot.close()
                     return
                 await apply_maintenance_request(bot, logger)
-                ready = bot.is_ready()
+                jobs.check()
+                ready = online(bot)
                 modes = {
                     key: dict(
                         Counter(bot.protection.config(g.id)[key] for g in bot.guilds)
@@ -212,15 +278,14 @@ def install_monitor(bot):
                         ),
                         protection=modes,
                         metrics=metrics.snapshot(),
-                        latency=(
-                            round(latency * 1000)
-                            if ready and math.isfinite(latency)
-                            else None
-                        ),
+                        jobs=jobs.report(),
+                        slash_synced=hasattr(bot, "release_synced_slash"),
+                        latency=round(latency * 1000) if ready and math.isfinite(latency) else None,
                     ),
                 )
                 await metrics.measure_loop_delay(2)
         finally:
+            watchdog.stop()
             logger.info("Stopped")
 
     async def ready():

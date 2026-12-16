@@ -165,6 +165,12 @@ def stats():
         delay = info.get("metrics", {}).get("loop_delay", {})
         if delay:
             rows["Event loop delay"] = f"{delay['p95_ms']} ms p95 · {delay['max_ms']} ms longest"
+        jobs = info.get("jobs")
+        if isinstance(jobs, dict):
+            down = ", ".join(jobs.get("down") or {})
+            rows["Background jobs"] = f"Stopped: {down}" if down else "All running"
+        if info.get("slash_synced") is False:
+            rows["Slash commands"] = "Waiting to sync with Discord"
         memory = info.get("metrics", {}).get("memory", {})
         if memory:
             first, peak = (memory[key] / 1048576 for key in ("first", "peak"))

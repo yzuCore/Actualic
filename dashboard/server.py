@@ -99,9 +99,10 @@ ACTIONS = {
 
 def connection(bot):
     """Live gateway state: ready alone stays true while Discord is disconnected."""
-    latency = getattr(bot, "latency", float("nan"))
-    online = bool(bot.is_ready() and not bot.is_closed() and latency == latency and latency != float("inf"))
-    return {"online": online, "latency": round(latency * 1000) if online else None}
+    from management.monitor import online
+
+    up = online(bot)
+    return {"online": up, "latency": round(bot.latency * 1000) if up else None}
 
 
 def readable(guild, value):

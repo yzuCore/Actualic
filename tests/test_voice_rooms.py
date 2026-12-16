@@ -255,6 +255,20 @@ class VoiceRoomTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(4040, self.cog.rooms(self.guild.id))
         self.assertEqual(scheduled, [second])
 
+    async def test_an_empty_room_discord_would_not_delete_is_tried_again(self):
+        room = await self.make_room()
+        join(self.owner, None)
+        room.delete.side_effect = [discord.HTTPException(NS(status=503, reason="Unavailable"), "fixture"), None]
+        with patch.object(vr, "CLEANUP_RETRIES", (0,)), self.assertLogs("community.voice_rooms", level="WARNING"):
+            await self.cog.cleanup(self.guild, room.id, grace=0)
+        self.assertEqual(room.delete.await_count, 2)
+        self.assertEqual(self.cog.rooms(self.guild.id), {})
+
+    async def test_a_room_that_could_not_be_saved_is_not_left_behind(self):
+        with patch.object(self.cog, "remember", AsyncMock(side_effect=OSError())), self.assertRaises(OSError):
+            await self.make_room()
+        self.assertEqual(set(self.guild.channels), {100, 200})
+
     async def test_panel_is_persistent_and_never_falls_back_to_standard_emoji(self):
         with patch.object(vr.icons, "_active", {}):
             view = vr.PanelView(self.cog)

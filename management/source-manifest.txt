@@ -31,6 +31,7 @@ core/help_catalogue.py
 core/at_rest.py
 core/paths.py
 core/permissions.py
+core/supervisor.py
 core/theme.py
 core/update_announcer.py
 dashboard/__init__.py
