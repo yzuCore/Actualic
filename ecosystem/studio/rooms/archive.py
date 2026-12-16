@@ -234,7 +234,8 @@ class Archive(Room):
             rows = await asyncio.to_thread(self.sources.lastfm_sync, user, progress)
         except Exception as error:  # a network or account problem must leave the room usable
             self.syncing = None
-            self.source = f"Last.fm · {user}" if self.live else "sample data"
+            self.source = f"Last.fm · {user}" if self.live else self.idle
+            self.hint = "r to try again"
             self.notify(f"Couldn't sync {user}: {error}", title="Archive", severity="error")
             self.announce()
             return
@@ -247,7 +248,7 @@ class Archive(Room):
             if added:
                 self.notify(f"{plural(added, 'new play')} from Last.fm.", title="Archive", timeout=4)
         else:
-            self.source = "sample data"
+            self.source, self.hint = self.idle, f"{user} has no plays yet"
             self.notify(f"{user} has no plays on Last.fm yet.", title="Archive", severity="warning")
             self.announce()
 

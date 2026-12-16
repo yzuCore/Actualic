@@ -99,6 +99,13 @@ def other(): pass
             versions, unreadable = museum.collect([("big.zip", packed({"bot.py": COMMAND.format("ping")}), None)])
         self.assertEqual((versions, unreadable), ([], ["big.zip"]))
 
+    def test_a_copy_installed_with_pkg_uses_its_checkout(self):
+        from ecosystem.__main__ import home_of
+
+        home = Path("C:/work/Actualic")
+        self.assertEqual(home_of(home / "runtime" / "shell" / "packages" / "museum"), home)
+        self.assertEqual(home_of(home), home)
+
     def test_shelves_skip_checkouts_and_checkpoints(self):
         with TemporaryDirectory() as folder:
             near = Path(folder)

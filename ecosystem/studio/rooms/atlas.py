@@ -13,7 +13,7 @@ from ecosystem.simulation import FLAGS, atlas
 
 from ..parts import Box, ChoiceScreen, Panel
 from ..style import AMBER_HEX, DIM, FAINT, GREEN, RED, RULE, TEXT, plural, tint
-from .base import Room
+from .base import NO_DATA, Room
 
 TEAL = "#5cc8d6"
 LETTERS = {"view_channel": "V", "send_messages": "S", "connect": "C", "manage_channels": "M"}
@@ -97,6 +97,10 @@ class Atlas(Room):
                 else:
                     self.went_live(f"Discord · {name or guild} · {saved[-1]['name']}")
                     return
+        if token and not guild and self.source == NO_DATA:
+            # Nothing has been chosen yet, so start with a server the bot is in. g changes it.
+            self.run_worker(self.first_server(), exclusive=True, group="discord", exit_on_error=False)
+            return
         self.hint = ("press g to read one of the bot's servers" if token else
                      "add DISCORD_TOKEN to the bot's .env to read a real server")
         self.announce()
@@ -104,11 +108,15 @@ class Atlas(Room):
     def status(self):
         if self.fetching:
             return Text("reading", style=AMBER_HEX)
+        if self.source == NO_DATA:
+            return None
         if self.changed:
             return Text(f"{self.changed} changed", style=self.accent)
         return Text(plural(len(self.snapshots[-1]["channels"]), "channel"), style=DIM)
 
     def glance(self):
+        if self.source == NO_DATA:
+            return Text("Waiting for a server", style=DIM)
         total = len(self.snapshots[-1]["channels"])
         if self.changed:
             return Text(f"Access changed in {plural(self.changed, 'channel')} of {total}", style=self.accent)
@@ -147,6 +155,20 @@ class Atlas(Room):
         self.app.push_screen(ChoiceScreen("Choose a server", "Atlas reads its roles and channels. Nothing "
                                           "on the server changes.", [(g, name) for g, name in guilds]), chosen)
 
+    async def first_server(self):
+        try:
+            guilds = await asyncio.to_thread(self.sources.discord_guilds)
+        except Exception as error:  # Discord being unreachable must leave the room usable
+            self.hint = f"couldn't read Discord: {error} · g to retry"
+            self.announce()
+            return
+        if not guilds:
+            self.hint = "the bot isn't in any servers yet"
+            self.announce()
+            return
+        self.sources.save(guild=guilds[0][0])
+        self.action_snapshot()
+
     def action_snapshot(self):
         guild = self.sources and self.sources.settings.get("guild")
         if not guild:
@@ -162,6 +184,7 @@ class Atlas(Room):
             name, saved, notes = await asyncio.to_thread(self.sources.snapshot_guild, guild)
             self.show_snapshots(saved)
         except Exception as error:  # a missing permission or a network problem is reported, not raised
+            self.hint = "r to try again · g for another server"
             self.notify(f"Couldn't read the server: {error}", title="Atlas", severity="error")
             return
         finally:

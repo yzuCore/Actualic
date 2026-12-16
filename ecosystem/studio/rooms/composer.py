@@ -172,17 +172,15 @@ class Composer(DatabaseRoom):
 
     # Live ----------------------------------------------------------------------------------------
 
-    async def read_database(self, database):
-        from ecosystem.studio.sources import bot_rules
-
+    async def read_database(self):
         try:
-            self.servers = await asyncio.to_thread(bot_rules, database)
-        except Exception as error:  # a locked or unexpected database leaves the samples in place
-            self.notify(f"Couldn't read the bot's database: {error}", title="Composer", severity="error")
+            self.servers = await asyncio.to_thread(self.sources.rules)
+        except Exception as error:  # a locked or unexpected database is a state to show, not a crash
+            self.unread(error)
             return
+        self.reachable = True
         if not self.servers:
-            self.hint = "no automation rules saved in the bot's database yet"
-            self.announce()
+            self.went_live(f"{self.place()} · no rules saved yet")
             return
         self.open_server(self.servers[0][0])
 
@@ -196,7 +194,7 @@ class Composer(DatabaseRoom):
         self.matches = composer(self.payload)["matches"]
         self.selected, self.problem = 0, None
         self.redraw(form=True, json_text=True)
-        self.went_live(f"bot database · server …{guild[-4:]}")
+        self.went_live(f"{self.place()} · server …{guild[-4:]}")
 
     def action_server(self):
         if len(self.servers) < 2:
@@ -216,6 +214,8 @@ class Composer(DatabaseRoom):
     def glance(self):
         if self.problem:
             return Text("A rule needs fixing", style=RED)
+        if not self.payload["rules"]:
+            return Text("No automation rules saved yet", style=DIM)
         return Text(f"{plural(len(self.payload['rules']), 'automation rule')}, all valid", style=DIM)
 
     def find(self):

@@ -15,7 +15,8 @@ READS = re.compile(
 # Read by the local control centre or the operating system, not set in config/.env.
 NOT_SETTINGS = {"JAVA_HOME", "LOCALAPPDATA", "SSH_CONNECTION", "TERM", "CREDENTIALS_DIRECTORY", "STATE_DIRECTORY",
                 "ACTUALIC_REPOSITORY"}
-SKIP = ("tests", "management/control_centre", "web/pulse", "legacy", "sessions", ".venv", "node_modules")
+# runtime/ is never committed, and can hold copies of the bot installed with pkg.
+SKIP = ("runtime/", "tests", "management/control_centre", "web/pulse", "legacy", "sessions", ".venv", "node_modules")
 
 
 def settings_read():

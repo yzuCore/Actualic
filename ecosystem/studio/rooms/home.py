@@ -19,8 +19,8 @@ class Home(Room):
     title = "Studio"
     accent = PURPLE
     summary = "Start here"
-    about = ("Eight rooms for running and understanding Actualic. Rooms read live data where Studio can "
-             "reach it, and fall back to sample data where it can't. Studio only ever reads.")
+    about = ("Eight rooms for running and understanding Actualic. Rooms show live data, and say "
+             "so when they can't reach it. The Laboratory's rehearsals are always made up, so nothing real breaks. Studio only ever reads.")
     HINTS = (("1-8", "rooms"), ("w", "eye theme"), ("i", "eye form"), ("u", "eye background"))
     BINDINGS = [Binding("w", "eye('theme')", "Eye theme"), Binding("i", "eye('form')", "Eye form"),
                 Binding("u", "eye('background')", "Eye background")]
@@ -91,8 +91,11 @@ class Home(Room):
         found = {}
         for room in self.rooms:
             if room.key == "frequencies" and room.reachable is not None:
-                url = self.sources.lavalink_url()
-                found["Lavalink"] = (room.reachable, url + (" · answering" if room.reachable else " · not answering"))
+                place = self.sources.lavalink_place()
+                found["Lavalink"] = (room.reachable, place + (" · answering" if room.reachable else " · not answering"))
+            if room.key == "timeline" and self.sources.bot() and room.reachable is not None:
+                found["Bot database"] = (room.reachable, f"{self.sources.bot()} server"
+                                         + (" · connected" if room.reachable else " · not answering"))
             if room.key == "atlas" and room.live:
                 found["Discord"] = (True, room.source.removeprefix("Discord · "))
         return found

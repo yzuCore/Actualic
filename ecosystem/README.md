@@ -1,6 +1,6 @@
 # Actualic Studio
 
-Actualic Studio is one terminal app with eight rooms of tools for running and understanding Actualic. Rooms read live data where Studio can reach it (the bot's database, your Last.fm history, the Lavalink node and your Discord server) and fall back to built-in sample data where it can't. You can also open your own file in any room that reads one. Studio only ever reads: it never changes the bot, its database or your server.
+Actualic Studio is one terminal app with eight rooms of tools for running and understanding Actualic. Rooms read live data where Studio can reach it (the bot's database, your Last.fm history, the Lavalink node and your Discord server) and say so plainly where it can't. Made-up sample data appears only with `--sample`; the Laboratory's rehearsals are always synthetic, so nothing real breaks. You can also open your own file in any room that reads one. Studio only ever reads: it never changes the bot, its database or your server.
 
 Install the base and optional console requirements described in [self-hosting](../SELF_HOSTING.md), then run Studio from the source checkout. On Windows you can double-click `apps\Studio.bat` or `apps\Museum.bat` instead:
 
@@ -58,7 +58,7 @@ python -m ecosystem blueprint --compare development
 - `--compare` adds the files changed since a local Git revision to Blueprint.
 - `--reduced-motion` keeps the eye still. Setting `ACTUALIC_REDUCED_MOTION=1` does the same, as it does for the Control Centre.
 
-The masthead shows where the current room's data came from: a green **LIVE** badge and its source, **SAMPLE DATA** for the built-in samples, or the name of the file you opened. The room list shows each room's current state, such as `8/8 ✓`, `2.4k` plays or `offline`.
+The masthead shows where the current room's data came from: a green **LIVE** badge and its source, **NOT CONNECTED** with the reason, **SAMPLE DATA** when started with `--sample`, or the name of the file you opened. The room list shows each room's current state, such as `8/8 ✓`, `2.4k` plays or `offline`.
 
 ## Museum
 
@@ -77,7 +77,13 @@ Studio reads its settings from `runtime/studio/settings.json` (press `s` to chan
 | Frequencies | Lavalink's `/v4/info` and `/v4/stats`, every 5 seconds, with load charts for the last few minutes. Lavalink doesn't report queues, so the queue panel hides. | `LAVALINK_PASSWORD`, and the node address in Settings (default `http://127.0.0.1:2333`) |
 | Atlas | Your server's roles, channels and overwrites through the Discord API, saved as snapshots in `runtime/studio/atlas-<server>.json` (the last 12 are kept) so you can compare them over time. Press `r` for a new snapshot. | `DISCORD_TOKEN` |
 
-When a source can't be reached, the room keeps its sample data and the masthead says why. Everything Studio saves stays under `runtime/`, which is never committed.
+When a source can't be reached, the room stays empty, or keeps its last reading, and the masthead says why. Everything Studio saves stays under `runtime/`, which is never committed.
+
+### A bot on a server
+
+On an operator's PC, where `config/vps-console.local.json` is set up, Timeline, Composer and Frequencies read the bot on the server over the same SSH connection as the Control Centre. Studio sends `ecosystem/studio/reader.py`, which runs once as the bot's own user and returns daily counts, automation rules and the music node's readings. It opens the database read-only, and the node's password never leaves the server. Choose `production`, `beta` or `this pc` in Settings; production is the default.
+
+A copy installed with `pkg` uses the settings, history and connection of the checkout it's installed in.
 
 ### File formats
 

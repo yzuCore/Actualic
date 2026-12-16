@@ -71,22 +71,17 @@ class Timeline(DatabaseRoom):
         self.live = False
         self.refilter(last=True)
 
-    async def read_database(self, database):
-        from ecosystem.studio.sources import bot_events
-
+    async def read_database(self):
         try:
-            payload, servers = await asyncio.to_thread(bot_events, database)
+            payload, servers = await asyncio.to_thread(self.sources.events)
             rows = event_rows(payload)
-        except Exception as error:  # a locked or unexpected database leaves the samples in place
-            self.notify(f"Couldn't read the bot's database: {error}", title="Timeline", severity="error")
+        except Exception as error:  # a locked or unexpected database is a state to show, not a crash
+            self.unread(error)
             return
-        if not rows:
-            self.hint = "no events in the bot's database yet"
-            self.announce()
-            return
+        self.reachable = True
         self.rows = rows
         self.refilter(last=True)
-        self.went_live(f"bot database · {plural(servers, 'server')}")
+        self.went_live(f"{self.place()} · {plural(servers, 'server')}" if rows else f"{self.place()} · no events yet")
 
     def status(self):
         if not self.rows:
@@ -152,8 +147,9 @@ class Timeline(DatabaseRoom):
     def redraw(self):
         lanes, panel = self.query_one("#lanes", Panel), self.query_one("#day", Panel)
         if not self.days:
-            lanes.update(Text("No records match these filters.", style=DIM))
-            panel.update(Text("Clear the filters, or press o to open an event file.", style=DIM))
+            lanes.update(Text("No records match these filters." if self.rows else "No events to show.", style=DIM))
+            panel.update(Text("Clear the filters, or press o to open an event file." if self.rows else
+                              "Press s to check where Studio looks, or o to open an event file.", style=DIM))
             return
         # One column per calendar day, quiet days included, so the chart keeps time to scale.
         first, last = date.fromisoformat(self.days[0]), date.fromisoformat(self.days[-1])

@@ -66,6 +66,8 @@ def changes(root, ref):
 
 
 def blueprint(root, compare=None):
+    if not (root / "bot.py").is_file():
+        raise ValueError("Blueprint reads a bot's source, and there isn't one here. Open Studio with your Actualic folder.")
     paths = [root / "bot.py", *(path for area in AREAS for path in (root / area).rglob("*.py"))]
     files = {module_name(path.relative_to(root)): path.relative_to(root) for path in sorted(paths)
              if "__pycache__" not in path.parts and path.is_file() and path.resolve() == path}
