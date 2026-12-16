@@ -1,9 +1,5 @@
 # Self-hosting Actualic
 
-Set up a separate instance of Actualic for your Discord servers.
-
-[Requirements](#what-you-need) · [Discord setup](#1-create-the-bot-in-discord) · [Install](#2-install) · [Configure](#3-configure) · [Start](#4-start) · [Backups](#data-and-backups) · [Updates](#updating)
-
 You can run your own copy of Actualic for your own servers, free. Keep the credit to Actualic and give your copy its own name: see [LICENSE.md](LICENSE.md).
 
 ## What you need
@@ -101,7 +97,7 @@ In the Control Centre, press `t` to run the full regression suite against the so
 folder shown in its shell. For a smaller run, open the shell and enter
 `tests test_command_guidance`. The eye shows the test state for the selected bot.
 
-Press `w` to cycle eye themes. In the control shell, use `eye themes` to see the choices, `eye theme sentinel` to pick one, `eye theme random` for a different theme or `eye theme reset` for Original. Press `y` in demo mode for the theme showcase, or `m` to toggle reduced motion. The selected theme is stored under your local user configuration.
+Press `w` to cycle eye themes. In the control shell, use `eye themes` to see the choices, `eye theme sentinel` to pick one, `eye theme random` for a different theme or `eye theme reset` for Original. Press `y` in demo mode for the theme showcase, or `m` to toggle reduced motion. Press `i` to change the eye's form (human, cat, dragon, camera lens, planet and more) and `u` to change the scene behind it. The **auto** scene follows the bot: stars when it's online, a storm when it has an error, falling code during tests. In the shell, `eye looks` lists ready-made combinations, `eye look wyrm` picks one and `eye random` surprises you. Your choices are stored under your local user configuration.
 
 ### Find a command incident
 
@@ -125,11 +121,5 @@ Everything the bot stores is in the `runtime` folder. Back it up, together with 
 4. Start the bot.
 
 If something goes wrong, stop the bot and put back the old code and the backup together.
-
-### Terminal Control Centre
-
-Install `config/requirements-console.txt` in your bot’s Python environment. On Windows, double-click
-`Open Control Centre.bat` at the top of this checkout. On Linux or macOS, run
-`python -m management.control_centre` from the bot folder. Add `--demo` to explore simulated activity.
 
 Operator installs can copy `config/targets.example.toml` to `config/targets.toml` to choose local development and production release folders or an existing VPS console launcher. The TOML file stays local, and omitted keys use the existing configuration. Self-hosters running one bot can use the local commands above.

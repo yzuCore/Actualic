@@ -287,6 +287,7 @@ class Families(commands.Cog):
 
 MODULE = Module(
     name="families",
+    optional=True,
     title="Families",
     summary="Marry, adopt and see the server's family trees.",
     category="Fun",

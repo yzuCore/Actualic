@@ -14,7 +14,7 @@ from management.control_centre.eye_widget import EyeView
 
 from .style import AMBER_HEX, BG, DIM, FAINT, GREEN, LINE, LINE_HI, PANEL, RAISED, RED, TEXT, badge, spark, tint
 
-GLOBAL_KEYS = (("s", "settings"), ("?", "help"), ("q", "quit"))
+GLOBAL_KEYS = (("f", "find"), ("s", "settings"), ("?", "help"), ("q", "quit"))
 
 
 class Masthead(Widget):
@@ -60,7 +60,7 @@ class KeyBar(Widget):
         keys = [*room.HINTS, *((("o", "open file"),) if room.accepts else ()), *GLOBAL_KEYS]
         room_for = max(0, self.size.width - 2) or 10_000
         # On a narrow terminal, drop whole hints rather than cut one in half: the least needed go first.
-        for spare in ("o", "s", "?"):
+        for spare in ("o", "s", "u", "i", "f", "?"):
             if sum(len(k) + len(l) + 4 for k, l in keys) <= room_for:
                 break
             keys = [pair for pair in keys if pair[0] != spare]
@@ -210,7 +210,8 @@ class HelpScreen(ModalScreen):
         rows = list(room.HINTS)
         if room.accepts:
             rows.append(("o", f"Open {room.accepts}"))
-        rows += [("0-8", "Go to a room (0 is the start screen)"), ("tab", "Move between controls"),
+        rows += [("f", "Find anything: rooms, commands, channels, artists, days and versions"),
+                 ("0-8", "Go to a room (0 is the start screen)"), ("tab", "Move between controls"),
                  ("esc", "Back to the room list"), ("s", "Settings: your Last.fm name, the bot's database"),
                  ("?", "Show or hide this help"), ("q", "Quit")]
         for key, label in rows:
@@ -305,6 +306,104 @@ class ChoiceScreen(ModalScreen):
     def on_option_list_option_selected(self, event):
         event.stop()
         self.dismiss(event.option.id)
+
+    def action_cancel(self):
+        self.dismiss(None)
+
+
+class FindScreen(ModalScreen):
+    """Search every room at once. Returns (room key, function that shows the result), or None."""
+
+    LIMIT = 60
+    DEFAULT_CSS = f"""
+    FindScreen {{ align: center top; background: {BG} 70%; }}
+    #find {{ width: 84; max-width: 96%; height: auto; max-height: 80%; margin-top: 3; border: round $primary;
+             background: {PANEL}; padding: 0 1; border-title-color: $primary; border-title-style: bold;
+             border-subtitle-color: {DIM}; }}
+    #find Input {{ background: {BG}; margin: 1 0; }}
+    #find OptionList {{ height: auto; max-height: 22; border: none; background: transparent;
+                        scrollbar-size-vertical: 1; }}
+    """
+    BINDINGS = [Binding("escape", "cancel", "Cancel"), Binding("down", "move(1)", show=False, priority=True),
+                Binding("up", "move(-1)", show=False, priority=True)]
+
+    def __init__(self, rooms):
+        super().__init__()
+        self.rooms = list(rooms)
+        self.found = []
+        self.total = None
+
+    def compose(self):
+        with Vertical(id="find") as box:
+            box.border_title = "Find"
+            box.border_subtitle = "↑↓ choose · enter open · esc close"
+            yield Input(placeholder="A room, command, channel, artist, day or version", compact=True)
+            yield OptionList()
+
+    def on_mount(self):
+        self.search("")
+        self.set_interval(0.5, self.still_loading)
+
+    def everything(self):
+        places = [(room, room.title, room.summary, None) for room in self.rooms]
+        return places + [(room, *entry) for room in self.rooms for entry in room.find()]
+
+    def still_loading(self):
+        """Blueprint reads the source in the background, so its results can arrive after this opens."""
+        if self.total != sum(len(room.find()) for room in self.rooms):
+            self.search(self.query_one(Input).value)
+
+    def search(self, words):
+        """Matches that start with what was typed come first, then those that contain every word."""
+        everything = self.everything()
+        self.total = len(everything) - len(self.rooms)
+        words = [word for word in (part.lstrip("?#") for part in words.casefold().split()) if word]
+        ranked = []
+        for order, entry in enumerate(everything):
+            room, name, detail, _ = entry
+            plain = name.casefold().lstrip("?#◖ ")
+            if not words:
+                if entry[3] is None:
+                    ranked.append((0, order, entry))
+            elif all(word in f"{plain} {detail} {room.title}".casefold() for word in words):
+                typed = " ".join(words)
+                ranked.append((0 if plain == typed else 1 if plain.startswith(typed) else
+                               2 if typed in plain else 3, order, entry))
+        ranked.sort(key=lambda item: item[:2])
+        self.found = [entry for _, _, entry in ranked[:self.LIMIT]]
+        listing = self.query_one(OptionList)
+        listing.clear_options()
+        for number, (room, name, detail, _) in enumerate(self.found):
+            line = Text("● ", style=room.accent, no_wrap=True, overflow="ellipsis")
+            line.append(name, style=f"bold {TEXT}")
+            line.append(f"   {detail}", style=DIM)
+            listing.add_option(Option(line, id=str(number)))
+        if self.found:
+            listing.highlighted = 0
+        else:
+            listing.add_option(Option(Text("Nothing matches. Try fewer letters.", style=DIM), disabled=True))
+
+    def on_input_changed(self, event):
+        event.stop()
+        self.search(event.value)
+
+    def on_input_submitted(self, event):
+        event.stop()
+        self.choose(self.query_one(OptionList).highlighted)
+
+    def on_option_list_option_selected(self, event):
+        event.stop()
+        self.choose(event.option_index)
+
+    def choose(self, index):
+        if index is not None and index < len(self.found):
+            room, _, _, show = self.found[index]
+            self.dismiss((room.key, show))
+
+    def action_move(self, step):
+        listing = self.query_one(OptionList)
+        if self.found:
+            listing.highlighted = ((listing.highlighted or 0) + step) % len(self.found)
 
     def action_cancel(self):
         self.dismiss(None)

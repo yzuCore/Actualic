@@ -1,6 +1,10 @@
 """Finding, loading and switching off feature modules."""
+import logging
+import os
+import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 from pathlib import Path
 from types import SimpleNamespace as NS
@@ -130,6 +134,32 @@ class LoadingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(registry.states["thing"], "failed: RuntimeError")
         self.assertIsNone(self.bot.get_cog("Thing"))  # its first cog was removed again
 
+    async def test_a_half_installed_optional_module_leaves_nothing_behind(self):
+        async def listener(message):
+            pass
+
+        def half(ctx):
+            @ctx.bot.command(name="modtesthalf")
+            async def half_command(ctx):
+                pass
+
+            @ctx.bot.tree.command(name="modtesthalf", description="Half")
+            async def half_slash(interaction):
+                pass
+
+            ctx.bot.add_listener(listener, "on_message")
+            raise OSError("no disk")
+
+        registry = m.Registry([module(optional=True, install=half), module("next", install=lambda ctx: None)])
+        with self.assertLogs(m.LOG, "ERROR"):
+            registry.install_all(self.bot, ".")
+        self.assertEqual(registry.states, {"thing": "failed: OSError", "next": m.LOADED})
+        self.assertIsNone(self.bot.get_command("modtesthalf"))
+        self.assertIsNone(self.bot.tree.get_command("modtesthalf"))
+        self.assertFalse(self.bot.extra_events.get("on_message"))
+        with self.assertRaises(OSError):
+            m.Registry([module(install=half)]).install_all(self.bot, ".")
+
     async def test_unknown_category_is_an_error(self):
         with self.assertRaisesRegex(ValueError, "Unknown help category"):
             await m.Registry([module(category="Misc", cogs=(Thing,))]).setup_all(self.bot, ".")
@@ -178,6 +208,51 @@ class BuiltinTests(unittest.TestCase):
         self.assertIn("message-recovery", names)
         self.assertLess(names.index("suggestions"), names.index("saved-reasons"))
         self.assertLess(names.index("saved-reasons"), names.index("giveaways"))
+
+
+    def test_the_bot_starts_with_every_leisure_feature_broken(self):
+        # A separate process, because importing the bot builds it once for every test.
+        script = textwrap.dedent("""
+            import asyncio, dataclasses, logging, sys, tempfile
+            from pathlib import Path
+            from core import modules
+            real = modules.builtin_modules
+            def fail(ctx):
+                raise RuntimeError("broken on purpose")
+            def broken():
+                return [dataclasses.replace(m, cogs=(fail,) if m.cogs else (), setup=fail if m.setup else None,
+                                            install=fail if m.install else None) if m.optional else m for m in real()]
+            modules.builtin_modules = broken
+            logging.disable(logging.CRITICAL)
+            import bot
+            with tempfile.TemporaryDirectory() as folder:
+                asyncio.run(bot.bot.setup_features(Path(folder), offline=True))
+            states = bot.bot.module_registry.states
+            failed = {name for name, state in states.items() if state != modules.LOADED}
+            assert failed == {m.name for m in real() if m.optional}, failed
+            assert len(failed) > 10
+            for name in ("ban", "help", "antinuke", "privacy", "fm", "forgetprofile", "play"):
+                assert bot.bot.get_command(name), name
+        """)
+        result = subprocess.run([sys.executable, "-B", "-W", "ignore", "-c", script], cwd=ROOT, capture_output=True, text=True,
+                                encoding="utf-8", timeout=120, env={**os.environ, "PYTHON_DOTENV_DISABLED": "1"})
+        self.assertEqual(result.returncode, 0, result.stderr[-1500:])
+
+    def test_protection_and_privacy_features_must_load(self):
+        optional = {module.name for module in m.builtin_modules() if module.optional}
+        for module in m.builtin_modules():
+            if module.files[0].startswith(("security/", "moderation/", "database/")) or module.forget_member:
+                with self.subTest(module=module.name):
+                    self.assertNotIn(module.name, optional - {"families", "fun-games", "fun-extras", "crowns", "birthdays"})
+
+    def test_the_log_names_the_feature_that_failed_and_nothing_else(self):
+        from management.monitor import SafeEvents
+
+        def line(*args):
+            return SafeEvents().format(logging.LogRecord("actualic.modules", logging.ERROR, "", 0, m.FAILED, args, None))
+
+        self.assertTrue(line("Fortnite").endswith("Fortnite could not load; the bot carries on without it."))
+        self.assertNotIn("secret", line("secret token"))
 
 
 class PrivacyHookTests(unittest.IsolatedAsyncioTestCase):

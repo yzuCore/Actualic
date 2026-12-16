@@ -23,9 +23,8 @@ def restricted_roles(guild, svc):
     if ops:
         settings = ops.config(guild)
         restricted.update(map(int, settings.get("delegation", {}).get("grants", {})))
-        verification = settings.get("verification", {}).get("role")
-        if verification:
-            restricted.add(int(verification))
+        verification = settings.get("verification", {})
+        restricted.update(int(verification[key]) for key in ("role", "unverified") if verification.get(key))
     restricted.update(svc.config(guild.id).get("music_dj_roles", []))
     return restricted
 

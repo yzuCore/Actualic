@@ -4,7 +4,7 @@ import hashlib
 import json
 import time
 
-from database.storage import _connection
+from database.storage import _connection, add_column
 from lastfm.lastfm_client import LastFmError
 
 REVIEW_INTERVAL = 7 * 86400
@@ -16,12 +16,6 @@ UNIT = 100
 PAGE_SIZES = (1000, 200, 100)  # Tried in order after 0, 1-2 and 3+ consecutive failures.
 DOWNGRADE_AFTER = 3  # Failures before an unfinished large-page lane restarts smaller.
 LANE_COLUMNS = {"history": "history", "recent": "recent"}
-
-
-def add_column(db, table, column, declaration):
-    known = {row[1] for row in db.execute(f"PRAGMA table_info({table})")}
-    if column not in known:
-        db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {declaration}")
 
 
 def preferred_size(failures):

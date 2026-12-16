@@ -8,6 +8,7 @@ from lastfm.lastfm_client import LastFmError
 from lastfm.lastfm_features import DEFAULT_SETTINGS, LastFmFeatures
 from lastfm.account_views import SettingsView, TrackView
 from tests.fixtures import LastFmCase, context
+from lastfm import track_lookup
 
 
 class NowPlayingCardTests(LastFmCase):
@@ -160,7 +161,7 @@ class NowPlayingDataTests(unittest.IsolatedAsyncioTestCase):
             "lastfm_request",
             AsyncMock(return_value={"recenttracks": {"track": []}}),
         ):
-            self.assertIsNone(await botmod.currentfm("tester"))
+            self.assertIsNone(await botmod.bot.now_playing.current("tester"))
         payload = {
             "recenttracks": {
                 "track": {
@@ -172,13 +173,13 @@ class NowPlayingDataTests(unittest.IsolatedAsyncioTestCase):
             }
         }
         with patch.object(botmod, "lastfm_request", AsyncMock(return_value=payload)):
-            self.assertEqual((await botmod.currentfm("tester"))["cover"], "https://lastfm.freetls.fastly.net/i/u/300x300/test.png")
+            self.assertEqual((await botmod.bot.now_playing.current("tester"))["cover"], "https://lastfm.freetls.fastly.net/i/u/300x300/test.png")
 
     async def test_play_count_is_looked_up_for_the_requested_username(self):
         request = AsyncMock(return_value={"track": {"userplaycount": "9"}})
         with patch.object(botmod, "lastfm_request", request):
             self.assertEqual(
-                await botmod.get_scrobbles("tester", "artist", "song"), "9"
+                await botmod.bot.now_playing.track_total("tester", "artist", "song"), "9"
             )
         self.assertEqual(request.call_args.kwargs["username"], "tester")
 
@@ -191,8 +192,8 @@ class NowPlayingDataTests(unittest.IsolatedAsyncioTestCase):
                 clear=True,
             ),
             patch.object(
-                botmod,
-                "currentfm",
+                botmod.bot.now_playing,
+                "current",
                 AsyncMock(
                     return_value={
                         "song": "song",
@@ -204,7 +205,7 @@ class NowPlayingDataTests(unittest.IsolatedAsyncioTestCase):
                 ),
             ),
             patch.object(
-                botmod, "get_artist_scrobbles", AsyncMock(return_value=2)
+                botmod.bot.now_playing, "artist_total", AsyncMock(return_value=2)
             ) as scrobbles,
             patch.object(
                 botmod.lastfm_features,
@@ -212,7 +213,7 @@ class NowPlayingDataTests(unittest.IsolatedAsyncioTestCase):
                 AsyncMock(return_value=(4, True)),
             ),
         ):
-            await botmod.fm.callback(ctx)
+            await botmod.bot.get_command("fm").callback(ctx)
             scrobbles.assert_awaited_once_with("tester", "artist")
             self.assertEqual(
                 ctx.send.call_args.kwargs["embed"].footer.text,
@@ -232,7 +233,7 @@ class NowPlayingDataTests(unittest.IsolatedAsyncioTestCase):
             }
         }
         with patch.object(botmod, "lastfm_request", AsyncMock(return_value=payload)):
-            track = await botmod.currentfm("tester")
+            track = await botmod.bot.now_playing.current("tester")
         self.assertEqual(track["artist"], "Unknown Artist")
         self.assertEqual(track["album"], "Unknown Album")
 
@@ -248,23 +249,23 @@ class NowPlayingDataTests(unittest.IsolatedAsyncioTestCase):
             }
         }
         with patch.object(botmod, "lastfm_request", AsyncMock(return_value=payload)):
-            track = await botmod.currentfm("tester")
+            track = await botmod.bot.now_playing.current("tester")
         self.assertEqual(track["artist"], "Artist")
 
     async def test_null_recent_tracks_are_empty(self):
-        self.assertEqual(botmod.recent_tracks({"recenttracks": None}), [])
+        self.assertEqual(track_lookup.recent_tracks({"recenttracks": None}), [])
 
     async def test_null_now_playing_attribute_is_not_playing(self):
         payload = {"recenttracks": {"track": {"name": "Song", "@attr": None}}}
         with patch.object(botmod, "lastfm_request", AsyncMock(return_value=payload)):
-            self.assertIsNone(await botmod.currentfm("tester"))
+            self.assertIsNone(await botmod.bot.now_playing.current("tester"))
 
     async def test_null_track_info_returns_unavailable(self):
         with patch.object(
             botmod, "lastfm_request", AsyncMock(return_value={"track": None})
         ):
             self.assertEqual(
-                await botmod.get_scrobbles("tester", "artist", "song"), "Unavailable"
+                await botmod.bot.now_playing.track_total("tester", "artist", "song"), "Unavailable"
             )
 
     async def test_outofsync_requests_fresh_data_and_can_show_last_played(self):
@@ -272,12 +273,12 @@ class NowPlayingDataTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(
             botmod, "lastfm_request", AsyncMock(return_value=payload)
         ) as request:
-            track = await botmod.currentfm("tester", include_recent=True, fresh=True)
+            track = await botmod.bot.now_playing.current("tester", include_recent=True, fresh=True)
         self.assertEqual(track["song"], "Song")
         self.assertFalse(track["now_playing"])
         self.assertTrue(request.call_args.kwargs["_fresh"])
-        with patch.object(botmod, "send_fm", AsyncMock()) as send:
+        with patch.object(botmod.bot.now_playing, "send", AsyncMock()) as send:
             ctx = context()
-            await botmod.outofsync.callback(ctx)
+            await botmod.bot.get_command("outofsync").callback(ctx)
         send.assert_awaited_once_with(ctx, fresh=True)
-        self.assertEqual(botmod.fm.cooldown.rate, 3)
+        self.assertEqual(botmod.bot.get_command("fm").cooldown.rate, 3)

@@ -1,10 +1,12 @@
 """The start screen: the eye and a map of the rooms."""
 
 from rich.text import Text
+from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
 from textual.widgets import Static
 
 from management.control_centre.animator import Animator
+from management.control_centre.eye_preferences import cycle, load_scene, load_theme
 from management.control_centre.status import Mood
 
 from ..parts import Eye, connection_lines
@@ -19,7 +21,9 @@ class Home(Room):
     summary = "Start here"
     about = ("Eight rooms for running and understanding Actualic. Rooms read live data where Studio can "
              "reach it, and fall back to sample data where it can't. Studio only ever reads.")
-    HINTS = (("1-8", "rooms"),)
+    HINTS = (("1-8", "rooms"), ("w", "eye theme"), ("i", "eye form"), ("u", "eye background"))
+    BINDINGS = [Binding("w", "eye('theme')", "Eye theme"), Binding("i", "eye('form')", "Eye form"),
+                Binding("u", "eye('background')", "Eye background")]
 
     DEFAULT_CSS = """
     Home Horizontal { height: 1fr; }
@@ -35,6 +39,11 @@ class Home(Room):
         self.motion = Animator(seed=11)
         self.motion.reduced_motion = reduced_motion
         self.motion.set_mood(Mood.ONLINE)
+        # The same eye you picked in the Control Centre.
+        form, background = load_scene()
+        self.motion.set_theme(load_theme(), immediately=True)
+        self.motion.set_form(form, immediately=True)
+        self.motion.set_background(background, immediately=True)
 
     def compose(self):
         with Horizontal():
@@ -47,24 +56,35 @@ class Home(Room):
         text = Text()
         text.append("Actualic Studio\n", style=f"bold {TEXT}")
         text.append(self.about + "\n\n", style=DIM)
+        if not compact:
+            text.append("At a glance\n\n", style=f"bold {TEXT}")
         for number, room in enumerate(self.rooms, 1):
             text.append(f"{number}  ", style=FAINT)
             text.append("● ", style=room.accent)
             text.append(f"{room.title:<13}", style=f"bold {TEXT}")
             if compact:
                 text.append(f"{room.summary}\n", style=DIM)
-            else:
-                text.append(f"{room.audience}\n", style=FAINT)
-                text.append(f"      {room.summary}\n\n", style=DIM)
+                continue
+            text.append(f"{room.audience}\n      ", style=FAINT)
+            found = room.glance() if room.is_mounted else None
+            text.append_text(found if found is not None else Text(room.summary, style=DIM))
+            text.append("\n\n")
         if self.sources is not None:
             text.append("\nConnections\n", style=f"bold {TEXT}")
             text.append_text(connection_lines(self.sources, self.known()))
             text.append("\npress s to change where Studio looks\n\n", style=FAINT)
         else:
             text.append("\nShowing sample data everywhere (started with --sample).\n\n", style=FAINT)
-        text.append("Press a number to open a room." if compact else
-                    "Press a number, or choose from the list on the left.", style=FAINT)
+        text.append("Press a number to open a room, or f to find anything.", style=FAINT)
         return text
+
+    def action_eye(self, kind):
+        try:
+            name = cycle(self.motion, kind)
+        except OSError:
+            self.notify("Couldn't save your choice of eye.", severity="error")
+            return
+        self.notify(f"Eye {kind}: {name.title()}", timeout=2)
 
     def known(self):
         """What the rooms have learnt about their sources since starting."""

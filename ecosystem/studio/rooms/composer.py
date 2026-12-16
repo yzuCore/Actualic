@@ -1,5 +1,6 @@
 """Composer: build automation rules with a form and rehearse them against a made-up event."""
 
+from functools import partial
 import asyncio
 
 import json
@@ -211,6 +212,19 @@ class Composer(DatabaseRoom):
         if self.problem:
             return Text("not valid", style=RED)
         return Text(f"{len(self.payload['rules'])} rules", style=DIM)
+
+    def glance(self):
+        if self.problem:
+            return Text("A rule needs fixing", style=RED)
+        return Text(f"{plural(len(self.payload['rules']), 'automation rule')}, all valid", style=DIM)
+
+    def find(self):
+        def show(index):
+            listing = self.query_one("#rules", OptionList)
+            listing.highlighted = index
+            listing.focus()
+        return [(describe(rule), f"automation rule {i + 1}", partial(show, i))
+                for i, rule in enumerate(self.payload["rules"])]
 
     # Drawing -------------------------------------------------------------------------------------
 

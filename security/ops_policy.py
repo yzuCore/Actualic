@@ -65,7 +65,8 @@ TEMPLATES = {
 }
 FIELDS = {
     "scam": {"enabled", "mode", "trusted", "channel", "punish", "punish_seconds"},
-    "verification": {"enabled", "min_days", "role", "channel", "gates", "method", "review", "extra", "lobby", "panel", "posted"},
+    "verification": {"enabled", "min_days", "role", "channel", "gates", "method", "review", "extra", "lobby", "panel", "posted",
+                     "unverified", "server"},
     "staff": {"enabled", "infraction_days"},
     "appeals": {"enabled", "channel"},
     "incidents": {"enabled"},
@@ -257,7 +258,7 @@ def normalize(section, patch):
     out = {}
     for key, value in patch.items():
         match key:
-            case "enabled" | "restrict_moderation":
+            case "enabled" | "restrict_moderation" | "server":
                 if type(value) is not bool:
                     raise ValueError("Use true or false for enabled.")
             case "infraction_days":
@@ -268,7 +269,7 @@ def normalize(section, patch):
                 if not isinstance(value, list) or len(value) > 5:
                     raise ValueError("Choose up to 5 extra roles.")
                 value = sorted({str(snowflake(role)) for role in value})
-            case "role" | "channel" | "lobby":
+            case "role" | "channel" | "lobby" | "unverified":
                 value = str(snowflake(value)) if value is not None else None
             case "mode":
                 if value not in ("alert", "delete"):

@@ -15,7 +15,7 @@ from core import at_rest
 from core.command_input import OwnerSettingsRequired
 from core.command_ui import UsageError
 from database.storage import _connection
-from security import chat_backup as cb
+from security import chat_backup as cb, chat_backup_store
 
 KEY_DIR = tempfile.TemporaryDirectory()
 
@@ -83,7 +83,7 @@ class StorageTests(unittest.TestCase):
 
     def test_newest_messages_kept_within_the_limit(self):
         cb.enable(self.root, 10, 20, "gen", 0)
-        with patch.object(cb, "MESSAGE_LIMIT", 3):
+        with patch.object(chat_backup_store, "MESSAGE_LIMIT", 3):
             for n in range(1, 6):
                 cb.store(self.root, self.row(n, text=str(n)), self.c)
         self.assertEqual(self.texts(), ["3", "4", "5"])
@@ -500,7 +500,7 @@ class ServerWideTests(CogTests):
         self.tickets = {}
         self.bot.community = NS(config=lambda gid: {"tickets": self.tickets}, guild_prefix=lambda gid: "?")
         self.lobby = NS(send=AsyncMock())
-        welcome = patch("community.onboarding.welcome_channel", lambda guild: self.lobby)
+        welcome = patch("community.server_setup.welcome_channel", lambda guild: self.lobby)
         welcome.start()
         self.addCleanup(welcome.stop)
 
@@ -601,7 +601,7 @@ class ServerWideTests(CogTests):
         await self.cog.change_server(self.guild, self.admin, True)
         for n in range(1, 5):
             await self.cog.on_message(self.message(n, text=str(n)))
-        with patch.object(cb, "SERVER_LIMIT", 2):
+        with patch.object(chat_backup_store, "SERVER_LIMIT", 2):
             cb.expire(self.root, 1_000_000)
         self.assertEqual(self.texts(), ["3", "4"])
 

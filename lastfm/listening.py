@@ -373,6 +373,17 @@ class ListeningIndex:
                 "SELECT p.member, CASE WHEN v.member IS NULL THEN 1 ELSE p.partial END,p.refreshed,p.generation,p.username FROM fm_participants p LEFT JOIN fm_reconciled v ON v.member=p.member AND v.generation=p.generation"
             ).fetchall()
 
+    def recent_names(self, member, limit=1500):
+        """A member's own latest artists and (artist, album) pairs, newest first, to suggest as they type."""
+        with _connection(self.service.root) as db:
+            prepare(db)
+            rows = db.execute("SELECT artist,album FROM fm_listens WHERE member=? ORDER BY stamp DESC LIMIT ?",
+                              (str(member), limit)).fetchall()
+            artists = display_names(db, member, "artist", [artist for artist, _ in rows])
+            albums = display_names(db, member, "album", [album for _, album in rows if album])
+        return (list(artists.values()),
+                [(artists[artist], albums[album]) for artist, album in dict.fromkeys(rows) if album])
+
     def top_album(self, members, since):
         """(artist, album) most played by these members since a time, or None.
 

@@ -33,7 +33,7 @@ class EcosystemTests(unittest.TestCase):
         self.assertIn("database.storage", index["database.ops_store"]["imports"])
         self.assertIn("ops_records", index["database.ops_store"]["tables"])
         self.assertIn("tests.storage.test_ops_store", index["database.ops_store"]["tests"])
-        self.assertIn("fm", index["bot"]["commands"])
+        self.assertIn("fm", index["lastfm.now_playing"]["commands"])
         self.assertFalse(any("config." in key or "runtime." in key for key in index))
 
     def test_composer_runs_the_shared_matcher_and_preserves_snowflakes(self):

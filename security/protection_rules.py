@@ -7,7 +7,7 @@ from discord.ext import commands
 
 from core import theme
 from core.command_ui import card, field
-from security.security_tools import SENSITIVE
+from security.security_reports import SENSITIVE
 
 
 ACTIONS = {

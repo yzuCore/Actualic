@@ -8,6 +8,7 @@ import asyncio
 import tempfile
 from pathlib import Path
 from tests.test_artwork import png
+from lastfm import now_playing
 
 
 class UserInstallTests(unittest.IsolatedAsyncioTestCase):
@@ -22,7 +23,7 @@ class UserInstallTests(unittest.IsolatedAsyncioTestCase):
     async def test_slash_link_guidance_is_private(self):
         ctx = NS(author=NS(id=987), interaction=NS(), clean_prefix="?", send=AsyncMock())
         with patch.object(app, "user_data", {}):
-            await app.send_fm(ctx)
+            await app.bot.now_playing.send(ctx)
         ctx.send.assert_awaited_once_with("Use `/fmlogin` to link your Last.fm account.", ephemeral=True)
 
     async def test_fm_selects_visibility_in_the_real_discord_callback_payload(self):
@@ -49,9 +50,9 @@ class UserInstallTests(unittest.IsolatedAsyncioTestCase):
             token = async_context.set(adapter)
             try:
                 users = {"987": {"verified": True, "lastfm_username": "fixture"}} if linked else {}
-                with patch.object(app, "user_data", users), patch.object(app, "currentfm", AsyncMock(return_value=None)), \
+                with patch.object(app, "user_data", users), patch.object(app.bot.now_playing, "current", AsyncMock(return_value=None)), \
                      patch("discord.interactions.InteractionCallbackResponse"):
-                    await app.send_fm(ctx)
+                    await app.bot.now_playing.send(ctx)
             finally:
                 async_context.reset(token)
             payload = adapter.create_interaction_response.call_args.kwargs["params"].payload
@@ -64,9 +65,9 @@ class UserInstallTests(unittest.IsolatedAsyncioTestCase):
         ctx = NS(guild=NS(default_role=everyone))
         channel = NS(overwrites_for=lambda role: discord.PermissionOverwrite(use_external_apps=False))
         interaction = NS(guild_id=1, channel=channel, permissions=discord.Permissions(use_external_apps=True))
-        self.assertTrue(app.fm_reply_is_private(ctx, interaction))
+        self.assertTrue(now_playing.fm_reply_is_private(ctx, interaction))
         interaction.guild_id = None
-        self.assertFalse(app.fm_reply_is_private(ctx, interaction))
+        self.assertFalse(now_playing.fm_reply_is_private(ctx, interaction))
 
 
 class FmReplyTests(unittest.IsolatedAsyncioTestCase):
@@ -75,9 +76,9 @@ class FmReplyTests(unittest.IsolatedAsyncioTestCase):
         guild = NS(default_role=object())
         channel = NS(overwrites_for=lambda role: discord.PermissionOverwrite(use_external_apps=False))
         interaction = NS(guild_id=1, channel=channel, permissions=discord.Permissions(use_external_apps=True))
-        self.assertTrue(app.fm_reply_is_private(NS(guild=guild), interaction))
+        self.assertTrue(now_playing.fm_reply_is_private(NS(guild=guild), interaction))
         interaction.guild_id = None
-        self.assertFalse(app.fm_reply_is_private(NS(guild=guild), interaction))
+        self.assertFalse(now_playing.fm_reply_is_private(NS(guild=guild), interaction))
 
     async def test_four_concurrent_cold_fm_calls_keep_their_advertised_covers(self):
         from lastfm.lastfm_features import LastFmFeatures

@@ -117,7 +117,7 @@ class ProfileTests(unittest.IsolatedAsyncioTestCase):
             status="offline",
         )
         ctx.guild.default_role = object()
-        for command in (botmod.ui, botmod.userinfo):
+        for command in (botmod.bot.get_command("ui"), botmod.bot.get_command("userinfo")):
             await command.callback(ctx, member)
             embed = ctx.send.call_args.kwargs["embed"]
             fields = {f.name: f.value for f in embed.fields}

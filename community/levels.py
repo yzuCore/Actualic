@@ -37,6 +37,8 @@ class RewardAccessError(UsageError):
 
 def member_xp(root, guild, member):
     with _connection(root) as db:
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE name='activity'").fetchone():
+            return 0  # Levels have never been used here.
         row = db.execute("SELECT xp FROM activity WHERE guild=? AND member=?", (guild, member)).fetchone()
         return row[0] if row else 0
 

@@ -9,7 +9,7 @@ from core.command_ui import BriefUsageError, OwnedView, card
 from core.theme import SUCCESS, WARNING
 from database.data_manager import abandon_intent, confirm_intent, prepare_intent
 from moderation.authorization import check_protected_member, has_access, require_moderation_scope, staff_permissions
-from security.security_tools import SENSITIVE
+from security.security_reports import SENSITIVE
 
 
 def check_roles(guild, actor, target, bot_member, role, *, bot=None):

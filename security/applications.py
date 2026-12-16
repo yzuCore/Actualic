@@ -2,9 +2,11 @@ import json
 import time
 
 import discord
+from discord import app_commands
 from discord.ext import commands
 
 from core import application_emojis
+from core.command_input import matching_choices
 from core.command_ui import BriefUsageError, OwnedView, card, field, safe
 from core.permissions import confirm_permission, has_permission
 from database.ops_store import event
@@ -189,6 +191,7 @@ class Applications(commands.Cog):
     @applications.command()
     @commands.guild_only()
     @commands.has_guild_permissions(administrator=True)
+    @app_commands.describe(form="Up to five questions with | between them, or off to close applications")
     async def configure(self, ctx, *, form: str):
         """Enter up to five questions separated by |, or enter off."""
         service = self.service()
@@ -230,6 +233,7 @@ class Applications(commands.Cog):
     @commands.guild_only()
     @commands.has_guild_permissions(administrator=True)
     @commands.cooldown(2, 10, commands.BucketType.member)
+    @app_commands.describe(reference="The application's number")
     async def review(self, ctx, reference: int):
         """Open an application and its human review controls privately."""
         service = self.service()
@@ -249,3 +253,16 @@ class Applications(commands.Cog):
         message = await private_reply(ctx, embed=embed, view=view, allowed_mentions=discord.AllowedMentions.none())
         if view:
             view.message = message
+
+    @review.autocomplete("reference")
+    async def suggest_applications(self, interaction, current):
+        # Discord doesn't run the command's own checks for suggestions, and these name applicants.
+        if interaction.guild is None or not has_permission(interaction.user, "administrator"):
+            return []
+        rows = await self.service().store.records(interaction.guild.id, (PENDING, DECIDED), limit=100)
+        options = []
+        for row in rows:
+            member = interaction.guild.get_member(row["subject"])
+            options.append((f"#{row['id']} · {row['details'].get('decision', 'pending').title()} · "
+                            f"{member.display_name if member else 'left the server'}", row["id"]))
+        return matching_choices(options, str(current))

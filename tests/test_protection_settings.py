@@ -19,7 +19,7 @@ from tests.support import Guild
 
 class ProtectionSettingsTests(unittest.IsolatedAsyncioTestCase):
     async def test_whitelist_adds_current_exemption_without_legacy_config(self):
-        from bot import whitelist
+        from security.antinuke_shortcuts import whitelist
 
         guild = Guild()
         with tempfile.TemporaryDirectory() as directory:
@@ -127,8 +127,9 @@ class AlertDestinationTests(TempFolderCase):
     async def test_legacy_exemption_rejects_everyone(self):
         guild = Guild()
         guild.default_role.guild = guild
+        from security.antinuke_shortcuts import whitelist
         from security.security_features import Protection
         protection = Protection(NS(user=guild.me), self.root, lambda: {})
         ctx = NS(guild=guild, author=guild.members[guild.owner_id], bot=NS(protection=protection))
         with self.assertRaises(UsageError):
-            await bot.whitelist.callback(ctx, "add", guild.default_role)
+            await whitelist.callback(ctx, "add", guild.default_role)

@@ -21,13 +21,13 @@ class ManifestNameTests(unittest.TestCase):
         self.assertEqual(refused, [])
 
     def test_release_fits_the_vps_helpers_file_limit(self):
-        # The helper skips these before counting, then refuses the update past 300 files.
+        # The helper skips these before counting, then refuses the update past 400 files.
         manifest = Path(__file__).resolve().parents[2] / "management/source-manifest.txt"
         # The release always carries this list too, whether or not the list names itself.
         names = {*manifest.read_text(encoding="utf-8-sig").splitlines(), "management/source-manifest.txt"}
         counted = [name for name in names
                    if name and name != "audio/diagnostics.xml" and not name.startswith(("audio/src/", "config/requirements"))]
-        self.assertLessEqual(len(counted), 300)
+        self.assertLessEqual(len(counted), 400)
 
     def test_every_bot_module_is_released(self):
         # A module missing here is left out of the release, and the bot fails to import it on the VPS.

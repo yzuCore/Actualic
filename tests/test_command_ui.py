@@ -13,6 +13,7 @@ from core.help_catalogue import CATEGORIES
 from core.command_ui import ActualicContext, card, command_usage
 from tests.fixtures import TempFolderCase, context
 from tests.support import Guild
+from utilities import service_commands
 
 
 class CommandUITests(unittest.IsolatedAsyncioTestCase):
@@ -230,5 +231,5 @@ class EmbedFallbackTests(TempFolderCase):
         self.assertEqual(card("Status").colour.value, theme.PRIMARY)
         ctx = NS(command=bot.bot.get_command("ticketpanel"), clean_prefix=".")
         self.assertIn('.ticketpanel "Support Tickets"', command_usage(ctx))
-        self.assertEqual(bot.shazam.cooldown.rate, 2)
+        self.assertEqual(service_commands.shazam.cooldown.rate, 2)
         self.assertEqual(bot.bot.get_command("music").cooldown.rate, 12)

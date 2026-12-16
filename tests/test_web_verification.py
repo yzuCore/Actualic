@@ -477,7 +477,8 @@ class ExtraRoleAndLobbyTests(unittest.IsolatedAsyncioTestCase):
 
 class SourceRules(unittest.TestCase):
     def test_no_ip_handling_in_verification_code(self):
-        for path in ("security/web_verification.py", "dashboard/verify_web.py", "web/verify-worker/worker.mjs"):
+        for path in ("security/web_verification.py", "security/web_verification_store.py", "security/verification_access.py",
+                     "dashboard/verify_web.py", "web/verify-worker/worker.mjs"):
             text = Path(path).read_text(encoding="utf-8")
             for banned in ("dashboard_peer", "X-Actualic-Client-IP", "CF-Connecting-IP", "remoteip\"", "console.log"):
                 self.assertNotIn(banned, text, (path, banned))

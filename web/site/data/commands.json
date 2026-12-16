@@ -11,7 +11,7 @@
     "Fun",
     "Utilities"
   ],
-  "total": 436,
+  "total": 439,
   "commands": [
     {
       "name": "about",
@@ -26,7 +26,7 @@
       "permissions": [],
       "owner_only": false,
       "context": "any",
-      "slash": false,
+      "slash": true,
       "category": "Server tools"
     },
     {
@@ -449,7 +449,7 @@
     },
     {
       "name": "autosetup",
-      "description": "Server owner: preview and apply a safe starter setup. Existing settings are kept.",
+      "description": "Server owner: set up protection, music and community features in a few clicks. You see every change first, and existing settings are kept.",
       "usage": "?autosetup",
       "example": null,
       "aliases": [
@@ -458,7 +458,7 @@
       "permissions": [],
       "owner_only": true,
       "context": "server",
-      "slash": false,
+      "slash": true,
       "category": "Server tools"
     },
     {
@@ -1834,7 +1834,7 @@
       "permissions": [],
       "owner_only": false,
       "context": "any",
-      "slash": false,
+      "slash": true,
       "category": "Utilities"
     },
     {
@@ -2581,10 +2581,12 @@
     },
     {
       "name": "mydata",
-      "description": "Get a private summary of your Actualic profile data.",
+      "description": "See what Actualic stores about you, and change your privacy choices.",
       "usage": "?mydata",
       "example": null,
-      "aliases": [],
+      "aliases": [
+        "privacy"
+      ],
       "permissions": [],
       "owner_only": false,
       "context": "any",
@@ -5065,10 +5067,43 @@
           "slash": false
         },
         {
+          "name": "verification server",
+          "description": "Owner: hide every channel from new members until they verify. Shows what will change first.",
+          "usage": "?verification server",
+          "example": "?verification server",
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
           "name": "verification setup",
           "description": "Choose the minimum account age, the verified role and the channels it opens.",
           "usage": "?verification setup <days> <@role> <#gate> [#gate ...]",
           "example": "?verification setup 7 @Verified #members",
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "verification undo",
+          "description": "Owner: put back every channel permission the server setup changed, and turn verification off.",
+          "usage": "?verification undo",
+          "example": "?verification undo",
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "verification unverified",
+          "description": "Owner: give new members this role, and take it off when they verify. Use off to stop.",
+          "usage": "?verification unverified <role>",
+          "example": "?verification unverified @Unverified",
           "aliases": [],
           "permissions": [],
           "owner_only": false,
@@ -5087,7 +5122,7 @@
       "permissions": [],
       "owner_only": false,
       "context": "server",
-      "slash": false,
+      "slash": true,
       "category": "Staff & safety"
     },
     {
@@ -5482,6 +5517,11 @@
       "description": ""
     },
     {
+      "name": "about",
+      "type": "slash",
+      "description": "What Actualic does, its prefix here, and links to the website and support server."
+    },
+    {
       "name": "activityretention",
       "type": "slash",
       "description": "Set inactive XP retention in days. Zero keeps existing and future XP indefinitely."
@@ -5490,6 +5530,11 @@
       "name": "applications",
       "type": "slash",
       "description": "Open a private staff application."
+    },
+    {
+      "name": "autosetup",
+      "type": "slash",
+      "description": "Server owner: set up the whole server in a few clicks."
     },
     {
       "name": "disable_snipe",
@@ -5537,6 +5582,11 @@
       "description": "Delete your Actualic profile, including Last.fm, music library, recovery copies and XP."
     },
     {
+      "name": "help",
+      "type": "slash",
+      "description": "Find a command, or browse everything Actualic can do."
+    },
+    {
       "name": "inspirations",
       "type": "slash",
       "description": "See which bots inspired Actualic and what it's built with."
@@ -5544,7 +5594,7 @@
     {
       "name": "mydata",
       "type": "slash",
-      "description": "Get a private summary of your Actualic profile data."
+      "description": "See what Actualic stores about you, and change your privacy choices."
     },
     {
       "name": "snipeaccess",
@@ -5560,6 +5610,11 @@
       "name": "snipepolicy",
       "type": "slash",
       "description": "Set snipe retention and excluded channels. Enable capture separately with /enable_snipe."
+    },
+    {
+      "name": "verify",
+      "type": "slash",
+      "description": "Verify yourself to open the rest of the server."
     },
     {
       "name": "voice",

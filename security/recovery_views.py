@@ -1,4 +1,4 @@
-"""Message recovery's status and settings panels."""
+"""The status and settings panels for saved messages (?recovermessages)."""
 
 import asyncio
 import sqlite3
@@ -82,7 +82,7 @@ class RecoveryStatusView(OwnedView):
             return False
         return True
 
-    @discord.ui.button(label="My recovery", row=1, style=discord.ButtonStyle.primary)
+    @discord.ui.button(label="My saved messages", row=1, style=discord.ButtonStyle.primary)
     async def personal(self, interaction, button):
         await interaction.response.defer(ephemeral=True, thinking=True)
         if self.is_finished() or interaction.guild_id != self.ctx.guild.id:
@@ -113,7 +113,7 @@ class RecoveryStatusView(OwnedView):
         if mode == "auto":
             await self.service.show_status(self.ctx, personal=interaction)
         else:
-            await interaction.followup.send("Message recovery enabled." if mode == "enable" else "New captures are paused.", ephemeral=True)
+            await interaction.followup.send("Saved messages are on." if mode == "enable" else "New captures are paused.", ephemeral=True)
             if self.message:
                 await self.service.show_status(self.ctx, message=self.message)
 
@@ -149,7 +149,7 @@ class RecoveryStatusView(OwnedView):
             return
         channel = interaction.channel
         if not isinstance(channel, discord.TextChannel) or channel.is_nsfw():
-            await interaction.followup.send("Message recovery doesn't cover this channel. Try the test in one it does.", ephemeral=True)
+            await interaction.followup.send("Saved messages don't cover this channel. Try the test in one it does.", ephemeral=True)
             return
         guild = interaction.guild
         days, _, _ = await asyncio.to_thread(recording_details, self.service.root, guild.id,
@@ -198,7 +198,7 @@ class RecoveryStatusView(OwnedView):
             )
 
 
-class RecoverySettings(discord.ui.Modal, title="Message recovery settings"):
+class RecoverySettings(discord.ui.Modal, title="Saved message settings"):
     value = discord.ui.TextInput(label="Value", max_length=32)
 
     def __init__(self, view, scope, channel_type=None):
@@ -283,7 +283,7 @@ class RecoverySettings(discord.ui.Modal, title="Message recovery settings"):
                                     configure, service.root, guild.id, target.id, days
                                 )
                             else:
-                                raise UsageError("Message recovery can't cover that one. Choose another channel or category.")
+                                raise UsageError("Saved messages can't cover that one. Choose another channel or category.")
         except (UsageError, discord.HTTPException, sqlite3.Error, OSError) as error:
             await interaction.followup.send(
                 (

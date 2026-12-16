@@ -33,7 +33,10 @@
       </div>
     </header>
     <main id="main" tabindex="-1">
-      <p id="status" class="notice" role="status">Connecting…</p>
+      <div class="notice-bar">
+        <p id="status" class="notice" role="status">Connecting…</p>
+        <button id="status-close" class="icon-button" type="button" aria-label="Dismiss message"><svg class="ac-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </div>
       <section id="signin" class="signin" hidden aria-labelledby="signin-title">
         <div class="signin-copy">
           <span class="ac-logo ac-logo--once ac-logo--glow signin__logo" role="img" aria-label="Actualic"><span class="ac-logo__icon"></span><span class="ac-logo__clip ac-logo__clip--1"><span class="ac-logo__glyph ac-logo__glyph--1"></span></span><span class="ac-logo__clip ac-logo__clip--2"><span class="ac-logo__glyph ac-logo__glyph--2"></span></span><span class="ac-logo__clip ac-logo__clip--3"><span class="ac-logo__glyph ac-logo__glyph--3"></span></span><span class="ac-logo__clip ac-logo__clip--4"><span class="ac-logo__glyph ac-logo__glyph--4"></span></span><span class="ac-logo__clip ac-logo__clip--5"><span class="ac-logo__glyph ac-logo__glyph--5"></span></span><span class="ac-logo__clip ac-logo__clip--6"><span class="ac-logo__glyph ac-logo__glyph--6"></span></span><span class="ac-logo__clip ac-logo__clip--7"><span class="ac-logo__glyph ac-logo__glyph--7"></span></span></span>
@@ -59,16 +62,23 @@
           </div>
           <div class="guild-controls">
             <label>Server<select id="server"></select></label>
-            <button id="staff-open" type="button" class="quiet">Staff &amp; safety</button>
+            <button id="staff-open" type="button" class="quiet" aria-expanded="false" aria-controls="staff-panel">Staff &amp; safety</button>
           </div>
         </div>
-        <section id="staff-panel" class="panel" hidden></section>
+        <section id="staff-panel" class="panel" aria-label="Staff &amp; safety" tabindex="-1" hidden></section>
         <section id="usual">
           <aside class="sidebar">
-            <label class="search">Find a setting<input id="nav-search" type="search" placeholder="Search pages and commands" /></label>
-            <nav id="nav" aria-label="Dashboard pages"></nav>
+            <button id="nav-toggle" class="quiet" type="button" aria-expanded="false" aria-controls="nav-body"><svg class="ac-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span id="nav-current">Pages</span><svg class="ac-icon nav-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+            <div id="nav-body">
+              <label class="search">Find a setting<input id="nav-search" type="search" placeholder="Search pages and commands" /></label>
+              <nav id="nav" aria-label="Dashboard pages"></nav>
+            </div>
           </aside>
           <div class="pages">
+            <section id="glance" aria-labelledby="glance-title">
+              <h2 id="glance-title">At a glance</h2>
+              <div id="glance-cards" class="glance"></div>
+            </section>
             <section id="overview" class="panel" aria-labelledby="overview-title">
               <div class="section-heading">
                 <h2 id="overview-title">Server activity</h2>

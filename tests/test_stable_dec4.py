@@ -9,7 +9,7 @@ from community.events import moderation_source
 from core.badges import badge_labels, change_badges
 from database.data_manager import prepare_intent
 from database.configuration import Configuration
-from utilities.utility_features import PollView
+from utilities.polls import PollView
 
 
 class UpdateTests(unittest.IsolatedAsyncioTestCase):

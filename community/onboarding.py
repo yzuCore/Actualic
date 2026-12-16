@@ -6,38 +6,63 @@ that was already here is told first, and only settings its owner never chose are
 Automatic setup only fills gaps: anything a server already configured is left as it
 was. Everything it turns on reports to staff and doesn't punish anyone. Automatic quarantine
 stays a separate, explicit confirmation from the server owner.
+
+The owner can also pick a kind of server, which adds community features such as levels and voice
+rooms, along with any channels they need. The preview lists each one before anything is made.
 """
 
-import asyncio
 import logging
-import re
 from time import monotonic, time
 
 import discord
+from discord import app_commands
 from discord.ext import commands, tasks
 
 from core import theme
 from core.application_emojis import icon
 from core.command_input import is_server_owner
 from core.command_ui import OwnedView, UsageError, card, field
+from community.server_setup import (
+    apply_extras,
+    apply_plan,
+    extra_steps,
+    EXTRAS,
+    glyph,
+    GUIDE,
+    guide_embed,
+    owner_check,
+    plan,
+    private_alert_channel,
+    start_protection,
+    unchosen,
+    welcome_channel,
+)
 
 log = logging.getLogger(__name__)
 
 WEBSITE = "https://actualic.net"
 DASHBOARD = "https://dashboard.actualic.net"
 SUPPORT = "https://discord.gg/MzY8UuR2RN"
-ALERT_CHANNEL = "actualic-alerts"
-# Channels a welcome message must never land in.
-AVOID = re.compile(r"rule|announce|news|update|changelog|info|verify|verification|welcome-?gate", re.I)
 MENTION_COOLDOWN = 30
-# None of these punish anyone: alerts, removing spam messages, and staff-approved channel restores.
-STARTER = {"antinuke": "alerts", "automod": "delete", "recovery": "approval"}
 STARTER_TEXT = {
     "antinuke": "**Anti-nuke** · alerts staff when someone deletes channels or bans people quickly",
     "automod": "**Spam filter** · deletes mention spam and repeated messages, and alerts staff",
     "recovery": "**Channel recovery** · lets staff restore a deleted channel or role",
 }
 STARTER_NOTICE = 7 * 86400
+
+PRESETS = {
+    "everything": ("Everything", "Protection, music and every community feature", tuple(EXTRAS)),
+    "community": ("Community", "Welcomes, levels, starboard, suggestions and a server log",
+                  ("welcome", "levels", "starboard", "suggestions", "logging")),
+    "gaming": ("Gaming", "Welcomes, levels, starboard and voice rooms",
+               ("welcome", "levels", "starboard", "voicerooms")),
+    "music": ("Music and hangouts", "Levels and voice rooms, with music and Last.fm",
+              ("levels", "voicerooms")),
+    "support": ("Support", "Tickets, suggestions, welcomes and a server log",
+                ("welcome", "suggestions", "tickets", "logging")),
+    "protection": ("Protection only", "Alerts and filters, without community features", ()),
+}
 
 FEATURES = (
     ("mod_ban", "Moderation", "warnings, timeouts, bans, cases and appeals"),
@@ -47,11 +72,6 @@ FEATURES = (
     ("starboard_star", "Community", "levels, greetings, starboard and voice rooms"),
     ("diag_server", "Server tools", "tickets, logging, personas and the dashboard"),
 )
-
-
-def glyph(name):
-    emoji = icon(name)
-    return f"{emoji} " if emoji else ""
 
 
 def guild_prefix(bot, guild):
@@ -75,7 +95,8 @@ def info_embed(bot, guild, *, joined=False):
         f"{glyph(name)}**{label}** · {text}" for name, label, text in FEATURES), inline=False)
     field(embed, "Get set up",
           f"Server owners can press **Set up Actualic** or run `{prefix}autosetup`. "
-          "It only fills in what's missing, and never punishes anyone automatically.", inline=False)
+          "Pick a kind of server and it sets up the rest. Your own settings are kept, and nobody gets punished automatically.",
+          inline=False)
     field(embed, "Links", f"[Website]({WEBSITE}) · [Dashboard]({DASHBOARD}) · [Support server]({SUPPORT})",
           inline=False)
     me = getattr(guild, "me", None) or getattr(bot, "user", None)
@@ -112,134 +133,7 @@ def info_view(bot):
     return view
 
 
-def welcome_channel(guild):
-    """A public text channel Actualic can post in, avoiding rules and announcement channels."""
-    me = guild.me
-    excluded = {getattr(guild, "rules_channel", None), getattr(guild, "public_updates_channel", None)}
-    excluded.discard(None)
-
-    def usable(channel):
-        if not isinstance(channel, discord.TextChannel) or channel in excluded:
-            return False
-        if channel.is_news() or AVOID.search(channel.name):
-            return False
-        perms = channel.permissions_for(me)
-        return perms.view_channel and perms.send_messages and perms.embed_links
-
-    system = guild.system_channel
-    if system is not None and usable(system):
-        return system
-    candidates = sorted(guild.text_channels, key=lambda c: (c.category.position if c.category else -1, c.position))
-    return next((c for c in candidates if usable(c)), None)
-
-
 # --- Automatic setup -------------------------------------------------------------------
-
-
-class Step:
-    def __init__(self, key, label, status, change=None, note=None):
-        self.key, self.label, self.status, self.change, self.note = key, label, status, change, note
-
-
-def private_alert_channel(guild, protection):
-    channel = guild.get_channel(protection.config(guild.id).get("alert_channel") or 0)
-    if isinstance(channel, discord.TextChannel):
-        try:
-            protection.check_alert_permissions(guild, channel)
-            return channel
-        except UsageError:
-            return None
-    return None
-
-
-def word_filter_outcome(words):
-    """What turning the word filter on would do with its saved rules, or None if it would punish members."""
-    from security.badwords import TIERS, rules
-
-    actions = {rules(words, tier)["action"] for tier in TIERS}
-    if actions & {"warn", "timeout"}:
-        return None
-    return "On, deleting matches and alerting staff" if "delete" in actions else "On, alerting staff"
-
-
-def scam_outcome(scam):
-    """What turning scam links on would do with its saved settings, or None if it would punish members."""
-    if scam.get("punish", "alert") != "alert":
-        return None
-    return ("On, deleting scam links and alerting staff" if scam.get("mode") == "delete"
-            else "On, alerting staff (no automatic punishment)")
-
-
-def plan(bot, guild):
-    """What automatic setup would change. Pure: reads settings, writes nothing."""
-    protection = bot.protection
-    cfg = protection.config(guild.id)
-    perms = guild.me.guild_permissions
-    steps = []
-    channel = private_alert_channel(guild, protection)
-    if channel is not None:
-        steps.append(Step("alerts", "Staff alerts", f"Already set to {channel.mention}"))
-    elif perms.manage_channels:
-        steps.append(Step("alerts", "Staff alerts", "Not set", f"Create a private #{ALERT_CHANNEL} channel"))
-    else:
-        steps.append(Step("alerts", "Staff alerts", "Not set",
-                          note="Actualic needs Manage Channels to create a private alerts channel"))
-    alerts_ready = channel is not None or perms.manage_channels
-
-    if cfg["antinuke"] != "off":
-        steps.append(Step("antinuke", "Anti-nuke", f"Already {cfg['antinuke']}"))
-    elif not perms.view_audit_log:
-        steps.append(Step("antinuke", "Anti-nuke", "Off", note="Actualic needs View Audit Log"))
-    elif alerts_ready:
-        steps.append(Step("antinuke", "Anti-nuke", "Off", "Alerts only"))
-    if cfg["raid_mode"] != "off":
-        steps.append(Step("raid", "Raid alerts", f"Already {cfg['raid_mode']}"))
-    elif alerts_ready:
-        steps.append(Step("raid", "Raid alerts", "Off", "Alerts only"))
-
-    if cfg["automod"] != "off":
-        steps.append(Step("automod", "Spam filter", f"Already {cfg['automod']}"))
-    elif alerts_ready:
-        steps.append(Step("automod", "Spam filter", "Off",
-                          "Delete spam and alert staff" if perms.manage_messages else "Alerts only"))
-    if cfg["recovery"] != "off":
-        steps.append(Step("recovery", "Channel recovery", f"Already {cfg['recovery']}"))
-    elif alerts_ready:
-        steps.append(Step("recovery", "Channel recovery", "Off", "Staff approve each restore"))
-
-    words = cfg.get("badwords", {})
-    if words.get("enabled"):
-        steps.append(Step("badwords", "Word filter", "Already on"))
-    elif alerts_ready:
-        outcome = word_filter_outcome(words)
-        steps.append(Step("badwords", "Word filter", "Off", outcome,
-                          note="Add phrases later with ?badwords" if outcome else
-                          "Your saved rules warn or time members out, so setup leaves it off. "
-                          "Turn it on yourself with ?badwords"))
-
-    staff = getattr(bot, "staff_ops", None)
-    if staff is not None:
-        scam = staff.config(guild).get("scam", {})
-        if scam.get("enabled"):
-            steps.append(Step("scam", "Scam links", "Already on"))
-        elif alerts_ready:
-            outcome = scam_outcome(scam)
-            steps.append(Step("scam", "Scam links", "Off", outcome,
-                              note=None if outcome else "Your saved settings punish members, so setup leaves it off. "
-                                                        "Turn it on yourself in the dashboard"))
-
-    community = getattr(bot, "community", None)
-    if community is not None:
-        if community.enabled(guild.id, "music"):
-            steps.append(Step("music", "Music", "Already on"))
-        else:
-            steps.append(Step("music", "Music", "Off", "On",
-                              note=None if perms.connect and perms.speak else "Actualic needs Connect and Speak"))
-
-    quarantine = "On" if cfg["antinuke"] == "quarantine" else "Off"
-    steps.append(Step("quarantine", "Automatic quarantine", quarantine,
-                      note=None if quarantine == "On" else "Optional. Confirm it separately after setup"))
-    return steps
 
 
 def setup_embed(guild, steps, *, prefix, done=None):
@@ -257,8 +151,8 @@ def setup_embed(guild, steps, *, prefix, done=None):
         changed = step.key in done if done is not None else bool(step.change)
         (changes if changed else kept).append(mark + text)
     intro = ("Your starter settings are ready." if done is not None else
-             "Review the proposed changes before applying them." if changes else
-             "Your existing settings cover every step.")
+             "Choose what kind of server this is, check the changes, then press **Apply setup**." if changes else
+             "Protection is already set up. Choose what kind of server this is to add more.")
     embed = card(glyph("reply_success" if done is not None else "reply_info") + title, intro,
                  colour=theme.SUCCESS if done is not None else theme.PRIMARY)
     for label, rows in (("Applied" if done is not None else "Proposed changes", changes),
@@ -278,109 +172,10 @@ def setup_embed(guild, steps, *, prefix, done=None):
     return embed
 
 
-async def create_alert_channel(guild, owner):
-    overwrites = {
-        guild.default_role: discord.PermissionOverwrite(view_channel=False),
-        guild.me: discord.PermissionOverwrite(view_channel=True, send_messages=True, embed_links=True,
-                                              read_message_history=True),
-        owner: discord.PermissionOverwrite(view_channel=True),
-    }
-    return await guild.create_text_channel(
-        ALERT_CHANNEL, overwrites=overwrites, topic="Private Actualic staff alerts.",
-        reason="Actualic automatic setup")
-
-
-async def apply_plan(bot, guild, actor, steps):
-    """Apply the reviewed plan. Each step rechecks the live setting first."""
-    protection = bot.protection
-    done = {}
-    keys = {step.key for step in steps if step.change}
-    if "alerts" in keys:
-        if private_alert_channel(guild, protection) is None:
-            channel = await create_alert_channel(guild, actor)
-            # Creating the channel waited on Discord: recheck ownership before writing settings.
-            owner_check(guild, await guild.fetch_member(actor.id))
-            await asyncio.to_thread(protection.update, guild.id, alert_channel=channel.id)
-            done["alerts"] = f"Created {channel.mention}"
-    channel = private_alert_channel(guild, protection)
-    if channel is None:
-        keys &= {"music"}
-    reviewed = dict(protection.config(guild.id))
-    changes = {}
-    if "antinuke" in keys and reviewed["antinuke"] == "off":
-        changes["antinuke"] = "alerts"
-    if "raid" in keys and reviewed["raid_mode"] == "off":
-        changes["raid_mode"] = "alerts"
-    if "automod" in keys and reviewed["automod"] == "off":
-        changes["automod"] = "delete" if guild.me.guild_permissions.manage_messages else "alerts"
-    if "recovery" in keys and reviewed["recovery"] == "off":
-        changes["recovery"] = "approval"
-    if changes:
-        await protection.apply_setup(guild.id, reviewed, changes)
-        if "antinuke" in changes:
-            done["antinuke"] = "Alerts only"
-        if "raid_mode" in changes:
-            done["raid"] = "Alerts only"
-        if "automod" in changes:
-            done["automod"] = "Deleting spam and alerting staff" if changes["automod"] == "delete" else "Alerts only"
-        if "recovery" in changes:
-            done["recovery"] = "Staff approve each restore"
-    words = bot.get_cog("BadWords")
-    # Rechecked here: rules saved after the preview may punish, and setup never turns punishment on.
-    outcome = words and word_filter_outcome(words.config(guild.id))
-    if "badwords" in keys and outcome and not words.config(guild.id).get("enabled"):
-        await words.change(guild.id, None, lambda cfg: cfg.update(enabled=True))
-        done["badwords"] = outcome
-    staff = getattr(bot, "staff_ops", None)
-    scam = staff.config(guild).get("scam", {}) if staff is not None else {}
-    outcome = scam_outcome(scam)
-    if "scam" in keys and staff is not None and outcome and not scam.get("enabled"):
-        await staff.configure(guild, actor, "scam", {"enabled": True, "channel": str(channel.id)})
-        done["scam"] = outcome
-    community = getattr(bot, "community", None)
-    if "music" in keys and community is not None and not community.enabled(guild.id, "music"):
-        await asyncio.to_thread(community.set_module, guild.id, "music", True)
-        done["music"] = "On"
-    return done
+# --- Community features ----------------------------------------------------------------
 
 
 # --- Starter protections ---------------------------------------------------------------
-
-
-def unchosen(protection, guild):
-    """Starter settings this server's owner has never set either way."""
-    saved = protection.state.data.get(str(guild.id), {})
-    return [key for key in STARTER if key not in saved]
-
-
-async def start_protection(bot, guild):
-    """Fill in the starter settings nobody chose. Returns (keys turned on, alert channel)."""
-    protection = bot.protection
-    perms = guild.me.guild_permissions
-    channel = private_alert_channel(guild, protection)
-    wanted = unchosen(protection, guild)
-    if not perms.view_audit_log:
-        wanted = [key for key in wanted if key != "antinuke"]
-    if not wanted or (channel is None and not perms.manage_channels):
-        return [], channel
-    if channel is None:
-        owner = guild.owner or await guild.fetch_member(guild.owner_id)
-        channel = await create_alert_channel(guild, owner)
-        await protection.change(guild.id, {"alert_channel": channel.id})
-
-    applied = []
-
-    def fill(_):
-        # Checked again here: the owner may have chosen something while the channel was being made.
-        still = set(unchosen(protection, guild))
-        changes = {key: STARTER[key] for key in wanted if key in still}
-        if changes.get("automod") == "delete" and not perms.manage_messages:
-            changes["automod"] = "alerts"
-        applied[:] = changes
-        return changes
-
-    await protection.change(guild.id, fill)
-    return applied, channel
 
 
 def starter_embed(guild, keys, *, prefix, due=None):
@@ -437,27 +232,84 @@ class StarterButton(discord.ui.DynamicItem[discord.ui.Button],
             embed=card("Starter protection", text, colour=theme.SUCCESS), view=None)
 
 
+APPLYING = set()  # Servers being set up right now, so two open panels can't both create channels.
+
+
 class AutoSetupView(OwnedView):
     def __init__(self, ctx, steps):
         super().__init__(ctx)
         self.steps = steps
         self.busy = False
-        self.apply.disabled = not any(step.change for step in steps)
+        self.extras, self.staff = (), None
         self.quarantine.disabled = True
+        self.arrange()
 
-    @discord.ui.button(label="Apply setup", style=discord.ButtonStyle.success)
+    def arrange(self):
+        """Match the menus and buttons to what's chosen."""
+        self.apply.disabled = not any(step.change for step in self.steps)
+        for option in self.kind.options:
+            option.default = bool(self.extras) and set(PRESETS[option.value][2]) == set(self.extras)
+        for option in self.features.options:
+            option.default = option.value in self.extras
+        self.remove_item(self.staff_role)
+        ticket = next((step for step in self.steps if step.key == "tickets"), None)
+        if ticket and ticket.status == "Off" and (self.staff or ticket.note):
+            if self.staff:
+                self.staff_role.default_values = [discord.SelectDefaultValue(
+                    id=self.staff.id, type=discord.SelectDefaultValueType.role)]
+            self.add_item(self.staff_role)
+
+    async def choose(self, interaction, extras, staff):
+        if self.busy:
+            await interaction.response.send_message("Setup is already being saved.", ephemeral=True)
+            return
+        await interaction.response.defer()
+        self.extras, self.staff = tuple(key for key in EXTRAS if key in extras), staff
+        bot, guild = self.ctx.bot, interaction.guild
+        steps = plan(bot, guild) + await extra_steps(bot, guild, self.extras, staff)
+        if self.busy:
+            return  # Apply was pressed meanwhile, with the preview that was showing.
+        self.steps = steps
+        self.arrange()
+        await interaction.edit_original_response(
+            embed=setup_embed(guild, steps, prefix=self.ctx.clean_prefix), view=self)
+
+    @discord.ui.select(placeholder="What kind of server is this?", row=0, options=[
+        discord.SelectOption(label=label, description=about, value=key) for key, (label, about, _) in PRESETS.items()])
+    async def kind(self, interaction, menu):
+        await self.choose(interaction, PRESETS[menu.values[0]][2], self.staff)
+
+    @discord.ui.select(placeholder="Or pick features yourself", row=1, min_values=0, max_values=len(EXTRAS), options=[
+        discord.SelectOption(label=label, description=about, value=key) for key, (label, about, _) in EXTRAS.items()])
+    async def features(self, interaction, menu):
+        await self.choose(interaction, menu.values, self.staff)
+
+    @discord.ui.select(cls=discord.ui.RoleSelect, placeholder="Which role answers tickets?", row=2)
+    async def staff_role(self, interaction, menu):
+        await self.choose(interaction, self.extras, menu.values[0])
+
+    @discord.ui.button(label="Apply setup", style=discord.ButtonStyle.success, row=3)
     async def apply(self, interaction, button):
         if self.busy:
             await interaction.response.send_message("Setup is already being saved.", ephemeral=True)
             return
+        guild, bot = interaction.guild, self.ctx.bot
+        if guild.id in APPLYING:
+            await interaction.response.send_message("Setup is already running in this server.", ephemeral=True)
+            return
         self.busy = True
-        await interaction.response.defer()
-        guild = interaction.guild
+        APPLYING.add(guild.id)
+        # Kept as they were shown: these are the changes the owner agreed to.
+        steps, staff = self.steps, self.staff
         try:
+            await interaction.response.defer()
             actor = await guild.fetch_member(interaction.user.id)
             if not is_server_owner(guild, actor):
                 raise UsageError("Only the server owner can run automatic setup.")
-            done = await apply_plan(self.ctx.bot, guild, actor, self.steps)
+            done = await apply_plan(bot, guild, actor, steps)
+            agreed = [step.key for step in steps if step.key in EXTRAS and step.change]
+            added, failed = await apply_extras(bot, guild, actor, agreed, staff)
+            done.update(added)
         except (UsageError, commands.CommandError) as error:
             await interaction.followup.send(str(error), ephemeral=True)
             self.busy = False
@@ -468,12 +320,40 @@ class AutoSetupView(OwnedView):
                 ephemeral=True)
             self.busy = False
             return
-        button.disabled = True
-        self.quarantine.disabled = self.ctx.bot.protection.config(guild.id)["antinuke"] == "quarantine"
-        await interaction.edit_original_response(embed=setup_embed(guild, plan(self.ctx.bot, guild), prefix=self.ctx.clean_prefix, done=done),
-                                                 view=self)
+        finally:
+            APPLYING.discard(guild.id)
+        for item in (self.kind, self.features, self.staff_role, self.apply, self.cancel):
+            self.remove_item(item)
+        self.quarantine.disabled = bot.protection.config(guild.id)["antinuke"] == "quarantine"
+        after = plan(bot, guild) + await extra_steps(bot, guild, self.extras, staff)
+        for step in after:
+            step.note = failed.get(step.key, step.note)
+        embed = setup_embed(guild, after, prefix=self.ctx.clean_prefix, done=done)
+        p = self.ctx.clean_prefix
+        field(embed, "Worth doing next", f"Press **Post a guide for members** so people know what's here.\n"
+              f"`{p}levelreward 5 @Role` · roles for levels\n`{p}rolepanel button @Role` · let members pick roles\n"
+              f"`{p}autorole` · a role for everyone who joins", inline=False)
+        await interaction.edit_original_response(embed=embed, view=self)
 
-    @discord.ui.button(label="Review automatic quarantine", style=discord.ButtonStyle.secondary)
+    @discord.ui.button(label="Post a guide for members", style=discord.ButtonStyle.primary, row=3)
+    async def guide(self, interaction, button):
+        guild, channel = interaction.guild, interaction.channel
+        allowed = channel.permissions_for(guild.me)
+        if not (allowed.send_messages and allowed.embed_links):
+            await interaction.response.send_message(
+                "Actualic needs Send Messages and Embed Links in this channel.", ephemeral=True)
+            return
+        button.disabled = True
+        await interaction.response.edit_message(view=self)
+        try:
+            await channel.send(embed=await guide_embed(self.ctx.bot, guild, self.ctx.clean_prefix),
+                               allowed_mentions=discord.AllowedMentions.none())
+        except discord.HTTPException:
+            button.disabled = False
+            await interaction.edit_original_response(view=self)
+            await interaction.followup.send("Discord wouldn't let Actualic post here. Try another channel.", ephemeral=True)
+
+    @discord.ui.button(label="Review automatic quarantine", style=discord.ButtonStyle.secondary, row=3)
     async def quarantine(self, interaction, button):
         try:
             embed, view = self.ctx.bot.protection.quarantine_prompt(self.ctx)
@@ -482,7 +362,7 @@ class AutoSetupView(OwnedView):
             return
         await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
 
-    @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary)
+    @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary, row=3)
     async def cancel(self, interaction, button):
         self.stop()
         await interaction.response.edit_message(content="Automatic setup cancelled. Nothing changed.",
@@ -499,13 +379,6 @@ class InteractionContext:
         self.channel = interaction.channel
         self.clean_prefix = guild_prefix(interaction.client, interaction.guild)
         self.command = None
-
-
-def owner_check(guild, member):
-    if guild is None:
-        raise UsageError("Run automatic setup in a server.")
-    if not is_server_owner(guild, member):
-        raise UsageError("Only the server owner can run automatic setup.")
 
 
 async def open_autosetup(interaction):
@@ -629,14 +502,17 @@ class Onboarding(commands.Cog):
         except discord.HTTPException:
             pass
 
-    @commands.command(name="about", aliases=["botinfo", "invite", "support"],
-                      help="What Actualic does, its prefix here, and links to the website and support server.")
+    @commands.hybrid_command(name="about", aliases=["botinfo", "invite", "support"],
+                             help="What Actualic does, its prefix here, and links to the website and support server.")
     async def about(self, ctx):
         await send_info(ctx.send, self.bot, ctx.guild)
 
-    @commands.command(name="autosetup", aliases=["quicksetup"],
-                      help="Server owner: preview and apply a safe starter setup. Existing settings are kept.")
+    @commands.hybrid_command(name="autosetup", aliases=["quicksetup"],
+                             description="Server owner: set up the whole server in a few clicks.",
+                             help="Server owner: set up protection, music and community features in a few clicks. "
+                                  "You see every change first, and existing settings are kept.")
     @commands.guild_only()
+    @app_commands.default_permissions(administrator=True)
     async def autosetup(self, ctx):
         owner_check(ctx.guild, ctx.author)
         steps = plan(self.bot, ctx.guild)

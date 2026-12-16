@@ -334,6 +334,9 @@ const showStats = () => {};
 const renderNavigation = () => {};
 const renderCases = () => {};
 const renderActivity = () => {};
+const renderGlance = () => {};
+const remember = () => null;
+const pageInAddress = () => undefined;
 const selectPage = () => {};
 const document = {dispatchEvent() {}};
 let rejectOld;
@@ -520,24 +523,24 @@ class SnipePolicyTests(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory(
             dir=Path(__file__).resolve().parents[2]
         ) as tmp, patch.object(
-            actualic, "SNIPE_FILE", Path(tmp) / "snipe_settings.json"
+            actualic.bot.snipes, "file", Path(tmp) / "snipe_settings.json"
         ), patch.dict(
-            actualic.snipe_disabled, {}, clear=True
+            actualic.bot.snipes.disabled, {}, clear=True
         ), patch.dict(
-            actualic.sniped_messages, {}, clear=True
+            actualic.bot.snipes.messages, {}, clear=True
         ), patch.object(
             actualic.bot.community, "config", return_value={"snipe_exclusions": [12]}
         ):
-            self.assertTrue(actualic.snipe_blocked(1, 11))
-            await actualic.write_snipe_policy(1, False)
-            self.assertFalse(actualic.snipe_blocked(1, 11))
-            self.assertTrue(actualic.snipe_blocked(1, 12))
-            self.assertTrue(actualic.snipe_blocked(2, 11))
-            actualic.sniped_messages.update({11: {"guild_id": 1}, 21: {"guild_id": 2}})
-            await actualic.write_snipe_policy(1, True)
-            self.assertEqual(set(actualic.sniped_messages), {21})
-            await actualic.forget_snipe_policy(1)
-            self.assertNotIn("1", load_json(actualic.SNIPE_FILE))
+            self.assertTrue(actualic.bot.snipes.blocked(1, 11))
+            await actualic.bot.write_snipe_policy(1, False)
+            self.assertFalse(actualic.bot.snipes.blocked(1, 11))
+            self.assertTrue(actualic.bot.snipes.blocked(1, 12))
+            self.assertTrue(actualic.bot.snipes.blocked(2, 11))
+            actualic.bot.snipes.messages.update({11: {"guild_id": 1}, 21: {"guild_id": 2}})
+            await actualic.bot.write_snipe_policy(1, True)
+            self.assertEqual(set(actualic.bot.snipes.messages), {21})
+            await actualic.bot.forget_snipe_policy(1)
+            self.assertNotIn("1", load_json(actualic.bot.snipes.file))
 
 
 class StickyPersistenceTests(unittest.IsolatedAsyncioTestCase):
@@ -666,3 +669,40 @@ class FrontEndRulesTests(unittest.TestCase):
         tools = re.search(r"^const tools = (\[[^\]]*\]);", script, re.M).group(1)
         pages = {"Overview", *json.loads(tools), *ACTIONS}
         self.assertEqual(pages - icons, set())
+
+    def test_every_page_sits_in_one_menu_group(self):
+        import re
+        from dashboard.server import ACTIONS
+
+        script = (self.ROOT / "app.js").read_text(encoding="utf-8")
+        tools = json.loads(re.search(r"^const tools = (\[[^\]]*\]);", script, re.M).group(1))
+        menu = re.search(r"^const navigation = \[(.*?)^\];", script, re.M | re.S).group(1)
+        placed = [name for names in re.findall(r', (\[[^\]]*\])\]', menu) for name in json.loads(names)]
+        self.assertEqual(sorted(placed), sorted({"Overview", *tools, *ACTIONS}))
+
+    def test_the_logo_is_sized_without_stretching_its_artwork(self):
+        # The brand kit sets the logo's width, so a height as well squashes the picture.
+        import re
+
+        style = (self.ROOT / "style.css").read_text(encoding="utf-8")
+        rules = re.findall(r"\.(?:topbar|signin)__logo \{([^}]*)\}", style)
+        self.assertEqual(len(rules), 4)
+        for rule in rules:
+            self.assertIn("--ac-logo-width", rule)
+            self.assertNotRegex(rule, r"(?<![\w-])(?:height|width):")
+
+
+class ReadableSettingsTests(unittest.TestCase):
+    def test_settings_name_channels_and_roles_instead_of_rounded_numbers(self):
+        from dashboard.server import readable
+
+        channel, role, member, gone = (700000000000000001, 700000000000000002, 700000000000000003, 700000000000000005)
+        guild = NS(
+            get_channel=lambda number: NS(name="mod-log") if number == channel else None,
+            get_role=lambda number: NS(name="DJ") if number == role else None,
+            get_member=lambda number: NS(display_name="Robin") if number == member else None,
+        )
+        shown = readable(guild, {"alerts": channel, "rewards": {"10": str(role)}, "who": [member, gone],
+                                 "count": 8, "on": True, "text": "hi", "none": None})
+        self.assertEqual(shown, {"alerts": "#mod-log", "rewards": {"10": "@DJ"}, "who": ["Robin", str(gone)],
+                                 "count": 8, "on": True, "text": "hi", "none": None})

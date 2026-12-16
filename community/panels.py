@@ -360,6 +360,17 @@ def add_restoring(bot, svc):
     bot.add_listener(restore_guild, "on_guild_available")
 
 
+async def publish_ticket_panel(svc, guild_id, send, category, staff, text):
+    """Post a ticket panel with `send` and save it, so its button works."""
+    embed = card(icons.prefix("ticket_open", "Open a support ticket"), text, colour=theme.COMMUNITY)
+    embed.add_field(name="What happens next", value="**Open ticket** creates a private channel for you and the support team.", inline=False)
+    embed.remove_footer()
+    embed.timestamp = None
+    msg = await send(embed=embed, view=Panel(svc, "ticket"))
+    await svc.change_entries(guild_id, "panels", set_values={
+        str(msg.id): dict(kind="ticket", category=category.id, staff=staff.id)})
+
+
 def add_tickets(bot, svc, persist):
     """Ticket panels, ticket types and the commands used inside a ticket."""
     @bot.command(
@@ -375,16 +386,7 @@ def add_tickets(bot, svc, persist):
             or staff == ctx.guild.default_role
         ):
             raise UsageError("Choose a category in this server, and a role that only your staff have.")
-        embed = card(icons.prefix("ticket_open", "Open a support ticket"), text, colour=theme.COMMUNITY)
-        embed.add_field(name="What happens next", value="**Open ticket** creates a private channel for you and the support team.", inline=False)
-        embed.remove_footer()
-        embed.timestamp = None
-        msg = await ctx.send(embed=embed, view=Panel(svc, "ticket"))
-        await persist(
-            ctx.guild.id,
-            msg.id,
-            dict(kind="ticket", category=category.id, staff=staff.id),
-        )
+        await publish_ticket_panel(svc, ctx.guild.id, ctx.send, category, staff, text)
 
     @bot.command(
         help="Offer ticket types on a panel in this channel: ?tickettypes PANEL_MESSAGE_ID Support, Bug report, Partnership. Use off for one button again."

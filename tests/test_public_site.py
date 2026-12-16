@@ -414,7 +414,7 @@ class LegalPagesTests(unittest.TestCase):
 
     def test_off_by_default_claims_match_the_code(self):
         # Snipe: a server with no saved choice counts as disabled.
-        self.assertIn("snipe_disabled.get(\n        str(guild_id), True\n    )", source("bot.py"))
+        self.assertIn("self.disabled.get(str(guild_id), True)", source("community/snipe.py"))
         # Insights only count when the owner has set them to exactly True.
         self.assertIn('.get("insights") is True', source("community/activity_insights.py"))
         # Automatic message copies need the member's own consent record.
@@ -424,7 +424,7 @@ class LegalPagesTests(unittest.TestCase):
         self.assertNotRegex(auth, r"sessions\[sid\] = \([^)]*access")
 
     def test_chat_backup_default_matches_the_approved_wording(self):
-        code = source("security/chat_backup.py")
+        code = source("security/chat_backup_store.py")
         for claim, proof in {
             "This is on unless the server owner turns it off.": "DEFAULT_ON = True",
             "Actualic posts a notice 7 days before it starts, and nothing sent before it starts is saved.": "NOTICE_DAYS = 7",
@@ -455,7 +455,7 @@ class LegalPagesTests(unittest.TestCase):
             self.assertIn(stored, erase)
         self.assertIn(
             "erases your Last.fm link and preferences, listening history, music library, passport, birthday, "
-            "message recovery copies, chat backup copies, XP, application answers, scam link reports and the link between you and any confessions",
+            "saved messages, chat backup copies, XP, application answers, scam link reports and the link between you and any confessions",
             self.privacy,
         )
 

@@ -1,6 +1,7 @@
 """Laboratory: rehearse outages, interrupted writes and role checks against synthetic data."""
 
 import asyncio
+from functools import partial
 import time
 
 from rich.text import Text
@@ -15,7 +16,7 @@ from management.control_centre.animator import AMBER, Animator
 from management.control_centre.status import Mood
 
 from ..parts import Box, Eye, Panel
-from ..style import AMBER_HEX, DIM, FAINT, GREEN, RED, TEXT, bar, chip
+from ..style import AMBER_HEX, DIM, FAINT, GREEN, RED, RULE, TEXT, bar, chip
 from .base import Room
 
 # Each rehearsal, what it checks and the outcome Actualic should reach.
@@ -87,6 +88,8 @@ class Laboratory(Room):
         self.motion.reduced_motion = reduced_motion
         self.motion.set_mood(Mood.ONLINE, accent=AMBER)
         self.motion.set_theme("mechanical", immediately=True)
+        self.motion.set_form("lens", immediately=True)
+        self.motion.set_background("auto", immediately=True)
         self.results = {}
         self.running = False
         self.runs = 0  # completed runs, so a rerun can be told apart from the first
@@ -223,7 +226,7 @@ class Laboratory(Room):
             width = max(len(name) for name, _ in rows) + 2
             for i, (name, result) in enumerate(rows):
                 last = i == len(rows) - 1
-                text.append("├─ " if not last else "└─ ", style=FAINT)
+                text.append("├─ " if not last else "└─ ", style=RULE)
                 text.append(f"{name:<{width}}", style=f"bold {self.accent}" if name == label else DIM)
                 text.append(f"{result}\n", style=f"bold {TEXT}" if name == label else TEXT)
             text.append("\n")
@@ -242,6 +245,22 @@ class Laboratory(Room):
 
         self.motion.set_theme(next_theme(self.motion.theme))
         self.notify(f"Eye theme: {self.motion.theme.title()}", timeout=2)
+
+    def glance(self):
+        if self.running:
+            return Text("Rehearsing failures now…", style=DIM)
+        if not self.results:
+            return Text(f"{len(SCENARIOS)} failures ready to rehearse", style=DIM)
+        good = sum(outcome(name, rows) for name, rows in self.results.items())
+        return Text(f"{good} of {len(self.results)} rehearsals ended as expected",
+                    style=DIM if good == len(self.results) else RED)
+
+    def find(self):
+        def show(name):
+            listing = self.query_one("#scenarios", OptionList)
+            listing.highlighted = listing.get_option_index(name)
+            listing.focus()
+        return [(name, f"{section.lower()} rehearsal", partial(show, name)) for section, name, _, _ in SCENARIOS]
 
     # Hierarchy -----------------------------------------------------------------------------------
 

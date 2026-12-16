@@ -13,13 +13,14 @@ from management.control_centre.widgets import (
     PANEL,
     PURPLE,
     RED,
+    RULE,
     TEXT,
 )
+from management.control_centre.palette import RAISED
 from management.control_centre.widgets import mood_colour
 from management.control_centre.status import Mood
 
 GREEN = mood_colour(Mood.ONLINE)
-RAISED = "#16131f"
 SPARK = "▁▂▃▄▅▆▇█"
 SHADES = "░▒▓█"
 
@@ -37,7 +38,7 @@ def spark(values, width=None, colour=None):
     text = Text()
     for value in values:
         glyph = SPARK[min(7, int(value * 8 / peak))] if peak > 0 and value > 0 else "▁"
-        text.append(glyph, style=(colour or FAINT) if value > 0 else FAINT)
+        text.append(glyph, style=(colour or FAINT) if value > 0 else RULE)
     return text
 
 
@@ -55,7 +56,7 @@ def columns(values, height, colour, gap=0, width=1):
             elif part > 0:
                 text.append(" ▁▂▃▄▅▆▇"[part] * width, style=colour)
             else:
-                text.append(("▁" if row == 1 and values[i] == 0 else " ") * width, style=FAINT)
+                text.append(("▁" if row == 1 and values[i] == 0 else " ") * width, style=RULE)
             if gap and i + 1 < len(eighths):
                 text.append(" " * gap)
         if row > 1:
@@ -106,7 +107,7 @@ def plural(count, word, many=None):
     return f"{count:,} {word if count == 1 else many or word + 's'}"
 
 
-def bar(value, peak, width, colour, rest=FAINT):
+def bar(value, peak, width, colour, rest=RULE):
     """A proportional bar; any non-zero value shows at least one cell."""
     width = max(1, width)
     fill = 0 if peak <= 0 else round(width * min(value, peak) / peak)

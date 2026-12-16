@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock
 import bot as botmod
 from database.configuration import Configuration
 from tests.fixtures import TempFolderCase
-from utilities.utility_features import PollView
+from utilities.polls import PollView
 
 
 class PollTests(TempFolderCase):

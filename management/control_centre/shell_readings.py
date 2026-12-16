@@ -14,9 +14,9 @@ import time
 
 from rich.text import Text
 
+from management.control_centre.palette import DIM, PURPLE
 from management.control_centre.status import size
 
-DIM, PURPLE = "#6f6884", "#9d8cd6"
 FILE = ".readings.jsonl"
 EVERY = 60
 KEEP = 7 * 24 * 3600

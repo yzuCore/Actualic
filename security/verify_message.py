@@ -19,6 +19,9 @@ DEFAULTS = {
     "image": "",
     "button": "Verify",
 }
+# Where members are only checked by account age, the website isn't mentioned.
+AGE_TEXT = ("Press the button to join in. {server} checks how old your Discord account is, then opens its channels.\n"
+            "-# Actualic only looks at the date your account was made.")
 PICTURE_HOSTS = {"cdn.discordapp.com", "media.discordapp.net"}
 
 
@@ -46,14 +49,21 @@ def clean(value):
                 good = False
             if not good:
                 raise ValueError("Use a picture that's on Discord: post it in a channel, right-click it and choose Copy Link.")
-        if item and item != DEFAULTS[name]:
+        if item and item != DEFAULTS[name] and not (name == "text" and item == AGE_TEXT):
             out[name] = item
     return out or None
 
 
+def wording(settings):
+    """What the message says now: the server's own words over Actualic's."""
+    from security.web_verification import uses_website
+
+    return {**DEFAULTS, **({} if uses_website(settings) else {"text": AGE_TEXT}), **(settings.get("panel") or {})}
+
+
 def message(guild, settings):
     """The embed and its button, ready to send. The button keeps working after a restart."""
-    words = {**DEFAULTS, **(settings.get("panel") or {})}
+    words = wording(settings)
     embed = card(words["title"].replace("{server}", guild.name), words["text"].replace("{server}", guild.name),
                  colour=int(words["colour"].lstrip("#"), 16))
     if words["image"]:
@@ -70,7 +80,7 @@ class EditMessage(discord.ui.Modal, title="Change the verify message"):
     def __init__(self, editor):
         super().__init__(timeout=600)
         self.editor = editor
-        words = {**DEFAULTS, **(editor.settings().get("panel") or {})}
+        words = wording(editor.settings())
         self.inputs = {}
         for name, label, hint in (
             ("title", "Title", None),

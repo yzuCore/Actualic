@@ -550,6 +550,52 @@ class StaffCommands(commands.Cog):
             },
         )
 
+    @staticmethod
+    def website_cog(ctx):
+        cog = ctx.bot.get_cog("WebVerification")
+        if cog is None:
+            raise UsageError("Verification isn't working right now. Try again in a few minutes.")
+        return cog
+
+    @verification.command(
+        name="server",
+        help="Owner: hide every channel from new members until they verify. Shows what will change first."
+    )
+    async def verification_server(self, ctx):
+        from security.staff_panel import ServerVerification
+
+        if ctx.author.id != ctx.guild.owner_id:
+            raise UsageError("Only the server owner can set this up.")
+        view = ServerVerification(ctx, self.website_cog(ctx))
+        view.message = await ctx.send(embed=view.embed(), view=view, allowed_mentions=discord.AllowedMentions.none())
+
+    @verification.command(
+        name="undo", help="Owner: put back every channel permission the server setup changed, and turn verification off."
+    )
+    async def verification_undo(self, ctx):
+        cog = self.website_cog(ctx)
+        async with ctx.typing():
+            restored, failed = await cog.undo_server(ctx.guild, ctx.author)
+        text = (f"Verification is off, and {restored} channels are back how they were. "
+                "Anything you've changed since was left alone. Both roles are still there.")
+        if failed:
+            text += f"\n{failed} couldn't be changed. Give Actualic Manage Permissions there and run this again."
+        await ctx.send(embed=card("Verification undone", text, colour=theme.WARNING if failed else theme.SUCCESS))
+
+    @verification.command(
+        name="unverified", help="Owner: give new members this role, and take it off when they verify. Use off to stop."
+    )
+    async def verification_unverified(self, ctx, *, role: str):
+        if role.casefold() in ("off", "none"):
+            if self.ops.config(ctx.guild).get("verification", {}).get("server"):
+                raise UsageError("Your channels are hidden from this role. Use `?verification undo` to put them back first.")
+            await self.configure(ctx, "verification", {"unverified": None})
+            return
+        chosen = await RoleReference().convert(ctx, role)
+        if self.ops.config(ctx.guild).get("verification", {}).get("server"):
+            raise UsageError("To change the role for the whole server, run `?verification server` again.")
+        await self.configure(ctx, "verification", {"unverified": str(chosen.id)})
+
     @verification.command(
         name="method", help="Choose how members verify: website (the default) or command, which only checks account age."
     )

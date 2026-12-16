@@ -4,10 +4,12 @@ import asyncio
 from collections import Counter
 
 import discord
+from discord import app_commands
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 
 from core.application_emojis import prefix
+from core.command_input import matching_choices
 from core.command_ui import card, field, safe
 from lastfm.listening import name_key
 from lastfm.lastfm_client import LastFmError
@@ -33,12 +35,24 @@ from lastfm.profile_cards import (
 from lastfm.history_commands import register_history
 
 
+async def own_names(service, user_id):
+    """What someone played lately, from their own index. Nothing unless they've joined it."""
+    if getattr(service, "index", None) is None:
+        return [], []
+    return await asyncio.to_thread(service.index.recent_names, user_id)
+
+
 def register_artist(register, service):
     """One artist's card."""
+    async def suggest(interaction, current):
+        return matching_choices((await own_names(service, interaction.user.id))[0], current)
+
     @register(
         "artist", "Explore an artist, your scrobbles and their top releases.",
         aliases=("fmartist",), slash=True, slash_name="fmartist",
     )
+    @app_commands.describe(artist="An artist's name. Leave it empty for what you're playing")
+    @app_commands.autocomplete(artist=suggest)
     async def fmartist(ctx, *, artist: str = None):
         username = service.account(ctx.author.id)
         generation = service.generation(ctx.author.id)
@@ -103,11 +117,17 @@ def register_artist(register, service):
 
 def register_album(register, service):
     """One album's card."""
+    async def suggest(interaction, current):
+        albums = (await own_names(service, interaction.user.id))[1]
+        return matching_choices([f"{artist} | {album}" for artist, album in albums], current)
+
     @register(
         "fmalbum",
         "Look up an album with artist | album, or use your latest album.",
         aliases=("album",), slash=True,
     )
+    @app_commands.describe(query="artist | album. Leave it empty for your latest album")
+    @app_commands.autocomplete(query=suggest)
     async def fmalbum(ctx, *, query: str = None):
         from lastfm.account_views import objects, text_value
 
@@ -217,6 +237,12 @@ def register_report(register, service):
         "Show your Last.fm scrobbles for day, week, month, year or lifetime.",
         slash=True,
     )
+    @app_commands.describe(period="How far back to look. A week if you leave it empty")
+    @app_commands.choices(period=[
+        app_commands.Choice(name=name, value=value)
+        for name, value in (("Today", "day"), ("Last 7 days", "week"), ("This month", "month"),
+                            ("This year", "year"), ("Lifetime", "lifetime"))
+    ])
     async def fmreport(ctx, period: str = "week"):
         username = service.account(ctx.author.id)
         generation = service.generation(ctx.author.id)

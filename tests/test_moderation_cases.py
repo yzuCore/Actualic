@@ -43,7 +43,7 @@ class CaseRecordTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("8", saved["user_warnings"])
 
     def test_all_case_calls_have_guild(self):
-        for filename in ("bot.py", "moderation/commands.py"):
+        for filename in ("bot.py", "moderation/commands.py", "moderation/case_commands.py"):
             tree = ast.parse((ROOT / filename).read_text(encoding="utf-8"))
             for node in ast.walk(tree):
                 if (

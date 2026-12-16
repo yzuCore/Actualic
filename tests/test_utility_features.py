@@ -10,7 +10,9 @@ import bot as botmod
 from core.command_ui import ProfileView
 from core import theme
 from utilities.service_commands import recognition_result
-from utilities.utility_features import ChannelRenamePreview, FeatureState, PollView, without_channel_emojis
+from utilities.utility_features import FeatureState
+from utilities.polls import PollView
+from utilities.channel_rename import ChannelRenamePreview, without_channel_emojis
 from tests.fixtures import context
 
 

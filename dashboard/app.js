@@ -11,6 +11,15 @@ let sessionExpired = false;
 let formRevision = 0;
 let refreshing = false, overviewFailed = false;
 const tools = ["Studio", "Timeline", "Insights", "Music", "Mixtapes", "Personas", "Chat backup", "Permission doctor", "Passport", "Sandbox"];
+// Where each page sits in the menu. A page missing from here still appears, under "More".
+const navigation = [
+  ["", ["Overview"]],
+  ["Safety", ["Protection", "Moderation", "Permission doctor", "Honeypot", "Recovery", "Chat backup", "Sandbox"]],
+  ["Members", ["Greetings", "Levels", "Reaction roles", "Tickets", "Applications", "Starboard", "Passport"]],
+  ["Messages", ["Studio", "Custom responses", "Sticky messages"]],
+  ["Music and voice", ["Music", "Mixtapes", "Voice rooms"]],
+  ["Server", ["Setup", "Modules", "Logging", "Timeline", "Insights", "Personas", "Privacy"]],
+];
 // Navigation icons: the same line icons as actualic.net (web/site/tools/build_site.py ICONS),
 // as [element, attributes] pairs so no markup is parsed at runtime.
 const icons = {
@@ -81,15 +90,68 @@ async function api(path, body) {
   }
   return response.json();
 }
-function note(text) {
+// kind is "done" when something worked. Anything else looks like a warning.
+function note(text, kind = "") {
+  el("status").dataset.kind = kind;
   el("status").textContent = text;
 }
+el("status-close").onclick = () => note("");
+// What to show after a reload, kept only until the tab closes. Storage can be blocked, so nothing depends on it.
+function remember(key, value) {
+  try {
+    if (value === undefined) return sessionStorage.getItem("actualic-" + key);
+    sessionStorage.setItem("actualic-" + key, value);
+  } catch {
+    return null;
+  }
+}
+// Every page has its own address, such as #chat-backup, so Back, reload and links work.
+const slug = (name) => name.toLowerCase().replaceAll(" ", "-");
+const everyPage = () => [...new Set(["Overview", ...tools, ...Object.keys(data?.actions || {})])];
+const pageInAddress = () => everyPage().find((name) => "#" + slug(name) === location.hash);
+function openPage(next) {
+  if (location.hash !== "#" + slug(next)) history.pushState(null, "", "#" + slug(next));
+  showMenu(false);
+  note("");
+  selectPage(next);
+  focusPage();
+}
+// Moving to the new heading is what tells a screen reader that the page changed.
+function focusPage() {
+  const heading = document.querySelector(".pages section:not([hidden]) h2, .pages article:not([hidden]) h2");
+  const visible = [...document.querySelectorAll(".pages h2")].find((item) => item.offsetParent) || heading;
+  if (!visible) return;
+  visible.tabIndex = -1;
+  visible.focus({preventScroll: true});
+  const top = visible.getBoundingClientRect().top;
+  if (top < 0 || top > innerHeight * 0.6) visible.scrollIntoView({block: "start"});
+}
+function showMenu(open) {
+  el("nav-body").dataset.open = open ? "yes" : "";
+  el("nav-toggle").setAttribute("aria-expanded", String(open));
+}
+el("nav-toggle").onclick = () => showMenu(!el("nav-body").dataset.open);
+document.querySelector(".sidebar").addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || !el("nav-body").dataset.open) return;
+  showMenu(false);
+  el("nav-toggle").focus();
+});
+addEventListener("popstate", () => {
+  if (!data || el("usual").hidden) return;
+  const next = location.hash ? pageInAddress() : "Overview";
+  if (!next || next === page) return;
+  selectPage(next);
+  focusPage();
+});
 function options(id, rows) {
   el(id).replaceChildren(...rows.map(([key, label]) => new Option(label, key)));
 }
 function selectPage(next) {
   page = next;
+  document.title = next + " · " + data.name + " · Actualic";
+  el("nav-current").textContent = next;
   el("heading").textContent = next;
+  el("glance").hidden = next !== "Overview";
   el("overview").hidden = next !== "Overview";
   el("configuration").hidden = next === "Overview" || tools.includes(next);
   el("recent-cases").hidden = next !== "Overview";
@@ -97,13 +159,22 @@ function selectPage(next) {
   for (const panel of el("tool-panels").querySelectorAll("[data-page]"))
     panel.hidden = panel.dataset.page !== next;
   for (const b of el("nav").querySelectorAll("button[data-page]"))
-    b.setAttribute("aria-current", String(b.dataset.page === page));
+    markCurrent(b);
   document.dispatchEvent(new CustomEvent("actualic:page", {detail: next}));
   if (next === "Overview" || tools.includes(next)) return;
   options("command", Object.keys(data.actions[page]).map(k => [k, k]));
   renderSettings();
   syntax();
 }
+function markCurrent(button) {
+  if (button.dataset.page === page) button.setAttribute("aria-current", "page");
+  else button.removeAttribute("aria-current");
+}
+const settingNames = {
+  eventlog: "Event log", xp_cooldown: "Seconds between XP awards", level_message: "Level-up message",
+  rewards: "Roles for levels", snipe_seconds: "Seconds a deleted message can be sniped",
+  snipe_exclusions: "Channels without snipe", activity_days: "Days before inactive XP expires", antinuke: "Anti-nuke",
+};
 function renderSettings() {
   if (!data?.actions[page]) return;
   const keys = {
@@ -126,6 +197,8 @@ function renderSettings() {
               .filter((k) => k in data.settings)
               .map((k) => [k, data.settings[k]]),
           );
+  // Only some pages have their settings sent here. The others say nothing rather than claim nothing is set up.
+  el("values").closest("section").hidden = !keys[page] && !["Protection", "Modules"].includes(page);
   if (page === "Privacy")
     settings.capture = data.capture ? "Enabled" : "Disabled";
   const describe = (value) =>
@@ -145,7 +218,7 @@ function renderSettings() {
     .map(([k, v]) => {
       const p = document.createElement("p");
       const title = document.createElement("strong");
-      title.textContent = k.replaceAll("_", " ") + " ";
+      title.textContent = (settingNames[k] || k.replaceAll("_", " ")) + " ";
       p.append(title, document.createTextNode(describe(v)));
       return p;
     });
@@ -197,6 +270,8 @@ function syntax() {
   ++formRevision;
 }
 async function selectServer() {
+  remember("server", el("server").value);
+  el("staff-open").setAttribute("aria-expanded", "false");
   const entry = serverDirectory.find((item) => item.id === el("server").value);
   document.dispatchEvent(new Event("actualic:server-loading"));
   el("staff-panel").hidden = true;
@@ -212,10 +287,17 @@ async function selectServer() {
     await load();
   }
 }
-el("staff-open").onclick = () =>
-  openStaff(el("server").value, api, note).catch((error) =>
-    note(error.message),
-  );
+el("staff-open").onclick = () => {
+  const panel = el("staff-panel");
+  // For delegated staff this panel is the whole dashboard, so it stays open.
+  if (!panel.hidden && !el("usual").hidden) {
+    panel.hidden = true;
+    el("staff-open").setAttribute("aria-expanded", "false");
+    return;
+  }
+  el("staff-open").setAttribute("aria-expanded", "true");
+  openStaff(el("server").value, api, note).then(() => panel.focus()).catch((error) => note(error.message));
+};
 async function load() {
   const seq = ++generation;
   const guild = el("server").value;
@@ -228,6 +310,7 @@ async function load() {
   el("name").textContent = "";
   el("stats").textContent = "";
   el("form").hidden = true;
+  el("glance").hidden = true;
   el("overview").hidden = true;
   el("configuration").hidden = true;
   note("Loading settings…");
@@ -247,11 +330,15 @@ async function load() {
     ["", "Choose a channel"],
     ...data.channels.map((c) => [c.id, "#" + c.name]),
   ]);
+  const channel = remember("channel");
+  if (data.channels.some((item) => item.id === channel)) el("channel").value = channel;
   el("nav-search").value = "";
   el("case-search").value = "";
   renderNavigation();
   renderCases();
   renderActivity();
+  renderGlance();
+  page = pageInAddress() || page;
   if (page !== "Overview" && !tools.includes(page) && !Object.hasOwn(data.actions, page)) page = "Overview";
   selectPage(page);
   el("form").hidden = false;
@@ -266,10 +353,10 @@ function showStats(payload) {
 function renderNavigation() {
   const query = el("nav-search").value.trim().toLowerCase();
   const matches = (name) => [name, ...Object.keys(data.actions[name] || {})].join(" ").toLowerCase().includes(query);
+  const pages = everyPage(), placed = navigation.flatMap(([, names]) => names);
   const groups = [
-    ["", ["Overview"]],
-    ["Tools", tools],
-    ["Settings", Object.keys(data.actions).filter((k) => !tools.includes(k))],
+    ...navigation.map(([title, names]) => [title, names.filter((name) => pages.includes(name))]),
+    ["More", pages.filter((name) => !placed.includes(name))],
   ];
   const items = [];
   for (const [title, names] of groups) {
@@ -294,8 +381,8 @@ function renderNavigation() {
       }
       button.append(icon, document.createTextNode(name));
       button.dataset.page = name;
-      button.setAttribute("aria-current", String(name === page));
-      button.onclick = () => selectPage(name);
+      markCurrent(button);
+      button.onclick = () => openPage(name);
       items.push(button);
     }
   }
@@ -321,6 +408,33 @@ function renderCases() {
     return row;
   }));
   el("case-status").textContent = matches.length ? matches.length + " matching records" : "No matching records.";
+}
+// The settings owners ask about first. Each card opens the page where it's changed.
+function renderGlance() {
+  const modules = Object.values(data.modules || {}), settings = data.settings || {}, protection = data.protection || {};
+  const isSet = (value) => Boolean(value && (typeof value !== "object" || Object.keys(value).length));
+  const word = (value) => {
+    const text = String(value || "off");
+    return text[0].toUpperCase() + text.slice(1);
+  };
+  const cards = [
+    ["Modules", "Modules on", modules.filter(Boolean).length + " of " + modules.length, true],
+    ["Protection", "Anti-nuke", word(protection.antinuke), (protection.antinuke || "off") !== "off"],
+    ["Protection", "Spam filter", word(protection.automod), (protection.automod || "off") !== "off"],
+    ["Logging", "Event log", isSet(settings.eventlog) ? "On" : "Not set up", isSet(settings.eventlog)],
+    ["Greetings", "Welcome message", isSet(settings.welcome) ? "On" : "Not set up", isSet(settings.welcome)],
+  ];
+  el("glance-cards").replaceChildren(...cards.map(([target, label, value, on]) => {
+    const card = document.createElement("button");
+    card.type = "button";
+    card.dataset.on = on ? "yes" : "";
+    const name = document.createElement("span"), state = document.createElement("strong");
+    name.textContent = label + " ";
+    state.textContent = value;
+    card.append(name, state);
+    card.onclick = () => openPage(target);
+    return card;
+  }));
 }
 function renderActivity() {
   const days = Number(el("activity-range").value);
@@ -359,6 +473,7 @@ el("nav-search").oninput = () => data && renderNavigation();
 el("case-search").oninput = () => data && renderCases();
 el("activity-range").onchange = () => data && renderActivity();
 el("command").onchange = syntax;
+el("channel").onchange = () => remember("channel", el("channel").value);
 el("server").onchange = () => selectServer().catch((e) => note(e.message));
 el("form").onsubmit = async (e) => {
   e.preventDefault();
@@ -377,7 +492,7 @@ el("form").onsubmit = async (e) => {
     if (version !== generation || sessionExpired) return;
     if (revision === formRevision) el("form").dataset.edited = "";
     await refreshOverview();
-    if (version === generation && !sessionExpired) note(result.message);
+    if (version === generation && !sessionExpired) note(result.message, "done");
   } catch (error) {
     if (version === generation && !sessionExpired) note(error.message);
   } finally {
@@ -404,6 +519,8 @@ async function connect() {
     "server",
     result.servers.map((g) => [g.id, g.name]),
   );
+  const last = remember("server");
+  if (result.servers.some((g) => g.id === last)) el("server").value = last;
   el("workspace").hidden = false;
   await selectServer();
 }
@@ -431,10 +548,11 @@ async function refreshOverview() {
     showStats(incoming);
     if (JSON.stringify(previous.cases) !== JSON.stringify(incoming.cases)) renderCases();
     if (JSON.stringify(previous.activity) !== JSON.stringify(incoming.activity) || previous.members !== incoming.members || previous.levels_enabled !== incoming.levels_enabled) renderActivity();
+    renderGlance();
     if (!el("form").dataset.edited && !el("form").contains(document.activeElement) &&
         ["settings","protection","modules","panic","capture","prefix"].some(key =>
           JSON.stringify(previous[key]) !== JSON.stringify(incoming[key]))) renderSettings();
-    if (overviewFailed) { note("Connection restored."); overviewFailed = false; }
+    if (overviewFailed) { note("Connection restored.", "done"); overviewFailed = false; }
   } catch (error) {
     if (version !== generation || sessionExpired) return;
     if (error.status === 403) {

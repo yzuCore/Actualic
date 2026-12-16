@@ -16,14 +16,9 @@ from core.command_ui import UsageError
 from database.database_backups import backup
 from security.security_features import Protection
 from security.quarantine_records import EnableQuarantineView
-from security.security_tools import (
-    SecurityPanel,
-    ThresholdModal,
-    JoinMonitor,
-    SetupView,
-    audit_roles,
-    dashboard,
-)
+from security.security_tools import JoinMonitor
+from security.security_setup import SecurityPanel, SetupView, ThresholdModal
+from security.security_reports import audit_roles, dashboard
 from database.storage import DATABASE, save_json
 from tests.support import Guild
 

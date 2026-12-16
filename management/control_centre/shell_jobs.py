@@ -12,9 +12,9 @@ from collections import deque
 
 from rich.text import Text
 
+from management.control_centre.palette import AMBER, DIM, GREEN
 from management.control_centre.status import duration
 
-DIM, AMBER, GREEN = "#6f6884", "#e8a547", "#6fd08c"
 MAX_RUNNING = 5
 MAX_KEPT = 20
 MAX_OUTPUT = 2000

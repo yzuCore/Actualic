@@ -452,12 +452,14 @@ class StaffOperations(commands.Cog):
             )
         await self.automate(guild, member, "join")
 
-    @commands.command(
+    @commands.hybrid_command(
         help="Verify yourself to open the rest of the server."
     )
     @commands.guild_only()
     @commands.cooldown(2, 30, commands.BucketType.user)
     async def verify(self, ctx):
+        if getattr(ctx, "interaction", None):
+            await ctx.defer(ephemeral=True)
         cfg = self.ops.config(ctx.guild).get("verification", {})
         if not cfg.get("enabled"):
             raise UsageError("Verification is turned off in this server.")
@@ -473,8 +475,12 @@ class StaffOperations(commands.Cog):
         role = self.ops.role(ctx.guild, owner, int(cfg["role"]), verification=True)
         if not ctx.guild.me.guild_permissions.manage_roles:
             raise UsageError("Actualic needs Manage Roles to verify members.")
+        from security.web_verification import check_age
+        from security.verification_access import drop_waiting, swap_roles
+
         if role in ctx.author.roles:
-            await ctx.send("You are already verified.")
+            opened = await drop_waiting(ctx.author, cfg)
+            await ctx.send("You're verified, and your channels are open again." if opened else "You are already verified.")
             return
         if self.bot.protection.quarantine.active(ctx.guild.id, ctx.author.id):
             raise UsageError("You're in quarantine, so you can't verify. Ask this server's staff.")
@@ -483,40 +489,54 @@ class StaffOperations(commands.Cog):
             raise UsageError("You're already being verified. Give it a moment.")
         self.verifying.add(key)
         try:
-            if (discord.utils.utcnow() - ctx.author.created_at).days < cfg.get(
-                "min_days", 0
-            ):
+            try:
+                age = check_age(ctx.author, cfg)
+            except UsageError:
                 await self.verification_log(ctx.author, cfg, "age declined")
-                raise UsageError(
-                    f"This server requires an account at least {cfg['min_days']} days old."
-                )
-            await ctx.author.add_roles(*self.ops.verification_roles(ctx.guild, role, cfg),
-                                       reason="Actualic account-age verification")
+                raise
+            await swap_roles(self.ops, ctx.guild, ctx.author, role, cfg, "Actualic account-age verification")
             await self.verification_log(ctx.author, cfg, "verified")
         finally:
             self.verifying.discard(key)
         await ctx.send(
             embed=card(
                 "Verified",
-                "You passed this server's account-age check.",
+                f"{age}\nYour channels are open now.",
                 ctx=ctx,
                 colour=theme.SUCCESS,
             )
         )
 
     async def web_verify(self, ctx):
-        """Reply with the server's verify message. The link itself only appears to whoever presses the button."""
+        """Check account age, then reply with the server's verify message.
+
+        The private link only appears to whoever presses the button. Their roles change once they finish on the website.
+        """
         from security.verify_message import message
 
         cog = self.bot.get_cog("WebVerification")
         if cog is None:
             raise BriefUsageError("The verification website isn't working right now. Try again in a few minutes.")
         role = await cog.checked_role(ctx.guild, ctx.author)
+        cfg = cog.settings(ctx.guild)
         if role in ctx.author.roles:
+            from security.verification_access import drop_waiting
+
+            await drop_waiting(ctx.author, cfg)
             await ctx.send(embed=card("Already verified", "You're already verified here, so there's nothing to do.",
                                       colour=theme.SUCCESS))
             return
-        embed, view = message(ctx.guild, cog.settings(ctx.guild))
+        from security.web_verification import check_age
+
+        try:
+            age = check_age(ctx.author, cfg)
+        except UsageError:
+            await self.verification_log(ctx.author, cfg, "age declined")
+            raise
+        embed, view = message(ctx.guild, cfg)
+        field(embed, "Step 1 of 2 · Account age", age, inline=False)
+        field(embed, "Step 2 of 2 · Website check", "Press the button, finish on verify.actualic.net, and your roles "
+                                                   "change by themselves.", inline=False)
         await ctx.send(embed=embed, view=view, delete_after=600)
 
     @commands.command(

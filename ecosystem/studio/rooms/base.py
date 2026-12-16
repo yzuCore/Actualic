@@ -49,6 +49,14 @@ class Room(Vertical):
         """A short coloured note for the room list, such as "8/8 ✓", or None."""
         return None
 
+    def glance(self):
+        """One sentence for the start screen on what this room has found, or None."""
+        return None
+
+    def find(self):
+        """What Studio's search can jump to here, as (name, what it is, function that shows it)."""
+        return []
+
     def connect(self, sources):
         """Start reading from live sources. Rooms without any keep their data."""
         self.sources = sources

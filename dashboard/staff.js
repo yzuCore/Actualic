@@ -45,7 +45,7 @@ async function openStaff(guild, api, note) {
         const request = body();
         const result = await api(route, request);
         saved(request, result);
-        if (selected()) note(result.message);
+        if (selected()) note(result.message, "done");
       } catch (error) {
         if (selected()) note(error.message);
       } finally {
@@ -266,10 +266,11 @@ async function openStaff(guild, api, note) {
         },
       );
       for (const key of data.fields[module]) {
-        if (key === "posted") continue; // Where the message is. Set by posting it in Discord.
+        if (key === "posted" || key === "server") continue; // Set in Discord, where the channels change too.
         const value = settings[key];
         const title =
-          { extra: "extra roles on verify", lobby: "verify channel (hidden once verified)" }[key] ??
+          { extra: "extra roles on verify", lobby: "verify channel (hidden once verified)",
+            unverified: "unverified role (taken off once verified)" }[key] ??
           key.replaceAll("_", " ");
         if (key === "enabled" || key === "restrict_moderation") {
           const input = field(form, title, "checkbox", value);
@@ -288,6 +289,7 @@ async function openStaff(guild, api, note) {
         } else if (
           key === "gates" ||
           key === "role" ||
+          key === "unverified" ||
           key === "channel" ||
           key === "mode" ||
           key === "punish" ||
@@ -310,7 +312,7 @@ async function openStaff(guild, api, note) {
                   ["default_avatar", "Review: no profile picture"],
                   ["raid", "Review: joined during a burst of joins"],
                 ]
-              : key === "role" || key === "extra"
+              : key === "role" || key === "extra" || key === "unverified"
               ? choices(data.roles)
               : key === "mode"
                 ? [

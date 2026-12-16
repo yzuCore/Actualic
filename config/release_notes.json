@@ -1,23 +1,27 @@
 {
-  "version": "2026.12.15.8",
-  "title": "Deleted channels can get their messages back",
-  "description": "Chat backup now comes on by itself, 7 days after a notice in your server.",
+  "version": "2026.12.16.1",
+  "title": "Set up your server in a few clicks",
+  "description": "Easier setup, clearer privacy choices and slash commands that help you fill them in.",
   "sections": [
     {
-      "name": "What changes",
-      "value": "Actualic keeps an encrypted copy of recent messages in text channels for up to 30 days, so they can be put back if a channel is deleted. Nothing sent before it starts is saved."
+      "name": "Quick setup",
+      "value": "Server owners can run `autosetup`, pick a kind of server, check every change, then apply. Anything you've already set up is kept."
     },
     {
-      "name": "Never included",
-      "value": "Age-restricted channels, tickets, quarantine rooms and attachments."
+      "name": "Verification",
+      "value": "`verification server` sets up Unverified and Verified roles across your server. You see every change first, and `verification undo` puts it back."
     },
     {
-      "name": "Your choice",
-      "value": "Use `chatbackup optout` to keep your messages out and delete any copies. Server owners can use `chatbackup server off` to turn it off for everyone."
+      "name": "Slash commands",
+      "value": "`/help`, `/about`, `/autosetup` and `/verify` are new. Options now have descriptions, and many suggest answers as you type."
     },
     {
-      "name": "Privacy Policy",
-      "value": "Updated to match: https://actualic.net/privacy"
+      "name": "Your privacy",
+      "value": "Use `mydata` or `privacy` to see what's stored about you and change your choices in one place."
+    },
+    {
+      "name": "Dashboard",
+      "value": "Pages are grouped, phones get a proper menu, and settings show channel and role names."
     }
   ]
 }

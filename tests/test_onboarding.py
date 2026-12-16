@@ -1,14 +1,22 @@
 """The welcome message and setup for a new server."""
+import sqlite3
+import tempfile
 import unittest
+from pathlib import Path
 from types import SimpleNamespace as NS
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, Mock, patch
 
 import discord
 
-from community import onboarding
-from community.onboarding import Onboarding, apply_plan, plan, welcome_channel
+from community import onboarding, server_setup
+from community.onboarding import Onboarding
+from community.server_setup import apply_plan, plan, welcome_channel
+from community.settings import Community
+from community.suggestions import channel_for
+from community.voice_rooms import VoiceRooms
 from core.command_ui import UsageError
 from tests.fixtures import ProtectionCase
+from tests.support import Guild
 
 
 def perms(**values):
@@ -173,6 +181,166 @@ class PlanTests(unittest.IsolatedAsyncioTestCase):
         cfg["antinuke"] = "quarantine"  # The owner changed it elsewhere meanwhile.
         await apply_plan(bot, guild, NS(id=5), steps)
         self.assertEqual(cfg["antinuke"], "quarantine")
+
+
+class FeatureCase(unittest.IsolatedAsyncioTestCase):
+    """Community features added by the kind of server, with real saved settings."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.bot, _, _ = bot_with({"antinuke": "alerts"})
+        self.bot.community = Community(self.root)
+        cogs = {"Suggestions": NS(root=self.root), "VoiceRooms": VoiceRooms(self.bot)}
+        self.bot.get_cog = cogs.get
+        self.guild = Guild()
+        self.guild.system_channel = self.guild.rules_channel = self.guild.public_updates_channel = None
+        self.guild.text_channels = [self.guild.channel("general")]
+        self.guild.text_channels[0].is_news.return_value = False
+        self.guild.create_voice_channel = AsyncMock(
+            side_effect=lambda name, *, category, reason: self.guild.channel(name, parent=category))
+        self.owner = self.guild.members[99]
+
+    def send_panels(self):
+        """Every new channel can be posted in, and each message gets its own ID."""
+        make = self.guild.channel
+
+        def channel(*args, **kwargs):
+            made = make(*args, **kwargs)
+            made.send = AsyncMock(return_value=NS(id=9000 + made.id))
+            return made
+        self.guild.channel = channel
+
+    async def apply(self, keys, staff=None):
+        return await onboarding.apply_extras(self.bot, self.guild, self.owner, keys, staff)
+
+
+class FeatureTests(FeatureCase):
+    async def test_everything_is_turned_on_with_its_own_channels(self):
+        self.send_panels()
+        done, failed = await self.apply(tuple(onboarding.EXTRAS), self.guild.mod)
+        self.assertEqual((set(done), failed), (set(onboarding.EXTRAS), {}))
+        cfg = self.bot.community.config(100)
+        for key in set(onboarding.EXTRAS) - {"suggestions"}:
+            self.assertTrue(self.bot.community.enabled(100, key), key)
+        log = self.guild.get_channel(cfg["eventlog"]["channel"])
+        self.assertIs(log.overwrites[self.guild.default_role].view_channel, False)
+        self.assertEqual(self.guild.get_channel(channel_for(self.root, 100)).name, "suggestions")
+        self.assertEqual([p["staff"] for p in cfg["panels"].values()], [self.guild.mod.id])
+        after = await onboarding.extra_steps(self.bot, self.guild, tuple(onboarding.EXTRAS), self.guild.mod)
+        self.assertEqual({step.status for step in after}, {"Already on"})
+        # Running it again makes nothing new.
+        count = len(self.guild.channels)
+        self.assertEqual(await self.apply(tuple(onboarding.EXTRAS), self.guild.mod), ({}, {}))
+        self.assertEqual(len(self.guild.channels), count)
+
+    async def test_the_preview_creates_and_saves_nothing(self):
+        before = len(self.guild.channels)
+        await onboarding.extra_steps(self.bot, self.guild, tuple(onboarding.EXTRAS), self.guild.mod)
+        self.assertEqual(len(self.guild.channels), before)
+        self.assertEqual(self.bot.community.config(100), {})
+
+    async def test_saved_settings_are_turned_on_without_being_changed(self):
+        mine = dict(channel=self.guild.channels[0].id, emoji="🔥", count=9)
+        self.bot.community.change(100, starboard=mine)
+        done, _ = await self.apply(("starboard",))
+        self.assertIn("your saved settings", done["starboard"])
+        self.assertEqual(self.bot.community.config(100)["starboard"], mine)
+        self.guild.create_text_channel.assert_not_awaited()
+
+    async def test_tickets_wait_for_a_real_staff_role(self):
+        for role in (None, self.guild.default_role):
+            step, = await onboarding.extra_steps(self.bot, self.guild, ("tickets",), role)
+            self.assertIsNone(step.change)
+            self.assertTrue(step.note)
+
+    async def test_a_failure_removes_new_channels_and_spares_the_rest(self):
+        refused = discord.Forbidden(NS(status=403, reason="no"), "no")
+        self.bot.get_cog("VoiceRooms").publish = AsyncMock(side_effect=refused)
+        done, failed = await self.apply(("voicerooms", "levels"))
+        self.assertEqual((set(done), set(failed)), ({"levels"}, {"voicerooms"}))
+        for channel in self.guild.channels[1:]:
+            channel.delete.assert_awaited_once()
+        self.assertFalse(self.bot.community.enabled(100, "voicerooms"))
+
+    async def test_a_busy_database_does_not_stop_other_features(self):
+        with patch.object(server_setup, "set_suggestion_channel", side_effect=sqlite3.OperationalError("locked")):
+            done, failed = await self.apply(("suggestions", "levels"))
+        self.assertEqual((set(done), set(failed)), ({"levels"}, {"suggestions"}))
+        self.guild.channels[-1].delete.assert_awaited_once()
+
+    async def test_losing_ownership_stops_the_setup_and_cleans_up(self):
+        self.guild.create_text_channel.side_effect = lambda name, **kw: (
+            setattr(self.guild, "owner_id", 1), self.guild.channel(name))[1]
+        with self.assertRaises(UsageError):
+            await self.apply(("starboard", "levels"))
+        self.guild.channels[-1].delete.assert_awaited_once()
+        self.assertEqual(self.bot.community.config(100), {})
+
+    async def test_the_member_guide_lists_only_what_works(self):
+        names = [f.name for f in (await onboarding.guide_embed(self.bot, self.guild, "!")).fields]
+        self.assertFalse(any("Levels" in name or "Suggestions" in name for name in names))
+        await self.apply(("levels", "suggestions"))
+        embed = await onboarding.guide_embed(self.bot, self.guild, "!")
+        text = " ".join(f.name + f.value for f in embed.fields)
+        self.assertIn("!rank", text)
+        self.assertIn(self.guild.channels[-1].mention, text)
+
+    def test_every_command_in_the_member_guide_exists(self):
+        import re
+
+        # Features load when the bot starts, so this looks for each command where it's written.
+        base = Path(onboarding.__file__).parents[1]
+        files = [base / "bot.py", *(f for folder in ("community", "lastfm", "utilities") for f in (base / folder).glob("*.py"))]
+        source = "\n".join(f.read_text(encoding="utf-8") for f in files)
+        for *_, text in onboarding.GUIDE:
+            for name in re.findall(r"`\{p\}([a-z]+)", text):
+                self.assertRegex(source, rf'(async def {name}\(|"{name}")', name)
+
+
+class SetupPanelTests(FeatureCase):
+    """The panel an owner clicks through."""
+
+    def click(self):
+        return NS(guild=self.guild, channel=self.guild.channels[0], user=self.owner, response=AsyncMock(),
+                  followup=AsyncMock(), edit_original_response=AsyncMock())
+
+    def panel(self):
+        ctx = NS(bot=self.bot, guild=self.guild, author=self.owner, clean_prefix="!")
+        return onboarding.AutoSetupView(ctx, plan(self.bot, self.guild))
+
+    async def test_picking_support_asks_for_a_staff_role_then_applies(self):
+        self.send_panels()
+        self.bot.protection.quarantine_prompt = Mock()
+        view = self.panel()
+        self.assertNotIn(view.staff_role, view.children)
+        await view.choose(self.click(), onboarding.PRESETS["support"][2], None)
+        self.assertIn(view.staff_role, view.children)
+        self.assertTrue(next(o for o in view.kind.options if o.value == "support").default)
+        await view.choose(self.click(), view.extras, self.guild.mod)
+        self.assertTrue(next(step for step in view.steps if step.key == "tickets").change)
+        done = self.click()
+        await view.apply.callback(done)
+        embed = done.edit_original_response.await_args.kwargs["embed"]
+        self.assertIn("complete", embed.title)
+        self.assertLessEqual(len(embed), 6000)
+        self.assertTrue(self.bot.community.enabled(100, "tickets"))
+        self.assertNotIn(view.apply, view.children)
+        self.assertFalse(onboarding.APPLYING)
+
+    async def test_a_second_panel_cannot_apply_at_the_same_time(self):
+        view, click = self.panel(), self.click()
+        with patch.object(onboarding, "APPLYING", {100}):
+            await view.apply.callback(click)
+        click.response.send_message.assert_awaited_once()
+        click.edit_original_response.assert_not_awaited()
+
+    async def test_the_guide_is_posted_once_for_members(self):
+        view, click = self.panel(), self.click()
+        await view.guide.callback(click)
+        self.guild.channels[0].send.assert_awaited_once()
+        self.assertTrue(view.guide.disabled)
 
 
 class MentionTests(unittest.IsolatedAsyncioTestCase):

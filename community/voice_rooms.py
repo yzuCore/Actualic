@@ -10,6 +10,7 @@ import re
 from time import monotonic
 
 import discord
+from discord import app_commands
 from discord.ext import commands
 
 from community.settings import require_module_access
@@ -444,6 +445,7 @@ class VoiceRooms(commands.Cog):
 
     @voice.command(name="setup")
     @commands.guild_only()
+    @app_commands.describe(panel="Where the room controls go", category="Where new rooms go. Leave it empty to use the same category")
     async def setup_rooms(
         self, ctx, panel: TextChannelReference, *, category: CategoryReference = None
     ):
@@ -465,6 +467,12 @@ class VoiceRooms(commands.Cog):
         if not (posting.send_messages and posting.embed_links):
             raise BriefUsageError("Actualic needs Send Messages and Embed Links in the controls channel.")
         require_module_access(guild, await guild.fetch_member(ctx.author.id))
+        hub = await self.publish(guild, panel, category)
+        state = "on" if self.service.enabled(guild.id, MODULE) else f"off. Turn it on with `{ctx.clean_prefix}modules {MODULE} on`"
+        await ctx.send(icons.prefix("reply_success", f"Voice rooms are set up: join {hub.mention} to create a room. The module is {state}."))
+
+    async def publish(self, guild, panel, category):
+        """Post the controls, make or move the hub, and save both. Returns the hub."""
         async with self.guild_lock(guild.id):
             cfg = dict(self.config(guild.id))
             hub = guild.get_channel(cfg.get("hub") or 0)
@@ -486,11 +494,11 @@ class VoiceRooms(commands.Cog):
                     await previous.get_partial_message(old[1]).delete()
                 except discord.HTTPException:
                     pass
-        state = "on" if self.service.enabled(guild.id, MODULE) else f"off. Turn it on with `{ctx.clean_prefix}modules {MODULE} on`"
-        await ctx.send(icons.prefix("reply_success", f"Voice rooms are set up: join {hub.mention} to create a room. The module is {state}."))
+        return hub
 
     @voice.command(name="template")
     @commands.guild_only()
+    @app_commands.describe(name="Such as {user}'s room. {user} becomes the creator's name")
     async def template(self, ctx, *, name: str):
         """Server owner: set the name for new rooms. {user} is the creator's display name."""
         require_module_access(ctx.guild, ctx.author)
@@ -557,30 +565,35 @@ class VoiceRooms(commands.Cog):
 
     @voice.command()
     @commands.guild_only()
+    @app_commands.describe(name="Your room's new name")
     async def rename(self, ctx, *, name: str):
         """Rename your room. Discord allows two renames every ten minutes."""
         await self.member_action(ctx, "rename", name)
 
     @voice.command()
     @commands.guild_only()
-    async def limit(self, ctx, count: int):
+    @app_commands.describe(count="Most members at once, up to 99. 0 is no limit")
+    async def limit(self, ctx, count: commands.Range[int, 0, 99]):
         """Set how many members can join your room, from 0 (no limit) to 99."""
         await self.member_action(ctx, "limit", count)
 
     @voice.command()
     @commands.guild_only()
+    @app_commands.describe(member="Who to let in")
     async def permit(self, ctx, member: MemberReference):
         """Let a member see and join your room, even when it's locked or hidden."""
         await self.member_action(ctx, "permit", member)
 
     @voice.command()
     @commands.guild_only()
+    @app_commands.describe(member="Who to keep out")
     async def block(self, ctx, member: MemberReference):
         """Stop a member seeing or joining your room, and disconnect them."""
         await self.member_action(ctx, "block", member)
 
     @voice.command()
     @commands.guild_only()
+    @app_commands.describe(member="Someone in your room")
     async def disconnect(self, ctx, member: MemberReference):
         """Disconnect a member from your room."""
         await self.member_action(ctx, "disconnect", member)
@@ -593,6 +606,7 @@ class VoiceRooms(commands.Cog):
 
     @voice.command()
     @commands.guild_only()
+    @app_commands.describe(member="The new owner. They have to be in the room")
     async def transfer(self, ctx, member: MemberReference):
         """Give your room to another member in it."""
         await self.member_action(ctx, "transfer", member)

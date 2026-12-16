@@ -1,5 +1,6 @@
 """Timeline: replay daily event counts by category, one day at a time."""
 
+from functools import partial
 import asyncio
 from collections import Counter, defaultdict
 from datetime import date, timedelta
@@ -93,6 +94,23 @@ class Timeline(DatabaseRoom):
         last = date.fromisoformat(self.rows[-1][0])
         week = sum(count for day, _, count in self.rows if date.fromisoformat(day) > last - timedelta(days=7))
         return Text(f"{week:,} in 7 days", style=DIM)
+
+    def glance(self):
+        if not self.rows:
+            return None
+        totals = Counter()
+        for day, _, count in self.rows:
+            totals[day] += count
+        day, count = max(totals.items(), key=lambda item: item[1])
+        return Text(f"{plural(sum(totals.values()), 'event')}, most on {day} with {count:,}", style=DIM)
+
+    def find(self):
+        def show(day):
+            if day in self.days:
+                self.position = self.days.index(day)
+                self.redraw()
+        return [(day, f"day with {plural(sum(self.by_day[day].values()), 'event')}", partial(show, day))
+                for day in reversed(self.days)]
 
     @on(Select.Changed, "#kind")
     @on(Input.Changed, "#date")

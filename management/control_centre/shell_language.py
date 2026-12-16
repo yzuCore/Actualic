@@ -20,9 +20,9 @@ from pathlib import Path
 
 from rich.text import Text
 
+from management.control_centre.palette import AMBER, DIM, PURPLE, TEXT
 from management.control_centre.status import LABELS, classify, duration, health_note, meaning, size
 
-TEXT, DIM, PURPLE, AMBER = "#d4cfe0", "#6f6884", "#9d8cd6", "#e8a547"
 NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 FILE_LIMIT = 1_000_000
 SCRIPT_LINES = 200

@@ -28,14 +28,13 @@ from rich.text import Text
 from core.diagnostic_events import describe_event, parse_event
 
 from management.control_centre.backend import Back, LogLine, failure_message
+from management.control_centre.palette import AMBER, CYAN, DIM, FAINT, GREEN, PURPLE, RED, TEXT
 from management.control_centre.shell_jobs import Jobs
 from management.control_centre.shell_language import Language
 from management.control_centre.shell_packages import PACKAGES, Packages
 from management.control_centre.shell_readings import Readings
 from management.control_centre.status import LABELS, MAINTENANCE_MEANINGS, Mood, classify, duration, health_note, meaning, size
 
-TEXT, DIM, FAINT, PURPLE, AMBER, RED, GREEN, CYAN = (
-    "#d4cfe0", "#6f6884", "#433c55", "#9d8cd6", "#e8a547", "#ef5a6f", "#6fd08c", "#5ec8d8")
 MOOD_COLOURS = {Mood.ONLINE: GREEN, Mood.STARTING: PURPLE, Mood.MAINTENANCE: AMBER, Mood.TESTING: CYAN,
                 Mood.ERROR: RED, Mood.OFFLINE: DIM, Mood.LOST: RED}
 ALIASES = {"prod": "production", "production": "production", "beta": "beta", "dev": "beta",
@@ -176,10 +175,12 @@ class Shell(Language, Jobs, Packages, Readings):
             return []
         last = words[-1]
         options = list(command.words) if len(words) == 2 else []
-        if command.name == "eye" and len(words) == 3 and words[1] == "theme":
-            from .eye_preferences import THEMES
+        if command.name == "eye" and len(words) == 3:
+            from .eye_preferences import KINDS, LOOKS, THEMES
 
-            options.extend((*THEMES, "random", "reset"))
+            names = {"theme": THEMES, "look": tuple(LOOKS), **KINDS}.get(words[1])
+            if names:
+                options.extend((*names, "random") if words[1] == "look" else (*names, "random", "reset"))
         if (command.name == "preview" and len(words) == 2) or (
                 command.name == "module" and len(words) >= 3 and words[1] in ("preview", "check")):
             options += self.module_names()
@@ -609,10 +610,13 @@ class Shell(Language, Jobs, Packages, Readings):
 
         host_theme = getattr(self.host, "eye_theme", None)
         current = host_theme(None) if host_theme else load_theme()
+        if args not in ([], ["theme"], ["themes"]) and args[0] != "theme" or not args:
+            self.eye_scene(args, current)
+            return
         if args == ["themes"]:
             self.say("Eye themes · " + " · ".join(name.title() + (" (selected)" if current == name else "") for name in THEMES))
             return
-        if args in ([], ["theme"]):
+        if args == ["theme"]:
             self.say(f"Eye theme · {current.title()}")
             return
         if len(args) != 2 or args[0] != "theme":
@@ -632,14 +636,72 @@ class Shell(Language, Jobs, Packages, Readings):
             return
         self.say(f"Eye theme · {name.title()}")
 
+    def eye_scene(self, args, theme):
+        """The eye's form, background and named looks: everything but its colour theme."""
+        from random import choice
+
+        from .eye_preferences import KINDS, LOOKS, THEMES, load_scene, save_scene, save_theme, select
+
+        host_scene, host_theme = getattr(self.host, "eye_scene", None), getattr(self.host, "eye_theme", None)
+        scene = dict(zip(("form", "background"), host_scene() if host_scene else load_scene()))
+        look = (theme, scene["form"], scene["background"])
+
+        def listing(title, names, current):
+            self.say(f"{title} · " + " · ".join(name.title() + (" (selected)" if name == current else "") for name in names))
+        if not args:
+            named = next((name.title() for name, parts in LOOKS.items() if parts == look), None)
+            self.say("Eye · " + (f"{named} · " if named else "") + " · ".join(part.title() for part in look))
+            self.say("Change it with eye look, theme, form or background. Add an s to list them, such as eye forms.", DIM)
+            return
+        kind = args[0]
+        if args == ["looks"]:
+            listing("Eye looks", LOOKS, next((name for name, parts in LOOKS.items() if parts == look), None))
+            return
+        if len(args) == 1 and kind.removesuffix("s") in KINDS:
+            kind = kind.removesuffix("s")
+            listing(f"Eye {kind}s", KINDS[kind], scene[kind])
+            return
+        try:
+            if args == ["random"]:
+                new = (choice(THEMES), select("form", "random", look[1]), select("background", "random", look[2]))
+            elif args == ["reset"]:
+                new = LOOKS["actualic"]
+            elif len(args) == 2 and kind == "look":
+                name = args[1].casefold()
+                if name == "random":
+                    name = choice([other for other, parts in LOOKS.items() if parts != look])
+                if name not in LOOKS:
+                    raise ValueError(f"Unknown eye look {name!r}. Run `eye looks` to see the options.")
+                new = LOOKS[name]
+            elif len(args) == 2 and kind in KINDS:
+                scene[kind] = select(kind, args[1], scene[kind])
+                new = (theme, scene["form"], scene["background"])
+            else:
+                self.say("Use `eye look`, `eye theme`, `eye form` or `eye background` with a name, or `eye random`.", AMBER)
+                return
+            if new[0] != theme:
+                (host_theme or save_theme)(new[0])
+            if host_scene:
+                host_scene(*new[1:])
+            else:
+                save_scene(*new[1:])
+        except ValueError as error:
+            self.say(str(error), AMBER)
+            return
+        except OSError:
+            self.say("Could not save the eye.", RED)
+            return
+        self.say("Eye · " + " · ".join(part.title() for part in new))
+
     def _builtins(self):
         add = self.add
         self.add_language(Command)
         self.add_jobs(Command)
         self.add_packages(Command)
         self.add_readings(Command)
-        add(Command("eye", "List or change the ASCII eye theme", self.eye,
-                    "eye themes | eye theme [name|random|reset]", "Control centre", words=("themes", "theme")))
+        add(Command("eye", "Change the eye: its look, theme, form and background", self.eye,
+                    "eye [look|theme|form|background] [name|random|reset] | eye looks | eye random", "Control centre",
+                    words=("themes", "theme", "looks", "look", "forms", "form", "backgrounds", "background", "random", "reset")))
         add(Command("status", "Every bot's state, release, uptime and resources", self.status, "status [@bot|all]"))
         add(Command("logs", "Recent log lines; filter by level, bot or words", self.logs,
                     "logs [count] [warnings|errors|incidents] [@bot] [words]", words=(*LEVELS, "incidents")))

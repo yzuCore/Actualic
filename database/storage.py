@@ -121,6 +121,24 @@ def _connection(root):
         metrics.observe("sqlite", perf_counter() - started)
 
 
+def add_column(db, table, column, declaration):
+    """Add a missing column and return whether this call added it.
+
+    Several connections can notice the gap at once, so the check is repeated once the write lock is held.
+    """
+    def missing():
+        return column not in {row[1] for row in db.execute(f"PRAGMA table_info({table})")}
+
+    if not missing():
+        return False
+    if not db.in_transaction:
+        db.execute("BEGIN IMMEDIATE")
+        if not missing():
+            return False
+    db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {declaration}")
+    return True
+
+
 def load_json(path):
     path = Path(path)
     if path.name not in STATE_FILES:

@@ -10,6 +10,7 @@ from discord.ext import commands
 import bot as botmod
 from core.command_input import ServiceError, send_command_error, send_slash_error
 from tests.fixtures import context, shown
+from utilities import service_commands
 
 
 class CommandErrorTests(unittest.IsolatedAsyncioTestCase):
@@ -50,7 +51,7 @@ class CommandErrorTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_cooldown_has_retry_guidance(self):
         ctx = context()
-        ctx.command = botmod.fm
+        ctx.command = botmod.bot.get_command("fm")
         await botmod.on_command_error(
             ctx,
             commands.CommandOnCooldown(
@@ -69,7 +70,7 @@ class CommandErrorTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_concurrency_has_busy_guidance(self):
         ctx = context()
-        ctx.command = botmod.newyear
+        ctx.command = service_commands.newyear
         await botmod.on_command_error(
             ctx, commands.MaxConcurrencyReached(1, commands.BucketType.channel)
         )

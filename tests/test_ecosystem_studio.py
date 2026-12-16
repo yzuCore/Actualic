@@ -5,10 +5,12 @@ import contextlib
 import copy
 import io
 import json
+import os
 import unittest
 from importlib.util import find_spec
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from ecosystem import samples
 from ecosystem.history import event_rows
@@ -141,6 +143,109 @@ class StudioShellTests(unittest.TestCase):
                 self.assertNotIsInstance(app.screen, PathScreen)
 
         asyncio.run(drive())
+
+    def test_search_finds_things_in_every_room_and_goes_to_them(self):
+        from textual.widgets import DataTable, Input
+
+        from ecosystem.studio.parts import FindScreen
+
+        async def drive():
+            app = studio()
+            async with app.run_test(size=(140, 40)) as pilot:
+                await pilot.pause()
+
+                async def find(words):
+                    await pilot.press("escape", "f")
+                    await pilot.pause()
+                    self.assertIsInstance(app.screen, FindScreen)
+                    await app.workers.wait_for_complete()
+                    await pilot.pause(0.6)  # Blueprint's results arrive once it has read the source
+                    app.screen.query_one(Input).value = words
+                    await pilot.pause()
+                    await pilot.press("enter")
+                    await pilot.pause()
+                    await pilot.pause()
+                    return app.room.key
+
+                self.assertEqual(await find("?ban"), "blueprint")
+                self.assertEqual(app.room.current, "moderation.commands")
+                self.assertEqual(await find("mod-log"), "atlas")
+                self.assertIn("mod-log", text(app, "#access"))
+                self.assertEqual(await find("glass harbour"), "archive")
+                self.assertEqual(app.query_one("#rankings", DataTable).cursor_row, 1)
+                self.assertEqual(await find("2026-12-06"), "timeline")
+                self.assertIn("06 December 2026", text(app, "#day"))
+                self.assertEqual(await find("corgi"), "museum")
+                self.assertEqual(app.room.current.title, "Corgi")
+                self.assertEqual(await find("server owner"), "laboratory")
+                self.assertEqual(app.room.selected, "Server owner")
+                self.assertEqual(await find("studio"), "home")
+
+        asyncio.run(drive())
+
+    def test_search_explains_no_results_and_escape_changes_nothing(self):
+        from textual.widgets import OptionList
+
+        async def drive():
+            app = studio("timeline")
+            async with app.run_test(size=(80, 24)) as pilot:
+                await pilot.pause()
+                await pilot.press("ctrl+p")
+                await pilot.pause()
+                await pilot.press(*"zzqx", "enter")
+                await pilot.pause()
+                listing = app.screen.query_one(OptionList)
+                self.assertIn("Nothing matches", str(listing.get_option_at_index(0).prompt))
+                await pilot.press("escape")
+                await pilot.pause()
+                self.assertEqual(app.room.key, "timeline")
+
+        asyncio.run(drive())
+
+    def test_the_start_screen_says_what_each_room_found(self):
+        async def drive():
+            app = studio()
+            async with app.run_test(size=(140, 44)) as pilot:
+                await pilot.pause()
+                app.home.refresh_text()
+                await pilot.pause()
+                page = text(app, "#welcome-text")
+                for words in ("8 failures ready", "Access changed in 5 channels", "2,400 plays", "4 automation rules",
+                              "Music node healthy", "back to Corgi"):
+                    self.assertIn(words, page)
+
+        asyncio.run(drive())
+
+    def test_eye_keys_on_the_start_screen_are_saved_for_both_apps(self):
+        from management.control_centre import eye_preferences
+
+        async def drive():
+            app = studio()
+            async with app.run_test(size=(140, 44)) as pilot:
+                await pilot.pause()
+                await pilot.press("w", "i", "u")
+                await pilot.pause()
+                self.assertEqual((app.home.motion.theme, app.home.motion.form, app.home.motion.background),
+                                 ("sentinel", "feline", "none"))
+
+        with TemporaryDirectory() as folder:
+            with patch.dict(os.environ, ACTUALIC_EYE_PREFERENCES=str(Path(folder) / "theme")):
+                asyncio.run(drive())
+                self.assertEqual(eye_preferences.load_theme(), "sentinel")
+                self.assertEqual(eye_preferences.load_scene(), ("feline", "none"))
+
+    def test_text_colours_stay_readable_on_every_panel(self):
+        from management.control_centre import palette
+
+        def light(name):
+            parts = [int(getattr(palette, name)[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+            parts = [part / 12.92 if part <= 0.04045 else ((part + 0.055) / 1.055) ** 2.4 for part in parts]
+            return 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2]
+
+        for name in ("TEXT", "DIM", "FAINT", "PURPLE", "AMBER", "RED", "GREEN", "CYAN"):
+            for panel in ("BG", "PANEL", "RAISED"):
+                with self.subTest(text=name, panel=panel):
+                    self.assertGreaterEqual((light(name) + 0.05) / (light(panel) + 0.05), 4.5)
 
     def test_opening_a_file_replaces_the_sample_and_a_bad_file_changes_nothing(self):
         async def drive(folder):

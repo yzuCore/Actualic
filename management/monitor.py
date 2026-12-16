@@ -15,6 +15,7 @@ import uuid
 import psutil
 from core import metrics
 from core.diagnostic_events import parse_event, record_failure
+from core.modules import FAILED as MODULE_FAILED, known_modules
 from core.paths import ROOT, RUNTIME
 from database.json_files import save_json
 
@@ -98,6 +99,10 @@ class SafeEvents(logging.Formatter):
             event = record.msg
         if record.name == "community.music" and record.msg == "Disconnected from Discord; Lavalink cleanup unavailable":
             event = record.msg
+        if record.name == "actualic.modules" and record.msg == MODULE_FAILED:
+            # Only a title from the code is kept, never anything else in the record.
+            event = next((record.msg % title for title in (module.title for module in known_modules())
+                          if record.args == (title,)), event)
         if record.name == "core.command_input" and record.msg == "Command failed: %s (%s).":
             if isinstance(record.args, tuple) and len(record.args) == 2:
                 command, error_type = record.args

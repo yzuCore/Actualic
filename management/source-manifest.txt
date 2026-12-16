@@ -5,11 +5,14 @@ community/events.py
 community/levels.py
 community/activity_insights.py
 community/music.py
+community/music_controls.py
 community/player_controls.py
 community/track_search.py
 community/music_voice.py
 community/panels.py
 community/privacy.py
+community/snipe.py
+community/profile_commands.py
 community/auto_role.py
 community/retention.py
 community/roles.py
@@ -22,6 +25,7 @@ core/clear_errors.py
 core/command_examples.py
 core/command_ui.py
 core/help_ui.py
+core/general_commands.py
 core/diagnostic_events.py
 core/help_catalogue.py
 core/at_rest.py
@@ -65,6 +69,7 @@ scripts/actualic.bat
 tests/test_crowns.py
 lastfm/discovery.py
 lastfm/lastfm_features.py
+lastfm/now_playing.py
 lastfm/account_views.py
 management/__init__.py
 management/audio_node.py
@@ -79,6 +84,7 @@ management/operations.py
 moderation/__init__.py
 moderation/archive_features.py
 moderation/commands.py
+moderation/case_commands.py
 moderation/moderation_notices.py
 scripts/console.bat
 scripts/start.bat
@@ -92,9 +98,12 @@ security/quarantine_features.py
 security/quarantine_records.py
 security/recovery_features.py
 security/chat_backup.py
+security/chat_backup_store.py
 security/permission_doctor.py
 security/verify_message.py
 security/web_verification.py
+security/verification_access.py
+security/web_verification_store.py
 security/message_recovery.py
 security/recovery_views.py
 security/recovery_store.py
@@ -104,6 +113,9 @@ security/security_features.py
 security/protection_commands.py
 security/protection_rules.py
 security/security_tools.py
+security/antinuke_shortcuts.py
+security/security_setup.py
+security/security_reports.py
 tests/__init__.py
 tests/support.py
 tests/fixtures.py
@@ -179,6 +191,8 @@ utilities/community_commands.py
 utilities/emoji_tools.py
 utilities/offline_games.py
 utilities/utility_features.py
+utilities/polls.py
+utilities/channel_rename.py
 audio/src/main/java/io/github/john9474/dizzybot/soundcloud/AacFormatHandler.java
 audio/src/main/java/io/github/john9474/dizzybot/soundcloud/AacPlaylist.java
 audio/src/main/java/io/github/john9474/dizzybot/soundcloud/RefreshingPlaylist.java
@@ -265,6 +279,7 @@ tests/test_xp_roles.py
 utilities/media_download.py
 tests/test_media_download.py
 security/image_safety.py
+security/image_classifier.py
 tests/test_image_safety.py
 config/requirements-image.txt
 security/scam_links.py
@@ -287,6 +302,7 @@ security/action_notices.py
 tests/test_auto_actions.py
 tests/test_action_notices.py
 community/onboarding.py
+community/server_setup.py
 tests/test_onboarding.py
 tests/test_clear_errors.py
 tests/test_chat_backup.py

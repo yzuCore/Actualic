@@ -113,12 +113,10 @@ class Giveaways(commands.Cog, name="Giveaways"):
         return self.locks.setdefault(key, asyncio.Lock())
 
     async def level(self, guild_id, member_id):
+        """Raises OSError if the database is busy, so a draw waits for the next try instead of dropping entrants."""
         from community.levels import member_xp
 
-        try:
-            return await asyncio.to_thread(member_xp, self.root, guild_id, member_id) // 100
-        except Exception:  # noqa: BLE001 - no levels data means level 0
-            return 0
+        return await asyncio.to_thread(member_xp, self.root, guild_id, member_id) // 100
 
 
     async def toggle(self, interaction):
@@ -132,7 +130,13 @@ class Giveaways(commands.Cog, name="Giveaways"):
             await interaction.response.send_message("Bots can't enter.", ephemeral=True)
             return
         if member.id not in record.get("entrants", ()):
-            level = await self.level(record["guild"], member.id) if record.get("level") else 0
+            try:
+                level = await self.level(record["guild"], member.id) if record.get("level") else 0
+            except OSError:
+                log.warning("A giveaway entry's level couldn't be checked.")
+                await interaction.response.send_message("Your level couldn't be checked just now. Click Enter again.",
+                                                        ephemeral=True)
+                return
             reason = unmet(record, member, level)
             if reason:
                 await interaction.response.send_message(reason, ephemeral=True)

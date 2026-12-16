@@ -17,7 +17,7 @@ from textual.containers import Horizontal, Vertical
 from textual.widgets import Input, RichLog, Static
 
 from management.control_centre.animator import AMBER, STYLES, Animator
-from .eye_preferences import load_theme, next_theme, save_theme
+from .eye_preferences import following, load_scene, load_theme, next_theme, save_scene, save_theme
 from .eye_widget import EyeView
 from management.control_centre.animator import Style as EyeStyle
 from management.control_centre.alerts import Alerts
@@ -33,6 +33,7 @@ from management.control_centre.widgets import (
     TEXT,
     DIM,
     FAINT,
+    RULE,
     PURPLE,
     AMBER_HEX,
     RED,
@@ -66,6 +67,12 @@ class AppHost:
         if name is None:
             return self.app.motion.theme
         self.app.call_from_thread(self.app.choose_theme, name)
+
+    def eye_scene(self, form=None, background=None):
+        """The eye's (form, background), after changing either."""
+        if form or background:
+            self.app.call_from_thread(self.app.choose_scene, form, background)
+        return self.app.motion.next_form, self.app.motion.background
 
     def test_status(self, instance, state, label):
         self.app.call_from_thread(self.app.set_test_status, instance, state, label)
@@ -130,7 +137,7 @@ class ControlCentre(App):
     #side {{ width: 46; padding: 0 1 0 0; }}
     #cards {{ height: auto; }}
     #log {{ height: 1fr; border: round {LINE}; background: {PANEL}; scrollbar-size-vertical: 1; overflow-x: hidden;
-            scrollbar-color: {FAINT}; scrollbar-background: {PANEL}; }}
+            scrollbar-color: {RULE}; scrollbar-background: {PANEL}; }}
     #keys {{ height: 1; background: {BG}; padding: 0 1; }}
     #notice {{ height: 1; background: {BG}; padding: 0 2; color: {DIM}; }}
     Screen.narrow #body {{ layout: vertical; }}
@@ -143,7 +150,7 @@ class ControlCentre(App):
     #shell.open {{ display: block; }}
     Screen.narrow #shell {{ height: 60%; }}
     #shell-out {{ height: 1fr; background: {PANEL}; scrollbar-size-vertical: 1; overflow-x: hidden;
-                  scrollbar-color: {FAINT}; scrollbar-background: {PANEL}; }}
+                  scrollbar-color: {RULE}; scrollbar-background: {PANEL}; }}
     #shell-in {{ height: 1; border: none; background: {PANEL}; padding: 0; }}
     """
     BINDINGS = [
@@ -154,6 +161,8 @@ class ControlCentre(App):
         Binding("m", "motion", "Motion", show=False),
         Binding("v", "quality", "Quality", show=False),
         Binding("w", "cycle_theme", "Eye theme", show=False),
+        Binding("i", "cycle_scene('form')", "Eye form", show=False),
+        Binding("u", "cycle_scene('background')", "Eye background", show=False),
         Binding("f", "filter_log", "Filter log", show=False),
         Binding("colon,grave_accent", "open_shell", "Shell", show=False),
     ]
@@ -166,6 +175,9 @@ class ControlCentre(App):
         self.motion.style = EyeStyle(STYLES[Mood.OFFLINE].iris, 0.0, 1.4)  # starts shut, then wakes
         self.motion.reduced_motion = reduced_motion
         self.motion.set_theme(load_theme(), immediately=True)
+        form, background = load_scene()
+        self.motion.set_form(form, immediately=True)
+        self.motion.set_background(background, immediately=True)
         self.theme_showcase = None
         self.eye_view = EyeView(
             self.motion,
@@ -429,11 +441,11 @@ class ControlCentre(App):
         for action in self.ops:
             text.append(f"{action.key} ", style=f"bold {PURPLE}")
             text.append(f"{action.label.lower()}  ", style=DIM)
-        text.append("│ ", style=FAINT)
+        text.append("│ ", style=RULE)
         extra = (("c", "classic"),) if getattr(self.backend, "classic", False) else ()
         focus = (("p/b", "focus"),) if len(self.backend.instances) > 1 else ()
         tests = (("t", "tests"),) if not self.backend.demo and not getattr(self.backend, "replay", False) else ()
-        for key, label in (*focus, *extra, *tests, (":", "shell"), ("f", "filter"), ("m", "motion"), ("v", "quality"), ("w", "theme"),
+        for key, label in (*focus, *extra, *tests, (":", "shell"), ("f", "filter"), ("m", "motion"), ("v", "quality"), ("w/i/u", "eye"),
                            ("?", "help"), ("q", "quit")):
             text.append(f"{key} ", style=f"bold {PURPLE}")
             text.append(f"{label}  ", style=DIM)
@@ -484,6 +496,23 @@ class ControlCentre(App):
             self.choose_theme(next_theme(self.motion.theme))
         except OSError:
             self.notice("Could not save the eye theme.")
+
+    def choose_scene(self, form=None, background=None):
+        form, background = form or self.motion.next_form, background or self.motion.background
+        save_scene(form, background)
+        changed = [name for name, now in ((form, self.motion.next_form), (background, self.motion.background)) if name != now]
+        self.motion.set_form(form)
+        self.motion.set_background(background)
+        if changed:
+            self.notice("Eye · " + " · ".join(name.title() for name in changed))
+        self.top_bar.refresh()
+
+    def action_cycle_scene(self, kind):
+        current = self.motion.next_form if kind == "form" else self.motion.background
+        try:
+            self.choose_scene(**{kind: following(kind, current)})
+        except OSError:
+            self.notice("Could not save the eye.")
 
     def _stop_theme_showcase(self):
         if self.theme_showcase is not None:

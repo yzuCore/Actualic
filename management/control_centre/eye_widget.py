@@ -13,9 +13,8 @@ from textual.strip import Strip
 from textual.widget import Widget
 
 from management.control_centre import eye
+from management.control_centre.palette import BG, DIM
 
-BG = "#0b0a0f"
-DIM = "#6f6884"
 BG_COLOR = Color.parse(BG)
 
 QUALITY = {  # name: (detail, frames per second, colour bits dropped)
@@ -23,6 +22,8 @@ QUALITY = {  # name: (detail, frames per second, colour bits dropped)
     "medium": (1, 24, 3),
     "low": (0, 15, 4),
 }
+DRIFT = {"high": 10, "medium": 4, "low": 2}  # frames a second while only the scene behind the eye moves
+BG_RGB = np.array(BG_COLOR.triplet, np.int32)
 
 
 def cell_aspect():
@@ -96,7 +97,8 @@ class EyeView(Widget):
     def _key(self, look, width, height):
         """Frames that would look the same are skipped, which matters most over SSH."""
         a = self.motion
-        clock = round(a.t * QUALITY[self.quality][1]) if a.animating() else round(a.t * 2)
+        pace = QUALITY[self.quality][1] if a.animating() else DRIFT[self.quality] if a.drifting() else 2
+        clock = round(a.t * pace)
         rounded = tuple(round(v, 3) if isinstance(v, float) else v for k, v in vars(look).items() if k != "seed")
         return (width, height, clock, rounded)
 
@@ -114,15 +116,17 @@ class EyeView(Widget):
     def _style(self, key):
         style = self.styles_cache.get(key)
         if style is None:
-            style = Style(color=Color.from_rgb(key >> 16, (key >> 8) & 255, key & 255), bgcolor=BG_COLOR)
-            if len(self.styles_cache) > 4096:
+            front, behind = key & 0xFFFFFF, key >> 24
+            style = Style(color=Color.from_rgb(front >> 16, (front >> 8) & 255, front & 255),
+                          bgcolor=Color.from_rgb(behind >> 16, (behind >> 8) & 255, behind & 255))
+            if len(self.styles_cache) > 16384:
                 self.styles_cache.clear()
             self.styles_cache[key] = style
         return style
 
     def _strips(self, frame):
         drop = QUALITY[self.quality][2]
-        rgb = (frame.rgb >> drop << drop).astype(np.int32)
+        rgb = (frame.rgb >> drop << drop).astype(np.int64)
         keys = (rgb[..., 0] << 16) | (rgb[..., 1] << 8) | rgb[..., 2]
         # A space shows only the background, so it takes its neighbour's colour and the run continues.
         blank = frame.chars == " "
@@ -130,6 +134,11 @@ class EyeView(Widget):
         idx = np.where(blank, 0, np.arange(width))
         np.maximum.accumulate(idx, axis=1, out=idx)
         keys = np.take_along_axis(keys, idx, axis=1)
+        behind = np.broadcast_to(BG_RGB, (*keys.shape, 3)).astype(np.int64)
+        if frame.bg is not None:
+            # The tone behind is soft, so it can be coarser than the characters, which keeps the runs long.
+            behind = np.minimum(255, behind + (frame.bg >> 3 << 3))
+        keys = keys | (behind[..., 0] << 40) | (behind[..., 1] << 32) | (behind[..., 2] << 24)
         strips = []
         for y in range(height):
             row = keys[y]

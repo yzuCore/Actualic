@@ -14,7 +14,7 @@ from core.command_input import OwnerSettingsRequired
 from core.command_ui import UsageError
 from security.ops_cog import StaffOperations
 from security.ops_policy import aliases, automation_rule_id, rule_position
-from security.security_tools import ServerSetupView
+from security.security_setup import ServerSetupView
 from security.staff_commands import StaffCommands
 from security.staff_panel import StaffSetup, VerificationSetup
 from tests.fixtures import TempFolderCase
@@ -147,7 +147,7 @@ class StaffToolTests(TempFolderCase):
                 ctx.send.assert_not_awaited()
 
     async def test_private_audit_prompt_has_no_findings_and_rejects_revoked_admin(self):
-        from security.security_tools import AuditPrompt
+        from security.security_setup import AuditPrompt
 
         guild = Guild()
         member = guild.members[1]
@@ -164,7 +164,7 @@ class StaffToolTests(TempFolderCase):
         self.assertFalse(view.is_finished())
         member.roles.append(guild.admin)
         with patch(
-            "security.security_tools.private_audit", new_callable=AsyncMock
+            "security.security_setup.private_audit", new_callable=AsyncMock
         ) as send:
             await view.open(click)
             send.assert_awaited_once_with(ctx, None, click)

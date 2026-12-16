@@ -14,6 +14,7 @@ import bot as botmod
 from community.privacy import Privacy
 from security.message_recovery import MessageRecovery
 from tests.fixtures import TempFolderCase
+from utilities import community_commands
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -24,7 +25,7 @@ class CommandRegistryTests(unittest.IsolatedAsyncioTestCase):
         names = json.loads(original.read_text(encoding="utf-8"))
         had_cog = botmod.bot.get_cog("Community") is not None
         if not had_cog:
-            await botmod.bot.add_cog(botmod.CommunityCommands())
+            await botmod.bot.add_cog(community_commands.CommunityCommands())
         try:
             self.assertEqual(
                 [name for name in names if botmod.bot.get_command(name) is None], []
@@ -36,7 +37,7 @@ class CommandRegistryTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(botmod.bot.get_command("eval").hidden)
         self.assertEqual(
             {cmd.name for cmd in botmod.bot.tree.get_commands()},
-            {"enable_snipe", "disable_snipe", "fm", "fmlogin", "fmartist", "fmalbum", "fmreport"},
+            {"enable_snipe", "disable_snipe", "fm", "fmlogin", "fmartist", "fmalbum", "fmreport", "help"},
         )
 
     def test_no_unsafe_execution_or_antinuke_handlers(self):

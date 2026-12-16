@@ -5,7 +5,7 @@ function addTools() {
   const base = () => "/api/tools/" + el("server").value + "?page=";
   let revision = 0;
   const current = (gid, version) => gid === el("workspace").dataset.guild && version === revision;
-  function show(result) { note(result.message); }
+  function show(result) { note(result.message, "done"); }
   function error(err) { note(err.message); }
   const status = el("player-state");
   let latest = null, readAt = 0, busy = false, writing = false, queueKey = "";
@@ -39,7 +39,7 @@ function addTools() {
     writing = true;
     try {
       const result = await api(base() + "player", {op, index, revision: latest.revision});
-      if (current(gid, version)) note(result.message);
+      if (current(gid, version)) note(result.message, "done");
     } catch (err) {
       if (current(gid, version)) note(err.message);
     } finally {
@@ -265,7 +265,7 @@ function addTools() {
         bio: el("passport-bio").value, colour: Number.parseInt(el("passport-colour").value.slice(1),16),
         banner: el("passport-banner").value, private: el("passport-private").checked, lastfm: el("passport-lastfm").checked
       });
-      if (current(gid, version) && request === profileRequest) { note(result.message); await openProfile("me"); }
+      if (current(gid, version) && request === profileRequest) { note(result.message, "done"); await openProfile("me"); }
     } catch (err) { if (current(gid, version)) note(err.message); }
     finally { button.disabled = false; }
   };
@@ -461,7 +461,7 @@ function addTools() {
     const gid = el("server").value, version = revision;
     try {
       const result = await api(base() + "xproles", body);
-      if (current(gid, version)) note(result.message);
+      if (current(gid, version)) note(result.message, "done");
     } catch (err) {
       if (current(gid, version)) note(err.message);
     }
@@ -586,7 +586,7 @@ function addTools() {
     control.disabled = true;
     try {
       const result = await api(base() + "personas", body);
-      if (current(gid, version)) note(result.message);
+      if (current(gid, version)) note(result.message, "done");
     } catch (err) {
       if (current(gid, version)) note(err.message);
     } finally {
@@ -658,7 +658,7 @@ function addTools() {
     control.disabled = true;
     try {
       const result = await api(base() + "chatbackup", body);
-      if (current(gid, version)) note(result.message);
+      if (current(gid, version)) note(result.message, "done");
     } catch (err) {
       if (current(gid, version)) note(err.message);
     } finally {

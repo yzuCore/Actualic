@@ -31,10 +31,13 @@ python -m ecosystem --sample   # sample data only, nothing live
 | `↑` `↓`, `Enter` | Move through the room list and open a room |
 | `Tab` | Move between controls in a room |
 | `Esc` | Back to the room list |
+| `f`, `Ctrl+P` | Find anything in any room: commands, modules, channels, artists, rules, days, rehearsals and old versions |
 | `o` | Open a file in the current room |
 | `s` | Settings: where Studio finds live data |
 | `?` | Help for the current room |
 | `q` | Quit |
+
+The start screen says what each room has found. On it, `w`, `i` and `u` change the eye's colour theme, form and background; the Control Centre uses the same choice.
 
 Each room lists its own keys along the bottom: `u` and `r` choose a Last.fm user and sync in Archive, `g` picks a server in Atlas and Composer, `r` takes a new Atlas snapshot or reconnects Frequencies, `r` reruns the Laboratory rehearsals, `[` and `]` step through Timeline's days and reorder Composer's rules, `a`, `x` and `e` add, delete and export rules in Composer, `/` searches Blueprint and the Museum, and `c` compares two versions in the Museum. Room keys also work while the room list has focus. On a terminal narrower than 100 columns the room list hides, and `Esc` returns to the start screen instead.
 
@@ -115,7 +118,7 @@ Atlas, Frequencies and Composer embed the input you choose in the generated page
 
 - `ecosystem/studio/app.py` is the shell: the masthead, room list, key bar, room switching and file opening.
 - `ecosystem/studio/rooms/` holds one module per room, each a `Room` subclass with its key, title, accent colour, help text and keys.
-- `ecosystem/studio/style.py` and `parts.py` hold the shared colours, which come from the Control Centre, and the shared widgets.
+- `ecosystem/studio/style.py` and `parts.py` hold the shared widgets and helpers. The colours come from `management/control_centre/palette.py`, which both apps use; text colours there must reach a contrast of 4.5:1. A room can also give one sentence for the start screen (`glance`) and things to find (`find`).
 - `ecosystem/studio/sources.py` holds the live sources. Each one is read-only and can be tested with a temporary database and a fake fetch function.
 - `ecosystem/samples.py` makes the deterministic, made-up sample data.
 - The engines (`simulation.py`, `history.py`, `workflows.py` and `blueprint.py`) are shared with the HTML export and tested in `tests/test_ecosystem.py`. The Studio tests are in `tests/test_ecosystem_studio.py`, `tests/test_ecosystem_studio_live.py`, `tests/test_ecosystem_native.py` and `tests/test_ecosystem_terminal.py`.
