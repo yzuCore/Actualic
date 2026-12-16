@@ -1,4 +1,12 @@
-# Maintaining Actualic
+# Contributing to Actualic
+
+- **Something's broken, or you have an idea:** [open an issue](https://github.com/yzuCore/Actualic-Bot/issues/new/choose).
+- **You want to change the code:** open an issue first, so nobody does the same work twice. Then run the [local checks](#local-checks) and send a pull request.
+- **You found a security problem:** [report it privately](.github/SECURITY.md).
+
+The rest of this page is for maintainers.
+
+## Branches
 
 | Branch | Purpose |
 | --- | --- |

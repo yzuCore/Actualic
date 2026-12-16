@@ -1,62 +1,126 @@
-# Actualic
+<p align="center">
+  <a href="https://actualic.net"><img src=".github/media/banner.png" alt="Actualic: moderation, protection, music and community tools. Free." width="100%"></a>
+</p>
 
-Actualic is a free, multipurpose Discord bot for moderation, server security, music, Last.fm and community management. It includes a web dashboard, configurable command responses and tools for recovering from accidental or unwanted server changes.
+<p align="center">
+  <a href="https://discord.com/oauth2/authorize?client_id=1547018483940982844"><img src="https://img.shields.io/badge/Add_to_Discord-7a27ec?style=for-the-badge&logo=discord&logoColor=white" alt="Add to Discord"></a>
+  <a href="https://actualic.net"><img src="https://img.shields.io/badge/Website-1b1626?style=for-the-badge" alt="Website"></a>
+  <a href="https://dashboard.actualic.net"><img src="https://img.shields.io/badge/Dashboard-1b1626?style=for-the-badge" alt="Dashboard"></a>
+  <a href="https://discord.gg/MzY8UuR2RN"><img src="https://img.shields.io/badge/Support_server-1b1626?style=for-the-badge" alt="Support server"></a>
+</p>
 
-**Default prefix:** `?`
+Actualic is a free Discord bot that runs a server with you: it moderates, stops raids, puts back what gets deleted, plays music and keeps a community busy. Every feature is free, and you can run your own copy.
 
-[Website](https://actualic.net/) · [Dashboard](https://dashboard.actualic.net/) · [Command guide](COMMAND_GUIDE.md) · [Releases](https://github.com/yzuCore/Actualic/releases) · [Self-hosting](SELF_HOSTING.md) · [Maintainer guide](CONTRIBUTING.md)
+**[Get started](#get-started)** · **[Features](#features)** · **[Dashboard](#dashboard)** · **[Apps](#apps)** · **[Self-hosting](#run-your-own-copy)** · **[Guides](#guides)** · **[Releases](https://github.com/yzuCore/Actualic-Bot/releases)**
 
-## Getting started
+## Get started
 
-Once Actualic is in your server, these commands are a good place to start.
+[Add Actualic](https://discord.com/oauth2/authorize?client_id=1547018483940982844) to your server, then type these. The prefix is `?` until you change it.
 
 | Command | What it does |
 | --- | --- |
-| `?help` | Browse and search commands. |
-| `?setup` | Check which features are ready to use. |
-| `?modules` | Enable or disable server features. |
-| `?prefix !` | Change the server's command prefix. |
-| `?doctor` | Check server setup, service health and backups privately. |
+| `?setup` | Sets up the main features and shows what's ready |
+| `?help` | Browse and search every command |
+| `?modules` | Turn features on or off |
+| `?prefix !` | Change the prefix |
+| `?doctor` | Check permissions, health and backups, privately |
 
-Use `?help <command>` for arguments and examples. If you change the prefix, use the new prefix in place of `?`.
+`?help <command>` gives a command's arguments and examples.
 
 ## Features
 
-- **Moderation** — bans, timeouts, warnings, case history and custom moderation responses.
-- **Security** — anti-nuke protection, spam and raid detection, quarantine, integration alerts, scam screening and word filters.
-- **Recovery** — channel recovery, chat backup that reposts a deleted channel's messages, and opt-in saved messages that only their author can get back.
-- **Staff tools** — delegated permissions, notes, infractions, appeals and configuration history.
-- **Community** — welcome messages, levels, role panels, tickets, starboard, giveaways, birthdays, confessions, social notifications, activity statistics, custom automation and temporary voice rooms.
-- **Music** — SoundCloud playback, queues, playlists, favourites and filters. Playback is experimental.
-- **Last.fm** — listening cards, artwork colours, reports, collages, server charts and an opt-in listening index.
-- **Games** — quizzes, riddles, word games and multiplayer games such as Connect Four.
-- **Dashboard** — manage server settings and supported features outside Discord.
+| | |
+| --- | --- |
+| **Moderation** | Bans, timeouts, warnings, case history, notes, appeals and your own response messages |
+| **Protection** | Anti-nuke, raid and spam detection, quarantine, scam screening, word filters and integration alerts |
+| **Verification** | Keeps new members out of your channels until they verify on verify.actualic.net |
+| **Recovery** | Puts back deleted channels, and reposts their messages from chat backup |
+| **Community** | Welcomes, levels, role panels, tickets, starboard, giveaways, birthdays, confessions and temporary voice rooms |
+| **Last.fm** | Listening cards in the colours of the artwork, reports, collages and server charts |
+| **Music** | SoundCloud playback with queues, playlists, favourites and filters (experimental) |
+| **Games** | Quizzes, riddles, word games and multiplayer games such as Connect Four |
+
+There are more than 400 commands and subcommands, and 24 slash commands. [Browse them on the website](https://actualic.net/commands) or read the [command guide](COMMAND_GUIDE.md).
+
+## Dashboard
+
+Change settings in a browser instead of typing commands. It's in beta, at [dashboard.actualic.net](https://dashboard.actualic.net).
+
+<p align="center"><img src=".github/media/dashboard.png" alt="The dashboard's overview page, with module status and a chart of server activity" width="100%"></p>
+
+## Apps
+
+Actualic comes with terminal apps for the people who run it. The [apps guide](APPS.md) has more pictures and how to start each one.
+
+### Control Centre
+
+Start, stop, update and watch a bot from one screen. The eye shows its state: green is healthy, red is an error, and it closes when the bot is offline.
+
+<p align="center"><img src=".github/media/control-centre.png" alt="The Control Centre, with a large animated eye, two bots' status and a live log" width="100%"></p>
+
+### Studio
+
+Eight rooms of tools: rehearse outages, map who can see which channel, explore a listening history, build automations and browse old versions of the bot. Studio only reads, so it can't change your server.
+
+<table>
+  <tr>
+    <td width="50%"><img src=".github/media/studio-archive.png" alt="Studio's Archive room, with a listening heatmap and most played artists"></td>
+    <td width="50%"><img src=".github/media/studio-atlas.png" alt="Studio's Atlas room, showing who can see each channel"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Archive</b>: your listening history</td>
+    <td align="center"><b>Atlas</b>: who can see what</td>
+  </tr>
+</table>
+
+### Resilience
+
+<p align="center"><img src=".github/media/resilience-banner.png" alt="Actualic Resilience" width="100%"></p>
+
+Watches the bots from outside, works out what went wrong, and keeps the ten minutes before it. It's a separate program, so the bots carry on if it stops. It has its own repository, which isn't public yet.
+
+<p align="center"><img src=".github/media/resilience.png" alt="Resilience's overview, with the machine eye and the health of the server, bots and music node" width="100%"></p>
+
+<sub>Every picture here uses made-up data.</sub>
+
+## Run your own copy
+
+You need Python 3.14 and a Discord application. On Windows:
+
+```powershell
+git clone https://github.com/yzuCore/Actualic-Bot.git
+cd Actualic-Bot
+py -3.14 -m venv .venv
+.venv\Scripts\python -m pip install -r config\requirements.txt
+.venv\Scripts\python -m management.cli setup
+.venv\Scripts\python -m management.cli start
+```
+
+The setup wizard asks for your bot's token and creates its settings. [Self-hosting](SELF_HOSTING.md) covers Linux and macOS, creating the Discord application, music, backups and updates.
 
 ## Privacy
 
-Saved messages and the Last.fm listening index need each member to opt in. Chat backup is on by default after a notice; owners can turn it off and members can opt out with `?privacy`. Enabling a server feature does not automatically opt its members in to automatic message saving.
+- Saved messages and the Last.fm listening index are off until each member turns them on.
+- Chat backup is on by default after a notice. Owners can turn it off, and members can opt out with `?privacy`.
+- `?mydata` shows what Actualic keeps about you. `?forgetprofile DELETE` asks for your profile to be deleted.
+- Recovered messages go privately to the person who wrote them.
 
-Recovered messages are delivered privately to their original authors after the required access and restoration checks. Staff records and other sensitive information are kept out of public configuration panels.
+The full [privacy policy](https://actualic.net/privacy) is on the website.
 
-Use `?mydata` or `/mydata` to view your data and privacy controls, or `?forgetprofile DELETE` to request profile deletion. Backups have their own retention policy.
+## Guides
 
-## Documentation
+| I want to… | Read |
+| --- | --- |
+| use the bot | [Command guide](COMMAND_GUIDE.md) |
+| run my own copy | [Self-hosting](SELF_HOSTING.md) |
+| set up music | [Audio setup](audio/README.md) |
+| set up the dashboard | [Dashboard setup](dashboard/README.md) |
+| use the terminal apps | [Apps](APPS.md) and [Studio](ecosystem/README.md) |
+| change the code | [Contributing](CONTRIBUTING.md) and [the tests](tests/README.md) |
+| report a security problem | [Security](.github/SECURITY.md) |
 
-The [command guide](COMMAND_GUIDE.md) covers common commands, configuration examples, permission requirements and feature limits. For the full command list available on your instance, use `?help` in Discord.
-
-## Self-hosting
-
-To run your own copy, follow [self-hosting](SELF_HOSTING.md): creating the Discord bot, installing, settings, starting it, backups and updates. Music and the dashboard have their own guides: [audio setup](audio/README.md) and [dashboard setup](dashboard/README.md).
-
-The repository is private and contains source and tests. See the [maintainer guide](CONTRIBUTING.md) for branch roles, local checks and release verification.
-
-The [source manifest](management/source-manifest.txt) lists the files included in a sanitised source export. Actualic Sessions has its own development lifecycle.
-
-## Offline apps
-
-Run [Actualic Studio](ecosystem/README.md) on your own machine: eight tools in one terminal app, from outage rehearsals to a listening-history explorer. Start it with `python -m ecosystem`.
-
-## Where things are
+<details>
+<summary><b>Where things are in the code</b></summary>
 
 | Folder | What's in it |
 | --- | --- |
@@ -67,10 +131,18 @@ Run [Actualic Studio](ecosystem/README.md) on your own machine: eight tools in o
 | `dashboard/` | The web dashboard that runs inside the bot |
 | `audio/` | Music: the Lavalink plugin and its setup |
 | `web/` | actualic.net (`site`), the shared brand kit (`brand`) and the verification worker |
+| `ecosystem/` | Actualic Studio |
 | `management/` | The local console, the `actualic` command line, the control centre and release tools |
 | `config/` | Requirements, release notes and the example settings; your `config/.env` lives here |
-| `scripts/` | Windows launchers: start, stop, console, control centre and the command line |
+| `apps/`, `scripts/` | Windows launchers |
 | `tests/` | The test suite: `py -3.14 -m unittest discover -s tests -t .` |
+
+
+</details>
+
+## Help and feedback
+
+Ask in the [support server](https://discord.gg/MzY8UuR2RN), [open an issue](https://github.com/yzuCore/Actualic-Bot/issues/new/choose) or email [actualic@proton.me](mailto:actualic@proton.me).
 
 ## Credits and licence
 
