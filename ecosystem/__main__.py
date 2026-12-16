@@ -8,7 +8,16 @@ from pathlib import Path
 import sqlite3
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parent
+
+
+def home_of(folder):
+    """The checkout Studio belongs to. A copy installed with pkg sits inside one, in runtime/shell/packages, and
+    uses that checkout's settings, history and connection rather than its own empty ones."""
+    inside = folder.parts[-4:-1]
+    return folder.parents[3] if inside == ("runtime", "shell", "packages") else folder
+
+
+ROOT = home_of(HERE.parent)
 MAX_INPUT = 2 * 1024 * 1024
 APPS = {
     "laboratory": ("Laboratory", "Rehearse a failure and inspect the recovery."),

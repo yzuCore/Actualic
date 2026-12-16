@@ -4,6 +4,8 @@ from textual.containers import Vertical
 
 from ..style import PURPLE
 
+NO_DATA = "no live data"  # the source of a room that is waiting for real data
+
 
 class Room(Vertical):
     key = ""
@@ -25,7 +27,7 @@ class Room(Vertical):
 
     def __init__(self, *, source="sample data"):
         super().__init__(id=self.key)
-        self.source = source
+        self.source = self.idle = source  # idle is what it goes back to when there is nothing to show
         self.shown = False
         self.live = False  # True while the room shows data read from a live source
         self.hint = ""  # how to connect this room, shown beside the sample-data badge
@@ -65,6 +67,11 @@ class Room(Vertical):
         self.source, self.live = source, True
         self.announce()
 
+    def wait_for_data(self):
+        """Start empty instead of on samples, until something real arrives."""
+        self.source = self.idle = NO_DATA
+        self.hint = "connecting…"
+
     def announce(self):
         """Tell the masthead and room list that what this room shows has changed."""
         if self.is_mounted and self.app.room is self:
@@ -82,14 +89,24 @@ class Room(Vertical):
 class DatabaseRoom(Room):
     """A room that can show data from the bot's database, read in the background."""
 
+    reachable = None  # None until it has been tried
+
     def connect(self, sources):
         super().connect(sources)
-        database = sources.database()
-        if database is None:
+        if sources.bot() is None and sources.database() is None:
             self.hint = "press s to point Studio at the bot's database"
             self.announce()
             return
-        self.run_worker(self.read_database(database), exclusive=True, group=f"{self.key}-database", exit_on_error=False)
+        self.run_worker(self.read_database(), exclusive=True, group=f"{self.key}-database", exit_on_error=False)
 
-    async def read_database(self, database):
+    def place(self):
+        return self.sources.bot() or "bot database"
+
+    def unread(self, error):
+        self.reachable = False
+        self.hint = f"{error} · s for settings"
+        self.notify(f"Couldn't read the bot's database: {error}", title=self.title, severity="error")
+        self.announce()
+
+    async def read_database(self):
         raise NotImplementedError

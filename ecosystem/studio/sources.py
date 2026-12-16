@@ -2,13 +2,11 @@
 
 Everything here only reads. Nothing writes to the bot's database, a Discord server or the music node.
 Keys come from the bot's .env file and are only ever sent to the service they belong to. Studio never
-shows them. Studio's own files (settings, the Last.fm cache and Atlas snapshots) live in runtime/studio,
+shows them. On an operator's PC, the database and music node are read on the server instead (server.py). Studio's own files (settings, the Last.fm cache and Atlas snapshots) live in runtime/studio,
 which Git ignores.
 """
 
-from collections import Counter
-from contextlib import closing
-from datetime import datetime, timezone
+from datetime import datetime
 import json
 import os
 from pathlib import Path
@@ -19,11 +17,14 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from ecosystem.history import EVENT_KINDS, archive_store, listening_rows
+from ecosystem.history import archive_store, listening_rows
+from .reader import bot_events, bot_rules
+from .server import BOTS, Server, connection
 
 AGENT = "ActualicStudio/1.0 (+https://github.com/yzuCore/Actualic-Bot)"
 KEYS = ("DISCORD_TOKEN", "LASTFM_API_KEY", "LAVALINK_PASSWORD", "ACTUALIC_LAVALINK_PORT")
-SETTINGS = ("lastfm_user", "database", "env_file", "lavalink", "guild")
+SETTINGS = ("lastfm_user", "database", "env_file", "lavalink", "guild", "bot")
+THIS_PC = "this pc"  # the bot setting that ignores the server
 LASTFM = "https://ws.audioscrobbler.com/2.0/"
 DISCORD = "https://discord.com/api/v10"
 LASTFM_USER = re.compile(r"[A-Za-z][A-Za-z0-9_-]{1,14}")
@@ -53,86 +54,11 @@ def http_json(url, headers=None, timeout=8):
         raise RemoteError(str(message or f"HTTP {error.code}"), error.code) from None
     except (urllib.error.URLError, TimeoutError, OSError) as error:
         reason = getattr(error, "reason", error)
+        if isinstance(reason, ConnectionRefusedError):
+            raise RemoteError("nothing is running there") from None
         raise RemoteError(f"couldn't connect ({reason})") from None
     except ValueError:
         raise RemoteError("the answer wasn't JSON") from None
-
-
-def read_only(path):
-    """Open an SQLite file without any chance of creating or changing it."""
-    return closing(sqlite3.connect(f"{Path(path).absolute().as_uri()}?mode=ro", uri=True, timeout=2))
-
-
-def day_of(stamp):
-    """A YYYY-MM-DD day from a Unix time or an ISO timestamp, or None."""
-    if type(stamp) in (int, float) and 0 < stamp < 4_102_444_800:
-        return datetime.fromtimestamp(stamp, timezone.utc).date().isoformat()
-    if isinstance(stamp, str) and len(stamp) >= 10:
-        try:
-            return datetime.fromisoformat(stamp.replace("Z", "+00:00")).date().isoformat()
-        except ValueError:
-            return None
-    return None
-
-
-INCIDENT_KINDS = (("recover", "recovery"), ("restor", "recovery"), ("backup", "recovery"),
-                  ("quarantine", "moderation"), ("raid", "moderation"), ("nuke", "moderation"),
-                  ("lockdown", "moderation"), ("panic", "moderation"), ("scam", "moderation"))
-RECORD_KINDS = {"audit": "configuration", "infraction": "moderation", "note": "moderation",
-                "appeal_open": "moderation", "appeal_review": "moderation", "verification": "moderation"}
-
-
-def incident_kind(event):
-    text = str(event or "").casefold()
-    return next((kind for word, kind in INCIDENT_KINDS if word in text), "availability")
-
-
-def bot_events(path):
-    """Daily totals by category from the bot's database. Only counts leave this function."""
-    totals, guilds = Counter(), set()
-    with read_only(path) as db:
-        tables = {name for (name,) in db.execute("SELECT name FROM sqlite_schema WHERE type='table'")}
-        if "moderation_cases" in tables:
-            for guild, payload in db.execute("SELECT guild, payload FROM moderation_cases"):
-                try:
-                    day = day_of(json.loads(payload).get("timestamp"))
-                except (ValueError, AttributeError):
-                    day = None
-                if day:
-                    totals[day, "moderation"] += 1
-                    guilds.add(guild)
-        if "ops_records" in tables:
-            for guild, kind, created, value in db.execute("SELECT guild, kind, created, value FROM ops_records"):
-                if kind == "incident":
-                    try:
-                        group = incident_kind(json.loads(value).get("event"))
-                    except (ValueError, AttributeError, TypeError):
-                        group = "availability"
-                else:
-                    group = RECORD_KINDS.get(kind)
-                day = day_of(created)
-                if group in EVENT_KINDS and day:
-                    totals[day, group] += 1
-                    guilds.add(guild)
-    rows = [{"date": day, "kind": kind, "count": count} for (day, kind), count in sorted(totals.items())]
-    return rows, len(guilds)
-
-
-def bot_rules(path):
-    """Automation rules saved for each server, as (server id, rules) pairs, busiest server first."""
-    found = []
-    with read_only(path) as db:
-        tables = {name for (name,) in db.execute("SELECT name FROM sqlite_schema WHERE type='table'")}
-        if "ops_settings" not in tables:
-            return []
-        for guild, value in db.execute("SELECT guild, value FROM ops_settings"):
-            try:
-                rules = json.loads(value).get("automation", {}).get("rules")
-            except (ValueError, AttributeError):
-                continue
-            if isinstance(rules, list) and rules:
-                found.append((str(guild), rules))
-    return sorted(found, key=lambda item: -len(item[1]))
 
 
 # Discord permissions, as bits, for the names Atlas understands.
@@ -217,13 +143,15 @@ def discord_plan(guild_name, roles, channels, members, when):
 class Sources:
     """Studio's settings and the live sources they point to."""
 
-    def __init__(self, root, home=None, environ=None, fetch=None):
+    def __init__(self, root, home=None, environ=None, fetch=None, server=None):
         environ = os.environ if environ is None else environ
         self.root = Path(root)
         self.home = Path(home or self.root / "runtime" / "studio")
         self.environ = environ
         self.fetch = fetch or http_json
         self.settings = self.read_settings()
+        options = None if server else connection(self.root)
+        self.server = server or (Server(options) if options else None)
 
     # Settings --------------------------------------------------------------------------------------
 
@@ -262,14 +190,30 @@ class Sources:
         values.update({key: self.environ[key] for key in KEYS if self.environ.get(key)})
         return values
 
+    def bot(self):
+        """Which bot on the server to read, or None to read what's on this PC."""
+        chosen = self.settings.get("bot", "production").casefold()
+        return None if self.server is None or chosen == THIS_PC else chosen if chosen in BOTS else "production"
+
+    def events(self):
+        """Daily totals by category, and how many servers they cover."""
+        rows, servers = self.server.read(self.bot(), "events") if self.bot() else bot_events(self.database())
+        return rows, servers
+
+    def rules(self):
+        """(server id, automation rules) pairs, busiest first."""
+        found = self.server.read(self.bot(), "rules") if self.bot() else bot_rules(self.database())
+        return [(guild, rules) for guild, rules in found]
+
     def database(self):
-        """The bot's database, or None when it isn't there."""
+        """The bot's database on this PC, or None when it isn't there."""
         path = self.database_hint()
         return path if path.is_file() else None
 
     def database_hint(self):
         named = self.settings.get("database")
-        return Path(named).expanduser() if named else self.root / "runtime" / "actualic.sqlite3"
+        path = Path(named).expanduser() if named else self.root / "runtime"
+        return path / "actualic.sqlite3" if path.is_dir() or not named else path
 
     def lavalink_url(self):
         named = self.settings.get("lavalink")
@@ -278,20 +222,25 @@ class Sources:
         port = self.secrets().get("ACTUALIC_LAVALINK_PORT", "2333")
         return f"http://127.0.0.1:{port if port.isdecimal() else '2333'}"
 
+    def lavalink_place(self):
+        """Where the music node is, in words."""
+        return f"{self.bot()} server" if self.bot() else self.lavalink_url().split("://")[-1]
+
     def connections(self):
         """What each source can reach right now, for the start screen and settings: (name, ok, detail)."""
         keys = self.secrets()
         database = self.database()
         user = self.settings.get("lastfm_user")
         guild = self.settings.get("guild")
+        bot = self.bot()
         return [
-            ("Bot database", database is not None,
-             str(database) if database else f"not found at {self.database_hint()}"),
+            ("Bot database", bool(bot or database),
+             f"{bot} server, over SSH" if bot else str(database) if database else f"not found at {self.database_hint()}"),
             ("Last.fm", bool(user and keys.get("LASTFM_API_KEY")),
              (f"{user}" if user else "no username yet")
              + ("" if keys.get("LASTFM_API_KEY") else " · no API key in .env")),
-            ("Lavalink", bool(keys.get("LAVALINK_PASSWORD")),
-             self.lavalink_url() + ("" if keys.get("LAVALINK_PASSWORD") else " · no password in .env")),
+            ("Lavalink", bool(bot or keys.get("LAVALINK_PASSWORD")),
+             f"{bot} server, over SSH" if bot else self.lavalink_url() + ("" if keys.get("LAVALINK_PASSWORD") else " · no password in .env")),
             ("Discord", bool(keys.get("DISCORD_TOKEN")),
              (f"server {guild}" if guild else "no server chosen yet")
              + ("" if keys.get("DISCORD_TOKEN") else " · no bot token in .env")),
@@ -363,6 +312,9 @@ class Sources:
 
     def lavalink(self):
         """Info and stats from the node. Returns a Frequencies report and the raw stats for charts."""
+        if self.bot():
+            found = self.server.read(self.bot(), "node")
+            return {"info": found.get("info"), "stats": found.get("stats"), "queue": []}, found.get("stats")
         password = self.secrets().get("LAVALINK_PASSWORD")
         if not password:
             raise LookupError("There's no LAVALINK_PASSWORD in the bot's .env file.")

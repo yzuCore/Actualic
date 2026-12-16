@@ -12,6 +12,7 @@ from textual.widgets.option_list import Option
 
 from management.control_centre.eye_widget import EyeView
 
+from .rooms.base import NO_DATA
 from .style import AMBER_HEX, BG, DIM, FAINT, GREEN, LINE, LINE_HI, PANEL, RAISED, RED, TEXT, badge, spark, tint
 
 GLOBAL_KEYS = (("f", "find"), ("s", "settings"), ("?", "help"), ("q", "quit"))
@@ -36,6 +37,9 @@ class Masthead(Widget):
             if room.hint:
                 right.append(room.hint + "  ", style=FAINT)
             right.append_text(badge("SAMPLE DATA", AMBER_HEX))
+        elif room.source == NO_DATA:
+            right.append(room.hint + "  ", style=DIM)
+            right.append_text(badge("NOT CONNECTED", AMBER_HEX))
         elif room.live:
             right.append(room.source + "  ", style=DIM)
             right.append_text(badge("LIVE", GREEN))
@@ -427,7 +431,8 @@ def connection_lines(sources, known=None, width=44):
 class SettingsScreen(ModalScreen):
     """Where Studio finds live data. Saving returns the new values; Esc keeps the old ones."""
 
-    FIELDS = (("lastfm_user", "Last.fm user", "your Last.fm username, for Archive"),
+    FIELDS = (("bot", "Bot to read", "production; or beta, or this pc"),
+              ("lastfm_user", "Last.fm user", "your Last.fm username, for Archive"),
               ("database", "Bot database", "runtime/actualic.sqlite3 in this checkout"),
               ("env_file", "Keys file", "config/.env in this checkout"),
               ("lavalink", "Lavalink", "127.0.0.1:2333"))

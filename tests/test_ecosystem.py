@@ -10,6 +10,12 @@ from ecosystem.simulation import atlas, laboratory
 from ecosystem.workflows import composer, frequencies
 
 
+class BlueprintWithoutABot(unittest.TestCase):
+    def test_a_folder_without_a_bot_is_explained(self):
+        with TemporaryDirectory() as tmp, self.assertRaisesRegex(ValueError, "there isn't one here"):
+            blueprint(Path(tmp))
+
+
 class EcosystemTests(unittest.TestCase):
     def test_laboratory_uses_the_saved_checkpoint_after_interrupted_write(self):
         scenarios = laboratory()

@@ -87,6 +87,72 @@ class SettingsTests(unittest.TestCase):
             self.assertNotIn("abc", text)  # keys never appear in what Studio shows
 
 
+class ServerTests(unittest.TestCase):
+    def read(self, returncode=0, stdout=b"{}", error=None):
+        from types import SimpleNamespace
+
+        from ecosystem.studio.server import Server
+
+        def run(command, **options):
+            self.command, self.options = command, options
+            if error:
+                raise error
+            return SimpleNamespace(returncode=returncode, stdout=stdout)
+
+        return Server(["-o", "BatchMode=yes", "bot@example.test"], run=run).read("production", "events")
+
+    def test_the_reader_is_sent_over_ssh_and_its_answer_returned(self):
+        self.assertEqual(self.read(stdout=b'{"data": [[], 0]}'), [[], 0])
+        self.assertEqual(self.command[0], "ssh")
+        self.assertIn('sudo -n -u "$u"', self.command[-1])  # as the bot's own user, never as root
+        self.assertIn(b"mode=ro", self.options["input"])
+        with self.assertRaises(ValueError):
+            from ecosystem.studio.server import Server
+
+            Server([]).read("production", "restart")
+
+    def test_connection_problems_are_explained_without_details(self):
+        import subprocess
+
+        for options, words in (({"returncode": 255}, "couldn't reach the server"), ({"stdout": b"oops"}, "couldn't run"),
+                               ({"error": subprocess.TimeoutExpired("ssh secret", 1)}, "too long"),
+                               ({"stdout": b'{"error": "no node"}'}, "no node")):
+            with self.subTest(words=words), self.assertRaises(RemoteError) as caught:
+                self.read(**options)
+            self.assertIn(words, str(caught.exception))
+            self.assertNotIn("secret", str(caught.exception))
+
+    def test_only_an_operators_pc_has_a_connection(self):
+        from ecosystem.studio.server import connection
+
+        with TemporaryDirectory() as folder:
+            self.assertIsNone(connection(folder))
+            config = Path(folder) / "config"
+            config.mkdir()
+            (config / "vps-console.local.json").write_text(json.dumps({"entrypoint": str(config / "console.py")}))
+            self.assertIsNone(connection(folder))
+            (config / "vps_common.py").write_text('OPTS = ["-v"]\nHOST = "bot@example.test"\n')
+            self.assertEqual(connection(folder), ["-v", "bot@example.test"])
+
+    def test_the_reader_runs_by_itself_and_never_returns_the_password(self):
+        import subprocess
+        import sys
+
+        from ecosystem.studio.server import READER
+
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "runtime").mkdir()
+            (root / "config").mkdir()
+            bot_database(root / "runtime" / "actualic.sqlite3")
+            (root / "config" / ".env").write_text("LAVALINK_PASSWORD=hidden-word\nACTUALIC_LAVALINK_PORT=1\n")
+            for what, words in (("rules", b"1234567890"), ("events", b"recovery"), ("node", b"isn't answering")):
+                done = subprocess.run([sys.executable, "-I", "-B", "-", what, folder], input=READER.read_bytes(),
+                                      capture_output=True, timeout=30)
+                self.assertIn(words, done.stdout)
+                self.assertNotIn(b"hidden-word", done.stdout + done.stderr)
+
+
 class DatabaseTests(unittest.TestCase):
     def test_events_and_rules_are_read_without_changing_the_database(self):
         with TemporaryDirectory() as folder:
@@ -104,6 +170,11 @@ class DatabaseTests(unittest.TestCase):
             self.assertEqual(sum(count for _, _, count in checked), 5)  # the ticket record isn't counted
             self.assertEqual(bot_rules(path), [("1234567890", [RULE])])
             self.assertEqual((path.read_bytes(), sorted(p.name for p in Path(folder).iterdir())), before)
+
+    def test_the_database_setting_can_name_its_folder(self):
+        with TemporaryDirectory() as folder:
+            bot_database(Path(folder) / "actualic.sqlite3")
+            self.assertEqual(sources(folder, database=folder).database(), Path(folder) / "actualic.sqlite3")
 
     def test_a_missing_database_is_never_created(self):
         with TemporaryDirectory() as folder:
@@ -301,7 +372,7 @@ class LiveRoomTests(unittest.TestCase):
 
         asyncio.run(drive())
 
-    def test_a_node_that_never_answers_keeps_the_samples_and_says_why(self):
+    def test_a_node_that_never_answers_shows_no_samples_and_says_why(self):
         async def drive():
             with TemporaryDirectory() as folder:
                 app = studio("frequencies", sources(folder, keys="LAVALINK_PASSWORD=pw\n"))
@@ -311,9 +382,83 @@ class LiveRoomTests(unittest.TestCase):
                     await pilot.pause()
                     room = app.rooms["frequencies"]
                     self.assertFalse(room.live)
-                    self.assertEqual(room.source, "sample data")
+                    self.assertEqual(room.source, "no live data")
+                    self.assertEqual((len(room.history), room.report["queue"]), (0, []))
                     self.assertEqual(str(room.status()), "no node")
-                    self.assertIn("no node at http://127.0.0.1:2333", room.hint)
+                    self.assertIn("no node at 127.0.0.1:2333", room.hint)
+                    self.assertIn("NOT CONNECTED", str(app.query_one("#health").content))
+
+        asyncio.run(drive())
+
+    def test_no_room_shows_samples_when_nothing_can_be_reached(self):
+        async def drive():
+            with TemporaryDirectory() as folder:
+                app = studio("home", sources(folder))
+                async with app.run_test(size=(140, 44)) as pilot:
+                    await pilot.pause()
+                    await app.workers.wait_for_complete()
+                    rooms = app.rooms
+                    self.assertNotIn("sample data", {room.source for room in rooms.values()})
+                    self.assertEqual((rooms["archive"].rows, rooms["timeline"].rows, rooms["museum"].versions), ([], [], []))
+                    self.assertEqual(rooms["composer"].payload["rules"], [])
+                    self.assertEqual(rooms["atlas"].snapshots[-1]["channels"], [])
+                    for number in range(1, 9):
+                        await pilot.press(str(number))
+                        await pilot.pause()
+
+        asyncio.run(drive())
+
+    def test_a_bot_on_the_server_fills_its_rooms(self):
+        class Server:
+            def read(self, bot, what):
+                return {"events": [[{"date": "2026-12-01", "kind": "recovery", "count": 2}], 1],
+                        "rules": [["1234567890", [RULE]]], "node": {"info": NODE, "stats": STATS}}[what]
+
+        async def drive():
+            with TemporaryDirectory() as folder:
+                found = sources(folder)
+                found.server = Server()
+                app = studio("frequencies", found)
+                async with app.run_test(size=(140, 44)) as pilot:
+                    await pilot.pause()
+                    await app.workers.wait_for_complete()
+                    await pilot.pause()
+                    shown = {key: app.rooms[key].source for key in ("frequencies", "timeline", "composer")}
+                    self.assertEqual(shown, {"frequencies": "Lavalink · production server", "timeline": "production · 1 server",
+                                             "composer": "production · server …7890"})
+                    self.assertTrue(all(app.rooms[key].live for key in shown))
+                    room = app.rooms["frequencies"]
+                    readings = len(room.history)
+                    await pilot.press("7")  # Timeline: the server isn't asked about music while it's out of sight
+                    await pilot.pause()
+                    room.tick()
+                    await app.workers.wait_for_complete()
+                    self.assertEqual(len(room.history), readings)
+                    await pilot.press("5")
+                    await pilot.pause()
+                    room.tick()
+                    await app.workers.wait_for_complete()
+                    self.assertEqual(len(room.history), readings + 1)
+                    found.save(bot="this pc")
+                    self.assertIsNone(found.bot())
+
+        asyncio.run(drive())
+
+    def test_atlas_starts_with_a_server_the_bot_is_in(self):
+        async def drive():
+            with TemporaryDirectory() as folder:
+                web = FakeWeb({"https://discord.com/api/v10/users/@me/guilds": [{"id": "5", "name": "Home"}],
+                               "https://discord.com/api/v10/guilds/5/roles": [{"id": "5", "name": "@everyone",
+                                                                              "permissions": "1024"}],
+                               "https://discord.com/api/v10/guilds/5/channels": [{"id": "7", "type": 0, "name": "chat"}],
+                               "https://discord.com/api/v10/guilds/5": {"name": "Home"}})
+                app = studio("atlas", sources(folder, web, keys="DISCORD_TOKEN=t\n"))
+                async with app.run_test(size=(140, 40)) as pilot:
+                    for _ in range(3):
+                        await pilot.pause()
+                        await app.workers.wait_for_complete()
+                    await pilot.pause()
+                    self.assertTrue(app.rooms["atlas"].source.startswith("Discord · Home · "))
 
         asyncio.run(drive())
 
