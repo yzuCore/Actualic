@@ -270,6 +270,15 @@ class SiteTests(unittest.IsolatedAsyncioTestCase):
         async with self.http.get(self.base + "/", headers={"Host": "127.0.0.1:8765"}) as r:
             self.assertNotIn("challenges.cloudflare.com", r.headers["Content-Security-Policy"])
 
+    async def test_browsers_name_the_site_when_the_form_is_sent(self):
+        # "no-referrer" in either place makes browsers send "Origin: null", which is refused.
+        token = self.cog.tickets.create(1, 2)
+        async with self.http.get(self.base + "/v/" + token, headers=self.edge) as r:
+            self.assertEqual(r.headers["Referrer-Policy"], "same-origin")
+            self.assertIn('<meta name="referrer" content="same-origin">', await r.text())
+        async with self.http.get(self.base + "/", headers={"Host": "127.0.0.1:8765"}) as r:
+            self.assertEqual(r.headers["Referrer-Policy"], "no-referrer")
+
     async def test_full_flow_sends_no_ip_and_is_single_use(self):
         token = self.cog.tickets.create(1, 2)
         cdata = self.cog.tickets.get(token)["cdata"]

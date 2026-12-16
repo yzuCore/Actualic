@@ -1,23 +1,11 @@
 {
-  "version": "2026.12.16.2",
-  "title": "Steadier, and better at fixing itself",
-  "description": "This update is about staying online and recovering when something goes wrong.",
+  "version": "2026.12.16.3",
+  "title": "Website verification works again",
+  "description": "A fix for members verifying at verify.actualic.net.",
   "sections": [
     {
-      "name": "Recovery",
-      "value": "If one of Actualic's background jobs stops, it's now started again by itself. If Actualic ever freezes, it restarts."
-    },
-    {
-      "name": "Restarts",
-      "value": "Actualic now signs out of Discord and saves its work before it restarts, so recent activity counts aren't lost."
-    },
-    {
-      "name": "Music and voice rooms",
-      "value": "Music recovers more reliably when its server changes. Empty temporary voice rooms are tidied up even if the first try fails."
-    },
-    {
-      "name": "Slash commands",
-      "value": "If Discord doesn't accept the command list the first time, Actualic keeps trying until it does."
+      "name": "Verification",
+      "value": "Selecting **Continue to Discord** no longer shows a 403 page. If it stopped you, select Verify again for a new link."
     }
   ]
 }
