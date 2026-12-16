@@ -483,9 +483,10 @@ async def start_dashboard(bot):
             response = exc
         response.headers.update(SECURITY_HEADERS)
         if req.get("verify"):
-            from dashboard.verify_web import CSP as VERIFY_CSP
+            from dashboard.verify_web import CSP as VERIFY_CSP, REFERRER
 
             response.headers["Content-Security-Policy"] = VERIFY_CSP
+            response.headers["Referrer-Policy"] = REFERRER
         if req.get("verify") or url.scheme == "https" or (cloud_dashboard is not None and req.get("dashboard") is cloud_dashboard):
             # Only HTTPS origins ask browsers to stay on HTTPS; loopback testing stays plain HTTP.
             response.headers["Strict-Transport-Security"] = "max-age=31536000"

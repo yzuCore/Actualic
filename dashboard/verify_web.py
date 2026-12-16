@@ -25,9 +25,11 @@ GLOBAL_PER_MINUTE = 300
 CSP = ("default-src 'self'; script-src 'self' https://challenges.cloudflare.com; "
        "frame-src https://challenges.cloudflare.com; connect-src 'self'; img-src 'self'; style-src 'self'; "
        "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self' https://discord.com")
+# With "no-referrer", browsers send "Origin: null" with the form, and check() has to refuse that.
+REFERRER = "same-origin"
 PAGE = """<!DOCTYPE html>
 <html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="referrer" content="no-referrer"><title>Verify · Actualic</title>
+<meta name="referrer" content="{referrer}"><title>Verify · Actualic</title>
 <link rel="stylesheet" href="/brand/tokens.css"><link rel="stylesheet" href="/verify.css">{script}</head>
 <body><main class="verify"><img src="/brand/assets/actualic-mark-256.png" alt="" width="56" height="56">
 <h1>{title}</h1>{body}
@@ -36,7 +38,7 @@ PAGE = """<!DOCTYPE html>
 
 def page(title, body, *, status=200, turnstile=False):
     script = '<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>' if turnstile else ""
-    return web.Response(text=PAGE.format(title=escape(title), body=body, script=script),
+    return web.Response(text=PAGE.format(title=escape(title), body=body, script=script, referrer=REFERRER),
                         content_type="text/html", charset="utf-8", status=status)
 
 
