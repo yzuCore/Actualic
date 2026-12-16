@@ -263,7 +263,8 @@ class HelpScreen(ModalScreen):
                  ("p / b", "Point the eye at production / beta"), ("tab", "Move between cards"),
                  ("f", "Log filter: all / warnings / errors"), ("m", "Reduced motion on or off"),
                  ("v", "Animation quality"), ("w", "Cycle eye theme"),
-                 ("i / u", "Cycle the eye's form / its background"), ("q", "Quit")]
+                 ("i / u", "Cycle the eye's form / its background"),
+                 ("h", "Full-screen eye (or double-click it)"), ("q", "Quit")]
         if app.backend.demo:
             rows += [("1-7", "Demo: offline, online, starting, maintenance, testing, error, lost"),
                      ("a", "Demo: replay the guided tour"), ("y", "Demo: start or stop the theme showcase")]

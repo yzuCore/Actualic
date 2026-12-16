@@ -163,6 +163,7 @@ class ControlCentre(App):
         Binding("w", "cycle_theme", "Eye theme", show=False),
         Binding("i", "cycle_scene('form')", "Eye form", show=False),
         Binding("u", "cycle_scene('background')", "Eye background", show=False),
+        Binding("h", "full_eye", "Full-screen eye", show=False),
         Binding("f", "filter_log", "Filter log", show=False),
         Binding("colon,grave_accent", "open_shell", "Shell", show=False),
     ]
@@ -445,7 +446,7 @@ class ControlCentre(App):
         extra = (("c", "classic"),) if getattr(self.backend, "classic", False) else ()
         focus = (("p/b", "focus"),) if len(self.backend.instances) > 1 else ()
         tests = (("t", "tests"),) if not self.backend.demo and not getattr(self.backend, "replay", False) else ()
-        for key, label in (*focus, *extra, *tests, (":", "shell"), ("f", "filter"), ("m", "motion"), ("v", "quality"), ("w/i/u", "eye"),
+        for key, label in (*focus, *extra, *tests, (":", "shell"), ("f", "filter"), ("m", "motion"), ("v", "quality"), ("w/i/u", "eye"), ("h", "full-screen eye"),
                            ("?", "help"), ("q", "quit")):
             text.append(f"{key} ", style=f"bold {PURPLE}")
             text.append(f"{label}  ", style=DIM)
@@ -463,6 +464,17 @@ class ControlCentre(App):
 
     def action_select(self, name):
         self.select_instance(name, manual=True)
+
+    def action_full_eye(self):
+        from .eye_screen import EyeScreen
+
+        self._stop_theme_showcase()
+        self.push_screen(EyeScreen(self.motion, resting=self.eye_view, label=self.selected))
+
+    @on(events.Click, "EyeView")
+    def eye_clicked(self, event):
+        if event.chain == 2 and len(self.screen_stack) == 1:
+            self.action_full_eye()
 
     def action_help(self):
         self.push_screen(HelpScreen())

@@ -9,12 +9,14 @@ from textual.binding import Binding
 from textual.containers import Horizontal
 from textual.widgets import ContentSwitcher, DataTable, OptionList
 
+from management.control_centre.eye_screen import EyeScreen
+
 from .parts import AskScreen, ChoiceScreen, FindScreen, HelpScreen, KeyBar, Masthead, Rail, SettingsScreen, SourceScreen
 from .style import BG, TEXT, theme
 
 ORDER = ("laboratory", "atlas", "blueprint", "archive", "frequencies", "composer", "timeline", "museum")
 NARROW = 100
-DIALOGS = (AskScreen, ChoiceScreen, FindScreen, HelpScreen, SettingsScreen, SourceScreen)
+DIALOGS = (AskScreen, ChoiceScreen, EyeScreen, FindScreen, HelpScreen, SettingsScreen, SourceScreen)
 
 
 class Studio(App):

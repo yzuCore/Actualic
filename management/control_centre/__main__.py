@@ -1,4 +1,4 @@
-"""python -m management.control_centre [--vps | --demo | --replay FILE] [--shell [-c COMMANDS]]
+"""python -m management.control_centre [--vps | --demo | --replay FILE | --eye] [--shell [-c COMMANDS]]
 
 Falls back to a plain, static summary when Textual is missing, the terminal can't run a full-screen
 interface, or --plain is given. --shell gives the line-based shell instead, for SSH and scripts.
@@ -94,6 +94,7 @@ def main(argv=None):
     source.add_argument("--vps", action="store_true", help="the deployed production and beta bots")
     source.add_argument("--demo", action="store_true", help="simulated data, for previewing the interface")
     source.add_argument("--replay", metavar="FILE", help="play back a recording (record start in the shell)")
+    source.add_argument("--eye", action="store_true", help="just the eye, filling the terminal")
     parser.add_argument("--speed", type=float, default=1.0, help="replay speed, e.g. 4 for four times as fast")
     parser.add_argument("--record", action="store_true", help="record this session for replay")
     parser.add_argument("--shell", action="store_true", help="the line-based shell instead of the interface")
@@ -103,6 +104,13 @@ def main(argv=None):
     parser.add_argument("--quality", choices=("high", "medium", "low"), help="fix the animation quality")
     args = parser.parse_args(argv)
 
+    if args.eye:
+        if not available():
+            raise SystemExit("The eye needs a normal terminal, and: pip install -r config/requirements-console.txt")
+        from management.control_centre.eye_screen import EyeApp
+
+        EyeApp(reduced_motion_enabled(args.reduced_motion), args.quality).run()
+        return
     if args.replay:
         from management.control_centre.replay import ReplayBackend
 
