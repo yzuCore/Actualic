@@ -72,10 +72,24 @@ def reduced_motion_enabled(requested=False):
 
 def launch(backend, reduced_motion=False, quality=None, record=False):
     """Runs the control centre and returns "classic" if the operator asked for the old menu."""
+    from management.control_centre.accounts import needed
     from management.control_centre.app import ControlCentre
 
     reduced = reduced_motion_enabled(reduced_motion)
-    return ControlCentre(backend, reduced_motion=reduced, quality=quality, record=record).run()
+    return ControlCentre(backend, reduced_motion=reduced, quality=quality, record=record, accounts=needed(backend)).run()
+
+
+def guarded(backend):
+    """The backend for a plain terminal: signed in, view-only for a script, or None if the sign-in failed."""
+    from management.control_centre.accounts import ViewOnly, needed, terminal_sign_in
+
+    accounts = needed(backend)
+    if accounts is None:
+        return backend
+    if not interactive():
+        return ViewOnly(backend)  # nobody is there to sign in
+    person = terminal_sign_in(accounts)
+    return None if person is None else backend if person[1] == "owner" else ViewOnly(backend)
 
 
 def recording_path(name):
@@ -100,10 +114,15 @@ def main(argv=None):
     parser.add_argument("--shell", action="store_true", help="the line-based shell instead of the interface")
     parser.add_argument("-c", "--command", help="with --shell: run these commands (separated by ;) and leave")
     parser.add_argument("--plain", action="store_true", help="print a static summary instead")
+    parser.add_argument("--accounts", action="store_true", help="add people, change roles and passwords")
     parser.add_argument("--reduced-motion", action="store_true", help="no drifting, blinking or flicker")
     parser.add_argument("--quality", choices=("high", "medium", "low"), help="fix the animation quality")
     args = parser.parse_args(argv)
 
+    if args.accounts:
+        from management.control_centre.accounts import Accounts, manage
+
+        raise SystemExit(manage(Accounts()))
     if args.eye:
         if not available():
             raise SystemExit("The eye needs a normal terminal, and: pip install -r config/requirements-console.txt")
@@ -139,12 +158,18 @@ def main(argv=None):
 
         if hasattr(sys.stdout, "reconfigure"):
             sys.stdout.reconfigure(encoding="utf-8")
+        backend = guarded(backend)
+        if backend is None:
+            raise SystemExit(1)
         repl(backend, split_commands(args.command) if args.command else None)
         return
     if args.plain or not available():
         if not args.plain and interactive():
             print("Textual or numpy isn't installed, so here is the plain view. "
                   "Install them with: pip install -r config/requirements-console.txt")
+        backend = guarded(backend)
+        if backend is None:
+            raise SystemExit(1)
         plain(backend)
         return
     if launch(backend, args.reduced_motion, args.quality, args.record) == "classic":

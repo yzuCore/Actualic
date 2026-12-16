@@ -2,6 +2,7 @@ from core import application_emojis as icons
 import logging
 from time import perf_counter
 from core import metrics
+from core.supervisor import finish, repeating_jobs
 from core.paths import ROOT, RUNTIME, CONFIG
 
 if __name__ == "__main__":
@@ -66,7 +67,7 @@ from dotenv import load_dotenv
 from discord import app_commands
 import asyncio
 from database.storage import load_json, update_record
-from contextlib import suppress
+from itertools import chain, repeat
 from core.update_announcer import UpdateAnnouncer
 from lastfm.lastfm_client import LastFmClient
 from lastfm.now_playing import NowPlaying
@@ -170,81 +171,64 @@ class ActualicBot(commands.Bot):
             print(f"Dashboard unavailable. {detail}")
         if hasattr(self, "local_monitor"):
             self.monitor_task = asyncio.create_task(self.local_monitor())
-        try:
-            sync_result = await self.tree.sync()
-            self.release_synced_slash = {cmd.name for cmd in sync_result}
-        except (
-            discord.HTTPException,
-            aiohttp.ClientError,
-            asyncio.TimeoutError,
-        ) as sync_error:
+        if not await self.sync_slash_commands():
             # A slash-command outage must not prevent prefix commands connecting.
-            print(
-                f"Slash command sync failed: {type(sync_error).__name__}; prefix commands can still start. Restart to retry sync."
-            )
+            self.slash_retry = asyncio.create_task(self.keep_syncing(), name="actualic-slash-sync")
         # The task waits for readiness separately, avoiding a setup-hook deadlock.
         if self.update_announcer is not None:
             self.update_task = asyncio.create_task(
                 self.update_announcer.run(), name="actualic-update-announcer"
             )
 
+    async def sync_slash_commands(self):
+        logger = logging.getLogger("actualic.lifecycle")
+        try:
+            synced = await self.tree.sync()
+        except (discord.HTTPException, aiohttp.ClientError, asyncio.TimeoutError) as error:
+            logger.warning("Slash command sync failed; trying again later")
+            print(f"Slash command sync failed: {type(error).__name__}; prefix commands can still start. Trying again later.")
+            return False
+        self.release_synced_slash = {cmd.name for cmd in synced}
+        logger.info("Slash commands synced")
+        return True
+
+    async def keep_syncing(self, waits=(60, 300, 900, 3600)):
+        """Try again after an outage, less often each time. Discord limits how often commands can be sent."""
+        for wait in chain(waits, repeat(waits[-1])):
+            await asyncio.sleep(wait)
+            if await self.sync_slash_commands():
+                return
+
     async def close(self):
-        if getattr(self, "snipes", None):
-            self.snipes.sweep.cancel()
-        if getattr(self, "sessions_runner", None):
-            await self.sessions_runner.cleanup()
-        if getattr(self, "dashboard_runner", None):
-            await self.dashboard_runner.cleanup()
-        monitor = getattr(self, "monitor_task", None)
-        if monitor and monitor is not asyncio.current_task():
-            monitor.cancel()
-            with suppress(asyncio.CancelledError):
-                await monitor
-        for name in (
-            "database_maintenance",
-            "moderation_recovery",
-            "starboard_retries",
-            "clownboard_retries",
-            "newyear_worker",
-            "panic_expiry",
-            "poll_expiry",
-            "insight_flush",
-        ):
-            maintenance = getattr(self, name, None)
-            if maintenance is not None:
-                maintenance.cancel()
-        task = getattr(self, "update_task", None)
-        if task is not None and not task.done():
+        """Stop everything in order. Each step is limited, so one that fails or hangs can't block the rest."""
+        for name in ("sessions_runner", "dashboard_runner"):
+            runner = getattr(self, name, None)
+            if runner:
+                await finish(runner.cleanup())
+        service = getattr(self, "lastfm_service", None)
+        work = [getattr(self, name, None) for name in ("monitor_task", "update_task", "slash_retry")]
+        work += [getattr(service, "sync_worker", None),
+                 *getattr(self, "music_card_refreshes", {}).values(), *getattr(self, "music_retry_pickers", {}).values()]
+        work = [task for task in work if task is not None and task is not asyncio.current_task()]
+        for task in work:
             task.cancel()
-            with suppress(asyncio.CancelledError):
-                await task
-        worker = getattr(getattr(self, "lastfm_service", None), "sync_worker", None)
-        if worker is not None:
-            worker.cancel()
-            with suppress(asyncio.CancelledError):
-                await worker
-        client = getattr(getattr(self, "lastfm_service", None), "client", None)
+        for loop in repeating_jobs(self):
+            task = loop.get_task()
+            if task is not None and not task.done():
+                loop.cancel()  # Once only: a second cancel would cut off a job that is saving.
+                work.append(task)
+        # Some jobs save what they were holding when they are cancelled.
+        await finish(asyncio.gather(*work, return_exceptions=True), 15)
+        client = getattr(service, "client", None)
         if callable(getattr(client, "close", None)):
             # After the sync worker stops, release pooled Last.fm connections.
-            with suppress(Exception):
-                await client.close()
+            await finish(client.close())
         from lastfm.artwork import close_artwork_session
 
-        with suppress(Exception):
-            await close_artwork_session()
-        if hasattr(self, "music_sweep"):
-            self.music_sweep.cancel()
-        refreshes = [
-            *getattr(self, "music_card_refreshes", {}).values(),
-            *getattr(self, "music_retry_pickers", {}).values(),
-        ]
-        for task in refreshes:
-            task.cancel()
-        if refreshes:
-            await asyncio.gather(*refreshes, return_exceptions=True)
-        await super().close()
+        await finish(close_artwork_session())
+        await finish(super().close(), 20)
         if hasattr(self, "audio"):
-            await self.audio.close()
+            await finish(self.audio.close())
 
 
 bot = ActualicBot(

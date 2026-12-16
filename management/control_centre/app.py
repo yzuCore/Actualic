@@ -20,6 +20,7 @@ from management.control_centre.animator import AMBER, STYLES, Animator
 from .eye_preferences import following, load_scene, load_theme, next_theme, save_scene, save_theme
 from .eye_widget import EyeView
 from management.control_centre.animator import Style as EyeStyle
+from management.control_centre.accounts import ViewOnly
 from management.control_centre.alerts import Alerts
 from core.diagnostic_events import describe_event, parse_event
 from management.control_centre.backend import Back, LogLine, failure_message
@@ -168,8 +169,10 @@ class ControlCentre(App):
         Binding("colon,grave_accent", "open_shell", "Shell", show=False),
     ]
 
-    def __init__(self, backend, reduced_motion=False, quality=None, record=False):
+    def __init__(self, backend, reduced_motion=False, quality=None, record=False, accounts=None):
         super().__init__()
+        self.accounts = accounts  # who may sign in; None where no sign-in is needed
+        self.person = None
         self.backend = backend
         self.ops = backend.actions()
         self.motion = Animator()
@@ -235,6 +238,31 @@ class ControlCentre(App):
         yield Static(self._keys_text(), id="keys")
 
     def on_mount(self):
+        self._layout_classes(self.size.width, self.size.height)
+        if self.accounts is None:
+            self.begin()
+            return
+        from .sign_in import SignInScreen
+
+        fixed = None if self.eye_view.auto_quality else self.eye_view.quality
+        self.push_screen(SignInScreen(self.accounts, self.motion.reduced_motion, fixed), self.signed_in)
+
+    def signed_in(self, person):
+        if person is None:
+            self.exit()
+            return
+        self.person = person
+        if person[1] != "owner":
+            self.backend = ViewOnly(self.backend)
+            self.ops = []
+            self.shell = Shell(self.backend, AppHost(self))
+        self.begin()
+        self.query_one("#keys", Static).update(self._keys_text())
+        self.notice(f"Signed in as {person[0]}. Press ? for keys." if person[1] == "owner"
+                    else f"Signed in as {person[0]}. You can look at everything, but not change it.")
+
+    def begin(self):
+        """Start watching. Nothing is read from a bot, and no action key works, before this."""
         for action in self.ops:
             self.bind(action.key, f"run('{action.key}')", description=action.label, show=False)
         if self.backend.demo:
@@ -259,7 +287,6 @@ class ControlCentre(App):
             self.set_interval(120, self.poll_github)
             self.poll_github()
         self.poll()
-        self._layout_classes(self.size.width, self.size.height)
 
     # Polling ------------------------------------------------------------------------------------
 
