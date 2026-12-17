@@ -21,7 +21,7 @@ from ecosystem.history import archive_store, listening_rows
 from .reader import bot_events, bot_rules
 from .server import BOTS, Server, connection
 
-AGENT = "ActualicStudio/1.0 (+https://github.com/yzuCore/Actualic-Bot)"
+AGENT = "ActualicStudio/1.0 (+https://github.com/yzuCore/Actualic)"
 KEYS = ("DISCORD_TOKEN", "LASTFM_API_KEY", "LAVALINK_PASSWORD", "ACTUALIC_LAVALINK_PORT")
 SETTINGS = ("lastfm_user", "database", "env_file", "lavalink", "guild", "bot")
 THIS_PC = "this pc"  # the bot setting that ignores the server

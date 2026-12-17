@@ -8,4 +8,4 @@ Please don't open a public issue. Email [actualic@proton.me](mailto:actualic@pro
 
 Leave out real tokens, message content and other people's data. If a token of yours has leaked, reset it in the Discord Developer Portal first.
 
-Fixes go into the newest release, so update your copy before reporting. For anything else, use [an issue](https://github.com/yzuCore/Actualic-Bot/issues/new/choose) or the [support server](https://discord.gg/MzY8UuR2RN).
+Fixes go into the newest release, so update your copy before reporting. For anything else, use [an issue](https://github.com/yzuCore/Actualic/issues/new/choose) or the [support server](https://discord.gg/MzY8UuR2RN).

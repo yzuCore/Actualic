@@ -115,6 +115,7 @@ NAV = (
     ("home", "Home", "/"),
     ("features", "Features", "/features"),
     ("commands", "Commands", "/commands"),
+    ("apps", "Apps", "/apps"),
     ("faq", "FAQ", "/faq"),
     ("support", "Support", "/support"),
 )
@@ -154,6 +155,13 @@ PAGES = (
         "Commands · Actualic",
         "Search every Actualic command by name, category or keyword, with usage, examples and required permissions.",
         scripts=("/assets/commands.js",),
+    ),
+    Page(
+        "apps",
+        "/apps",
+        "Apps · Actualic",
+        "Control Centre, Studio, Resilience and the eye: free terminal apps for running your own copy of Actualic.",
+        source="apps.html",
     ),
     Page(
         "faq",
@@ -207,6 +215,23 @@ PAGES = (
 )
 
 
+# The looks in management/control_centre/eye_preferences.py, with what each one shows.
+EYE_LOOKS = (
+    ("actualic", "a green human eye under the stars"),
+    ("familiar", "a cat's eye in falling code"),
+    ("wyrm", "a red dragon's eye among embers"),
+    ("abyss", "a bare eyeball adrift in a nebula"),
+    ("reactor", "a camera lens over a neon grid"),
+    ("hive", "an insect's compound eye in a tunnel"),
+    ("saturn", "a ringed planet with a storm for an iris"),
+    ("ghost", "a see-through wire globe sending out rings"),
+    ("tempest", "a human eye in a lightning storm"),
+    ("voyager", "a ringed planet flying through stars"),
+    ("northern", "a dragon's eye under northern lights"),
+    ("classic", "the original eye"),
+)
+
+
 class BuildError(Exception):
     pass
 
@@ -231,6 +256,28 @@ def logo(classes="", label="Actualic"):
         )
     extra = f" {classes}" if classes else ""
     return f'<span class="ac-logo{extra}" role="img" aria-label="{esc(label)}">{"".join(parts)}</span>'
+
+
+def eye_looks():
+    """Tabs that show each look moving, or still for people who ask for less motion."""
+    tabs, panels = [], []
+    for number, (name, shows) in enumerate(EYE_LOOKS):
+        first = number == 0
+        tabs.append(
+            f'<button class="looks__tab" type="button" role="tab" id="look-{name}-tab" aria-controls="look-{name}" '
+            f'aria-selected="{str(first).lower()}"{"" if first else " tabindex=" + chr(34) + "-1" + chr(34)} data-tab>'
+            f"{name.capitalize()}</button>"
+        )
+        panels.append(
+            f'<div class="looks__panel" role="tabpanel" id="look-{name}" aria-labelledby="look-{name}-tab"'
+            f'{"" if first else " hidden"}><picture><source media="(prefers-reduced-motion: reduce)" '
+            f'srcset="/assets/eye-{name}-still.webp"><img src="/assets/eye-{name}.webp" alt="{name.capitalize()}: {esc(shows)}" '
+            'width="640" height="445" loading="lazy" decoding="async"></picture></div>'
+        )
+    return (
+        '<div class="looks" data-reveal data-tabs><div class="looks__tabs" role="tablist" aria-label="Looks">'
+        f'{"".join(tabs)}</div><div class="looks__stage">{"".join(panels)}</div></div>'
+    )
 
 
 def command_anchor(name):
@@ -400,6 +447,7 @@ def footer(config, legal):
         <ul>
           <li><a href="/features">Features</a></li>
           <li><a href="/commands">Commands</a></li>
+          <li><a href="/apps">Apps</a></li>
           <li><a href="/changelog">Changelog</a></li>
           <li><a href="/status">Status</a></li>
           <li><a href="{esc(config["dashboard"]["url"])}">Dashboard</a></li>
@@ -411,6 +459,7 @@ def footer(config, legal):
           <li><a href="/faq">FAQ</a></li>
           <li><a href="/support">Support</a></li>
           <li><a href="{esc(config["support_server"])}">Support server</a></li>
+          <li><a href="{esc(config["source_code"])}">GitHub</a></li>
           <li><a href="mailto:{esc(config["email"])}">{esc(config["email"])}</a></li>
         </ul>
       </div>
@@ -710,6 +759,7 @@ def values(config, commands):
         "slash_count": str(len(slash)),
         "slash_list": ", ".join(f"<code>/{esc(item['name'])}</code>" for item in slash),
         "theme_toggle": theme_toggle(),
+        "eye_looks": eye_looks(),
     }
 
 

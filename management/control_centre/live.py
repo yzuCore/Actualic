@@ -445,7 +445,7 @@ def github_regressions():
         try:
             result = subprocess.run(
                 ["git", "credential", "fill"],
-                input="protocol=https\nhost=github.com\npath=yzuCore/Actualic.git\n\n",
+                input="protocol=https\nhost=github.com\npath=yzuCore/Actualic-Development.git\n\n",
                 text=True, capture_output=True, env=env, timeout=5,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )
@@ -461,7 +461,7 @@ def github_regressions():
     for instance, branch in (("production", "main"), ("beta", "development")):
         query = urlencode({"branch": branch, "status": "completed", "per_page": 1})
         request = Request(
-            "https://api.github.com/repos/yzuCore/Actualic/actions/workflows/tests.yml/runs?" + query,
+            "https://api.github.com/repos/yzuCore/Actualic-Development/actions/workflows/tests.yml/runs?" + query,
             headers={"Accept": "application/vnd.github+json", "User-Agent": "Actualic-Control-Centre"},
         )
         request.add_unredirected_header("Authorization", f"Bearer {token}")

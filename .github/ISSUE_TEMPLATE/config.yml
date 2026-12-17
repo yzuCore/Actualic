@@ -4,5 +4,5 @@ contact_links:
     url: https://discord.gg/MzY8UuR2RN
     about: The support server is the quickest way to get help.
   - name: Report a security problem
-    url: https://github.com/yzuCore/Actualic-Bot/blob/main/.github/SECURITY.md
+    url: https://github.com/yzuCore/Actualic/blob/main/.github/SECURITY.md
     about: Please report these privately, not in an issue.

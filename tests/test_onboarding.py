@@ -83,6 +83,12 @@ def bot_with(config=None, *, words=None, scam=None, music=False, me_perms=None):
     return bot, guild, cfg
 
 
+class AboutLinkTests(unittest.IsolatedAsyncioTestCase):
+    async def test_about_links_to_the_site_support_and_source(self):
+        links = [item.url for item in onboarding.info_view(None).children if getattr(item, "url", None)]
+        self.assertEqual(links, [onboarding.WEBSITE, onboarding.SUPPORT, "https://github.com/yzuCore/Actualic"])
+
+
 class PlanTests(unittest.IsolatedAsyncioTestCase):
     def test_preview_groups_changes_and_uses_server_prefix(self):
         bot, guild, _ = bot_with()

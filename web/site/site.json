@@ -8,6 +8,7 @@
     "note": "The dashboard is in beta. For now it works with servers that use Actualic's beta bot."
   },
   "support_server": "https://discord.gg/MzY8UuR2RN",
+  "source_code": "https://github.com/yzuCore/Actualic",
   "email": "actualic@proton.me",
   "legal_updated": "2026-12-15",
   "status_feed": "https://actualic-pulse-prod.actualic-pulse-cloud.workers.dev/pulse.json",

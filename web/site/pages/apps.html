@@ -1,0 +1,111 @@
+<section class="page-hero">
+  <div class="page-hero__glow" aria-hidden="true"></div>
+  <div class="container page-hero__inner">
+    <p class="eyebrow">Apps</p>
+    <h1>Run it like mission control</h1>
+    <p class="lede">Free apps for people who host their own copy of Actualic. They run in a terminal, look like nothing else there, and most can be tried without a bot.</p>
+  </div>
+</section>
+
+<nav class="jump" aria-label="Apps">
+  <div class="container jump__inner">
+    <a class="chip" href="#eye">{{ icon:sparkles }}The eye</a>
+    <a class="chip" href="#control-centre">{{ icon:terminal }}Control Centre</a>
+    <a class="chip" href="#studio">{{ icon:flask }}Studio</a>
+    <a class="chip" href="#resilience">{{ icon:shield }}Resilience</a>
+    <a class="chip" href="#get">{{ icon:external }}Get them</a>
+  </div>
+</nav>
+
+<section class="app app--first" id="eye" aria-labelledby="eye-title">
+  <div class="container">
+    <div class="section-head" data-reveal>
+      <h2 id="eye-title">The eye</h2>
+      <p>In the app, every frame is drawn live in coloured text. The eye follows your pointer, blinks, and changes with your bot's health. Pick a look, or mix your own from nine forms and a set of colours and moving backgrounds.</p>
+    </div>
+    {{ eye_looks }}
+  </div>
+</section>
+
+<section class="app" id="control-centre" aria-labelledby="centre-title">
+  <div class="container">
+    <div class="app__head" data-reveal>
+      <div class="app__copy">
+        <h2 id="centre-title">Control Centre</h2>
+        <p>Everything you do to a running bot, in one window.</p>
+      </div>
+      <ul class="ticks">
+        <li>{{ icon:check }}Start, stop, restart, back up, update and test</li>
+        <li>{{ icon:check }}A live log you can filter to warnings or errors</li>
+        <li>{{ icon:check }}Anything risky asks you to type a word first</li>
+        <li>{{ icon:check }}A demo that needs no bot</li>
+      </ul>
+    </div>
+    <div data-reveal><img class="screen" src="/assets/app-control-centre.webp" alt="Control Centre in demo mode: the eye on the left, two bots and a live log on the right" width="1400" height="814" loading="lazy" decoding="async"></div>
+  </div>
+</section>
+
+<section class="app" id="studio" aria-labelledby="studio-title">
+  <div class="container">
+    <div class="app__head" data-reveal>
+      <div class="app__copy">
+        <h2 id="studio-title">Studio</h2>
+        <p>Eight rooms for understanding your bot and your server. Studio only reads, so you can't break anything by looking.</p>
+      </div>
+      <dl class="rooms">
+        <div><dt>Laboratory</dt><dd>Rehearse failures on made-up data</dd></div>
+        <div><dt>Atlas</dt><dd>See who can use each channel</dd></div>
+        <div><dt>Blueprint</dt><dd>Search the source code</dd></div>
+        <div><dt>Archive</dt><dd>Explore your Last.fm history</dd></div>
+        <div><dt>Frequencies</dt><dd>Check the music node</dd></div>
+        <div><dt>Composer</dt><dd>Build automation rules</dd></div>
+        <div><dt>Timeline</dt><dd>Step through server activity</dd></div>
+        <div><dt>Museum</dt><dd>Browse old versions of the bot</dd></div>
+      </dl>
+    </div>
+    <div class="app__pair" data-reveal>
+      <img class="screen" src="/assets/app-studio-atlas.webp" alt="Atlas, showing who can view and send in each channel" width="1000" height="582" loading="lazy" decoding="async">
+      <img class="screen" src="/assets/app-studio-composer.webp" alt="Composer, with automation rules and a rehearsal" width="1000" height="582" loading="lazy" decoding="async">
+      <img class="screen" src="/assets/app-studio-archive.webp" alt="Archive, showing a listening history" width="1000" height="582" loading="lazy" decoding="async">
+      <img class="screen" src="/assets/app-studio-museum.webp" alt="The Museum, comparing old versions of the bot" width="1000" height="582" loading="lazy" decoding="async">
+    </div>
+  </div>
+</section>
+
+<section class="app" id="resilience" aria-labelledby="resilience-title">
+  <div class="container">
+    <div class="app__head" data-reveal>
+      <div class="app__copy">
+        <h2 id="resilience-title">Resilience</h2>
+        <p>The serious one. It watches your bot from outside, so it's still there when the bot isn't.</p>
+      </div>
+      <ul class="ticks">
+        <li>{{ icon:check }}Spots crashes, freezes, lost connections and full disks</li>
+        <li>{{ icon:check }}Saves the ten minutes before each incident</li>
+        <li>{{ icon:check }}Asks you to sign in, with a role for each person</li>
+        <li>{{ icon:check }}Your bot carries on if Resilience stops</li>
+      </ul>
+    </div>
+    <div data-reveal><picture class="screen screen--wide"><source media="(prefers-reduced-motion: reduce)" srcset="/assets/resilience-boot-still.webp"><img src="/assets/resilience-boot.webp" alt="Resilience starting up: the logo is forged from steel, breaks apart and becomes a machine eye that checks each part" width="860" height="563" loading="lazy" decoding="async"></picture></div>
+    <div class="app__pair app__pair--below" data-reveal>
+      <img class="screen" src="/assets/app-resilience.webp" alt="Resilience's overview, with the health of the server, bots and music node" width="1400" height="851" loading="lazy" decoding="async">
+      <img class="screen" src="/assets/app-resilience-incident.webp" alt="An incident, with its timeline and the minutes before it" width="1000" height="608" loading="lazy" decoding="async">
+    </div>
+  </div>
+</section>
+
+<section class="app" id="get" aria-labelledby="get-title">
+  <div class="container">
+    <div class="section-head" data-reveal>
+      <h2 id="get-title">Get them</h2>
+      <p>They're all free on GitHub. You need Python 3.14 and a Windows, Linux or macOS computer. If you only add Actualic to your server, you don't need any of them.</p>
+    </div>
+    <div class="contact" data-reveal>
+      <a class="contact__card" href="https://github.com/yzuCore/Actualic">{{ icon:sparkles contact__icon }}<span class="contact__title">Actualic</span><span class="contact__text">The bot itself, with the eye, Control Centre and Studio included.</span><span class="contact__action">Open on GitHub{{ icon:external }}</span></a>
+      <a class="contact__card" href="https://github.com/yzuCore/Actualic-Control-Centre">{{ icon:terminal contact__icon }}<span class="contact__title">Control Centre</span><span class="contact__text">On its own, with a demo that needs no bot.</span><span class="contact__action">Open on GitHub{{ icon:external }}</span></a>
+      <a class="contact__card" href="https://github.com/yzuCore/Actualic-Studio">{{ icon:flask contact__icon }}<span class="contact__title">Studio</span><span class="contact__text">On its own, with sample data to look around.</span><span class="contact__action">Open on GitHub{{ icon:external }}</span></a>
+      <a class="contact__card" href="https://github.com/yzuCore/Actualic-Resilience">{{ icon:shield contact__icon }}<span class="contact__title">Resilience</span><span class="contact__text">A separate program that sits beside your bot.</span><span class="contact__action">Open on GitHub{{ icon:external }}</span></a>
+    </div>
+    <p class="app__note">The pictures on this page use made-up data.</p>
+  </div>
+</section>
