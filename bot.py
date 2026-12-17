@@ -383,7 +383,7 @@ async def on_message_delete(message):
     bot.snipes.remember(message)
 
 
-# Removed remote Python execution (?eval). Never execute Discord message content.
+# Never execute Discord message content.
 @bot.event
 async def on_message(message):
     if message.author.bot:

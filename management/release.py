@@ -32,8 +32,6 @@ SOURCE = re.compile(
     r"|web/brand/(?:assets/)?[a-zA-Z0-9_-]+\.(?:css|js|png|ico)"
 )
 BLOCKED = {
-    "utilities/diagnostic_eval.py",
-    "tests/test_diagnostic_eval.py",
     "community/music.py",
     "community/music_controls.py",
 }

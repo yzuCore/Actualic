@@ -225,8 +225,6 @@ lastfm/listening.py
 tests/test_listening_index.py
 lastfm/sync_checkpoints.py
 core/command_input.py
-utilities/diagnostic_eval.py
-tests/test_diagnostic_eval.py
 lastfm/music_profiles.py
 lastfm/history_commands.py
 lastfm/profile_cards.py

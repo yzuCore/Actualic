@@ -56,7 +56,6 @@ class LocalReleaseTests(unittest.TestCase):
         names = [
             self.path,
             "community/music.py",
-            "utilities/diagnostic_eval.py",
             "sessions/backend.py",
             "config/.env",
             "bot.py",

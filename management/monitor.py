@@ -113,18 +113,6 @@ class SafeEvents(logging.Formatter):
                 else f"{area} warning (details withheld)" if record.levelno >= logging.WARNING else f"{area} activity"
             )
         )
-        if record.name == "actualic.diagnostics" and record.msg in (
-            "Diagnostic access denied",
-            "Diagnostics disabled",
-            "Diagnostic rate limited",
-            "Diagnostics enabled",
-            "Diagnostic expression blocked",
-            "Diagnostic expression rejected",
-            "Diagnostic expression timed out",
-            "Diagnostic expression completed",
-            "Diagnostic command failed",
-        ):
-            event = record.msg
         if record.name == "actualic.supervisor":
             event = supervisor.plain_message(record) or event
         if record.name == "community.music" and record.msg == "Disconnected from Discord; Lavalink cleanup unavailable":
