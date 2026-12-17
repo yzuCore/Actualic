@@ -75,7 +75,7 @@ Eight rooms of tools: rehearse outages, map who can see which channel, explore a
 
 ### Resilience
 
-<p align="center"><img src=".github/media/resilience-banner.png" alt="Actualic Resilience" width="100%"></p>
+<p align="center"><img src=".github/media/resilience-boot.gif" alt="Resilience starting up: the logo is forged from steel, breaks apart and becomes the machine eye" width="100%"></p>
 
 Watches the bots from outside, works out what went wrong, and keeps the ten minutes before it. It's a separate program, so the bots carry on if it stops. It has its own repository, which isn't public yet.
 
