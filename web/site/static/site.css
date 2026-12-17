@@ -389,7 +389,7 @@ main code {
   gap: var(--ac-space-2);
 }
 
-@media (max-width: 959px) {
+@media (max-width: 1079px) {
   .js .nav__toggle {
     display: inline-grid;
   }
@@ -1037,6 +1037,244 @@ main code {
   .reason--wide {
     grid-column: auto;
     padding: var(--ac-space-6);
+  }
+}
+
+/* Apps -------------------------------------------------------------------- */
+
+.screen,
+.screen img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--ac-radius-lg);
+}
+
+.screen {
+  overflow: hidden;
+  border: 1px solid var(--ac-border-strong);
+  background: #0b0a0f;
+}
+
+.screen--wide {
+  max-width: 54rem;
+  margin-inline: auto;
+}
+
+.apps {
+  position: relative;
+  padding: var(--site-section) 0;
+  overflow: hidden;
+  border-top: 1px solid var(--ac-border);
+}
+
+.apps__glow {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(45% 45% at 50% 35%, rgb(122 39 236 / 0.22), transparent 70%);
+  pointer-events: none;
+}
+
+.apps .container {
+  position: relative;
+}
+
+.apps__eye {
+  max-width: 50rem;
+  margin-inline: auto;
+}
+
+.apps__grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--ac-space-4);
+  margin-top: var(--ac-space-8);
+}
+
+.app-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--ac-border);
+  border-radius: var(--ac-radius-xl);
+  background: var(--ac-surface);
+  color: var(--ac-text);
+  text-decoration: none;
+}
+
+.app-card:hover {
+  border-color: var(--ac-accent);
+}
+
+.app-card .screen {
+  border: 0;
+  border-bottom: 1px solid var(--ac-border);
+  border-radius: 0;
+  aspect-ratio: 1400 / 814;
+  object-fit: cover;
+  object-position: top;
+}
+
+.app-card__text {
+  display: grid;
+  gap: var(--ac-space-2);
+  padding: var(--ac-space-5);
+}
+
+.app-card__text strong {
+  font-size: var(--ac-text-lg);
+}
+
+.app-card__text span {
+  color: var(--ac-text-secondary);
+}
+
+.app {
+  padding: var(--site-section) 0;
+  border-top: 1px solid var(--ac-border);
+}
+
+.app--first {
+  border-top: 0;
+}
+
+.app__head {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: start;
+  gap: clamp(1.5rem, 5vw, 4rem);
+  margin-bottom: var(--ac-space-10);
+}
+
+.app__copy h2 {
+  font-size: clamp(1.9rem, 3.6vw, 2.75rem);
+}
+
+.app__copy p {
+  margin-top: var(--ac-space-4);
+  color: var(--ac-text-secondary);
+  font-size: var(--ac-text-lg);
+}
+
+.app__head .ticks {
+  margin: var(--ac-space-2) 0 0;
+}
+
+.app__pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--ac-space-4);
+}
+
+.app__pair--below {
+  margin-top: var(--ac-space-4);
+}
+
+.app__note {
+  margin-top: var(--ac-space-8);
+  color: var(--ac-text-secondary);
+  font-size: var(--ac-text-sm);
+}
+
+.rooms {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--ac-space-4) var(--ac-space-6);
+  margin: var(--ac-space-2) 0 0;
+}
+
+.rooms dt {
+  font-weight: var(--ac-weight-semibold);
+}
+
+.rooms dd {
+  margin: 0;
+  color: var(--ac-text-secondary);
+  font-size: var(--ac-text-sm);
+}
+
+.looks {
+  display: grid;
+  grid-template-columns: 13rem 1fr;
+  overflow: hidden;
+  border: 1px solid var(--ac-border-strong);
+  border-radius: var(--ac-radius-xl);
+  background: var(--ac-surface);
+}
+
+.looks__tabs {
+  display: grid;
+  align-content: stretch;
+  gap: var(--ac-space-1);
+  padding: var(--ac-space-3);
+}
+
+.looks__tab {
+  min-height: 2.75rem;
+  padding: 0 var(--ac-space-4);
+  border: 0;
+  border-radius: var(--ac-radius-md);
+  background: transparent;
+  color: var(--ac-text-secondary);
+  font-weight: var(--ac-weight-semibold);
+  text-align: left;
+  cursor: pointer;
+}
+
+.looks__tab:hover {
+  background: var(--ac-surface-hover);
+  color: var(--ac-text);
+}
+
+.looks__tab[aria-selected="true"] {
+  background: var(--ac-accent);
+  color: var(--ac-accent-text);
+}
+
+.looks__stage {
+  display: grid;
+  align-items: center;
+  background: #0b0a0f;
+}
+
+.looks__panel img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.js .looks__panel:not([hidden]) {
+  animation: site-fade-in var(--ac-dur-base) var(--ac-ease-out);
+}
+
+/* Without scripting every look is listed. */
+html:not(.js) .looks__panel[hidden] {
+  display: block;
+}
+
+html:not(.js) .looks__tabs {
+  display: none;
+}
+
+@media (max-width: 799px) {
+  .apps__grid,
+  .app__head,
+  .app__pair,
+  .looks {
+    grid-template-columns: 1fr;
+  }
+
+  .looks__stage {
+    order: -1;
+  }
+
+  .looks__tabs {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .looks__tab {
+    padding: 0 var(--ac-space-2);
+    text-align: center;
   }
 }
 

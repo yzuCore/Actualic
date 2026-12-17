@@ -11,7 +11,7 @@
 
 Actualic is a free Discord bot that runs a server with you: it moderates, stops raids, puts back what gets deleted, plays music and keeps a community busy. Every feature is free, and you can run your own copy.
 
-**[Get started](#get-started)** · **[Features](#features)** · **[Dashboard](#dashboard)** · **[Apps](#apps)** · **[Self-hosting](#run-your-own-copy)** · **[Guides](#guides)** · **[Releases](https://github.com/yzuCore/Actualic-Bot/releases)**
+**[Get started](#get-started)** · **[Features](#features)** · **[Dashboard](#dashboard)** · **[Apps](#apps)** · **[Self-hosting](#run-your-own-copy)** · **[Guides](#guides)** · **[Releases](https://github.com/yzuCore/Actualic/releases)**
 
 ## Get started
 
@@ -77,7 +77,7 @@ Eight rooms of tools: rehearse outages, map who can see which channel, explore a
 
 <p align="center"><img src=".github/media/resilience-boot.gif" alt="Resilience starting up: the logo is forged from steel, breaks apart and becomes the machine eye" width="100%"></p>
 
-Watches the bots from outside, works out what went wrong, and keeps the ten minutes before it. It's a separate program, so the bots carry on if it stops. It has its own repository: **[get Resilience](https://github.com/yzuCore/ACR)**.
+Watches the bots from outside, works out what went wrong, and keeps the ten minutes before it. It's a separate program, so the bots carry on if it stops. It has its own repository: **[get Resilience](https://github.com/yzuCore/Actualic-Resilience)**.
 
 <p align="center"><img src=".github/media/resilience.png" alt="Resilience's overview, with the machine eye and the health of the server, bots and music node" width="100%"></p>
 
@@ -88,8 +88,8 @@ Watches the bots from outside, works out what went wrong, and keeps the ten minu
 You need Python 3.14 and a Discord application. On Windows:
 
 ```powershell
-git clone https://github.com/yzuCore/Actualic-Bot.git
-cd Actualic-Bot
+git clone https://github.com/yzuCore/Actualic.git
+cd Actualic
 py -3.14 -m venv .venv
 .venv\Scripts\python -m pip install -r config\requirements.txt
 .venv\Scripts\python -m management.cli setup
@@ -116,7 +116,7 @@ The full [privacy policy](https://actualic.net/privacy) is on the website.
 | set up music | [Audio setup](audio/README.md) |
 | set up the dashboard | [Dashboard setup](dashboard/README.md) |
 | use the terminal apps | [Apps](APPS.md) and [Studio](ecosystem/README.md) |
-| watch my bot for problems | [Resilience](https://github.com/yzuCore/ACR) |
+| watch my bot for problems | [Resilience](https://github.com/yzuCore/Actualic-Resilience) |
 | change the code | [Contributing](CONTRIBUTING.md) and [the tests](tests/README.md) |
 | report a security problem | [Security](.github/SECURITY.md) |
 
@@ -143,7 +143,7 @@ The full [privacy policy](https://actualic.net/privacy) is on the website.
 
 ## Help and feedback
 
-Ask in the [support server](https://discord.gg/MzY8UuR2RN), [open an issue](https://github.com/yzuCore/Actualic-Bot/issues/new/choose) or email [actualic@proton.me](mailto:actualic@proton.me).
+Ask in the [support server](https://discord.gg/MzY8UuR2RN), [open an issue](https://github.com/yzuCore/Actualic/issues/new/choose) or email [actualic@proton.me](mailto:actualic@proton.me).
 
 ## Credits and licence
 

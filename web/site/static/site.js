@@ -31,7 +31,7 @@
     const toggle = document.querySelector("[data-menu-toggle]");
     const menu = document.querySelector("[data-menu]");
     if (!nav || !toggle || !menu) return;
-    const compact = window.matchMedia("(max-width: 959px)");
+    const compact = window.matchMedia("(max-width: 1079px)");
 
     const close = (returnFocus) => {
       if (!nav.hasAttribute("data-open")) return;

@@ -66,4 +66,4 @@ Resilience watches the bots and their server from outside. It spots crashes, fre
 
 ![An incident in Resilience, with its timeline and black box](.github/media/resilience-incident.png)
 
-It's a separate project, so it isn't in this download. [Get it from its own repository](https://github.com/yzuCore/ACR), which explains how to start it.
+It's a separate project, so it isn't in this download. [Get it from its own repository](https://github.com/yzuCore/Actualic-Resilience), which explains how to start it.

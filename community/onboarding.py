@@ -43,6 +43,7 @@ log = logging.getLogger(__name__)
 WEBSITE = "https://actualic.net"
 DASHBOARD = "https://dashboard.actualic.net"
 SUPPORT = "https://discord.gg/MzY8UuR2RN"
+SOURCE = "https://github.com/yzuCore/Actualic"
 MENTION_COOLDOWN = 30
 STARTER_TEXT = {
     "antinuke": "**Anti-nuke** · alerts staff when someone deletes channels or bans people quickly",
@@ -130,6 +131,7 @@ def info_view(bot):
     view.add_item(SetupButton())
     view.add_item(discord.ui.Button(label="Website", url=WEBSITE))
     view.add_item(discord.ui.Button(label="Support server", url=SUPPORT))
+    view.add_item(discord.ui.Button(label="GitHub", url=SOURCE))
     return view
 
 

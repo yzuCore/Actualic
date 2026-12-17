@@ -82,6 +82,7 @@ class SiteBuildTests(unittest.TestCase):
     def test_every_page_is_built(self):
         expected = {
             "404.html",
+            "apps.html",
             "changelog.html",
             "commands.html",
             "faq.html",
@@ -94,6 +95,19 @@ class SiteBuildTests(unittest.TestCase):
             if (SITE / "pages" / f"{legal}.html").is_file():
                 expected.add(f"{legal}.html")
         self.assertEqual(set(self.site.pages), expected)
+
+    def test_the_eye_gallery_shows_every_real_look_and_respects_reduced_motion(self):
+        from management.control_centre.eye_preferences import LOOKS
+
+        self.assertEqual({name for name, _ in builder.EYE_LOOKS}, set(LOOKS))
+        for name in ("index.html", "apps.html"):
+            text = self.site.read(name)
+            for picture in re.findall(r"(?s)<picture\b.*?</picture>", text):
+                self.assertIn('media="(prefers-reduced-motion: reduce)"', picture)
+                still, moving = re.search(r'srcset="/([^"]+)"', picture)[1], re.search(r'src="/([^"]+)"', picture)[1]
+                self.assertTrue((self.site.dist / still).is_file() and (self.site.dist / moving).is_file(), picture)
+            for image in re.findall(r"<img\b[^>]*>", text):
+                self.assertRegex(image, r'\salt="[^"]*" width="\d+" height="\d+"')
 
     def test_headers_keep_the_strict_policy(self):
         headers = self.site.read("_headers")
@@ -164,6 +178,7 @@ class SiteBuildTests(unittest.TestCase):
         config = site_config()
         self.assertEqual(config["email"], "actualic@proton.me")
         self.assertEqual(config["support_server"], "https://discord.gg/MzY8UuR2RN")
+        self.assertEqual(config["source_code"], "https://github.com/yzuCore/Actualic")
         self.assertEqual(
             config["invite_url"], "https://discord.com/oauth2/authorize?client_id=1547018483940982844"
         )
