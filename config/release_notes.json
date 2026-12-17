@@ -1,11 +1,11 @@
 {
-  "version": "2026.12.16.3",
-  "title": "Website verification works again",
-  "description": "A fix for members verifying at verify.actualic.net.",
+  "version": "2026.12.17.1",
+  "title": "A small tidy-up",
+  "description": "Nothing changes in how you use Actualic.",
   "sections": [
     {
-      "name": "Verification",
-      "value": "Selecting **Continue to Discord** no longer shows a 403 page. If it stopped you, select Verify again for a new link."
+      "name": "Behind the scenes",
+      "value": "Removed an old hidden command that only Actualic's owner could use. Every other command works as before."
     }
   ]
 }

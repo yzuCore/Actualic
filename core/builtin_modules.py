@@ -70,7 +70,6 @@ BUILTIN = (
     installer("community-panels", "Community panels", "community.panels", args=("bot",)),
     installer("music", "Voice playback", "community.music", args=("bot",)),
     installer("utilities", "Utility commands", "utilities.utility_features", "install_utility_commands"),
-    installer("diagnostics", "Operator diagnostics", "utilities.diagnostic_eval", "install_diagnostics", ("bot",)),
     installer("message-archive", "Message archive", "moderation.archive_features", "install_archive_command"),
     installer("protection", "Protection", "security.protection_commands", "install_protection"),
     installer("panic", "Panic lockdown", "security.panic", "install_panic"),

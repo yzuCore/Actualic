@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 class CommandRegistryTests(unittest.IsolatedAsyncioTestCase):
-    async def test_registered_commands_preserved_and_eval_hidden(self):
+    async def test_every_original_command_is_still_registered(self):
         original = Path(__file__).parent / "original_command_names.json"
         names = json.loads(original.read_text(encoding="utf-8"))
         had_cog = botmod.bot.get_cog("Community") is not None
@@ -34,7 +34,6 @@ class CommandRegistryTests(unittest.IsolatedAsyncioTestCase):
             if not had_cog:
                 await botmod.bot.remove_cog("Community")
         self.assertGreaterEqual(len(botmod.bot.commands), 39)
-        self.assertTrue(botmod.bot.get_command("eval").hidden)
         self.assertEqual(
             {cmd.name for cmd in botmod.bot.tree.get_commands()},
             {"enable_snipe", "disable_snipe", "fm", "fmlogin", "fmartist", "fmalbum", "fmreport", "help"},
@@ -84,7 +83,10 @@ class CommandRegistryTests(unittest.IsolatedAsyncioTestCase):
 
     def test_nested_command_names_are_case_insensitive(self):
         self.assertIsNotNone(bot.bot.get_command("SECURITY SeTuP"))
-        self.assertTrue(bot.bot.get_command("diagnostics").hidden)
+
+    def test_no_command_runs_code_from_discord(self):
+        for name in ("eval", "exec", "diagnostics"):
+            self.assertIsNone(bot.bot.get_command(name), name)
 
 
 class AppCommandPayloadTests(TempFolderCase):
