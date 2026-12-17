@@ -77,7 +77,7 @@ Eight rooms of tools: rehearse outages, map who can see which channel, explore a
 
 <p align="center"><img src=".github/media/resilience-boot.gif" alt="Resilience starting up: the logo is forged from steel, breaks apart and becomes the machine eye" width="100%"></p>
 
-Watches the bots from outside, works out what went wrong, and keeps the ten minutes before it. It's a separate program, so the bots carry on if it stops. It has its own repository, which isn't public yet.
+Watches the bots from outside, works out what went wrong, and keeps the ten minutes before it. It's a separate program, so the bots carry on if it stops. It has its own repository: **[get Resilience](https://github.com/yzuCore/ACR)**.
 
 <p align="center"><img src=".github/media/resilience.png" alt="Resilience's overview, with the machine eye and the health of the server, bots and music node" width="100%"></p>
 
@@ -116,6 +116,7 @@ The full [privacy policy](https://actualic.net/privacy) is on the website.
 | set up music | [Audio setup](audio/README.md) |
 | set up the dashboard | [Dashboard setup](dashboard/README.md) |
 | use the terminal apps | [Apps](APPS.md) and [Studio](ecosystem/README.md) |
+| watch my bot for problems | [Resilience](https://github.com/yzuCore/ACR) |
 | change the code | [Contributing](CONTRIBUTING.md) and [the tests](tests/README.md) |
 | report a security problem | [Security](.github/SECURITY.md) |
 
