@@ -4,7 +4,9 @@ import random
 import unittest
 
 from management.control_centre.signal_lost import art
-from management.control_centre.signal_lost.story import CLICK_GAP, Game, PupilClicks, is_phrase, signal_lines
+from management.control_centre.signal_lost.story import (
+    HOLD_SECONDS, Game, PupilHold, file_name, is_phrase, real_game, signal_lines,
+)
 
 HAS_NUMPY = importlib.util.find_spec("numpy") is not None
 HAS_CONSOLE = HAS_NUMPY and importlib.util.find_spec("textual") is not None
@@ -81,33 +83,55 @@ class StoryTests(unittest.TestCase):
         self.assertEqual(game.fed, [])
 
 
+    def test_plain_english_typing_works_alongside_russian(self):
+        game = Game(seed=3, clock=Clock())
+        self.assertEqual(file_name("1"), "журнал_1.txt")
+        self.assertEqual(file_name("journal_2.txt"), "журнал_2.txt")
+        self.assertEqual(file_name("map"), "карта")
+        self.assertEqual(file_name(".operator"), ".оператор")
+        for line in ("cat 1", "cat journal_2", "read journal_3.txt", "cat журнал_4.txt"):
+            self.assertTrue(said(game.send(line)), line)
+        self.assertEqual(game.memories, ["сигнал", "голоса", "имя", "колокола"])
+        game.place = "feeding"
+        self.assertIn("signal", said(game.send("i")))
+        game.send("feed signal")
+        self.assertEqual(game.fed, ["сигнал"])
+
+    def test_tab_finishes_names_as_far_as_they_agree(self):
+        game = Game(seed=1, clock=Clock())
+        self.assertEqual(game.complete("cat jo"), "cat journal_")
+        self.assertEqual(game.complete("cat journal_3"), "cat journal_3 ")
+        self.assertEqual(game.complete("he"), "help ")
+        self.assertEqual(game.complete("cat zz"), "cat zz")
+        game.place = "corridor"
+        self.assertEqual(game.complete("lis"), "listen ")
+
+
 class EntranceTests(unittest.TestCase):
-    def test_six_quick_pupil_clicks_wake_it_and_then_it_resets(self):
+    def test_six_second_hold_wakes_it_and_then_it_resets(self):
         clock = Clock()
-        clicks = PupilClicks(clock)
-        results = []
-        for _ in range(6):
-            clock.now += 0.2
-            results.append(clicks.click(True))
-        self.assertEqual(results, [False] * 5 + [True])
-        self.assertEqual(clicks.count, 0)
+        hold = PupilHold(clock)
+        hold.press()
+        clock.now += HOLD_SECONDS / 2
+        self.assertAlmostEqual(hold.progress(), 0.5)
+        self.assertFalse(hold.woke())
+        clock.now += HOLD_SECONDS / 2
+        self.assertTrue(hold.woke())
+        self.assertIsNone(hold.progress())
 
-    def test_slow_or_missed_click_starts_the_count_again(self):
+    def test_letting_go_early_starts_the_hold_again(self):
         clock = Clock()
-        clicks = PupilClicks(clock)
-        for _ in range(4):
-            clock.now += 0.2
-            clicks.click(True)
-        clicks.click(False)
-        self.assertEqual(clicks.count, 0)
-        for _ in range(5):
-            clock.now += 0.2
-            clicks.click(True)
-        clock.now += CLICK_GAP + 0.1
-        self.assertFalse(clicks.click(True))
-        self.assertEqual(clicks.count, 1)
+        hold = PupilHold(clock)
+        hold.press()
+        clock.now += HOLD_SECONDS - 0.5
+        hold.release()
+        clock.now += 1.0
+        self.assertFalse(hold.woke())
+        hold.press()
+        clock.now += 1.0
+        self.assertLess(hold.progress(), 0.5)
 
-    def test_signal_lines_never_name_a_real_address(self):
+    def test_signal_lines_use_valid_addresses_nobody_owns(self):
         for seed in range(200):
             lines = signal_lines(random.Random(seed))
             self.assertEqual(lines[0], "[!] signal detected")
@@ -115,13 +139,31 @@ class EntranceTests(unittest.TestCase):
             self.assertEqual(lines[3], "[?] Establish connection? [Y/N]")
             where = lines[2].rsplit(" at ", 1)[1]
             if "°" not in where:
-                self.assertTrue(any(int(part) > 255 for part in where.split(".")), where)
+                parts = [int(part) for part in where.split(".")]
+                self.assertTrue(all(0 <= part <= 255 for part in parts), where)
+                self.assertIn(".".join(map(str, parts[:3])), ("192.0.2", "198.51.100", "203.0.113"))
 
     def test_only_the_exact_phrase_counts(self):
         self.assertTrue(is_phrase("connect >> $null"))
         self.assertTrue(is_phrase("  connect >> $null "))
         for near in ("connect", "connect > $null", "Connect >> $null", "connect >> null"):
             self.assertFalse(is_phrase(near), near)
+
+
+    def test_real_game_is_found_only_beside_the_checkout(self):
+        import sys
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder, "Actualic-studio")
+            root.mkdir()
+            self.assertIsNone(real_game(root))
+            build = Path(folder, "Station7-VR", "build")
+            build.mkdir(parents=True)
+            game = build / ("station7.exe" if sys.platform == "win32" else "station7.x86_64")
+            game.write_bytes(b"")
+            self.assertEqual(real_game(root), game)
 
 
 class PictureTests(unittest.TestCase):
@@ -181,15 +223,17 @@ class ControlCentreEntranceTests(unittest.TestCase):
 
         return asyncio.run(run())
 
-    def test_six_pupil_clicks_log_the_signal_and_ask(self):
+    def test_holding_the_pupil_logs_the_signal_and_asks(self):
         from management.control_centre.signal_lost.screen import SignalPrompt
 
         async def steps(app, pilot):
-            region = app.eye_view.region
-            middle = (region.width // 2, region.height // 2)
-            for _ in range(6):
-                await pilot.click("EyeView", offset=middle)
+            await pilot.pause(1.5)  # long enough for the eye to open and draw
+            x, y = app.eye_view.pupil_cell()
+            middle = (x - app.eye_view.region.x, y - app.eye_view.region.y)
+            await pilot.mouse_down("EyeView", offset=middle)
+            await pilot.pause(6.4)
             squeeze = app.motion.squeeze
+            await pilot.mouse_up("EyeView", offset=middle)
             await pilot.pause(3.8)
             asked = isinstance(app.screen, SignalPrompt)
             await pilot.press("n")
@@ -241,11 +285,47 @@ class ControlCentreEntranceTests(unittest.TestCase):
                 await pilot.press(*"ls", "enter")
                 await pilot.pause(1.0)
                 shown = [text for text, _ in screen.lines]
+                await pilot.press(*"cat jo", "tab")
+                completed = screen.query_one("#sl-in").value
                 await pilot.press("escape")
                 await pilot.pause(0.2)
-                return shown, app.screen is screen
+                return shown, completed, app.screen is screen
 
-        shown, still_there = asyncio.run(run())
+        shown, completed, still_there = asyncio.run(run())
+        self.assertEqual(completed, "cat journal_")
         self.assertTrue(any("журнал_1.txt" in line for line in shown), shown)
         self.assertFalse(still_there)
         self.assertEqual(left, [False])
+
+    def test_pupil_opens_the_real_game_but_the_shell_keeps_the_terminal_one(self):
+        from pathlib import Path
+        from unittest import mock
+
+        from management.control_centre.signal_lost.screen import SignalLostScreen
+        from management.control_centre.signal_lost.sound import Player
+
+        game = Path("C:/games/Station7-VR/build/station7.exe")
+
+        async def steps(app, pilot):
+            quiet = mock.patch("management.control_centre.signal_lost.screen.Player", lambda: Player(muted=True))
+            with mock.patch("management.control_centre.app.real_game", return_value=game), quiet, \
+                    mock.patch("management.control_centre.app.subprocess.Popen") as popen:
+                app.signal_detected("pupil")
+                await pilot.pause(3.6)
+                await pilot.press("y")
+                await pilot.pause(0.3)
+                launched = popen.call_args
+                popen.reset_mock()
+                app.signal_waiting = False
+                app.signal_detected("shell")
+                await pilot.pause(3.6)
+                await pilot.press("y")
+                await pilot.pause(0.3)
+                terminal = isinstance(app.screen, SignalLostScreen)
+                return launched, popen.called, terminal, [line.text for line in app.log_history]
+
+        launched, called_again, terminal, log = self.run_app(steps)
+        self.assertEqual(launched.args[0], [str(game), "--xr-mode", "off"])
+        self.assertIn("[!] connection established", log)
+        self.assertFalse(called_again)
+        self.assertTrue(terminal)

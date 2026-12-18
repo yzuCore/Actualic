@@ -21,6 +21,7 @@ from .eye_preferences import preference_path
 COST = 2**15
 LEAST_PASSWORD = 10
 FREE_TRIES, LONGEST_WAIT = 4, 900
+REMEMBER_DAYS = 30
 ROLES = {"owner": "can do everything", "viewer": "can look, but can't change anything"}
 
 
@@ -57,9 +58,52 @@ def fold(name):
     return " ".join(unicodedata.normalize("NFKC", name).split()).casefold()
 
 
+class WindowsLock:
+    """Windows' own DPAPI: what it locks opens only for the same Windows account on the same PC."""
+
+    def __init__(self):
+        import ctypes
+        from ctypes import wintypes
+
+        class Blob(ctypes.Structure):
+            _fields_ = [("size", wintypes.DWORD), ("data", ctypes.POINTER(ctypes.c_char))]
+
+        self.ctypes, self.Blob = ctypes, Blob
+        self.crypt, self.kernel = ctypes.windll.crypt32, ctypes.windll.kernel32
+
+    def _call(self, function, data):
+        ctypes = self.ctypes
+        buffer = ctypes.create_string_buffer(data, len(data))
+        source = self.Blob(len(data), ctypes.cast(buffer, ctypes.POINTER(ctypes.c_char)))
+        out = self.Blob()
+        if not function(ctypes.byref(source), None, None, None, None, 0x1, ctypes.byref(out)):  # no prompts
+            raise OSError("DPAPI refused")
+        try:
+            return ctypes.string_at(out.data, out.size)
+        finally:
+            self.kernel.LocalFree(out.data)
+
+    def lock(self, data):
+        return self._call(self.crypt.CryptProtectData, data)
+
+    def unlock(self, data):
+        return self._call(self.crypt.CryptUnprotectData, data)
+
+
+def default_lock():
+    if os.name != "nt":
+        return None
+    try:
+        return WindowsLock()
+    except (OSError, AttributeError):
+        return None
+
+
 class Accounts:
-    def __init__(self, path=None, clock=time.time):
+    def __init__(self, path=None, clock=time.time, lock="default"):
         self.path, self.clock = Path(path or accounts_path()), clock
+        self.lock = default_lock() if lock == "default" else lock
+        self.remembered_path = self.path.with_name("remembered")
 
     # The file ------------------------------------------------------------------------------------
 
@@ -129,6 +173,7 @@ class Accounts:
         if fold(name) not in data["accounts"]:
             raise Refused("There's no account with that name.")
         data["accounts"][fold(name)].update(stored, failures=0, until=0)
+        data["accounts"][fold(name)].pop("remembered", None)  # a new password forgets every remembered PC
         self.write(data)
         return codes
 
@@ -177,6 +222,65 @@ class Accounts:
         return row["name"], row["role"]
 
 
+    # Remembering this PC ------------------------------------------------------------------------
+
+    @property
+    def can_remember(self):
+        return self.lock is not None
+
+    def remember(self, name):
+        """Skip the sign-in on this PC for REMEMBER_DAYS. The file beside the accounts holds a random key locked
+        to this Windows account; the accounts file holds only its hash."""
+        if self.lock is None:
+            return
+        key = secrets.token_urlsafe(32)
+        data = self.read()
+        row = data["accounts"].get(fold(name))
+        if row is None:
+            raise Refused("There's no account with that name.")
+        row["remembered"] = {"digest": digest(key), "until": self.clock() + REMEMBER_DAYS * 86400}
+        self.write(data)
+        locked = self.lock.lock(json.dumps({"name": fold(name), "key": key}).encode())
+        self.remembered_path.write_bytes(locked)
+
+    def recall(self):
+        """(name, role) when this PC is remembered and still in date, which also starts the days again; else None."""
+        if self.lock is None or not self.remembered_path.is_file():
+            return None
+        try:
+            saved = json.loads(self.lock.unlock(self.remembered_path.read_bytes()))
+            data = self.read()
+            row = data["accounts"].get(saved["name"])
+            kept = row and row.get("remembered")
+            if not kept or not hmac.compare_digest(kept["digest"], digest(saved["key"])) \
+                    or kept["until"] < self.clock():
+                raise ValueError("not remembered")
+        except (OSError, ValueError, KeyError, TypeError, Refused):
+            self.remembered_path.unlink(missing_ok=True)
+            return None
+        kept["until"] = self.clock() + REMEMBER_DAYS * 86400
+        try:
+            self.write(data)
+        except Refused:
+            pass  # still in date, so let them in; the days start again next time
+        return row["name"], row["role"]
+
+    def forget(self):
+        """Stop remembering this PC. True if it was remembered."""
+        if not self.remembered_path.is_file():
+            return False
+        try:
+            saved = json.loads(self.lock.unlock(self.remembered_path.read_bytes())) if self.lock else {}
+            data = self.read()
+            row = data["accounts"].get(saved.get("name", ""))
+            if row and row.pop("remembered", None):
+                self.write(data)
+        except (OSError, ValueError, Refused):
+            pass
+        self.remembered_path.unlink(missing_ok=True)
+        return True
+
+
 class ViewOnly:
     """A backend for someone who may look but not touch: the same readings and logs, and no actions."""
 
@@ -223,6 +327,10 @@ def terminal_sign_in(accounts, ask=input, secret=ask_password, say=print):
             name, role, codes = accounts.create(name, password)
             show_codes(codes, say)
             return name, role
+        remembered = accounts.recall()
+        if remembered:
+            say(f"Signed in as {remembered[0]} (this PC is remembered).")
+            return remembered
         name = ask("Name: ")
         for _ in range(3):
             try:

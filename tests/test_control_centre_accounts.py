@@ -1,5 +1,6 @@
 """Signing in to the Control Centre: accounts, roles, the screen, and the plain terminal."""
 
+import asyncio
 import importlib.util
 import os
 from pathlib import Path
@@ -16,13 +17,31 @@ from management.control_centre.status import Snapshot
 GOOD = "correct horse battery"
 
 
+class FakeLock:
+    """Stands in for Windows' DPAPI: only the same "Windows account" (the same salt) opens what it locked."""
+
+    def __init__(self, salt=7):
+        self.salt = salt
+
+    def lock(self, data):
+        return b"L" + bytes(b ^ self.salt for b in data)
+
+    def unlock(self, data):
+        if data[:1] != b"L":
+            raise OSError("not locked")
+        opened = bytes(b ^ self.salt for b in data[1:])
+        if not opened.startswith(b"{"):
+            raise OSError("someone else's")
+        return opened
+
+
 class Folder(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.path = Path(folder.name) / "accounts.json"
         self.now = 1000.0
-        self.accounts = Accounts(self.path, clock=lambda: self.now)
+        self.accounts = Accounts(self.path, clock=lambda: self.now, lock=FakeLock())
         quick = patch.object(module, "COST", 2**4)  # full-strength hashing is checked once, below
         quick.start()
         self.addCleanup(quick.stop)
@@ -90,6 +109,69 @@ class AccountTests(Folder):
                 self.refused("can't be read", self.accounts.empty)
                 self.refused("can't be read", self.accounts.create, "Thief", GOOD)
                 self.assertEqual(self.path.read_text("utf-8"), words)
+
+
+class RememberTests(Folder):
+    def test_a_remembered_pc_skips_the_password_and_keeps_no_key_in_the_clear(self):
+        self.accounts.create("Yzu", GOOD)
+        self.accounts.remember("yzu")
+        self.assertEqual(self.accounts.recall(), ("Yzu", "owner"))
+        locked = self.accounts.remembered_path.read_bytes()
+        self.assertNotIn(b"key", locked)
+        self.assertNotIn(b"key", self.path.read_bytes())
+
+    def test_remembering_lasts_thirty_days_from_the_last_visit(self):
+        self.accounts.create("Yzu", GOOD)
+        self.accounts.remember("Yzu")
+        self.now += 29 * 86400
+        self.assertIsNotNone(self.accounts.recall())  # starts the thirty days again
+        self.now += 29 * 86400
+        self.assertIsNotNone(self.accounts.recall())
+        self.now += 31 * 86400
+        self.assertIsNone(self.accounts.recall())
+        self.assertFalse(self.accounts.remembered_path.exists())
+
+    def test_sign_out_and_a_new_password_both_forget_the_pc(self):
+        self.accounts.create("Yzu", GOOD)
+        self.accounts.remember("Yzu")
+        self.assertTrue(self.accounts.forget())
+        self.assertIsNone(self.accounts.recall())
+        self.assertFalse(self.accounts.forget())
+        self.accounts.remember("Yzu")
+        self.accounts.set_password("Yzu", "another good password")
+        self.assertIsNone(self.accounts.recall())
+
+    def test_another_windows_account_or_a_removed_person_gets_nothing(self):
+        self.accounts.create("Yzu", GOOD)
+        self.accounts.create("Friend", GOOD)
+        self.accounts.remember("Friend")
+        stranger = Accounts(self.path, clock=lambda: self.now, lock=FakeLock(salt=99))
+        self.assertIsNone(stranger.recall())
+        self.accounts.remember("Friend")
+        self.accounts.change("Friend")
+        self.assertIsNone(self.accounts.recall())
+
+    def test_without_a_lock_nothing_is_remembered(self):
+        accounts = Accounts(self.path, clock=lambda: self.now, lock=None)
+        accounts.create("Yzu", GOOD)
+        accounts.remember("Yzu")
+        self.assertFalse(accounts.can_remember or accounts.remembered_path.exists())
+        self.assertIsNone(accounts.recall())
+
+    def test_the_terminal_sign_in_uses_a_remembered_pc(self):
+        self.accounts.create("Yzu", GOOD)
+        self.accounts.remember("Yzu")
+        never = lambda *_: self.fail("asked for a password")  # noqa: E731
+        self.assertEqual(terminal_sign_in(self.accounts, never, never, lambda _: None), ("Yzu", "owner"))
+
+    @unittest.skipUnless(os.name == "nt", "Windows only")
+    def test_windows_lock_opens_only_what_it_locked(self):
+        lock = module.WindowsLock()
+        locked = lock.lock(b'{"name": "yzu"}')
+        self.assertNotIn(b"yzu", locked)
+        self.assertEqual(lock.unlock(locked), b'{"name": "yzu"}')
+        with self.assertRaises(OSError):
+            lock.unlock(b"not locked at all")
 
 
 class TerminalTests(Folder):
@@ -246,3 +328,24 @@ class ScreenTests(Folder, unittest.IsolatedAsyncioTestCase):
             await pilot.press("escape")
             await pilot.pause(0.1)
         self.assertEqual((app.return_value, self.backend.read), (None, 0))
+
+    async def test_ticking_remember_skips_the_next_sign_in_until_sign_out(self):
+        from textual.widgets import Checkbox
+
+        self.accounts.create("Yzu", GOOD)
+        app = self.centre()
+        async with app.run_test(size=(130, 40)) as pilot:
+            await pilot.pause(0.1)
+            app.screen.query_one("#remember", Checkbox).value = True
+            await self.fill(app, pilot, name="Yzu", secret=GOOD)
+            await self.until(app, pilot, lambda: self.backend.read)
+        again = self.centre()
+        async with again.run_test(size=(130, 40)) as pilot:
+            await self.until(again, pilot, lambda: self.backend.read)
+            self.assertEqual(again.person, ("Yzu", "owner"))
+            await asyncio.to_thread(again.shell.run_line, "sign out")
+            await self.until(again, pilot, lambda: not self.accounts.remembered_path.exists())
+        third = self.centre()
+        async with third.run_test(size=(130, 40)) as pilot:
+            await pilot.pause(0.2)
+            self.assertEqual((third.person, self.backend.read), (None, 0))

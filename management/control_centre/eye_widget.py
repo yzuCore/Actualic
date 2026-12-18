@@ -54,6 +54,7 @@ class EyeView(Widget):
         self.timer = None
         self.styles_cache = {}
         self.aspect = cell_aspect()
+        self.frame = None  # the last picture drawn, for finding the pupil
 
     def on_mount(self):
         self.set_quality(self.quality)
@@ -84,6 +85,7 @@ class EyeView(Widget):
             self.last_key = key
             started = time.perf_counter()
             frame = eye.render(width, height, look, self.motion.t, aspect=self.aspect)
+            self.frame = frame
             self.strips = self._strips(frame)
             self._measure(time.perf_counter() - started)
             self.refresh()
@@ -168,6 +170,58 @@ class EyeView(Widget):
         dx = (x - (region.x + region.width / 2)) / (region.width / 2)
         dy = (y - (region.y + region.height / 2)) / (region.height / 2)
         return math.tanh(dx * 1.3), math.tanh(dy * 1.3)
+
+    def pupil_cell(self):
+        """Screen cell at the middle of the drawn pupil: the darkest patch near the centre of the eye."""
+        dark = self._dark_patch()
+        if dark is None:
+            return None
+        ys, xs = np.nonzero(dark)
+        return self.region.x + int(xs.mean()), self.region.y + int(ys.mean())
+
+    def pupil_at(self, x, y):
+        """True when screen cell (x, y) is on the drawn pupil, or one cell beside it."""
+        dark = self._dark_patch()
+        if dark is None:
+            return False
+        cx, cy = x - self.region.x, y - self.region.y
+        return bool(dark[max(0, cy - 1):cy + 2, max(0, cx - 1):cx + 2].any())
+
+    def _dark_patch(self):
+        """The pupil is drawn as the darkest cells, often blanks, so take the dark patch nearest the centre."""
+        frame = self.frame
+        if frame is None or self.failed or frame.rgb.shape[:2] != (self.size.height, self.size.width):
+            return None
+        light = frame.rgb.max(-1).astype(np.int32)
+        height, width = light.shape
+        ys, xs = np.mgrid[0:height, 0:width]
+        middle = (np.abs(xs - width / 2) < width * 0.3) & (np.abs(ys - height / 2) < height * 0.35)
+        if not middle.any():
+            return None
+        dark = middle & (light <= light[middle].min() + 30)
+        best, best_distance = None, None
+        seen = np.zeros_like(dark)
+        for start in zip(*np.nonzero(dark)):
+            if seen[start]:
+                continue
+            patch, todo = [], [start]
+            seen[start] = True
+            while todo:
+                y, x = todo.pop()
+                patch.append((y, x))
+                for ny, nx in ((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)):
+                    if 0 <= ny < height and 0 <= nx < width and dark[ny, nx] and not seen[ny, nx]:
+                        seen[ny, nx] = True
+                        todo.append((ny, nx))
+            py, px = np.mean(patch, axis=0)
+            distance = (px - width / 2) ** 2 + ((py - height / 2) * 2) ** 2
+            if len(patch) >= 3 and (best_distance is None or distance < best_distance):
+                best, best_distance = patch, distance
+        if best is None:
+            return None
+        out = np.zeros_like(dark)
+        out[tuple(np.array(best).T)] = True
+        return out
 
     def on_resize(self, event):
         self.last_key = None

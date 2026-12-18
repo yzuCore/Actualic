@@ -5,12 +5,13 @@ sounds, pauses, scene changes and scares. Game.idle lets the station act while n
 """
 import random
 import re
+import sys
 import time
 from dataclasses import dataclass
+from pathlib import Path
 
 PHRASE = "connect >> $null"
-CLICKS_TO_WAKE = 6
-CLICK_GAP = 1.6  # seconds allowed between pupil clicks
+HOLD_SECONDS = 6.0
 
 
 @dataclass(frozen=True)
@@ -41,23 +42,28 @@ def scare(name="sting"):
     return Beat("scare", name)
 
 
-class PupilClicks:
-    """Counts clicks on the pupil. Six close together wake the signal; a slow or missed click starts over."""
+class PupilHold:
+    """Times a press on the pupil. Six seconds without letting go or sliding off wakes the signal."""
 
     def __init__(self, clock=time.monotonic):
         self.clock = clock
-        self.count = 0
-        self.last = -99.0
+        self.since = None
 
-    def click(self, on_pupil):
-        now = self.clock()
-        if not on_pupil or now - self.last > CLICK_GAP:
-            self.count = 0
-        self.last = now
-        if on_pupil:
-            self.count += 1
-        if self.count >= CLICKS_TO_WAKE:
-            self.count = 0
+    def press(self):
+        self.since = self.clock()
+
+    def release(self):
+        self.since = None
+
+    def progress(self):
+        """0 to 1 while held, None when not."""
+        if self.since is None:
+            return None
+        return min(1.0, (self.clock() - self.since) / HOLD_SECONDS)
+
+    def woke(self):
+        if self.progress() == 1.0:
+            self.since = None
             return True
         return False
 
@@ -65,11 +71,18 @@ class PupilClicks:
 def signal_lines(rng=random):
     """What the Control Centre log shows when something answers."""
     places = ["0.0000°N 0.0000°E", "61.7849°N 98.4312°E", "79.1205°N 51.0332°E", "67.3412°N 63.8817°E"]
-    octets = [rng.randint(256, 999), rng.randint(0, 255), rng.randint(0, 255), rng.randint(0, 255)]
-    rng.shuffle(octets)  # one part is always above 255, so it can't be a real address
-    where = rng.choice(places) if rng.random() < 0.5 else ".".join(map(str, octets))
+    # Ranges kept for documentation (RFC 5737): they look real but never belong to anyone.
+    address = f"{rng.choice(('192.0.2', '198.51.100', '203.0.113'))}.{rng.randint(1, 254)}"
+    where = rng.choice(places) if rng.random() < 0.5 else address
     return ["[!] signal detected", "[!] source: null", f"[!!!] unidentified connection at {where}",
             "[?] Establish connection? [Y/N]"]
+
+
+def real_game(root=Path(__file__).resolve().parents[3]):
+    """The full Station 7 build, if it sits in a Station7-VR folder beside this checkout."""
+    name = "station7.exe" if sys.platform == "win32" else "station7.x86_64"
+    path = Path(root).parent / "Station7-VR" / "build" / name
+    return path if path.is_file() else None
 
 
 def is_phrase(line):
@@ -116,6 +129,33 @@ DIRECTIONS = {
     "w": (-1, 0), "west": (-1, 0), "запад": (-1, 0), "з": (-1, 0),
 }
 NAMES = {(0, -1): "север", (0, 1): "юг", (1, 0): "восток", (-1, 0): "запад"}
+ALIASES = {".operator": ".оператор", "operator": ".оператор", "journal": "журнал", "map": "карта", "bell": "колокол",
+           "door": "дверь"}
+ENGLISH = {"сигнал": "signal", "голоса": "voices", "имя": "name", "колокола": "bells", "глаз": "eye"}
+RUSSIAN = {english: russian for russian, english in ENGLISH.items()}
+WORDS = {
+    "station": ["ls", "cat", "cd", "help", "exit", *JOURNALS, "journal_1", "journal_2", "journal_3", "journal_4",
+                "map", "bell", "door", ".operator"],
+    "corridor": ["listen", "look", "north", "south", "east", "west", "exit"],
+    "feeding": ["feed", "inventory", "exit", *ENGLISH, *ENGLISH.values()],
+    "bells": [],
+    "end": [],
+}
+
+
+def file_name(text):
+    """Accepts 1, journal_1, журнал_1 or map, with or without the extension, and gives the station's own name."""
+    name = text.strip().casefold()
+    for english, russian in ALIASES.items():
+        if name.startswith(english):
+            name = russian + name[len(english):]
+            break
+    digits = re.sub(r"\D", "", name)
+    if digits and (name == digits or name.startswith("журнал")):
+        return f"журнал_{digits}.txt"
+    return name
+
+
 UNKNOWN = ["?", "не понимаю.", "...", "повтори.", "мы это уже слышали."]
 
 
@@ -229,7 +269,7 @@ class Game:
         return self._unknown(text)
 
     def _open(self, name):
-        name = name.strip()
+        name = file_name(name)
         if name in JOURNALS:
             body, memory = JOURNALS[name]
             if name not in self.read:
@@ -304,7 +344,8 @@ class Game:
         word, rest = words[0], " ".join(words[1:])
         if word in ("ls", "inventory", "i", "что", "inv"):
             left = [memory for memory in self.memories if memory not in self.fed]
-            return [say("у тебя есть: " + (", ".join(left) if left else "глаз"), "sys")]
+            shown = ", ".join(f"{memory} · {ENGLISH[memory]}" for memory in left) if left else "глаз · eye"
+            return [say("у тебя есть: " + shown, "sys")]
         if word in ("feed", "give", "дай", "корми", "кормить", "отдай"):
             return self._feed(rest)
         if word in ("help", "помощь"):
@@ -312,7 +353,7 @@ class Game:
         return [sound("voice_high"), say(self.rng.choice(["ДАЙ.", "ГОЛОДЕН.", "не то."]), "voice")]
 
     def _feed(self, thing):
-        thing = thing.strip()
+        thing = RUSSIAN.get(thing.strip().casefold(), thing.strip())
         left = [memory for memory in self.memories if memory not in self.fed]
         if thing in ("глаз", "eye", "the eye") and not left:
             self.place = "bells"
@@ -331,6 +372,21 @@ class Game:
         if thing in ("глаз", "eye"):
             return [say("НЕ СЕЙЧАС. СНАЧАЛА ПАМЯТЬ.", "voice")]
         return [scare("sting2"), say("ЭТОГО У ТЕБЯ НЕТ.", "loud")]
+
+    def complete(self, line):
+        """Tab: finishes the last word if only one thing fits, or as far as everything that fits agrees."""
+        head, _, last = line.rpartition(" ")
+        options = [word for word in WORDS.get(self.place, []) if word.startswith(last.casefold())]
+        if self.place == "feeding":
+            options = [word for word in options if word not in ENGLISH or word not in self.fed]
+        if not last or not options:
+            return line
+        common = options[0]
+        for word in options[1:]:
+            while not word.startswith(common):
+                common = common[:-1]
+        done = common + (" " if len(options) == 1 else "")
+        return f"{head} {done}" if head else done
 
     def ring(self):
         self.bells = self.rng.randint(3, 7)
