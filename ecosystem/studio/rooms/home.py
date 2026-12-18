@@ -108,13 +108,13 @@ class Home(Room):
         return found
 
     def refresh_text(self):
-        if self.is_mounted:
-            self.query_one("#welcome-text", Static).update(self.welcome(compact=self.has_class("narrow")))
+        # The timer can fire while the room's widgets are still being built or already torn down.
+        for text in self.query("#welcome-text").results(Static):
+            text.update(self.welcome(compact=self.has_class("narrow")))
 
     def connect(self, sources):
         super().connect(sources)
-        if self.is_mounted:
-            self.query_one("#welcome-text", Static).update(self.welcome(compact=self.has_class("narrow")))
+        self.refresh_text()
 
     def on_resize(self, event):
         self.query_one("#welcome-text", Static).update(self.welcome(compact=self.has_class("narrow")))

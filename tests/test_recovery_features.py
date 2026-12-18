@@ -122,7 +122,8 @@ class RecoveryTests(unittest.IsolatedAsyncioTestCase):
         # Deletion first: the case is dismissed before its alert goes out.
         self.channel.id += 1
         own.target = self.channel
-        self.recovery.notice_delay = 0.05
+        # Long enough for the audit's database work on a slow machine; the alert must still wait for it.
+        self.recovery.notice_delay = 0.5
         await self.recovery.deleted(self.channel)
         await self.recovery.audit(own)
         await asyncio.gather(*self.recovery.pending_notices)

@@ -26,7 +26,7 @@ jobs:
         with:
           python-version: "3.14"
       - name: Install dependencies
-        run: python -m pip install -r config/requirements.txt -r config/requirements-music.txt
+        run: python -m pip install -r config/requirements.txt -r config/requirements-music.txt -r config/requirements-citrus.txt
       - name: Check Python names
         run: |
           python -m pip install ruff==0.14.10
@@ -74,7 +74,7 @@ jobs:
         with:
           python-version: "3.14"
       - name: Install every dependency
-        run: python -m pip install -r config/requirements.txt -r config/requirements-music.txt -r config/requirements-console.txt coverage==7.18.0
+        run: python -m pip install -r config/requirements.txt -r config/requirements-music.txt -r config/requirements-console.txt -r config/requirements-citrus.txt coverage==7.18.0
       - name: Check the dependencies work together
         run: python -m pip check
       - name: Run every test with coverage

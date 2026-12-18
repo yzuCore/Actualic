@@ -322,3 +322,13 @@ utilities/fun_commands.py
 utilities/fun_games.py
 utilities/fun_images.py
 utilities/word_list.txt
+citrus/__init__.py
+citrus/__main__.py
+citrus/engine.py
+utilities/citrus_scripts.py
+tests/test_citrus.py
+config/requirements-citrus.txt
+citrus/examples/oracle.lua
+citrus/examples/streak.lua
+citrus/examples/tally.lua
+citrus/examples/toss.lua
