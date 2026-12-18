@@ -1,5 +1,7 @@
 """Try Citrus scripts on your computer, without Discord.
 
+    py -m citrus                                  open the executor (needs textual and numpy)
+    py -m citrus open scripts/coinflip.lua        open the executor with this script
     py -m citrus check scripts/coinflip.lua
     py -m citrus run scripts/coinflip.lua coinflip
     py -m citrus run scripts/counter.lua count add 5
@@ -31,7 +33,10 @@ def show(reply):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="citrus", description="Check and run Citrus scripts locally.")
-    actions = parser.add_subparsers(dest="action", required=True)
+    actions = parser.add_subparsers(dest="action")
+    opening = actions.add_parser("open", help="Open the executor, optionally with these scripts.")
+    opening.add_argument("scripts", nargs="*", type=Path)
+    opening.add_argument("--still", action="store_true", help="Keep the orange still.")
     check = actions.add_parser("check", help="Load a script and list its commands.")
     check.add_argument("script", type=Path)
     run = actions.add_parser("run", help="Run one of a script's commands.")
@@ -40,6 +45,14 @@ def main(argv=None):
     run.add_argument("words", nargs="*")
     run.add_argument("--store", type=Path, help="A JSON file that keeps the stores between runs.")
     options = parser.parse_args(argv)
+    if options.action in (None, "open"):
+        try:
+            from citrus.executor import run as open_executor
+        except ImportError:
+            print("The executor needs textual and numpy: py -m pip install textual numpy")
+            return 2
+        open_executor(getattr(options, "scripts", ()), getattr(options, "still", False))
+        return 0
     if not engine.available():
         print("Citrus needs lupa: py -m pip install -r requirements.txt")
         return 2

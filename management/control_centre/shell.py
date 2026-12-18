@@ -728,6 +728,8 @@ class Shell(Language, Jobs, Packages, Readings):
         add(Command("alerts", "Desktop notifications when a bot needs attention",
                     lambda args: self.say(self.host.alerts(args[0] if args else "status")),
                     "alerts on|off|status|test", "Control centre", words=("on", "off", "status", "test")))
+        add(Command("sign", "Forget this PC, so the next start asks for a password", self.sign_out, "sign out",
+                    "Control centre", words=("out",)))
         add(Command("history", "Commands typed this session", self.show_history, "history", "Control centre"))
         add(Command("clear", "Clear the shell", lambda args: self.host.clear(), "clear", "Control centre",
                     aliases=("cls",)))
@@ -735,6 +737,14 @@ class Shell(Language, Jobs, Packages, Readings):
                     aliases=("?",)))
         add(Command("exit", "Close the shell", lambda args: self.host.close(), "exit", "Control centre",
                     aliases=("quit",)))
+
+
+    def sign_out(self, args):
+        if args[:1] != ["out"]:
+            self.say("Usage: sign out", AMBER)
+            return
+        forget = getattr(self.host, "sign_out", None)
+        self.say(forget() if forget else "There's no sign-in here, so there's nothing to forget.")
 
 
 # Plain shell -------------------------------------------------------------------------------------

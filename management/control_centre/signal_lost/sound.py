@@ -188,7 +188,6 @@ def whisper(seed=0, seconds=2.4, pan=0.0):
 
 
 def static(seconds=1.2):
-    np = _np()
     crackle = _noise(seconds, 9) * (_noise(seconds, 10) > 0.85)
     return _stereo((_smooth(_noise(seconds, 11), 2) * 0.15 + crackle * 0.4) * _envelope(int(seconds * RATE), 0.01, 0.2))
 

@@ -6,9 +6,9 @@ from textual import on
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
-from textual.widgets import Button, Input, Label, Static
+from textual.widgets import Button, Checkbox, Input, Label, Static
 
-from .accounts import Refused
+from .accounts import REMEMBER_DAYS, Refused
 from .animator import Animator
 from .animator import Style as EyeStyle
 from .eye_preferences import load_scene, load_theme
@@ -43,6 +43,8 @@ class SignInScreen(ModalScreen):
     SignInScreen Label {{ color: {DIM}; margin-top: 1; }}
     SignInScreen Input {{ background: {RAISED}; color: {TEXT}; border: tall {LINE}; }}
     SignInScreen Input:focus {{ border: tall {PURPLE}; }}
+    SignInScreen #remember {{ background: {PANEL}; color: {DIM}; border: none; margin-top: 1; padding: 0; }}
+    SignInScreen #remember:focus {{ color: {TEXT}; }}
     SignInScreen #codes {{ color: {AMBER}; text-align: center; text-style: bold; margin-top: 1; }}
     SignInScreen #said {{ color: {RED}; min-height: 1; margin-top: 1; }}
     SignInScreen #go {{ width: 100%; background: {PURPLE}; color: {BG}; text-style: bold; border: none; height: 3; }}
@@ -81,6 +83,7 @@ class SignInScreen(ModalScreen):
                         yield Input(id="secret", password=True, max_length=256)
                         yield Label("Password again", id="again-label")
                         yield Input(id="again", password=True, max_length=256)
+                        yield Checkbox(f"Remember this PC for {REMEMBER_DAYS} days", id="remember")
                     yield Static(id="codes")
                     yield Static(id="said")
                     yield Button("Sign in", id="go")
@@ -113,6 +116,7 @@ class SignInScreen(ModalScreen):
             self.query_one(name).display = mode != "renew"
         for name in ("#again", "#again-label"):
             self.query_one(name).display = mode in ("create", "renew")
+        self.query_one("#remember").display = mode in ("sign-in", "create") and self.accounts.can_remember
         self.query_one("#secret-label", Label).update("Recovery code" if mode == "code" else "Password")
         secret = self.query_one("#secret", Input)
         secret.password = mode != "code"
@@ -167,9 +171,10 @@ class SignInScreen(ModalScreen):
         self.busy = True
         self.say("")
         # Checking a password is slow on purpose, so it's done off the screen's thread.
-        self.run_worker(partial(self.check, self.mode, name, secret), thread=True, exit_on_error=False)
+        remember = self.query_one("#remember", Checkbox).value and self.accounts.can_remember
+        self.run_worker(partial(self.check, self.mode, name, secret, remember), thread=True, exit_on_error=False)
 
-    def check(self, mode, name, secret):
+    def check(self, mode, name, secret, remember=False):
         try:
             if mode == "create":
                 name, role, codes = self.accounts.create(name, secret)
@@ -179,6 +184,8 @@ class SignInScreen(ModalScreen):
             else:
                 person = self.accounts.sign_in(name, secret, code=mode == "code")
                 then = partial(self.recovered if mode == "code" else self.welcome, person)
+            if remember and mode in ("sign-in", "create"):
+                self.accounts.remember(name)
         except Refused as refused:
             then = partial(self.refuse, str(refused))
         except Exception as error:

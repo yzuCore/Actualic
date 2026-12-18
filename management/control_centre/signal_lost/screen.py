@@ -52,7 +52,7 @@ class SignalLostScreen(Screen):
     #sl-out { height: 10; background: #000000; padding: 0 2; }
     #sl-in { height: 1; border: none; background: #000000; color: #7a7a7a; padding: 0 2; }
     """
-    BINDINGS = [Binding("escape", "leave", show=False)]
+    BINDINGS = [Binding("escape", "leave", show=False), Binding("tab", "complete", show=False, priority=True)]
 
     def __init__(self, *, reduced_motion=False, on_leave=None, game=None, player=None):
         super().__init__()
@@ -185,6 +185,11 @@ class SignalLostScreen(Screen):
         self._say("> " + self.game.echo(text.strip()), "you")
         for beat in self.game.send(text):
             self.queue.put_nowait(beat)
+
+    def action_complete(self):
+        box = self.query_one("#sl-in", Input)
+        box.value = self.game.complete(box.value)
+        box.cursor_position = len(box.value)
 
     def action_leave(self, finished=False):
         if self.left:
