@@ -75,6 +75,7 @@ class Animator:
         self.flicker = 1.0
         self.next_flicker = 0.5
         self.surprise = 0.0
+        self.squeeze = 0.0  # 0 to 1; a tight pupil that relaxes slowly
         self.changed_at = 0.0
         self.theme = self.theme_from = "original"
         self.theme_started = -1.0
@@ -106,6 +107,9 @@ class Animator:
         """Glance somewhere (the live log panel, say) and then return."""
         if not self.reduced_motion:
             self.glance = ((gx, gy), self.t + seconds)
+
+    def constrict(self, amount):
+        self.squeeze = max(self.squeeze, min(1.0, amount))
 
     def startle(self):
         self.surprise = max(self.surprise, 0.6)
@@ -183,6 +187,7 @@ class Animator:
             _lerp(self.style.veins, style.veins, k),
         )
         self.surprise = max(0.0, self.surprise - dt * 0.9)
+        self.squeeze = max(0.0, self.squeeze - dt * 0.12)
         target = self._target(t)
         # A stiff, slightly underdamped spring gives quick saccades that settle without wobbling.
         stiffness, damping = (60.0, 13.0) if not self.reduced_motion else (14.0, 8.0)
@@ -274,7 +279,7 @@ class Animator:
         glitch = 0.0
         if mood == Mood.ERROR and not self.reduced_motion and t < self.glitch_until:
             glitch = 0.75
-        pupil = s.pupil * (1 + 0.35 * self.surprise)
+        pupil = s.pupil * (1 + 0.35 * self.surprise) * (1 - 0.62 * self.squeeze)
         transition = self.theme_progress()
         return Look(
             gaze_x=self.gaze[0],
@@ -317,7 +322,7 @@ class Animator:
             return True
         if self.mood in (Mood.STARTING, Mood.MAINTENANCE, Mood.LOST, Mood.OFFLINE):
             return True
-        return self.t < self.glitch_until
+        return self.t < self.glitch_until or self.squeeze > 0
 
     def drifting(self):
         """True while only the scene, or the form's own slow movement, is on the go. That needs fewer frames."""

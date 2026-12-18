@@ -14,7 +14,9 @@ from textual.widgets import Input, Static
 from management.control_centre.animator import STYLES
 from management.control_centre.palette import AMBER as AMBER_HEX
 from management.control_centre.palette import BG, DIM, FAINT, LINE, LINE_HI, PANEL, PURPLE, RED, RULE, TEXT
-from management.control_centre.status import LABELS, Mood, classify, duration, health_note, meaning, size
+from management.control_centre.status import (
+    CHECKS_LABEL, LABELS, Mood, checks_flashing, classify, duration, health_note, meaning, size,
+)
 
 
 SPARK = "▁▂▃▄▅▆▇█"
@@ -63,6 +65,14 @@ class TopBar(Widget):
         return left + Text(" " * gap) + right
 
 
+def flashing(app, instance, mood):
+    return checks_flashing(getattr(app, "checks_flash", {}).get(instance), mood, time.monotonic())
+
+
+def blink_dot():
+    return "● " if int(time.monotonic() * 2) % 2 == 0 else "○ "
+
+
 class MoodLine(Widget):
     """Status in words under the eye, so colour is never the only signal."""
 
@@ -77,7 +87,11 @@ class MoodLine(Widget):
         label, _ = LABELS[mood]
         colour = mood_colour(mood)
         line = Text()
-        line.append("● " if mood != Mood.LOST or int(time.time() * 2) % 2 else "○ ", style=colour)
+        if flashing(app, app.selected, mood):
+            label, colour = CHECKS_LABEL, AMBER_HEX
+            line.append(blink_dot(), style=colour)
+        else:
+            line.append("● " if mood != Mood.LOST or int(time.time() * 2) % 2 else "○ ", style=colour)
         line.append(label, style=f"bold {colour}")
         line.append(f"   {app.selected} · {meaning(snap, mood)}", style=TEXT)
         if snap.version:
@@ -149,9 +163,12 @@ class Card(Static, can_focus=True):
         mood = classify(snap)
         colour = mood_colour(mood)
         label, _ = LABELS[mood]
+        dot = "● "
+        if flashing(self.app, self.instance, mood):
+            label, colour, dot = CHECKS_LABEL, AMBER_HEX, blink_dot()
         accent = AMBER_HEX if self.instance == "beta" else PURPLE
         self.border_title = f"[b {accent}]{self.instance.upper()}[/]"
-        self.border_subtitle = f"[{colour}]● {label}[/]" + (" [dim]◀ eye[/]" if selected else "")
+        self.border_subtitle = f"[{colour}]{dot}{label}[/]" + (" [dim]◀ eye[/]" if selected else "")
         self.set_class(selected, "selected")
         self.set_class(mood in (Mood.ERROR, Mood.LOST) and not selected, "alert")
         out = Text()

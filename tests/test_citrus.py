@@ -1,0 +1,186 @@
+"""Citrus Lua scripts: the sandbox, the example scripts, storage and the bot commands."""
+import asyncio
+from contextlib import closing
+from pathlib import Path
+import sqlite3
+import tempfile
+import threading
+import unittest
+from types import SimpleNamespace
+from unittest import mock
+
+from citrus import engine
+
+EXAMPLES = Path(__file__).resolve().parents[1] / "citrus" / "examples"
+CONTEXT = {"args": [], "text": "", "prefix": "?", "author": {"id": "7", "name": "a", "display_name": "Ann", "mention": "@Ann"},
+           "server": {"id": "1", "name": "S", "member_count": 3}, "channel": {"id": "2", "name": "general"}}
+
+
+def script(body, name="test"):
+    return f'command {{ name = "{name}", run = function(ctx)\n{body}\nend }}'
+
+
+def run(body, **kwargs):
+    return engine.run_command(script(body), "test.lua", "test", dict(CONTEXT, **kwargs))
+
+
+def finishes(function, seconds=15):
+    """Runs a call in a thread and reports whether it finished, so a sandbox hole fails instead of hanging."""
+    outcome = {}
+    thread = threading.Thread(target=lambda: outcome.setdefault("error", _catch(function)), daemon=True)
+    thread.start()
+    thread.join(seconds)
+    return not thread.is_alive(), outcome.get("error")
+
+
+def _catch(function):
+    try:
+        function()
+    except engine.ScriptError as error:
+        return str(error)
+    return None
+
+
+@unittest.skipUnless(engine.available(), "lupa isn't installed")
+class SandboxTests(unittest.TestCase):
+    def test_example_scripts_load_and_reply(self):
+        names = {path.name: [c.name for c in engine.load_script(path.read_text(encoding="utf-8"), path.name)]
+                 for path in EXAMPLES.glob("*.lua")}
+        self.assertEqual(names["tally.lua"], ["tally", "tallyreset"])
+        result = engine.run_command((EXAMPLES / "toss.lua").read_text(encoding="utf-8"), "toss.lua", "toss", CONTEXT)
+        self.assertIn(result.replies[0]["title"], ("🪙 Heads", "🪙 Tails"))
+
+    def test_stores_carry_values_between_runs(self):
+        source = (EXAMPLES / "tally.lua").read_text(encoding="utf-8")
+        first = engine.run_command(source, "tally.lua", "tally", dict(CONTEXT, args=["4"]))
+        second = engine.run_command(source, "tally.lua", "tally", dict(CONTEXT, args=["3"]), first.store)
+        self.assertEqual(second.store, {"total": 7})
+        self.assertEqual(second.replies[0]["title"], "🍊 Tally: 7")
+        streak = engine.run_command((EXAMPLES / "streak.lua").read_text(encoding="utf-8"), "streak.lua", "streak", CONTEXT)
+        self.assertEqual(streak.user_store["streak"], 1)
+
+    def test_scripts_cannot_reach_files_python_or_loaders(self):
+        for name in ("io", "require", "load", "loadfile", "dofile", "debug", "package", "python", "coroutine",
+                     "collectgarbage"):
+            with self.subTest(name=name):
+                self.assertEqual(run(f'ctx:reply(type({name}))').replies[0]["text"], "nil")
+        self.assertEqual(run('ctx:reply(type(os.execute) .. type(os.remove) .. type(string.dump))').replies[0]["text"],
+                         "nilnilnil")
+        self.assertEqual(run('ctx:reply(type(("").dump))').replies[0]["text"], "nil")
+
+    def test_endless_loops_are_stopped_even_inside_pcall(self):
+        for body in ("while true do end",
+                     "while true do pcall(function() while true do end end) end",
+                     "local function f() return f() end f()"):
+            with self.subTest(body=body):
+                done, error = finishes(lambda: run(body))
+                self.assertTrue(done, "the script kept running")
+                self.assertIsNotNone(error)
+
+    def test_memory_hogs_and_finalisers_are_refused(self):
+        done, error = finishes(lambda: run('local t = {} for i = 1, 1e8 do t[i] = ("x"):rep(64) .. i end'))
+        self.assertTrue(done)
+        self.assertIn("memory", error.lower())
+        with self.assertRaisesRegex(engine.ScriptError, "__gc"):
+            run('setmetatable({}, { __gc = function() while true do end end })')
+
+    def test_errors_name_the_line_and_bad_text_is_still_sent(self):
+        with self.assertRaisesRegex(engine.ScriptError, r"test\.lua:3:"):
+            run("local x = nil\nreturn x.y")
+        self.assertEqual(run('ctx:reply(string.char(255) .. "ok")').replies[0]["text"], "�ok")
+        with self.assertRaisesRegex(engine.ScriptError, "at most 3"):
+            run('for i = 1, 4 do ctx:reply("hi") end')
+
+    def test_bad_definitions_are_explained_when_loading(self):
+        cases = {'command { name = "Bad Name", run = print }': "lowercase",
+                 'command { name = "x" }': "run function",
+                 'command { name = "x", run = print, permission = "root" }': "permission must be",
+                 "this is not lua": "test.lua"}
+        for source, message in cases.items():
+            with self.subTest(source=source), self.assertRaisesRegex(engine.ScriptError, message):
+                engine.load_script(source, "test.lua")
+
+
+@unittest.skipUnless(engine.available(), "lupa isn't installed")
+class CitrusBotTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.addCleanup(self.temp.cleanup)
+
+    def test_saved_values_are_forgotten_with_the_member_or_server(self):
+        from database.storage import _connection
+        from utilities import citrus_scripts as citrus
+
+        self.assertEqual(citrus.load_stores(self.root, 1, "tally", 7), ({}, {}))
+        citrus.save_stores(self.root, 1, "tally", 7, {"total": 3}, {"streak": 2})
+        citrus.save_stores(self.root, 2, "tally", 8, {"total": 9}, {})
+        self.assertEqual(citrus.load_stores(self.root, 1, "tally", 7), ({"total": 3}, {"streak": 2}))
+        with _connection(self.root) as db:
+            citrus.forget_member(db, 7)
+        self.assertEqual(citrus.load_stores(self.root, 1, "tally", 7), ({"total": 3}, {}))
+        citrus.forget_guild(self.root, 1)
+        self.assertEqual(citrus.load_stores(self.root, 1, "tally", 7), ({}, {}))
+        self.assertEqual(citrus.load_stores(self.root, 2, "tally", 8)[0], {"total": 9})
+
+    def test_forgetting_never_creates_the_table_when_citrus_is_unused(self):
+        from database.storage import _connection
+        from utilities import citrus_scripts as citrus
+
+        citrus.forget_guild(self.root, 1)
+        with _connection(self.root) as db:
+            citrus.forget_member(db, 7)
+        with closing(sqlite3.connect(self.root / "actualic.sqlite3")) as db:
+            self.assertIsNone(db.execute("SELECT 1 FROM sqlite_master WHERE name='citrus_store'").fetchone())
+
+    async def test_scripts_become_commands_and_clashes_are_skipped(self):
+        from discord.ext import commands
+
+        from utilities.citrus_scripts import Citrus
+
+        folder = self.root / "scripts"
+        folder.mkdir()
+        (folder / "a.lua").write_text(script('ctx:reply("hi " .. ctx.author.display_name)', "hello") + "\n"
+                                      + script("", "taken"), encoding="utf-8")
+        (folder / "broken.lua").write_text("nope(", encoding="utf-8")
+        bot = commands.Bot(command_prefix="?", intents=__import__("discord").Intents.none())
+        async def taken(ctx):
+            pass
+        bot.add_command(commands.Command(taken, name="taken"))
+        cog = Citrus(bot, self.root)
+        with mock.patch.dict("os.environ", {"ACTUALIC_CITRUS_SCRIPTS": str(folder)}):
+            await cog.reload()
+        self.assertEqual(sorted(cog.scripts), ["hello"])
+        self.assertIsNotNone(bot.get_command("hello"))
+        problems = dict(cog.problems)
+        self.assertIn("already a command", problems["a.lua"])
+        self.assertIn("broken.lua", problems)
+        cog.unregister()
+        self.assertIsNone(bot.get_command("hello"))
+
+    async def test_running_a_script_replies_and_saves_only_on_success(self):
+        from utilities import citrus_scripts as citrus
+
+        sent = []
+
+        async def send(content=None, **kwargs):
+            sent.append(content or kwargs["embed"].title)
+
+        guild = SimpleNamespace(id=1, name="S", member_count=2)
+        author = SimpleNamespace(id=7, name="a", display_name="Ann", mention="@Ann",
+                                 guild_permissions=SimpleNamespace(manage_guild=False))
+        ctx = SimpleNamespace(guild=guild, channel=SimpleNamespace(id=2, name="general"), author=author,
+                              clean_prefix="?", send=send)
+        cog = citrus.Citrus(SimpleNamespace(), self.root)
+        good = citrus.Script(Path("count.lua"), script('ctx:reply(ctx.store:increment("n"))'),
+                             engine.Command("test"))
+        bad = citrus.Script(Path("count.lua"), script('ctx.store:set("n", 99) error("boom")'), engine.Command("test"))
+        await cog.run(ctx, good, "")
+        await cog.run(ctx, bad, "")
+        await cog.run(ctx, good, "")
+        self.assertEqual(sent[0], "1")
+        self.assertEqual(sent[1], "test hit a problem")
+        self.assertEqual(sent[2], "2", "the failed run's change wasn't saved")
+        locked = citrus.Script(Path("x.lua"), script(""), engine.Command("test", permission="manage_guild"))
+        with self.assertRaises(citrus.BriefUsageError):
+            await cog.run(ctx, locked, "")

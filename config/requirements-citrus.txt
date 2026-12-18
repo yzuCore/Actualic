@@ -1,0 +1,2 @@
+# Optional: Citrus Lua scripts (utilities/citrus_scripts.py). Off unless ACTUALIC_CITRUS_SCRIPTS is set.
+lupa==2.9

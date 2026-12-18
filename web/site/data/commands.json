@@ -11,7 +11,7 @@
     "Fun",
     "Utilities"
   ],
-  "total": 439,
+  "total": 442,
   "commands": [
     {
       "name": "about",
@@ -854,6 +854,31 @@
       "context": "any",
       "slash": false,
       "category": "Fun"
+    },
+    {
+      "name": "citrus",
+      "description": "Lists the Citrus script commands on this bot.",
+      "usage": "?citrus",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "subcommands": [
+        {
+          "name": "citrus reload",
+          "description": "Loads the scripts folder again. Only the bot's owner can do this.",
+          "usage": "?citrus reload",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        }
+      ],
+      "category": "Utilities"
     },
     {
       "name": "clap",
@@ -4736,6 +4761,18 @@
       "context": "any",
       "slash": false,
       "category": "Moderation"
+    },
+    {
+      "name": "uncaption",
+      "description": "Attach or reply to a GIF, PNG, JPEG or WebP to crop off its caption bar.",
+      "usage": "?uncaption",
+      "example": "?uncaption",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Fun"
     },
     {
       "name": "unlock",

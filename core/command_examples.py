@@ -325,6 +325,7 @@ EXAMPLES = {
     "track": "track Rihanna | Stay",
     "ui": "ui @Member",
     "unban": "unban 123456789012345678",
+    "uncaption": "uncaption",
     "unlock": "unlock #general",
     "unlove": "unlove Rihanna | Stay",
     "unmute": "unmute @Member Served the timeout",

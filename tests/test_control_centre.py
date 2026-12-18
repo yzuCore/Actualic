@@ -53,20 +53,29 @@ class ClassifyTests(unittest.TestCase):
     def test_healthy_bot_is_online(self):
         self.assertEqual(classify(self.snap()), Mood.ONLINE)
 
-    def test_github_failure_turns_the_eye_red_and_a_pass_clears_it(self):
+    def test_github_failure_leaves_a_healthy_bot_green_with_a_note(self):
         from dataclasses import replace
 
-        from management.control_centre.status import health_note, meaning
+        from management.control_centre.status import health_note
 
         failed = replace(self.snap(github_checks="failed"), name="production")
-        self.assertEqual(classify(failed), Mood.ERROR)
-        self.assertEqual(meaning(failed, Mood.ERROR), "GitHub tests failing on main")
-        self.assertEqual(meaning(replace(failed, name="beta"), Mood.ERROR), "GitHub tests failing on development")
+        self.assertEqual(classify(failed), Mood.ONLINE)
+        self.assertEqual(health_note(failed), "GitHub tests failing on main")
+        self.assertEqual(health_note(replace(failed, name="beta")), "GitHub tests failing on development")
         self.assertIsNone(health_note(self.snap(github_checks="passed")))
         self.assertEqual(classify(self.snap(github_checks="passed")), Mood.ONLINE)
         # A real problem with the bot still turns red.
         self.assertEqual(classify(replace(failed, service="failed")), Mood.ERROR)
         self.assertEqual(classify(self.snap(github_checks="failed", tests="running")), Mood.TESTING)
+
+    def test_new_github_failure_flashes_amber_then_settles_back(self):
+        from management.control_centre.status import checks_flashing
+
+        self.assertTrue(checks_flashing(105.0, Mood.ONLINE, now=100.0))
+        self.assertTrue(checks_flashing(105.0, Mood.MAINTENANCE, now=100.0))
+        self.assertFalse(checks_flashing(None, Mood.ONLINE, now=100.0), "nothing new has failed")
+        self.assertFalse(checks_flashing(105.0, Mood.ERROR, now=100.0), "a real error stays red")
+        self.assertFalse(checks_flashing(105.0, Mood.ONLINE, now=106.0), "the flash has ended")
 
     def test_local_test_warnings_keep_the_bot_online_and_explain_the_result(self):
         warned = self.snap(tests="warning")

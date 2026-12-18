@@ -106,6 +106,7 @@ BUILTIN = (
     cog("personas", "Personas", "community.personas", "Personas", optional=True),
     cog("inspirations", "Inspirations", "community.inspirations", "Inspirations", optional=True),
     cog("crowns", "Crowns", "lastfm.crowns", "Crowns", args=("bot", "root"), optional=True),
+    cog("citrus", "Citrus scripts", "utilities.citrus_scripts", "Citrus", args=("bot", "root"), forgets=True),
     "community.suggestions",
     "moderation.reason_templates",
     "moderation.uwulock",

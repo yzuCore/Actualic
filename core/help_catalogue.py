@@ -195,6 +195,7 @@ CATEGORIES = {
         "pixelate",
         "invert",
         "caption",
+        "uncaption",
         "coinflip",
         "fact",
         "dog",
@@ -219,6 +220,7 @@ CATEGORIES = {
         "choose",
     },
     "Utilities": {
+        "citrus",
         "download",
         "mydata",
         "ui",

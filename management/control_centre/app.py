@@ -25,7 +25,8 @@ from management.control_centre.alerts import Alerts
 from core.diagnostic_events import describe_event, parse_event
 from management.control_centre.backend import Back, LogLine, failure_message
 from management.control_centre.shell import Shell
-from management.control_centre.status import Mood, classify, size
+from management.control_centre.signal_lost.story import PupilClicks, is_phrase, signal_lines
+from management.control_centre.status import CHECKS_FLASH, Mood, classify, size
 from management.control_centre.widgets import (
     BG,
     PANEL,
@@ -176,6 +177,9 @@ class ControlCentre(App):
         self.backend = backend
         self.ops = backend.actions()
         self.motion = Animator()
+        self.pupil_clicks = PupilClicks()
+        self.full_eye_timer = None
+        self.signal_waiting = False
         self.motion.style = EyeStyle(STYLES[Mood.OFFLINE].iris, 0.0, 1.4)  # starts shut, then wakes
         self.motion.reduced_motion = reduced_motion
         self.motion.set_theme(load_theme(), immediately=True)
@@ -196,6 +200,7 @@ class ControlCentre(App):
         self.follow = backend.demo  # the demo tour moves the eye to whatever changed
         self.snaps = {}
         self.github_states = {}
+        self.checks_flash = {}  # instance -> monotonic time the amber flash ends
         self.local_tests = {}
         self.cards = {name: Card(name) for name in backend.instances}
         self.working = False
@@ -281,6 +286,7 @@ class ControlCentre(App):
             self.notice(self.shell_record("start"))
         self.set_interval(getattr(self.backend, "poll_interval", 2.0), self.poll)
         self.set_interval(1.0, self._clock)
+        self.set_interval(0.25, self._blink)
         if not self.backend.demo and not getattr(self.backend, "replay", False):
             self.bind("t", "regression_tests", show=False)
         if getattr(self.backend, "github_checks", None) is not None:
@@ -311,6 +317,9 @@ class ControlCentre(App):
                 branch = "main" if name == "production" else "development"
                 self.write_log(LogLine(time.strftime("%H:%M:%S"), "WARNING", name,
                                        f"GitHub tests failed on {branch}.", True))
+                self.checks_flash[name] = time.monotonic() + CHECKS_FLASH
+            elif state != "failed":
+                self.checks_flash.pop(name, None)
         self.github_states.update(states)
         self._refresh_panels()
 
@@ -406,6 +415,11 @@ class ControlCentre(App):
             self.local_tests.pop(instance, None)
         self._refresh_panels()
 
+    def _blink(self):
+        now = time.monotonic()
+        if any(ends > now - 1 for ends in self.checks_flash.values()):  # one more redraw settles it back
+            self._refresh_panels()
+
     def _clock(self):
         self.top_bar.refresh()
         self._refresh_panels()
@@ -500,8 +514,67 @@ class ControlCentre(App):
 
     @on(events.Click, "EyeView")
     def eye_clicked(self, event):
+        if self.full_eye_timer is not None:
+            self.full_eye_timer.stop()
+            self.full_eye_timer = None
+        if self.pupil_clicks.click(self._on_pupil(event.screen_x, event.screen_y)):
+            self.motion.constrict(1.0)
+            self.signal_detected()
+            return
+        if self.pupil_clicks.count:
+            self.motion.constrict(0.12 * self.pupil_clicks.count)
         if event.chain == 2 and len(self.screen_stack) == 1:
+            # A short wait, so a third click can still cancel it.
+            self.full_eye_timer = self.set_timer(0.35, self._open_full_eye)
+
+    def _open_full_eye(self):
+        self.full_eye_timer = None
+        if len(self.screen_stack) == 1:
             self.action_full_eye()
+
+    def _on_pupil(self, x, y):
+        region = self.eye_view.region
+        if not region.width or not region.height:
+            return False
+        cx = region.x + region.width / 2 + self.motion.gaze[0] * 0.16 * region.width
+        cy = region.y + region.height / 2 + self.motion.gaze[1] * 0.12 * region.height
+        return ((x - cx) / (0.09 * region.width)) ** 2 + ((y - cy) / (0.14 * region.height)) ** 2 <= 1
+
+    def signal_detected(self):
+        if self.signal_waiting or len(self.screen_stack) > 1:
+            return
+        self.signal_waiting = True
+        for delay, level, text in zip((0.0, 0.9, 1.8, 3.0), ("WARNING", "WARNING", "CRITICAL", "WARNING"),
+                                      signal_lines()):
+            show = partial(self.write_log, LogLine(time.strftime("%H:%M:%S"), level, None, text, True))
+            if delay:
+                self.set_timer(delay, show)
+            else:
+                show()  # Textual's timers can't take a zero delay.
+        self.set_timer(3.3, self._ask_signal)
+
+    def _ask_signal(self):
+        from .signal_lost.screen import SignalPrompt
+
+        if len(self.screen_stack) > 1:
+            self.signal_waiting = False
+            return
+        self.push_screen(SignalPrompt(), self._signal_answered)
+
+    def _signal_answered(self, yes):
+        from .signal_lost.screen import SignalLostScreen
+
+        if not yes:
+            self.signal_waiting = False
+            self.write_log(LogLine(time.strftime("%H:%M:%S"), "WARNING", None, "[!] connection refused"))
+            return
+        self.push_screen(SignalLostScreen(reduced_motion=self.motion.reduced_motion, on_leave=self._signal_left))
+
+    def _signal_left(self, finished):
+        self.signal_waiting = False
+        if finished:
+            self.write_log(LogLine(time.strftime("%H:%M:%S"), "WARNING", None, "[?] they can see you now", True))
+            self.motion.look_at(-0.9, 0.7, seconds=6)
 
     def action_help(self):
         self.push_screen(HelpScreen())
@@ -727,6 +800,11 @@ class ControlCentre(App):
 
     def submit_shell(self, line):
         if not line:
+            return
+        if is_phrase(line) and not self.shell_busy:
+            self.shell_write(Text(f"{self.selected} › {line}", style=PURPLE))
+            self.close_shell()
+            self.signal_detected()
             return
         if self.shell_busy:
             if line == "cancel":

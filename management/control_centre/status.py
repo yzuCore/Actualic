@@ -79,7 +79,8 @@ def classify(snap: Snapshot) -> Mood:
     if snap.discord is not True:
         young = snap.uptime is not None and snap.uptime < CONNECT_GRACE
         return Mood.STARTING if young else Mood.LOST
-    if snap.recent_errors >= ERROR_BURST or snap.github_checks == "failed":
+    # Failed GitHub checks are about the code, not the running bot: a note and a brief flash, not red.
+    if snap.recent_errors >= ERROR_BURST:
         return Mood.ERROR
     if snap.maintenance:
         return Mood.MAINTENANCE
@@ -103,13 +104,13 @@ def meaning(snap: Snapshot, mood: Mood) -> str:
         return "Discord heartbeat unavailable"
     if mood == Mood.MAINTENANCE:
         return MAINTENANCE_MEANINGS.get(snap.maintenance_reason, LABELS[mood][1])
-    if mood == Mood.ERROR and snap.github_checks == "failed" and snap.service != "failed" and not snap.fatal_event:
-        return github_failure(snap)
     return LABELS[mood][1]
 
 
 def health_note(snap: Snapshot) -> str | None:
     """A short line for recoverable trouble that doesn't change the mood."""
+    if snap.github_checks == "failed":
+        return github_failure(snap)
     if snap.recent_errors and snap.recent_errors < ERROR_BURST:
         return f"{snap.recent_errors} recoverable error{'s' * (snap.recent_errors != 1)} recently"
     if snap.tests == "warning":
@@ -117,6 +118,16 @@ def health_note(snap: Snapshot) -> str | None:
     if snap.recent_warnings:
         return f"{snap.recent_warnings} warning{'s' * (snap.recent_warnings != 1)} recently"
     return None
+
+
+# How long the status blinks amber after GitHub checks start failing, before it settles back.
+CHECKS_FLASH = 8.0
+CHECKS_LABEL = "CHECKS FAILED"
+
+
+def checks_flashing(ends: float | None, mood: Mood, now: float) -> bool:
+    """True while a new GitHub failure should blink amber over an otherwise calm status."""
+    return ends is not None and now < ends and mood in (Mood.ONLINE, Mood.MAINTENANCE)
 
 
 def github_failure(snap: Snapshot) -> str:

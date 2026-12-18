@@ -244,9 +244,15 @@ See [Privacy & support](https://actualic.net/privacy) for data controls and repo
 ## Message effects, staff activity and Who Knows
 
 - Use `?uwuify`, `?brainrot`, `?mock`, `?quote`, or `?achievement` with supplied text or a reply. Quoted messages carry an attribution and jump link. Transforms suppress mentions and leave the original intact.
-- Use `?deepfry`, `?pixelate`, `?invert`, or `?caption your text` with a PNG, JPEG, or WebP attachment, or reply to a message containing one. The input limit is 4 MiB. **Apps → Quote message** gives you a private preview.
+- Use `?deepfry`, `?pixelate`, `?invert`, or `?caption your text` with a PNG, JPEG, or WebP attachment, or reply to a message containing one. The input limit is 4 MiB. `?uncaption` crops a plain caption bar off the top or bottom of a GIF, PNG, JPEG or WebP (up to 8 MiB and 300 frames) and keeps GIFs animated. **Apps → Quote message** gives you a private preview.
 - Staff activity continues through `?staff leaderboard`. Old shift records remain governed by their original expiry and no longer appear in staff records or statistics.
 - Who Knows puts names and indexed play counts first. The footer identifies scope, opt-in coverage and incomplete imports.
+
+## Citrus scripts (self-hosted bots)
+
+- Citrus lets the owner of a self-hosted Actualic add commands written in Lua. It's off unless `ACTUALIC_CITRUS_SCRIPTS` names a folder of `.lua` files, and it needs `config/requirements-citrus.txt`. [citrus/GUIDE.md](citrus/GUIDE.md) covers writing scripts.
+- `?citrus` lists the script commands. The bot's owner also sees scripts that failed to load. `?citrus reload` (owner only) loads the folder again.
+- Scripts run in a sandbox with no files, network or Python, under time and memory limits. What they save is kept per server and per person, and `?forgetprofile` deletes the personal part.
 
 ## Development applications and monitoring
 

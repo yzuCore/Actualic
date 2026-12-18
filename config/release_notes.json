@@ -1,11 +1,19 @@
 {
-  "version": "2026.12.17.1",
-  "title": "A small tidy-up",
-  "description": "Nothing changes in how you use Actualic.",
+  "version": "2026.12.18.1",
+  "title": "Uncaption, and scripts for self-hosters",
+  "description": "A new image command, plus a way for people who host Actualic themselves to add their own commands.",
   "sections": [
     {
+      "name": "New: ?uncaption",
+      "value": "Reply to a captioned meme or GIF with `?uncaption` and Actualic crops the caption bar off. GIFs stay animated."
+    },
+    {
+      "name": "New for self-hosters: Citrus",
+      "value": "If you run your own copy of Actualic, you can now add commands written in Lua. They run in a safe sandbox. `?citrus` explains more."
+    },
+    {
       "name": "Behind the scenes",
-      "value": "Removed an old hidden command that only Actualic's owner could use. Every other command works as before."
+      "value": "Fixes for Actualic's own monitoring tools. Every other command works as before."
     }
   ]
 }
