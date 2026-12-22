@@ -249,7 +249,7 @@ class StaffCommands(commands.Cog):
                 return before
 
             await self.ops.configure(ctx.guild, actor, section, edit=restore)
-            await ctx.send("Restored the reviewed settings and recorded the change.")
+            await ctx.send("✅ Restored the reviewed settings and recorded the change.")
             return
         if confirmation:
             raise UsageError("Type RESTORE after the number to confirm.")
@@ -279,7 +279,7 @@ class StaffCommands(commands.Cog):
             )
         except discord.Forbidden:
             raise UsageError("Actualic couldn't DM you. Allow DMs from this server, then try again.") from None
-        await ctx.send("I've sent you the settings changes by DM.")
+        await ctx.send("📬 I've sent you the settings changes by DM.")
 
     @staff.command(name="retention", help="Keep new staff records for 7–365 days.")
     async def retention(self, ctx, days: int):
@@ -462,7 +462,7 @@ class StaffCommands(commands.Cog):
     async def scam_unblock(self, ctx, kind: str, value: str):
         value, removed = await self.scam_change(ctx, self.impl.links.unblock, kind.casefold(), value)
         await ctx.send(embed=card(None, f"`{safe(value, 200)}` " + (
-            "is no longer flagged." if removed else "wasn't on this server's list."), colour=theme.SUCCESS))
+            "is no longer flagged." if removed else "wasn't on this server's list."), colour=theme.SUCCESS if removed else theme.NEUTRAL))
 
     @scam.command(name="allow", help="Moderators: never flag an exact link or a domain in this server.")
     async def scam_allow(self, ctx, kind: str, value: str):
@@ -473,7 +473,7 @@ class StaffCommands(commands.Cog):
     async def scam_disallow(self, ctx, kind: str, value: str):
         value, removed = await self.scam_change(ctx, self.impl.links.disallow, kind.casefold(), value)
         await ctx.send(embed=card(None, f"`{safe(value, 200)}` " + (
-            "was removed from the allowlist." if removed else "wasn't allowlisted."), colour=theme.SUCCESS))
+            "was removed from the allowlist." if removed else "wasn't allowlisted."), colour=theme.SUCCESS if removed else theme.NEUTRAL))
 
     @scam.command(name="list", help="Moderators: this server's reviewed links, allowlist and pending reports.")
     async def scam_list(self, ctx):
@@ -499,7 +499,7 @@ class StaffCommands(commands.Cog):
             number = await asyncio.to_thread(self.impl.links.report, ctx.guild.id, link, ctx.author.id)
         except ValueError as error:
             raise UsageError(plain_reason(error)) from None
-        await ctx.send(f"Thanks. Report #{number} is waiting for a moderator.", delete_after=15)
+        await ctx.send(f"✅ Thanks. Report #{number} is waiting for a moderator.", delete_after=15)
 
     @scam.command(name="approve", help="Moderators: approve a report. Choose url (exact link) or domain.")
     async def scam_approve(self, ctx, report: int, scope: str = "url"):

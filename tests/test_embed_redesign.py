@@ -53,9 +53,9 @@ class EmbedRedesignTests(unittest.TestCase):
                 self.assertLessEqual(len(embed.fields), 4)
 
     def test_dice_lead_with_the_total_and_cap_the_chips(self):
-        self.assertEqual(dice_card([17]).description, "**17**")
+        self.assertEqual(dice_card([17]).description, "## 🎲 17")
         many = dice_card([1_000_000] * 100)
-        self.assertTrue(many.description.startswith("**100,000,000**\n"))
+        self.assertTrue(many.description.startswith("## 🎲 100,000,000\n"))
         self.assertLessEqual(len(many.description), 1100)
         self.assertTrue(many.description.endswith("more"))
         self.assertEqual((many.fields, many.footer.text), ([], None))
@@ -104,8 +104,8 @@ class EmbedRedesignTests(unittest.TestCase):
             self.assertIn(f"`<t:1798221600:{style}>`", value)
 
     def test_uptime_drops_seconds_once_it_has_hours(self):
-        self.assertEqual(uptime_card(3 * 86400 + 4 * 3600 + 720).description, "3d 4h 12m")
-        self.assertEqual(uptime_card(75).description, "1m 15s")
+        self.assertEqual(uptime_card(3 * 86400 + 4 * 3600 + 720).description, "🕒 Online for **3d 4h 12m**")
+        self.assertEqual(uptime_card(75).description, "🕒 Online for **1m 15s**")
 
 
 class CustomResponseTests(unittest.IsolatedAsyncioTestCase):

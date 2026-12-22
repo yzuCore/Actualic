@@ -517,7 +517,7 @@ class ChatBackup(commands.Cog):
     async def optin(self, ctx):
         """Allow your new messages to be backed up again in this server."""
         await self.opt_out(ctx.guild.id, ctx.author.id, False)
-        await ctx.send("Your new messages can be backed up here again.")
+        await ctx.send("✅ Your new messages can be backed up here again.")
 
     @chatbackup.command(name="preview")
     @commands.guild_only()
@@ -547,7 +547,7 @@ class ChatBackup(commands.Cog):
             await ctx.send(embed=card(prefix("reply_error", "Couldn't send the preview"),
                                       "Allow direct messages from this server and try again.", colour=theme.ERROR))
         else:
-            await ctx.send(embed=card(None, "Check your direct messages.", colour=theme.INFORMATION))
+            await ctx.send(embed=card(None, "📬 Check your direct messages.", colour=theme.INFORMATION))
 
     @chatbackup.command(name="restore")
     @commands.guild_only()
@@ -572,7 +572,7 @@ class ChatBackup(commands.Cog):
             await ctx.send(f"Restore stopped after {sent} of {total} posts because your Administrator permission, "
                            f"{channel.mention} or its permissions changed. Run the command again to continue.")
         else:
-            await ctx.send(f"Reposted {len(rows)} messages in {channel.mention}.")
+            await ctx.send(f"✅ Reposted {len(rows)} messages in {channel.mention}.")
 
     def find_replacement(self, guild, old_id, found):
         """The channel that replaced a deleted one: from deletion recovery, or one recreated with the same name.

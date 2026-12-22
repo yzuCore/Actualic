@@ -33,7 +33,7 @@ async def ping(ctx):
     else:
         classic = discord.Embed(title="Connection status", description=f"**{latency:.0f} ms** to Discord")
         colour = theme.SUCCESS if latency < 100 else theme.WARNING if latency < 250 else theme.ERROR
-        embed = discord.Embed(description=f"{latency:.0f}ms", colour=colour)
+        embed = discord.Embed(description=f"🏓 Pong! {latency:.0f}ms", colour=colour)
     await ctx.send(embed=embed, classic=classic)
 
 

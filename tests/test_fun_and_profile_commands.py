@@ -23,7 +23,7 @@ class FunCommandTests(unittest.IsolatedAsyncioTestCase):
             await CommunityCommands.joke.callback(CommunityCommands(), ctx)
         sent = ctx.send.await_args.kwargs
         self.assertIsNone(sent["embed"].title)
-        self.assertRegex(sent["embed"].description, r"\S\n\n\|\|.+\|\|$")
+        self.assertRegex(sent["embed"].description, r"^### 😄 .+\n\|\|.+\|\|$")
         self.assertEqual(sent["classic"].title, "Joke")
 
     async def test_roll_has_readable_results_and_total(self):
@@ -34,7 +34,7 @@ class FunCommandTests(unittest.IsolatedAsyncioTestCase):
             cog = CommunityCommands()
             await cog.roll.callback(cog, ctx, "2d6")
         embed = ctx.send.call_args.kwargs["embed"]
-        self.assertEqual(embed.description, "**12**\n`6` `6`")
+        self.assertEqual(embed.description, "## 🎲 12\n`6` `6`")
 
     async def test_wiki_success_and_direct_link_fallback(self):
         ctx = NS(send=AsyncMock(), command=None)

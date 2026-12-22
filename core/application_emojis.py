@@ -342,6 +342,7 @@ COMMAND_ACCENTS = {
 # Every other command gets its help category's emoji in the title (no recolouring).
 CATEGORY_ICONS = {
     "Music": "music_play",
+    "Last.fm": "lastfm_scrobble",
     "Moderation": "mod_warn",
     "Staff & safety": "security_panic",
     "Community": "starboard_star",
@@ -364,6 +365,40 @@ def category_icon(command):
         if command in names:
             return CATEGORY_ICONS.get(category)
     return None
+
+
+# Icons that say something happened, or is wrong. A neutral reply doesn't start with one.
+ALARMING = frozenset({"reply_success", "mod_warn", "mod_ban", "mod_kick", "mod_timeout", "security_panic"})
+
+
+def lead(embed, command, *, done=False):
+    """Give a one-line reply an icon to start with: what happened, or else which part of Actualic is talking.
+
+    Cards with a title or author have one already. Quotes, and fun commands whose text is the point, stay as written.
+    """
+    from core import theme
+
+    text = embed.description
+    if embed.title or embed.author.name or not text or starts_with_emoji(text) or text.startswith(">"):
+        return embed
+    colour = embed.colour.value if embed.colour is not None else None
+    if done or colour == theme.SUCCESS:
+        mark = "✅"  # Becomes Actualic's own icon where it has one, and so do the next two.
+    elif colour == theme.WARNING:
+        mark = "⚠️"
+    elif colour == theme.ERROR:
+        mark = "❌"
+    else:
+        name = COMMAND_ACCENTS.get(command, (None,))[0] or category_icon(command)
+        if name is None or name in ALARMING:
+            name = "reply_info"  # Nothing went wrong and nothing was done.
+        plain = command in PLAIN_TITLES or command == "fm" or name == CATEGORY_ICONS["Fun"]
+        mark = None if plain else icon(name)
+    if not mark:
+        return embed
+    display = embed.copy()
+    display.description = f"{mark} {text}"[:4096]
+    return display
 
 
 def starts_with_emoji(text):

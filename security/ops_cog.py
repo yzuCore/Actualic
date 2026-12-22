@@ -15,6 +15,7 @@ import discord
 from discord.ext import commands, tasks
 
 from core.clear_errors import plain_reason
+from core.application_emojis import prefix as with_icon
 from core import theme
 from core.command_ui import BriefUsageError, PagesView, UsageError, card, field, safe
 from core.command_input import MemberReference
@@ -501,7 +502,7 @@ class StaffOperations(commands.Cog):
         await ctx.send(
             embed=card(
                 None,
-                "You're verified. Your channels are open now.",
+                with_icon("reply_success", "You're verified. Your channels are open now."),
                 colour=theme.SUCCESS,
             )
         )
@@ -561,7 +562,7 @@ class StaffOperations(commands.Cog):
             )
         except (discord.HTTPException, UsageError):
             LOG.warning("Appeal notification delivery failed.")
-        await ctx.send(f"Appeal #{number} was recorded for review.")
+        await ctx.send(f"✅ Appeal #{number} was recorded for review.")
 
     @commands.command(
         help="DM Actualic with appealstatus SERVER_ID to check your latest appeal."
@@ -658,7 +659,7 @@ class StaffOperations(commands.Cog):
                 ) from None
             if view:
                 view.message = sent
-            await ctx.send("The private records were sent by DM.", delete_after=10)
+            await ctx.send("📬 The private records were sent by DM.", delete_after=10)
             return
         if action in PRIVATE_ACTIONS or action == "leaderboard":
             try:
@@ -679,7 +680,7 @@ class StaffOperations(commands.Cog):
                 raise UsageError(
                     "Enable DMs from this server to receive private staff results."
                 ) from None
-            await ctx.send("The private result was sent by DM.", delete_after=10)
+            await ctx.send("📬 The private result was sent by DM.", delete_after=10)
         else:
             await ctx.send(embed=card("Staff operations", result, ctx=ctx))
 

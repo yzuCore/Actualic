@@ -230,7 +230,7 @@ def install(bot):
             ctx.guild.id,
             eventlog=dict(channel=channel.id, events=list(selected)),
         )
-        await ctx.send(f"Saved. Use `{ctx.clean_prefix}modules logging on` to turn on logging.")
+        await ctx.send(f"✅ Saved. Use `{ctx.clean_prefix}modules logging on` to turn on logging.")
 
     async def log(guild, event, summary):
         if not guild or not svc.enabled(guild.id, "logging"):

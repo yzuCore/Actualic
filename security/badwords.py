@@ -587,7 +587,7 @@ class BadWords(commands.Cog):
         await asyncio.to_thread(
             self.bot.protection.update, ctx.guild.id, alert_channel=channel.id
         )
-        await ctx.send("Protection alerts now go to that private channel.")
+        await ctx.send("✅ Protection alerts now go to that private channel.")
 
     async def tell_off(self, channel, member):
         """Warn action: tell the member in the channel, without repeating the word. Removes itself."""

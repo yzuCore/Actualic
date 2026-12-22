@@ -25,21 +25,21 @@ class InspirationsTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(embed_limits(page).to_dict(), page.to_dict())
 
     def test_each_idea_names_its_source_and_nothing_else(self):
-        ideas = [idea for _, _, listed in ins.AREAS for idea in listed]
-        lines = [line for field in ins.inspirations_page().fields for line in field.value.splitlines()]
+        ideas = [idea for *_, listed in ins.AREAS for idea in listed]
+        lines = [line for field in ins.inspirations_page().fields for line in field.value.splitlines()[1:]]
         self.assertEqual(lines, [f"**{name}** · {source}" for name, source in ideas])
         self.assertNotIn("take", str(ins.inspirations_page().to_dict()))
 
     def test_built_with_lists_licences_including_the_adapted_plugin(self):
-        lines = ins.built_with().description.splitlines()
-        self.assertTrue(any("DizzyBot (john-9474)" in line and "GPL-3.0" in line for line in lines))
-        self.assertIn("**discord.py** · MIT", lines)
+        values = {item.name: item.value for item in ins.built_with().fields}
+        self.assertIn("GPL-3.0", values["DizzyBot (john-9474)"])
+        self.assertIn("MIT", values["discord.py"])
 
     async def test_command_opens_the_overview_with_controls(self):
         ctx = self.ctx()
         await ins.Inspirations(NS()).inspirations.callback(ins.Inspirations(NS()), ctx)
         kwargs = ctx.send.await_args.kwargs
-        self.assertIn("Inspirations", kwargs["embed"].title)
+        self.assertIn("inspirations", kwargs["embed"].title)
         self.assertIsInstance(kwargs["view"], PagesView)
 
     async def test_the_next_button_opens_what_it_is_built_with(self):
@@ -56,7 +56,7 @@ class InspirationsTests(unittest.IsolatedAsyncioTestCase):
 
 
     def test_credits_link_protection_and_keep_new_influences(self):
-        fields = {idea: source for _, _, ideas in ins.AREAS for idea, source in ideas}
+        fields = {idea: source for *_, ideas in ins.AREAS for idea, source in ideas}
         for title in ("Anti-nuke and raid protection", "Quarantine", "Staff infractions"):
             self.assertIn("[Aegis / Exorion](https://exorion.xyz)", fields[title])
         self.assertIn("Greed", fields["Personas"])

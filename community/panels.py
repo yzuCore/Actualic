@@ -559,7 +559,7 @@ def add_tickets(bot, svc, persist):
                             raise UsageError(
                                 "Actualic couldn't DM you. Allow DMs from this server, then try again."
                             ) from None
-                        await ctx.send("I sent the private access review by DM.")
+                        await ctx.send("📬 I sent the private access review by DM.")
                         return
                     selected = (assignee, *members) if assignee else ()
                     selected = tuple(

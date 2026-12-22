@@ -506,7 +506,7 @@ class Privacy(commands.Cog):
         )
         self.bot.clear_snipes(ctx.guild.id, ids)
         await ctx.send(
-            f"Retention set to {seconds} seconds, with {len(ids)} excluded channels."
+            f"✅ Retention set to {seconds} seconds, with {len(ids)} excluded channels."
         )
 
     async def change_choice(self, guild, uid, choice):
@@ -562,7 +562,7 @@ class Privacy(commands.Cog):
             )
             return
         await self.delete_profile(ctx.author.id)
-        await ctx.send("Your Actualic profile was deleted.")
+        await ctx.send("✅ Your Actualic profile was deleted.")
 
     async def delete_profile(self, user_id):
         service = self.bot.lastfm_service

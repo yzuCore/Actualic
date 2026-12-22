@@ -815,19 +815,19 @@ class Protection:
                    f"{cfg['threshold']} qualifying actions in {cfg['window']} seconds")
         embed = card(
             "Enable automatic moderator quarantine?",
-            f"**{cfg['preset'].title()}** · After **{trigger}**, Actualic removes assignable roles and restricts channel access for the responsible member.",
+            f"**{cfg['preset'].title()}** · After **{trigger}**, Actualic takes away that person's roles and channel access until staff review it.",
             ctx=ctx,
         )
         field(
             embed,
             "Who can be affected?",
-            "Moderators below Actualic, including those doing legitimate moderation. The owner, bot and exempt members or roles are skipped.",
+            "Any moderator below Actualic, even one doing their job. You, Actualic and anyone exempt are skipped.",
             inline=False,
         )
         coverage = ACTION_COVERAGE if cfg["preset"] in PRESETS else "Channel/category renames and deletions, role deletions, kicks and bans."
         field(embed, "Counts toward the threshold", coverage, inline=False)
         field(embed, "Integration coverage after enabling", integration_summary(dict(cfg, antinuke="quarantine")), inline=False)
-        field(embed, "Channel names", "Actualic puts back up to five renamed channels, unless someone has changed them again since.", inline=False)
+        field(embed, "Channel names", "Up to five renamed channels are put back too.", inline=False)
         return embed, EnableQuarantineView(ctx, self, preset=preset)
 
     async def set_threshold(self, guild_id, count, seconds, *, reviewed=None):

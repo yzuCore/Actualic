@@ -1,6 +1,8 @@
 import asyncio
 import discord
 from discord.ext import commands
+from core import theme
+from core.application_emojis import prefix
 from core.command_ui import OwnedView, card
 from security.protection_common import (
     StateFile,
@@ -155,14 +157,14 @@ class ArchiveView(OwnedView):
             await interaction.followup.send(reason, ephemeral=True)
             return
         await interaction.followup.send(
-            embed=card(None, f"Channel archived. Here's the new one: {replacement.mention}"),
+            embed=card(None, prefix("reply_success", f"Channel archived. Here's the new one: {replacement.mention}"), colour=theme.SUCCESS),
             ephemeral=True,
         )
         try:
             await replacement.send(
                 embed=card(
                     None,
-                    "The old channel is safe in the archive.",
+                    prefix("diag_backup", "The old channel is safe in the archive."),
                 ),
                 allowed_mentions=discord.AllowedMentions.none(),
             )

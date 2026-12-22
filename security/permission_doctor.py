@@ -528,4 +528,4 @@ class PermissionDoctor(commands.Cog):
                                                  allowed_mentions=discord.AllowedMentions.none())
         except discord.Forbidden:
             raise UsageError("Turn on DMs from this server to get the permission report.") from None
-        await ctx.send("Sent the permission report by DM.")
+        await ctx.send("📬 Sent the permission report by DM.")

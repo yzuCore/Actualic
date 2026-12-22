@@ -237,7 +237,7 @@ def add_mixtape(bot, mixtapes, validate_voice, library_voice):
         if confirmation != "CLEAR":
             raise UsageError(f"Type {ctx.clean_prefix}mixtapeclear CLEAR to confirm.")
         await asyncio.to_thread(update_record, mixtapes, ctx.guild.id, lambda _: None)
-        await ctx.send("Server mixtape cleared.")
+        await ctx.send("✅ Server mixtape cleared.")
 
 
 def add_shortcuts(bot, music):

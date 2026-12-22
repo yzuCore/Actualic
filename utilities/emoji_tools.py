@@ -139,7 +139,7 @@ class EmojiTools(commands.Cog):
             source = image.url
         _, url, animated = parse_source(source)
         emoji = await self.create(ctx.guild, ctx.author, clean_name(name), url, animated)
-        await ctx.send(f"Added {emoji} as `:{emoji.name}:`.")
+        await ctx.send(f"✅ Added {emoji} as `:{emoji.name}:`.")
 
     @emoji.command(name="copy", aliases=["steal"])
     @commands.guild_only()
@@ -219,7 +219,7 @@ class EmojiTools(commands.Cog):
         self.check_access(ctx.guild, ctx.author)
         target = await self.own_emoji(ctx, emoji)
         await target.edit(name=clean_name(name), reason=f"Renamed by {ctx.author} ({ctx.author.id})")
-        await ctx.send(f"Renamed {target} to `:{clean_name(name)}:`.")
+        await ctx.send(f"✅ Renamed {target} to `:{clean_name(name)}:`.")
 
     @emoji.command(name="remove", aliases=["delete"])
     @commands.guild_only()
@@ -228,4 +228,4 @@ class EmojiTools(commands.Cog):
         self.check_access(ctx.guild, ctx.author)
         target = await self.own_emoji(ctx, emoji)
         await target.delete(reason=f"Removed by {ctx.author} ({ctx.author.id})")
-        await ctx.send(f"Removed `:{target.name}:`.")
+        await ctx.send(f"✅ Removed `:{target.name}:`.")

@@ -498,7 +498,7 @@ def install_panic(bot, root):
             require_server_owner(ctx.guild, ctx.author)
             await service.store(ctx.guild.id,config=dict(service.config(ctx.guild.id),**{action:parsed}))
         log.info("Panic setting changed guild=%s actor=%s setting=%s", ctx.guild.id, ctx.author.id, action)
-        await ctx.send("Panic settings saved.")
+        await ctx.send("✅ Panic settings saved.")
 
     @panic.command(name="exempt", help="Add or remove a channel exemption.")
     @commands.has_guild_permissions(administrator=True)
@@ -519,7 +519,7 @@ def install_panic(bot, root):
                 raise UsageError("You can leave out up to 100 channels. Remove one first.")
             await service.store(ctx.guild.id,config=dict(cfg,exempt=sorted(current)))
         log.info("Panic exemption changed guild=%s actor=%s action=%s", ctx.guild.id, ctx.author.id, action)
-        await ctx.send("Panic exemptions saved.")
+        await ctx.send("✅ Panic exemptions saved.")
 
     @tasks.loop(seconds=30)
     async def expiry():

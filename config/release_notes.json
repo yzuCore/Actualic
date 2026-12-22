@@ -1,19 +1,19 @@
 {
-  "version": "2026.12.22.8",
-  "title": "Fewer words",
-  "description": "Replies across Actualic are much shorter, and it no longer picks a channel to post in for you.",
+  "version": "2026.12.22.9",
+  "title": "Short, with some character",
+  "description": "Replies are still short, but they look like Actualic again. Protection is easy to switch off too.",
   "sections": [
     {
-      "name": "Just the answer",
-      "value": "?ping is only the number, ?choose is only the choice, and confirmations say what happened once."
+      "name": "Replies",
+      "value": "Finished actions start with a tick, and everyday commands got their character back. ?ping says 🏓 Pong! again."
     },
     {
-      "name": "Image checks",
-      "value": "?imagescan server tells members in the channel you use or name. It never posts in a rules channel by itself."
+      "name": "Protection switches",
+      "value": "?security has a menu to turn each protection on or off, or everything off at once. Only the server owner can use it."
     },
     {
       "name": "Inspirations",
-      "value": "?inspirations is now a short list of the ideas behind Actualic and the bots they came from."
+      "value": "?inspirations says a little more again, including what each project behind Actualic does."
     }
   ]
 }

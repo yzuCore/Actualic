@@ -185,7 +185,7 @@ class MessageRecovery(commands.Cog):
                 scope,
                 None if days == -1 else days,
             )
-        await ctx.send("Recovery policy updated.")
+        await ctx.send("✅ Recovery policy updated.")
 
     @recovermessages.command(name="auto")
     @commands.guild_only()
@@ -292,7 +292,7 @@ class MessageRecovery(commands.Cog):
         ):
             raise UsageError("Reply to one of your own messages in this text channel.")
         await self.save_personal(channel, ctx.guild, ctx.author.id, ref.message_id)
-        await ctx.send("Saved your message privately for channel recovery.")
+        await ctx.send("✅ Saved your message privately for channel recovery.")
 
     async def save_message_menu(
         self, interaction: discord.Interaction, message: discord.Message
@@ -598,7 +598,7 @@ class MessageRecovery(commands.Cog):
                 )
             except (discord.Forbidden, TimeoutError):
                 raise UsageError("I couldn’t send your saved copies by DM.") from None
-        await ctx.send("Sent your saved copies by DM.")
+        await ctx.send("📬 Sent your saved copies by DM.")
 
     @recovermessages.command()
     @commands.guild_only()
@@ -606,7 +606,7 @@ class MessageRecovery(commands.Cog):
         """Delete your saved message copies from this server."""
         await self.erase_member(ctx.guild.id, ctx.author.id)
         await self.set_backup(ctx.guild.id, ctx.author.id, False)
-        await ctx.send("Your messages won't be saved here, and your copies in this server were erased.")
+        await ctx.send("✅ Your messages won't be saved here, and your copies in this server were erased.")
 
     async def discard(self, guild, channel, messages):
         if guild is not None:

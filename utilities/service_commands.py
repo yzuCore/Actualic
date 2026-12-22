@@ -112,7 +112,7 @@ async def newyear(ctx):
     now = discord.utils.utcnow()
     target = datetime(now.year + 1, 1, 1, tzinfo=timezone.utc)
     embed = discord.Embed(
-        description=f"**{target.year}** starts {discord.utils.format_dt(target, 'R')}.\n"
+        description=f"🎆 **{target.year}** starts {discord.utils.format_dt(target, 'R')}.\n"
                     f"-# {discord.utils.format_dt(target, 'F')}",
         colour=theme.INFORMATION,
     )

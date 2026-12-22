@@ -72,7 +72,7 @@ def register(bot, svc):
             ctx.guild.id,
             starboard=dict(channel=channel.id, emoji=emoji, count=count),
         )
-        await ctx.send("Starboard saved. Enable it in modules.")
+        await ctx.send("✅ Starboard saved. Enable it in modules.")
 
 
 def register_clownboard(bot, svc):
@@ -85,7 +85,7 @@ def register_clownboard(bot, svc):
             if channel.casefold() != "off":
                 raise UsageError(f"Choose a channel, such as `{ctx.clean_prefix}clownboard #clownboard`, or `off`.")
             await asyncio.to_thread(svc.set_module, ctx.guild.id, CLOWNS.name, False)
-            await ctx.send(embed=card(None, "The clownboard is off. The clowns are safe, for now.", colour=CLOWNS.colour))
+            await ctx.send(embed=card(None, "🤡 The clownboard is off. The clowns are safe, for now.", colour=CLOWNS.colour))
             return
         if channel.guild != ctx.guild or not 1 <= count <= 100:
             raise UsageError("Choose a channel in this server and between 1 and 100 reactions.")
@@ -96,7 +96,7 @@ def register_clownboard(bot, svc):
             raise UsageError(f"Actualic needs View Channel, Send Messages, Embed Links and Read Message History in #{channel.name}.")
         await asyncio.to_thread(svc.change, ctx.guild.id, clownboard=dict(channel=channel.id, emoji=emoji, count=count))
         await asyncio.to_thread(svc.set_module, ctx.guild.id, CLOWNS.name, True)
-        await ctx.send(embed=card(None, f"Messages with {count} {emoji} now end up in {channel.mention}.",
+        await ctx.send(embed=card(None, f"🤡 Messages with {count} {emoji} now end up in {channel.mention}.",
                                   colour=CLOWNS.colour))
 
 

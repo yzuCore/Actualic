@@ -392,7 +392,7 @@ def install(bot, root):
             ctx.guild.id,
             **{event: dict(channel=channel.id, style=style, text=validate(message))},
         )
-        await ctx.send(f"Saved. Use {ctx.clean_prefix}modules {event} on to enable.")
+        await ctx.send(f"✅ Saved. Use {ctx.clean_prefix}modules {event} on to enable.")
 
     async def join(member):
         await service.greeting(member, "welcome")
@@ -455,4 +455,4 @@ def install(bot, root):
             return current
 
         await asyncio.to_thread(service.state.mutate, ctx.guild.id, update)
-        await ctx.send("Response settings saved.")
+        await ctx.send("✅ Response settings saved.")

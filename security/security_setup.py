@@ -10,7 +10,7 @@ from discord.ext import commands
 from core import theme
 from core.command_input import OwnerSettingsRequired, duration_label, is_server_owner, require_server_owner
 from security.protection_common import administrator
-from core.command_ui import card, field, OwnedView, PagesView, record_pages, UsageError
+from core.command_ui import card, field, OwnedView, PagesView, record_pages, usage_text, UsageError
 from core.permissions import has_permission
 from security.security_reports import audit_report, dashboard, spam_response
 
@@ -388,7 +388,7 @@ class SetupView(StaffView):
         await interaction.response.send_message(embed=card(
             "Sample anti-nuke alert",
             f"Staff destination · {channel.mention}\nExample · One moderator made {threshold} qualifying changes. "
-            "Actualic would flag this for review.\n\nNo alert was sent and no settings changed.",
+            "Actualic would tell staff.\n-# Just a sample. Nothing was sent or changed.",
         ), ephemeral=True)
 
     @discord.ui.button(label="Apply setup", style=discord.ButtonStyle.success, row=3)
@@ -480,6 +480,7 @@ class SecurityPanel(StaffView):
                 "Guided setup", self.setup, style=discord.ButtonStyle.primary
             )
             self.add_action("Run audit", self.audit)
+            self.add_item(ProtectionSwitch(self, cfg))
         elif self.page == "antinuke":
             self.add_action("Guided setup", self.setup, style=discord.ButtonStyle.primary)
             self.add_action("Edit threshold", self.threshold)
@@ -554,12 +555,6 @@ class SecurityPanel(StaffView):
                 embed,
                 "Triggers",
                 f"**{cfg['mention_limit']} mentions**, an everyone or here ping, or **{cfg['repeat_limit']} matching messages** in **{cfg['repeat_window']} seconds**.",
-                inline=False,
-            )
-            field(
-                embed,
-                "Change response",
-                f"Use the menu below, or `{prefix}automod timeout 30m` for your own timeout length.",
                 inline=False,
             )
             return embed
@@ -638,6 +633,53 @@ class SecurityPanel(StaffView):
         view.message = interaction.message
         await interaction.response.edit_message(embed=embed, view=view)
         self.stop()
+
+
+class ProtectionSwitch(discord.ui.Select):
+    """Switch each protection on or off from the overview. Turning one on only alerts staff."""
+
+    NAMES = {"antinuke": ("Anti-nuke", "Tell staff about mass deletions, kicks and bans"),
+             "automod": ("Spam filter", "Tell staff about spam"),
+             "raid_mode": ("Join alerts", "Tell staff when many accounts join at once"),
+             "recovery": ("Channel recovery", "Save deleted channels so staff can restore them")}
+
+    def __init__(self, panel, cfg):
+        self.panel = panel
+        options = [discord.SelectOption(value=key, label=f"Turn {'on' if cfg[key] == 'off' else 'off'} {name}",
+                                        description=about if cfg[key] == "off" else None,
+                                        emoji="🟢" if cfg[key] == "off" else "🔴")
+                   for key, (name, about) in self.NAMES.items()]
+        if any(cfg[key] != "off" for key in self.NAMES):
+            options.append(discord.SelectOption(value="all", label="Turn everything off", emoji="⛔"))
+        # What the menu offered. If settings changed meanwhile, a choice still does what its label says.
+        self.turning_on = {key for key in self.NAMES if cfg[key] == "off"}
+        super().__init__(placeholder="Turn a protection on or off", row=2, options=options)
+
+    async def callback(self, interaction):
+        panel, guild, choice = self.panel, self.panel.ctx.guild, self.values[0]
+        if not is_server_owner(guild, interaction.user):
+            await interaction.response.send_message("Only the server owner can change this.", ephemeral=True)
+            return
+        try:
+            if choice == "all":
+                changes = dict.fromkeys(self.NAMES, "off")
+            elif choice in self.turning_on:
+                if choice == "antinuke":
+                    panel.service.validate_antinuke(guild, "alerts")
+                else:
+                    panel.service.validate_alert_channel(guild)
+                if choice == "recovery" and not administrator(guild.me):
+                    raise commands.BotMissingPermissions(["administrator"])
+                changes = {choice: "approval" if choice == "recovery" else "alerts"}
+            else:
+                changes = {choice: "off"}
+        except (UsageError, commands.BotMissingPermissions) as error:
+            await interaction.response.send_message(usage_text(panel.ctx, str(error)), ephemeral=True)
+            return
+        on = choice in self.turning_on
+        await panel.service.change(guild.id, lambda cfg: {
+            key: mode for key, mode in changes.items() if not on or cfg[key] == "off"})
+        await panel.refresh(interaction)
 
 
 class SpamResponse(discord.ui.Select):

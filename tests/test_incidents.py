@@ -57,7 +57,7 @@ class IncidentTests(TempFolderCase):
             self.assertNotIn("Other server", embed.description)
             self.assertIn(".incidents security 7", embed.footer.text)
             self.assertEqual(
-                ctx.send.await_args.args, ("Sent the incident timeline by DM.",)
+                ctx.send.await_args.args, ("📬 Sent the incident timeline by DM.",)
             )
 
     async def test_configuration_snapshots_record_only_safe_values(self):
