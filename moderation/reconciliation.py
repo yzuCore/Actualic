@@ -189,7 +189,7 @@ def install(bot, root):
             await review_incident(
                 ops.store, ctx.guild.id, actor.id, incident_id, decision, text
             )
-            await ctx.send("Recorded the incident review.")
+            await ctx.send("✅ Recorded the incident review.")
             return
         detail = await ops.store.read(
             lambda db: incident_detail(db, ctx.guild.id, incident_id)
@@ -216,7 +216,7 @@ def install(bot, root):
             )
         except discord.Forbidden:
             raise UsageError("Allow DMs to receive this incident.") from None
-        await ctx.send("Sent the incident by DM.")
+        await ctx.send("📬 Sent the incident by DM.")
 
     @bot.command(
         help="Send a private timeline of recent moderation and security incidents."
@@ -325,4 +325,4 @@ def install(bot, root):
             raise UsageError(
                 "Allow DMs from this server to receive the timeline."
             ) from None
-        await ctx.send("Sent the incident timeline by DM.")
+        await ctx.send("📬 Sent the incident timeline by DM.")

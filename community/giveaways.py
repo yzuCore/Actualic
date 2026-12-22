@@ -358,7 +358,7 @@ class Giveaways(commands.Cog, name="Giveaways"):
             await channel.get_partial_message(int(key)).edit(embed=self.embed(updated))
         except (discord.HTTPException, AttributeError):
             pass
-        await ctx.send(f"Requirements: {requirement_text(updated) or 'none'}.",
+        await ctx.send(f"✅ Requirements: {requirement_text(updated) or 'none'}.",
                        allowed_mentions=discord.AllowedMentions.none())
 
     @giveaway.command(name="end", help="Manage Server: end a giveaway now and draw the winners.")
@@ -368,7 +368,7 @@ class Giveaways(commands.Cog, name="Giveaways"):
         if record.get("ended"):
             raise UsageError("That giveaway has already ended. Use reroll to draw again.")
         await self.finish(key)
-        await ctx.send("Giveaway ended.")
+        await ctx.send("✅ Giveaway ended.")
 
     @giveaway.command(name="reroll", help="Manage Server: draw new winners for an ended giveaway.")
     @commands.guild_only()
@@ -390,7 +390,7 @@ class Giveaways(commands.Cog, name="Giveaways"):
             await ctx.guild.get_channel_or_thread(record["channel"]).get_partial_message(int(key)).delete()
         except (discord.HTTPException, AttributeError):
             pass
-        await ctx.send(f"Cancelled the **{record['prize']}** giveaway.", allowed_mentions=discord.AllowedMentions.none())
+        await ctx.send(f"✅ Cancelled the **{record['prize']}** giveaway.", allowed_mentions=discord.AllowedMentions.none())
 
     @giveaway.command(name="list", help="Show this server's running giveaways.")
     @commands.guild_only()

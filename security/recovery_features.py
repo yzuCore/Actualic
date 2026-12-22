@@ -609,6 +609,6 @@ def install_recovery(bot, root, service, protection):
                 await asyncio.to_thread(
                     configure_messages, cog.root, ctx.guild.id, old_id, 0
                 )
-        await ctx.send(f"Closed recovery case `{old_id}`.")
+        await ctx.send(f"✅ Closed recovery case `{old_id}`.")
 
     return recovery

@@ -190,7 +190,7 @@ class Crowns(commands.Cog):
         enabled, minimum = await asyncio.to_thread(settings, self.root, ctx.guild.id)
         p = ctx.clean_prefix
         if not enabled:
-            return await ctx.send(embed=card(None, "Crowns are off in this server. Someone with Manage Server can use "
+            return await ctx.send(embed=card(None, "👑 Crowns are off in this server. Someone with Manage Server can use "
                                              f"`{p}crowns on`.", colour=theme.MUSIC))
         rows = await asyncio.to_thread(held_by, self.root, ctx.guild.id, member.id)
         who = safe(member.display_name, 80)
@@ -247,7 +247,7 @@ class Crowns(commands.Cog):
         """Turn crowns on in this server."""
         await asyncio.to_thread(configure, self.root, ctx.guild.id, enabled=True)
         _, minimum = await asyncio.to_thread(settings, self.root, ctx.guild.id)
-        await ctx.send(embed=card(None, f"Crowns are on. The top listener in `{ctx.clean_prefix}wk` takes the crown, "
+        await ctx.send(embed=card(None, f"👑 Crowns are on. The top listener in `{ctx.clean_prefix}wk` takes the crown, "
                                   f"with at least **{minimum:,}** plays.", colour=theme.SUCCESS))
 
     @crowns.command(name="off")
@@ -256,7 +256,7 @@ class Crowns(commands.Cog):
     async def turn_off(self, ctx):
         """Turn crowns off. Existing crowns are kept for when they're turned back on."""
         await asyncio.to_thread(configure, self.root, ctx.guild.id, enabled=False)
-        await ctx.send(embed=card(None, "Crowns are off. Existing ones are kept.", colour=theme.NEUTRAL))
+        await ctx.send(embed=card(None, "👑 Crowns are off. Existing ones are kept.", colour=theme.NEUTRAL))
 
     @crowns.command(name="minimum", aliases=["threshold"])
     @commands.guild_only()
@@ -266,7 +266,7 @@ class Crowns(commands.Cog):
         if not 5 <= plays <= 10_000:
             raise UsageError("Choose a minimum between 5 and 10,000 plays.")
         await asyncio.to_thread(configure, self.root, ctx.guild.id, minimum=plays)
-        await ctx.send(embed=card(None, f"New crowns now need at least **{plays:,}** plays.", colour=theme.SUCCESS))
+        await ctx.send(embed=card(None, f"👑 New crowns now need at least **{plays:,}** plays.", colour=theme.SUCCESS))
 
     @commands.Cog.listener()
     async def on_guild_remove(self, guild):

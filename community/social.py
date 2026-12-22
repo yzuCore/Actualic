@@ -333,7 +333,7 @@ class Social(commands.Cog, name="Social"):
             "guild": ctx.guild.id, "channel": target.id, "platform": platform, "source": source, "name": name,
             "input": account,
             "role": ping and ping.id, "seen": [item[0] for item in items][-SEEN:], "checked": time.time()})
-        await ctx.send(f"New {PLATFORMS[platform]} activity from **{name}** will be posted in {target.mention}.",
+        await ctx.send(f"✅ New {PLATFORMS[platform]} activity from **{name}** will be posted in {target.mention}.",
                        allowed_mentions=discord.AllowedMentions.none())
 
     @social.command(name="remove", aliases=["delete"], help="Manage Server: remove a feed. Example: ?social remove bluesky name.bsky.social")
@@ -349,4 +349,4 @@ class Social(commands.Cog, name="Social"):
             raise UsageError(f"No {label(platform)} feed for that account. See `{ctx.clean_prefix}social`.")
         for key in matches:
             await asyncio.to_thread(self.store.remove, key)
-        await ctx.send(f"Removed the {label(platform)} feed.")
+        await ctx.send(f"✅ Removed the {label(platform)} feed.")

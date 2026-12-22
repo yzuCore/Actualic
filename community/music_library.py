@@ -153,7 +153,7 @@ async def private_send(ctx, embed, *, view=None):
     except discord.Forbidden:
         raise UsageError("Turn on DMs to open your music library.") from None
     if ctx.guild:
-        await ctx.send("Sent your music library by DM.")
+        await ctx.send("📬 Sent your music library by DM.")
 
 
 def install_library(bot, path, voice_action):
@@ -241,7 +241,7 @@ def install_library(bot, path, voice_action):
             playlist_name(name),
             rename=playlist_name(reference_text(new_name)),
         )
-        await ctx.send("Playlist renamed.")
+        await ctx.send("✅ Playlist renamed.")
 
     @library.command(
         name="remove", help="Remove one track by its number in your playlist."
@@ -250,7 +250,7 @@ def install_library(bot, path, voice_action):
         await asyncio.to_thread(
             edit_playlist, path, ctx.author.id, playlist_name(name), position=position
         )
-        await ctx.send("Track removed.")
+        await ctx.send("✅ Track removed.")
 
     @library.command(
         help="View private playback history, turn it on, or turn it off and erase it."

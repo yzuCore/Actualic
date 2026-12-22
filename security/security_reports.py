@@ -24,7 +24,8 @@ def audit_roles(guild):
             yield role.mention, ", ".join(perms)
 
 
-def recommendations(guild, service):
+def alert_problems(guild, service):
+    """What stops alerts from reaching staff, or lets everyone read them."""
     cfg = service.config(guild.id)
     try:
         service.validate_alert_channel(guild)
@@ -38,10 +39,15 @@ def recommendations(guild, service):
         channel = guild.get_channel(cfg["alert_channel"])
         if channel.permissions_for(guild.default_role).view_channel:
             yield "Everyone can view the alert channel. Review access before posting moderation details."
+    if cfg["antinuke"] != "off" and not guild.me.guild_permissions.view_audit_log:
+        yield "Grant Actualic View Audit Log to receive anti-nuke events."
+
+
+def recommendations(guild, service):
+    cfg = service.config(guild.id)
+    yield from alert_problems(guild, service)
     if cfg["antinuke"] == "off":
         yield "Open **Anti-nuke** and choose **Enable alerts only** to monitor destructive actions."
-    elif not guild.me.guild_permissions.view_audit_log:
-        yield "Grant Actualic View Audit Log to receive anti-nuke events."
     if cfg["automod"] == "off":
         yield "Open **Spam filter** and choose **Enable spam alerts** to monitor message floods."
     if cfg["raid_mode"] == "off":
@@ -112,18 +118,9 @@ def dashboard(ctx, service):
     if off:
         field(embed, "Switched off", "\n".join(prefix("reply_error", line) for line in off), inline=False)
     channel = ctx.guild.get_channel(cfg["alert_channel"] or 0)
-    field(
-        embed,
-        "Alerts go to",
-        channel.mention if channel else "Nowhere yet, so staff won't hear about problems",
-    )
-    field(
-        embed,
-        "Next step",
-        next(
-            (usage_text(ctx, text) for text in recommendations(ctx.guild, service)),
-            "Run the audit to review privileged roles.",
-        ),
-        inline=False,
-    )
+    if on:
+        field(embed, "Alerts go to", channel.mention if channel else "Nowhere yet, so staff won't hear about problems")
+        # Only real problems. A protection someone switched off isn't one.
+        if problem := next(alert_problems(ctx.guild, service), None):
+            field(embed, "Needs fixing", usage_text(ctx, problem), inline=False)
     return embed

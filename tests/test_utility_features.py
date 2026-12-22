@@ -237,7 +237,7 @@ class FeatureTests(unittest.IsolatedAsyncioTestCase):
         ctx = context()
         await botmod.bot.get_command("choose").callback(ctx, options="pizza | pasta")
         self.assertIn(
-            ctx.send.call_args.kwargs["embed"].description, ("pizza", "pasta")
+            ctx.send.call_args.kwargs["embed"].description, ("## 👉 pizza", "## 👉 pasta")
         )
 
     def test_channel_emoji_removal_preserves_names(self):

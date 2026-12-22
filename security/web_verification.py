@@ -18,6 +18,7 @@ from time import monotonic, time
 import discord
 from discord.ext import commands
 
+from core.application_emojis import prefix as with_icon
 from core import theme
 from core.clear_errors import problem_embed
 from core.command_ui import UsageError, card, field
@@ -356,7 +357,7 @@ class WebVerification(commands.Cog):
             return
         await self.ops_cog.verification_log(interaction.user, cfg, "verified")
         await interaction.followup.send(
-            embed=card(None, "You're verified. Your channels are open now.", colour=theme.SUCCESS), ephemeral=True)
+            embed=card(None, with_icon("reply_success", "You're verified. Your channels are open now."), colour=theme.SUCCESS), ephemeral=True)
 
     async def review_button(self, interaction, value):
         decision, _, rest = value.partition(":")

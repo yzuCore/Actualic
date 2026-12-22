@@ -17,7 +17,7 @@ from database.database_backups import backup
 from security.security_features import Protection
 from security.quarantine_records import EnableQuarantineView
 from security.security_tools import JoinMonitor
-from security.security_setup import SecurityPanel, SetupView, ThresholdModal
+from security.security_setup import ProtectionSwitch, SecurityPanel, SetupView, ThresholdModal
 from security.security_reports import audit_roles, dashboard
 from database.storage import DATABASE, save_json
 from tests.support import Guild
@@ -229,6 +229,51 @@ class PanelTests(IsolatedAsyncioTestCase):
         modal.count._value, modal.seconds._value = "4", "20"
         await modal.on_submit(self.click)
         self.assertEqual(self.service.config(self.guild.id)["threshold"], 4)
+
+    async def switch(self, choice):
+        menu = next(item for item in self.panel.children if isinstance(item, ProtectionSwitch))
+        self.assertIn(choice, [option.value for option in menu.options])
+        menu._values = [choice]
+        await menu.callback(self.click)
+
+    def modes(self):
+        cfg = self.service.config(self.guild.id)
+        return [cfg[key] for key in ProtectionSwitch.NAMES]
+
+    async def test_every_protection_can_be_switched_off_and_on_from_the_overview(self):
+        self.service.update(self.guild.id, alert_channel=self.guild.channel().id, antinuke="quarantine",
+                            automod="delete", raid_mode="contain", recovery="auto")
+        self.panel.refresh_buttons()
+        for index, key in enumerate(ProtectionSwitch.NAMES):
+            await self.switch(key)
+            self.assertEqual(self.modes()[index], "off")
+        self.assertEqual(self.panel.embed().description, "## 0 of 4 protections on")
+        self.assertNotIn("all", [o.value for item in self.panel.children if isinstance(item, ProtectionSwitch)
+                                 for o in item.options])
+        for key in ProtectionSwitch.NAMES:
+            await self.switch(key)
+        self.assertEqual(self.modes(), ["alerts", "alerts", "alerts", "approval"])
+
+    async def test_everything_can_be_switched_off_at_once_without_an_alert_channel(self):
+        self.service.update(self.guild.id, antinuke="alerts", automod="delete", raid_mode="alerts", recovery="approval")
+        self.panel.refresh_buttons()
+        await self.switch("all")
+        self.assertEqual(self.modes(), ["off"] * 4)
+        report = str(self.panel.embed().to_dict())
+        self.assertNotIn("Next step", report)  # Something switched off isn't a problem to fix.
+        self.assertNotIn("Needs fixing", report)
+
+    async def test_the_overview_menu_is_only_for_the_owner_and_needs_an_alert_channel(self):
+        self.service.update(self.guild.id, raid_mode="off")
+        self.panel.refresh_buttons()
+        await self.switch("raid_mode")
+        self.assertEqual(self.modes()[2], "off")
+        self.assertTrue(self.click.response.send_message.await_args.kwargs["ephemeral"])
+        self.service.update(self.guild.id, automod="delete")
+        self.panel.refresh_buttons()
+        self.click.user = self.guild.members[1]
+        await self.switch("automod")
+        self.assertEqual(self.modes()[1], "delete")
 
     async def test_audit_button_shows_private_result(self):
         await self.press("Run audit")

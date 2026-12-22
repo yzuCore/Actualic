@@ -101,17 +101,17 @@ def forget_guild(root, guild):
         db.execute("DELETE FROM afk WHERE guild=?", (guild,))
 
 
-def spoiler_cards(title, question, label, answer):
+def spoiler_cards(emoji, title, question, label, answer):
     """The question with its answer hidden, and the titled version a server's custom {result} text uses."""
     question, hidden = safe(" ".join(question.split()), 2000), "||" + safe(answer, 1000) + "||"
     classic = card(title, question)
     field(classic, label, hidden, inline=False)
-    return card(None, f"{question}\n\n{hidden}"), classic
+    return card(None, f"### {emoji} {question}\n{hidden}", colour=theme.COMMUNITY), classic
 
 
 def dice_card(results):
     """The total leads; each die is listed when there's more than one."""
-    embed = card(None, f"**{sum(results):,}**")
+    embed = card(None, f"## 🎲 {sum(results):,}", colour=theme.COMMUNITY)
     if len(results) > 1:
         chips, shown = [], 0
         for value in results:
@@ -210,7 +210,7 @@ class CommunityCommands(commands.Cog, name="Community"):
             oldest, _ = self.away.popitem(last=False)
             await self.keep_afk(oldest)
         await self.keep_afk(key)
-        text = "You're away until your next message."
+        text = "💤 You're away until your next message."
         if reason.strip():
             text += "\n> " + discord.utils.escape_mentions(safe(" ".join(reason.split())[:100]))
         await ctx.send(embed=card(None, text, colour=theme.COMMUNITY), allowed_mentions=discord.AllowedMentions.none())
@@ -272,7 +272,7 @@ class CommunityCommands(commands.Cog, name="Community"):
             return
         view = View()
         view.add_item(Button(label="Open Google results", url=url))
-        await ctx.send(embed=card(None, safe(query, 2000)), classic=card("Web search", safe(query, 2000)), view=view)
+        await ctx.send(embed=card(None, f"🔎 {safe(query, 2000)}"), classic=card("Web search", safe(query, 2000)), view=view)
 
     @commands.command(aliases=["wikiroll"])
     @commands.cooldown(2, 10, commands.BucketType.user)
@@ -289,7 +289,7 @@ class CommunityCommands(commands.Cog, name="Community"):
             if type(item["id"]) is not int or item["id"] < 1 or not isinstance(title, str) or not title.strip():
                 raise ValueError("Invalid article")
             url = f"https://en.wikipedia.org/?curid={item['id']}"
-            embed = card(safe(title, 240), colour=theme.INFORMATION)
+            embed = card(f"📖 {safe(title, 240)}", colour=theme.INFORMATION)
         except (aiohttp.ClientError, TimeoutError, ValueError, KeyError, TypeError, IndexError):
             url = "https://en.wikipedia.org/wiki/Special:Random"
             embed = card(None, "Wikipedia didn't answer. Open a random article there instead.", colour=theme.WARNING)
@@ -301,7 +301,7 @@ class CommunityCommands(commands.Cog, name="Community"):
     @commands.cooldown(3, 10, commands.BucketType.user)
     async def coinflip(self, ctx):
         """Flip a coin and get heads or tails."""
-        await ctx.send(embed=card(None, random.choice(("Heads", "Tails"))))
+        await ctx.send(embed=card(None, f"## 🪙 {random.choice(('Heads', 'Tails'))}", colour=theme.COMMUNITY))
 
     @commands.command()
     @commands.cooldown(2, 10, commands.BucketType.user)
@@ -380,14 +380,14 @@ class CommunityCommands(commands.Cog, name="Community"):
                 raise ValueError("Invalid joke")
         except (aiohttp.ClientError, TimeoutError, ValueError, KeyError, TypeError):
             setup, punchline = random.choice(fallback)
-        embed, classic = spoiler_cards("Joke", setup, "Punchline", punchline)
+        embed, classic = spoiler_cards("😄", "Joke", setup, "Punchline", punchline)
         await ctx.send(embed=embed, classic=classic)
 
     @commands.command()
     async def trivia(self, ctx):
         """Answer a trivia question."""
         question, answer, from_provider = await self.next_trivia()
-        embed, classic = spoiler_cards("Trivia", question, "Answer", answer)
+        embed, classic = spoiler_cards("🧠", "Trivia", question, "Answer", answer)
         if from_provider:  # Its licence asks for a credit.
             embed.set_footer(text="Open Trivia DB")
             classic.set_footer(text="Open Trivia DB")
@@ -436,7 +436,7 @@ class CommunityCommands(commands.Cog, name="Community"):
         pick = random.randrange(len(responses))
         # The first ten answers lean yes, the next five are non-committal and the last five lean no.
         colour = theme.SUCCESS if pick < 10 else theme.NEUTRAL if pick < 15 else theme.ERROR
-        embed = card(None, f"> {safe(' '.join(question.split()), 1500)}\n**{responses[pick]}**", colour=colour)
+        embed = card(None, f"> {safe(' '.join(question.split()), 1500)}\n### 🎱 {responses[pick]}", colour=colour)
         classic = card("Magic 8-ball", safe(question, 2000))
         field(classic, "Answer", responses[pick], inline=False)
         await ctx.send(embed=embed, classic=classic)
@@ -455,7 +455,8 @@ class CommunityCommands(commands.Cog, name="Community"):
         except (aiohttp.ClientError, TimeoutError, ValueError, KeyError, TypeError, IndexError, AttributeError):
             await ctx.send(f"Couldn’t fetch a {kind} picture right now.")
             return
-        embed, classic = card(None), card(f"A {kind} for your day")
+        embed = card(None, "🐱 Meow." if kind == "cat" else "🐶 Woof.", colour=theme.COMMUNITY)
+        classic = card(f"A {kind} for your day")
         embed.set_image(url=url)
         classic.set_image(url=url)
         await ctx.send(embed=embed, classic=classic)

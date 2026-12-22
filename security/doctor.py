@@ -408,4 +408,4 @@ def install(bot, root, lastfm_client):
             )
         except discord.Forbidden:
             raise UsageError("Turn on DMs to get your setup report.") from None
-        await ctx.send("Sent your setup report by DM.")
+        await ctx.send("📬 Sent your setup report by DM.")

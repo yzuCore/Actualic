@@ -55,7 +55,7 @@ async def passportmusic(ctx, *, favourites: str = ""):
             remaining.pop("album", None)
             return remaining or None
         await asyncio.to_thread(update_record, RUNTIME / "passport.json", ctx.author.id, hide)
-        await ctx.send("Music is hidden from your Passport.")
+        await ctx.send("✅ Music is hidden from your Passport.")
         return
     items = [item.strip() for item in value.split("|")]
     if len(items) > 2 or any(not item or len(item) > 100 for item in items):
@@ -64,7 +64,7 @@ async def passportmusic(ctx, *, favourites: str = ""):
         update_record, RUNTIME / "passport.json", ctx.author.id,
         lambda current: dict(current or {}, artist=items[0], album=items[1] if len(items) == 2 else ""),
     )
-    await ctx.send("Your favourites are now visible on your Passport.")
+    await ctx.send("✅ Your favourites are now visible on your Passport.")
 
 
 @commands.command(help="Opt in or out of linked-account comparisons when someone uses fmcompare with your Discord mention.")

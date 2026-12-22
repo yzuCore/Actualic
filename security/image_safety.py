@@ -663,7 +663,7 @@ class ImageSafety(commands.Cog, name="Image moderation"):
             await self.set_review(ctx.guild, ctx.author.id, review)
         await self.set_enabled(ctx.guild, ctx.author.id, True)
         review = ctx.guild.get_channel(self.config(ctx.guild.id).get("review"))
-        await ctx.send(f"Image checks are on. Possible matches go to {review.mention}. "
+        await ctx.send(f"✅ Image checks are on. Possible matches go to {review.mention}. "
                        f"Cover everything with `{ctx.clean_prefix}imagescan server`, or add channels with "
                        f"`{ctx.clean_prefix}imagescan add #channel`.")
 
@@ -697,14 +697,14 @@ class ImageSafety(commands.Cog, name="Image moderation"):
         require_server_owner(ctx.guild, ctx.author)
         if self.config(ctx.guild.id).get("scope") == "server":
             await self.set_exempt(ctx.guild, ctx.author.id, [c for c in self.exempted(ctx.guild) if c != channel])
-            await ctx.send(f"Images in {channel.mention} are checked.")
+            await ctx.send(f"✅ Images in {channel.mention} are checked.")
             return
         current = [ctx.guild.get_channel(c) for c in self.config(ctx.guild.id).get("channels", ())]
         current = [c for c in current if c is not None]
         if channel in current:
             raise BriefUsageError(f"{channel.mention} is already checked.")
         await self.set_channels(ctx.guild, ctx.author.id, current + [channel])
-        await ctx.send(f"Images in {channel.mention} are now checked. A monitoring notice was posted there.")
+        await ctx.send(f"✅ Images in {channel.mention} are now checked. A monitoring notice was posted there.")
 
     @imagescan.command(name="remove")
     @commands.guild_only()
@@ -714,11 +714,11 @@ class ImageSafety(commands.Cog, name="Image moderation"):
         if self.config(ctx.guild.id).get("scope") == "server":
             skipped = self.exempted(ctx.guild)
             await self.set_exempt(ctx.guild, ctx.author.id, skipped if channel in skipped else [*skipped, channel])
-            await ctx.send(f"Images in {channel.mention} are skipped.")
+            await ctx.send(f"✅ Images in {channel.mention} are skipped.")
             return
         current = [ctx.guild.get_channel(c) for c in self.config(ctx.guild.id).get("channels", ())]
         await self.set_channels(ctx.guild, ctx.author.id, [c for c in current if c is not None and c != channel])
-        await ctx.send(f"Images in {channel.mention} are no longer checked.")
+        await ctx.send(f"✅ Images in {channel.mention} are no longer checked.")
 
     @imagescan.command(name="test")
     @commands.guild_only()

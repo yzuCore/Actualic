@@ -139,7 +139,7 @@ class WrappedTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sent["embed"].image.url, "attachment://wrapped-overview.png")
         self.assertEqual(sent["files"][0].filename, "wrapped-overview.png")
         self.assertEqual(sent["embed"].colour.value, 0x1478C8)  # From the top album's artwork.
-        self.assertEqual(ctx.send.await_args.args[0], "Sent your Wrapped recap by DM.")
+        self.assertEqual(ctx.send.await_args.args[0], "📬 Sent your Wrapped recap by DM.")
         view = sent["view"]
         self.assertEqual([o.value for o in view.picker.options],
                          ["overview", "artists", "albums", "tracks", "patterns", "discoveries"])

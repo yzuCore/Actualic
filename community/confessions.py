@@ -245,7 +245,7 @@ class Confessions(commands.Cog, name="Confessions"):
         await self.can_manage(ctx)
         if channel.casefold() == "off":
             await asyncio.to_thread(self.store.patch, settings_key(ctx.guild.id), {"channel": None})
-            await ctx.send("Confessions are off.")
+            await ctx.send("✅ Confessions are off.")
             return
         target = await TextChannelReference().convert(ctx, channel)
         perms = target.permissions_for(ctx.guild.me)
@@ -255,7 +255,7 @@ class Confessions(commands.Cog, name="Confessions"):
         embed = card("Confessions", "Post anonymously. The server's rules still apply.",
                      colour=COMMUNITY)
         await target.send(embed=embed, view=ConfessionView(self))
-        await ctx.send(f"Confessions are on in {target.mention}.")
+        await ctx.send(f"✅ Confessions are on in {target.mention}.")
 
     @confessions.command(name="reports", help="Manage Server: where reported confessions go, or off.")
     @commands.guild_only()
@@ -270,7 +270,7 @@ class Confessions(commands.Cog, name="Confessions"):
     async def set_threads(self, ctx, state: bool):
         await self.can_manage(ctx)
         await asyncio.to_thread(self.store.patch, settings_key(ctx.guild.id), {"threads": state})
-        await ctx.send(f"Confession threads are {'on' if state else 'off'}.")
+        await ctx.send(f"✅ Confession threads are {'on' if state else 'off'}.")
 
     @confessions.command(name="block", help="Manage Server: block a confession's author without revealing them. Days: 1, 7, 30 or forever.")
     @commands.guild_only()
@@ -327,4 +327,4 @@ class Confessions(commands.Cog, name="Confessions"):
         except discord.HTTPException:
             pass
         await asyncio.to_thread(self.store.patch, entry_key(ctx.guild.id, number), {"message": None, "deleted": True})
-        await ctx.send(f"Deleted Confession #{number}.")
+        await ctx.send(f"✅ Deleted Confession #{number}.")

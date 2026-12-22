@@ -4,7 +4,7 @@ import re
 from time import perf_counter
 import discord
 from discord.ext import commands
-from core.theme import ERROR, PRIMARY, SUCCESS, WARNING as WARNING
+from core.theme import PRIMARY, SUCCESS, WARNING as WARNING
 from core import metrics
 from core.command_examples import EXAMPLES, SIGNATURES
 from core.permissions import has_permission
@@ -141,6 +141,10 @@ def embed_text(embed):
     return clipped("\n\n".join(part for part in parts if part), 2000)
 
 
+# How a plain-text reply starts when it confirms something: done, sent by DM, or left the voice channel.
+CONFIRMATIONS = ("✅ ", "📬 ", "👋 ", "❤️ ")
+
+
 class ActualicContext(commands.Context):
     @property
     def clean_prefix(self):
@@ -165,9 +169,12 @@ class ActualicContext(commands.Context):
             can_embed = self.interaction.app_permissions.embed_links
         elif self.guild and self.guild.me:
             can_embed = self.channel.permissions_for(self.guild.me).embed_links
-        if content is not None and not any(
-            kwargs.get(key) for key in ("embed", "embeds", "file", "files")
-        ):
+        plain = content is not None and not any(kwargs.get(key) for key in ("embed", "embeds", "file", "files"))
+        if plain and can_embed and str(content).startswith(CONFIRMATIONS):
+            # A finished action looks the same everywhere, however its command wrote it.
+            colour = SUCCESS if str(content).startswith("✅") else PRIMARY
+            kwargs["embed"], content, plain = discord.Embed(description=clipped(content, 4096), colour=colour), None, False
+        if plain:
             text = str(content)
             if len(text) > (4096 if can_embed else 2000):
                 kwargs.setdefault("allowed_mentions", discord.AllowedMentions.none())
@@ -296,10 +303,12 @@ class ActualicContext(commands.Context):
         # Apply decoration after response templates have read the original fields.
         display = kwargs.get("embed")
         if display is not None:
+            root = getattr(getattr(self.command, "root_parent", None), "name", None) or name
+            if not cfg:
+                display = kwargs["embed"] = icons.lead(display, root, done=receipt and not recovery_notice)
             if not cfg and not (
                 self.command and (self.command.extras.get("lastfm") or name == "fm")
             ):
-                root = getattr(getattr(self.command, "root_parent", None), "name", None) or name
                 display = kwargs["embed"] = icons.decorate_embed(display, root)
             title = icons.replace_leading(display.title, limit=256)
             desc = icons.replace_leading(display.description)

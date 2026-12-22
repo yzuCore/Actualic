@@ -177,7 +177,7 @@ def install(bot):
         if not 1 <= len(message) <= 2000:
             raise UsageError("Sticky messages must contain 1–2,000 characters.")
         await sticky.replace(channel, message)
-        await ctx.send(embed=card(None, f"Sticky message set in {channel.mention}.\n{preview(message)}", colour=SUCCESS),
+        await ctx.send(embed=card(None, f"📌 Sticky message set in {channel.mention}.\n{preview(message)}", colour=SUCCESS),
                        allowed_mentions=discord.AllowedMentions.none())
 
     @stickymessage.command(name="clear", help="Clear a sticky message in a channel.")

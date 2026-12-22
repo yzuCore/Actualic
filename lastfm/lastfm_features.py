@@ -511,7 +511,7 @@ class LastFmFeatures:
                 "Actualic couldn't DM you the sign-in link. Allow DMs from this server, then run ?fmlogin again."
             ) from None
         if ctx.guild is not None and not interaction:
-            await ctx.send("Check your DMs for the Last.fm authorisation link.")
+            await ctx.send("📬 Check your DMs for the Last.fm authorisation link.")
 
     async def weekly(self, ctx, query):
         parts = [part.strip() for part in (query or "").split("|", 1)]
@@ -920,7 +920,7 @@ def install_lastfm_commands(bot, service):
             track_query(query) if query else await service.latest(ctx.author.id)
         )
         await service.love(ctx.author.id, artist, track, False, epoch=epoch)
-        await ctx.send("Track removed from your Last.fm loved tracks.")
+        await ctx.send("✅ Track removed from your Last.fm loved tracks.")
 
     @register("recent", "Your 10 recent scrobbles: ?recent [Last.fm username]")
     async def recent(ctx, username: str = None):

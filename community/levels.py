@@ -320,7 +320,7 @@ def add_reward_commands(bot, svc, rewards_service):
         if not 15 <= seconds <= 3600:
             raise UsageError("Choose between 15 and 3,600 seconds (one hour).")
         await asyncio.to_thread(svc.change, ctx.guild.id, xp_cooldown=seconds)
-        await ctx.send(f"Members can earn XP once every {seconds} seconds.")
+        await ctx.send(f"✅ Members can earn XP once every {seconds} seconds.")
 
     @bot.command(help="Set the level-up message; supports {user} and {level}.")
     @commands.check(owner)
@@ -328,7 +328,7 @@ def add_reward_commands(bot, svc, rewards_service):
         await asyncio.to_thread(
             svc.change, ctx.guild.id, level_message=validate(message)
         )
-        await ctx.send("Level-up message saved.")
+        await ctx.send("✅ Level-up message saved.")
 
     @bot.command(
         help="Set a cosmetic reward role for a level, or omit the role to remove it."

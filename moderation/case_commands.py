@@ -192,7 +192,7 @@ async def casehistory(ctx, reference: str):
 
     for page in record_pages(None, embed):
         await actor.send(embed=page, allowed_mentions=discord.AllowedMentions.none())
-    await ctx.send("Case edit history sent by DM.")
+    await ctx.send("📬 Case edit history sent by DM.")
 
 
 @commands.command(name="modstats", help="Show your moderation statistics for this server.")

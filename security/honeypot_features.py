@@ -86,7 +86,7 @@ class Honeypot:
                             "Enforcement is off. The channel warning could not be updated."
                         )
             await ctx.send(
-                "Honeypot disabled. The channel can now be archived or deleted."
+                "✅ Honeypot disabled. The channel can now be archived or deleted."
             )
             return
         if action != "setup":

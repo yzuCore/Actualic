@@ -469,7 +469,7 @@ def install(bot):
                 require_dj(guild, ctx.author)
             if action == "disconnect":
                 await vc.disconnect(force=True)
-                await ctx.send("Disconnected.")
+                await ctx.send("👋 Disconnected.")
                 return
             client = await backend()
             if not vc:

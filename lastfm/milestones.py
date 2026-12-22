@@ -245,7 +245,7 @@ class ListeningMilestones(commands.Cog):
     async def turn_off(self, ctx):
         """Stop announcing your milestones in this server."""
         await asyncio.to_thread(set_member, self.root, ctx.author.id, ctx.guild.id, False)
-        await ctx.send("Your milestones won't be announced here any more.")
+        await ctx.send("✅ Your milestones won't be announced here any more.")
 
     @milestonealerts.command(name="channel")
     @commands.guild_only()
@@ -254,13 +254,13 @@ class ListeningMilestones(commands.Cog):
         """Choose where milestones are announced, or leave it out to turn announcements off."""
         if channel is None:
             await asyncio.to_thread(set_channel, self.root, ctx.guild.id, None)
-            await ctx.send("Milestone announcements are off in this server. Members' opt-ins are kept.")
+            await ctx.send("✅ Milestone announcements are off in this server. Members' opt-ins are kept.")
             return
         perms = channel.permissions_for(ctx.guild.me)
         if not (perms.view_channel and perms.send_messages and perms.embed_links):
             raise UsageError(f"Actualic needs View Channel, Send Messages and Embed Links in {channel.mention}.")
         await asyncio.to_thread(set_channel, self.root, ctx.guild.id, channel.id)
-        await ctx.send(f"Milestones from members who opt in will be announced in {channel.mention}. "
+        await ctx.send(f"✅ Milestones from members who opt in will be announced in {channel.mention}. "
                        f"Members opt in with `{ctx.clean_prefix}milestonealerts on`.")
 
     @tasks.loop(minutes=30)

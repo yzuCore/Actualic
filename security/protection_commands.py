@@ -159,10 +159,10 @@ def add_overview(service, protection):
         await service.change(ctx.guild.id, {key: mode == "on"})
         if kind == "contain":
             await ctx.send(
-                f"Stopping bursts of new bots and webhooks is {mode}."
+                f"✅ Stopping bursts of new bots and webhooks is {mode}."
             )
         else:
-            await ctx.send(f"Alerts for {kind} are {mode}.")
+            await ctx.send(f"✅ Alerts for {kind} are {mode}.")
 
 
 def add_watchers(service, protection):
@@ -277,7 +277,7 @@ def add_settings(service, protection):
             return data
 
         await asyncio.to_thread(service.state.mutate, ctx.guild.id, change)
-        await ctx.send("Protected member policy updated.")
+        await ctx.send("✅ Protected member policy updated.")
 
     @protection.command(name="approval", help="Require a second moderator to approve bans and kicks through Actualic.")
     @commands.has_guild_permissions(administrator=True)
@@ -294,7 +294,7 @@ def add_settings(service, protection):
         if mode == "on":
             service.validate_alert_channel(ctx.guild)
         await service.change(ctx.guild.id, {"independent_removal": mode == "on"})
-        await ctx.send("Independent approval is " + ("on." if mode == "on" else "off."))
+        await ctx.send("✅ Independent approval is " + ("on." if mode == "on" else "off."))
 
     @protection.command(name="alerts", help="Choose the channel for protection alerts.")
     @commands.has_permissions(administrator=True)
@@ -304,7 +304,7 @@ def add_settings(service, protection):
             raise commands.MissingPermissions(["view_channel"])
         service.check_alert_permissions(ctx.guild, channel)
         await service.change(ctx.guild.id, {"alert_channel": channel.id})
-        await ctx.send("Protection alerts will go to " + channel.mention + ".")
+        await ctx.send("✅ Protection alerts will go to " + channel.mention + ".")
 
     @protection.command(
         name="exempt",
@@ -333,7 +333,7 @@ def add_settings(service, protection):
 
             await service.change(ctx.guild.id, changes)
         await ctx.send(
-            "Quarantine staff access updated."
+            "✅ Quarantine staff access updated."
         )
 
     @protection.command(
@@ -351,7 +351,7 @@ def add_settings(service, protection):
         )
         await service.set_threshold(ctx.guild.id, count, seconds)
         await ctx.send(
-            f"Anti-nuke now reacts to {count} deletions, kicks or bans within {seconds} seconds."
+            f"✅ Anti-nuke now reacts to {count} deletions, kicks or bans within {seconds} seconds."
         )
 
     @protection.command(
@@ -373,7 +373,7 @@ def add_settings(service, protection):
             ctx.guild.id,
             {"mention_limit": mentions, "repeat_limit": repeats, "repeat_window": seconds},
         )
-        await ctx.send("Spam thresholds updated.")
+        await ctx.send("✅ Spam thresholds updated.")
 
 
 def add_modes(bot, service):
@@ -403,7 +403,7 @@ def add_modes(bot, service):
             return
         await service.change(ctx.guild.id, {"antinuke": mode, **(preset_changes(preset) if preset else {})})
         await ctx.send(
-            "Anti-nuke is off." if mode == "off" else "Anti-nuke is on. It only alerts staff."
+            "✅ Anti-nuke is off." if mode == "off" else "✅ Anti-nuke is on. It only alerts staff."
         )
 
     @bot.command(
@@ -490,7 +490,7 @@ def add_quarantine(bot, service):
             raise UsageError(
                 "Enable DMs to review quarantine records privately."
             ) from None
-        await ctx.send("Sent the quarantine records by DM.", delete_after=10)
+        await ctx.send("📬 Sent the quarantine records by DM.", delete_after=10)
 
     @quarantine.command(
         name="release", help="Restore a quarantined member’s saved roles and access."
@@ -531,7 +531,7 @@ def add_quarantine(bot, service):
         else:
             value = service.quarantine.retention_days(ctx.guild.id)
         label = duration_label(value * 86400) if value else "indefinitely"
-        await ctx.send(f"Completed quarantine cases are kept {label}.")
+        await ctx.send(f"✅ Completed quarantine cases are kept {label}.")
 
 
 def install_protection(bot, root, legacy=None):

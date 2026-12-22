@@ -103,7 +103,6 @@ class Snipes:
             await ctx.send("There is no recent deleted message to snipe.")
             return
         embed = discord.Embed(
-
             description=snipe_data["content"] or "This message had no text content.",
             color=theme.INFORMATION,
             timestamp=snipe_data["time"],
@@ -111,6 +110,7 @@ class Snipes:
         embed.set_author(
             name=str(snipe_data["author"]), icon_url=snipe_data["author"].display_avatar.url
         )
+        embed.set_footer(text="Deleted")  # Discord puts the time beside it.
         await ctx.send(embed=embed)
 
 

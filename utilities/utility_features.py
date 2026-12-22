@@ -201,7 +201,7 @@ TIMESTAMP_STYLES = (("F", "Full"), ("D", "Date"), ("t", "Time"), ("f", "Date and
 
 def timestamp_card(moment):
     """The moment as readers see it, then each format ready to copy."""
-    embed = card(None, discord.utils.format_dt(moment, "F") + "\n" + discord.utils.format_dt(moment, "R"))
+    embed = card(None, "🕒 " + discord.utils.format_dt(moment, "F") + "\n" + discord.utils.format_dt(moment, "R"))
     field(embed, "Copy", "\n".join(
         f"`{discord.utils.format_dt(moment, style)}` {label}" for style, label in TIMESTAMP_STYLES
     ), inline=False)
@@ -215,7 +215,7 @@ def uptime_card(seconds):
     parts = [f"{days}d"] * bool(days) + [f"{hours}h"] * bool(days or hours) + [f"{minutes}m"]
     if not (days or hours):
         parts.append(f"{rest}s")
-    return card(None, " ".join(parts))
+    return card(None, f"🕒 Online for **{' '.join(parts)}**")
 
 
 def lock_card(channel, result, *, unlock=False):
@@ -654,7 +654,7 @@ def install_utility_commands(bot, root):
             )
             return
         choice = safe(" ".join(random.choice(choices).split()))
-        await ctx.send(embed=card(None, choice), classic=card("Decision made", choice))
+        await ctx.send(embed=card(None, f"## 👉 {choice}", colour=theme.COMMUNITY), classic=card("Decision made", choice))
 
     @bot.command(
         help="Create a Discord timestamp from an ISO date/time with timezone, e.g. ?timestamp 2026-12-25T18:00+00:00."
@@ -716,7 +716,7 @@ def install_utility_commands(bot, root):
         await ctx.send(
             embed=card(
                 None,
-                f"Maintenance mode is on ({MAINTENANCE_LABELS[state.maintenance_reason]})."
+                f"🛠️ Maintenance mode is on ({MAINTENANCE_LABELS[state.maintenance_reason]})."
                 if state.data.get("maintenance") else "Maintenance mode is off.",
             )
         )

@@ -369,4 +369,4 @@ def register_wrapped(register, service):
             except (discord.Forbidden, TimeoutError):
                 view.stop()
                 raise LastFmError("Allow DMs to receive your recap.") from None
-        await ctx.send("Sent your Wrapped recap by DM.")
+        await ctx.send("📬 Sent your Wrapped recap by DM.")
