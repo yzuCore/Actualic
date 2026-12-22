@@ -182,7 +182,8 @@ class CitrusBotTests(unittest.IsolatedAsyncioTestCase):
         folder = self.root / "scripts"
         folder.mkdir()
         (folder / "a.lua").write_text(script('ctx:reply("hi " .. ctx.author.display_name)', "hello") + "\n"
-                                      + script("", "taken"), encoding="utf-8")
+                                      + script("", "taken") + "\n" + script("", "reload"), encoding="utf-8")
+        (folder / "b.lua").write_text(script("", "hello"), encoding="utf-8")
         (folder / "broken.lua").write_text("nope(", encoding="utf-8")
         bot = commands.Bot(command_prefix="?", intents=__import__("discord").Intents.none())
         async def taken(ctx):
@@ -191,13 +192,93 @@ class CitrusBotTests(unittest.IsolatedAsyncioTestCase):
         cog = Citrus(bot, self.root)
         with mock.patch.dict("os.environ", {"ACTUALIC_CITRUS_SCRIPTS": str(folder)}):
             await cog.reload()
-        self.assertEqual(sorted(cog.scripts), ["hello"])
-        self.assertIsNotNone(bot.get_command("hello"))
+        self.assertEqual(sorted(cog.scripts), ["hello", "taken"])
+        self.assertEqual(cog.citrus.get_command("hello").qualified_name, "citrus hello")
+        self.assertIsNone(bot.get_command("hello"), "script commands only work after ?citrus")
+        self.assertIs(bot.get_command("taken").callback, taken, "Actualic's own command is untouched")
+        self.assertEqual(cog.citrus.get_command("reload").callback.__name__, "citrus_reload")
         problems = dict(cog.problems)
-        self.assertIn("already a command", problems["a.lua"])
+        self.assertIn("already a Citrus command", problems["a.lua"])
+        self.assertIn("already a Citrus command", problems["b.lua"])
         self.assertIn("broken.lua", problems)
         cog.unregister()
-        self.assertIsNone(bot.get_command("hello"))
+        self.assertIsNone(cog.citrus.get_command("hello"))
+        self.assertIsNotNone(cog.citrus.get_command("reload"))
+
+    async def test_a_typed_message_reaches_the_script_or_the_list(self):
+        import discord
+        from discord.ext import commands
+
+        from utilities.citrus_scripts import Citrus
+
+        folder = self.root / "scripts"
+        folder.mkdir()
+        (folder / "a.lua").write_text(script('ctx:reply(ctx.prefix .. "hello|" .. ctx.text)', "hello"), encoding="utf-8")
+        bot = commands.Bot(command_prefix=".", intents=discord.Intents.none())
+        self.addAsyncCleanup(bot.close)
+        bot._connection.user = SimpleNamespace(id=9, mention="<@9>")
+        sent = []
+
+        async def send(ctx, content=None, **kwargs):
+            sent.append(content or kwargs["embed"].description)
+
+        author = SimpleNamespace(id=7, name="a", display_name="Ann", mention="@Ann", bot=False,
+                                 guild_permissions=SimpleNamespace())
+        guild = SimpleNamespace(id=1, name="S", member_count=2, me=SimpleNamespace(id=9, display_name="Actualic"))
+        with (mock.patch.dict("os.environ", {"ACTUALIC_CITRUS_SCRIPTS": str(folder)}),
+              mock.patch.object(commands.Context, "send", send),
+              mock.patch.object(bot, "dispatch"), mock.patch.object(bot, "is_owner", mock.AsyncMock(return_value=False))):
+            await bot.add_cog(Citrus(bot, self.root))
+            for words in (".citrus hello big world", ".citrus HELLO", ".hello", ".citrus nope"):
+                message = mock.Mock(content=words, author=author, guild=guild, _state=bot._connection,
+                                    channel=SimpleNamespace(id=2, name="general"), attachments=[], edited_at=None,
+                                    created_at=discord.utils.utcnow())
+                await bot.invoke(await bot.get_context(message))
+        self.assertEqual(sent[:2], [".citrus hello|big world", ".citrus hello|"])
+        self.assertEqual(len(sent), 3, "without citrus in front, nothing answers")
+        self.assertIn("no Citrus command called nope", sent[2])
+        self.assertIn("`.citrus hello`", sent[2])
+
+    async def test_saved_scripts_load_without_a_reload_and_deleted_ones_go(self):
+        import json
+
+        import discord
+        from discord.ext import commands
+
+        from utilities import citrus_scripts as citrus
+
+        folder = self.root / "scripts"
+        folder.mkdir()
+        (folder / "a.lua").write_text(script("", "first"), encoding="utf-8")
+        cog = citrus.Citrus(commands.Bot(command_prefix="?", intents=discord.Intents.none()), self.root)
+
+        def told():
+            return json.loads((folder / citrus.LOADED).read_text(encoding="utf-8"))["files"]
+
+        async def until(ready):
+            for _ in range(200):
+                if ready():
+                    return True
+                await asyncio.sleep(0.02)
+            return False
+
+        with (mock.patch.dict("os.environ", {"ACTUALIC_CITRUS_SCRIPTS": str(folder)}),
+              mock.patch.object(citrus, "CHECK_EVERY", 0.02)):
+            await cog.cog_load()
+            kept = cog.citrus.get_command("first")
+            self.assertIsNotNone(kept)
+            await asyncio.sleep(0.1)
+            self.assertIs(cog.citrus.get_command("first"), kept, "nothing changed, so nothing was loaded again")
+            (folder / "b.lua").write_text(script("", "second") + script("", "first"), encoding="utf-8")
+            self.assertTrue(await until(lambda: "second" in told().get("b.lua", {}).get("commands", [])))
+            self.assertIn("already a Citrus command", told()["b.lua"]["problems"][0])
+            (folder / "b.lua").unlink()
+            self.assertTrue(await until(lambda: cog.citrus.get_command("second") is None))
+            self.assertIsNotNone(cog.citrus.get_command("first"))
+            await cog.cog_unload()
+            await asyncio.sleep(0)
+            self.assertTrue(cog.watcher.cancelled())
+        self.assertIsNone(cog.citrus.get_command("first"))
 
     async def test_running_a_script_replies_and_saves_only_on_success(self):
         from utilities import citrus_scripts as citrus

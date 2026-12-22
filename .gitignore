@@ -55,3 +55,5 @@ node_modules/
 *.p12
 /config/targets.toml
 web/verify-worker/wrangler.toml
+# The Citrus app's link to your own bot.
+/bot.json

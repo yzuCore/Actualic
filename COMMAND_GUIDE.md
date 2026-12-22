@@ -251,7 +251,7 @@ See [Privacy & support](https://actualic.net/privacy) for data controls and repo
 ## Citrus scripts (self-hosted bots)
 
 - Citrus lets the owner of a self-hosted Actualic add commands written in Lua. It's off unless `ACTUALIC_CITRUS_SCRIPTS` names a folder of `.lua` files, and it needs `config/requirements-citrus.txt`. [citrus/GUIDE.md](citrus/GUIDE.md) covers writing scripts.
-- `?citrus` lists the script commands. The bot's owner also sees scripts that failed to load. `?citrus reload` (owner only) loads the folder again.
+- `?citrus` lists the script commands, and `?citrus NAME` runs one, such as `?citrus toss`. New and changed scripts load by themselves within a few seconds. The bot's owner also sees scripts that failed to load. `?citrus reload` (owner only) loads the folder straight away.
 - Scripts run in a sandbox with no files, network or Python, under time and memory limits. What they save is kept per server and per person, and `?forgetprofile` deletes the personal part.
 
 ## Development applications and monitoring
