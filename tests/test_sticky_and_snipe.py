@@ -44,6 +44,7 @@ class StickyMoveTests(CommunityCase):
     async def settled(self):
         while self.sticky.tasks:
             await asyncio.gather(*self.sticky.tasks)
+            await asyncio.sleep(0)  # Finished tasks leave the set on the next turn. Without this it can loop for ever.
 
     async def test_a_burst_moves_it_once_and_posts_before_deleting(self):
         for number in (20, 21, 22):
