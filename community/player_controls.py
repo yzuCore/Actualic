@@ -85,11 +85,11 @@ async def set_audio_filter(player, preset):
         await player.set_filter(Equalizer([0.15, 0.12, 0.08] + [0.0] * 12))
     else:
         raise UsageError("Choose flat or bass.")
-    return f"SoundCloud audio preset set to {preset}."
+    return "Bass boost is on." if preset == "bass" else "Bass boost is off."
 
 
 async def choose_recording(
-    ctx, tracks, description="Choose an upload within 45 seconds. Check the uploader and version before playing.",
+    ctx, tracks, description=None,
     *, heading="Choose a track",
 ):
     picker = TrackPicker(ctx.author.id, tracks)

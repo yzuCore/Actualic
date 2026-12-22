@@ -15,7 +15,7 @@ from discord.ext import commands, tasks
 
 from core import theme
 from core.command_input import MemberReference, duration_label, duration_seconds
-from core.command_ui import UsageError, card, field, safe
+from core.command_ui import UsageError, card
 from core.modules import Module
 from database.storage import _connection
 from security.chat_backup import webhook_name
@@ -139,12 +139,8 @@ class UwuLock(commands.Cog):
         until = int(time()) + seconds
         await asyncio.to_thread(save, self.root, ctx.guild.id, member.id, until, ctx.author.id)
         self.locked[ctx.guild.id, member.id] = until
-        embed = card("Uwulocked", f"{member.mention} now tawks wike this for **{duration_label(seconds)}**.",
-                     colour=theme.COMMUNITY)
-        field(embed, "Ends", f"<t:{until}:R>")
-        field(embed, "Let them go", f"`{ctx.clean_prefix}uwulock release @{safe(member.name, 40)}`")
-        embed.set_footer(text="Commands, pictures and stickers aren't changed")
-        await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+        await ctx.send(embed=card(None, f"{member.mention} now tawks wike this for **{duration_label(seconds)}**.",
+                                  colour=theme.COMMUNITY), allowed_mentions=discord.AllowedMentions.none())
 
     @uwulock.command(name="release", aliases=["remove", "stop"])
     @commands.guild_only()
@@ -153,7 +149,7 @@ class UwuLock(commands.Cog):
         """Let a member talk normally again."""
         found = await self.release(ctx.guild.id, member.id)
         text = f"{member.mention} can talk normally again." if found else f"{member.mention} isn't uwulocked."
-        await ctx.send(embed=card("Uwulock", text, colour=theme.SUCCESS if found else theme.NEUTRAL),
+        await ctx.send(embed=card(None, text, colour=theme.SUCCESS if found else theme.NEUTRAL),
                        allowed_mentions=discord.AllowedMentions.none())
 
     @uwulock.command(name="list")
@@ -172,9 +168,8 @@ class UwuLock(commands.Cog):
         if not on:
             for guild_id, member_id in [key for key in self.locked if key[0] == ctx.guild.id]:
                 await self.release(guild_id, member_id)
-        text = ("Staff with Manage Messages can use uwulock." if on
-                else "Uwulock is off, and everyone can talk normally again.")
-        await ctx.send(embed=card("Uwulock", text, colour=theme.SUCCESS if on else theme.NEUTRAL))
+        text = "Uwulock is on for staff with Manage Messages." if on else "Uwulock is off."
+        await ctx.send(embed=card(None, text, colour=theme.SUCCESS if on else theme.NEUTRAL))
 
     @uwulock.command(name="on")
     @commands.guild_only()

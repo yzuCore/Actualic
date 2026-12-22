@@ -12,7 +12,7 @@ class BadWordTests(unittest.IsolatedAsyncioTestCase):
             NS(guild=NS(id=1), clean_prefix="?"), NS(config=lambda _: {})
         )
         self.assertLessEqual(len(panel.children), 25)
-        self.assertIn("Disabled", panel.embed().description)
+        self.assertIn("**Off**", panel.embed().description)
 
     def test_priority_words_win_and_exempt_roles_and_channels_are_skipped(self):
         cfg = {

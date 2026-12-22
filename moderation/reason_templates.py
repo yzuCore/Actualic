@@ -51,14 +51,13 @@ class ReasonTemplates(commands.Cog):
         saved = templates(self.bot, ctx.guild.id)
         p = ctx.clean_prefix
         example = f"`{p}warn @member +{next(iter(sorted(saved)), 'spam')} posted 30 invites`"
-        intro = ("Start a reason with `+name` and Actualic fills in the saved text. "
-                 "Anything after it is kept as extra detail." if saved else "No saved reasons yet.")
-        embed = card(prefix("mod_warn", heading, limit=256), f"{intro}\n**Use one:** {example}", colour=colour)
+        text = f"Use one like this: {example}" if saved else "No saved reasons yet."
+        embed = card(prefix("mod_warn", heading, limit=256), text, colour=colour)
         # One field per reason, so LIMIT must stay within Discord's 25 fields, and 25 of these
         # previews within its 6,000 characters per embed.
         for name, text in sorted(saved.items()):
             field(embed, f"+{name}", safe(text, 150), inline=False)
-        embed.set_footer(text=f"{len(saved)}/{LIMIT} saved · {p}reasons add <name> <text> · {p}reasons remove <name>")
+        embed.set_footer(text=f"{p}reasons add <name> <text> · {p}reasons remove <name>")
         return embed
 
     @commands.group(name="reasons", aliases=["reasontemplates"], invoke_without_command=True)

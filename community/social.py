@@ -301,8 +301,7 @@ class Social(commands.Cog, name="Social"):
                       else " · not reachable lately" if record.get("failures", 0) >= 3 else "")
             field(embed, f"{label(record['platform'])} · {record.get('name') or record['source']}"[:250],
                   f"<#{record['channel']}>{' · pings ' + role.mention if role else ''}{status}", inline=False)
-        twitch = "" if os.getenv("TWITCH_CLIENT_ID") else " · Twitch not set up"
-        embed.set_footer(text=f"{ctx.clean_prefix}social add <platform> <account> #channel [@role] · remove{twitch}")
+
         await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
 
     @social.command(name="add", help="Manage Server: add a feed. Example: ?social add youtube UC... #videos @Fans")

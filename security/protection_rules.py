@@ -79,7 +79,7 @@ def alert_embed(title, description, details=None):
     ):
         if details.get(key):
             field(embed, label, str(details[key]))
-    embed.set_footer(text="Actualic · Security")
+
     return embed
 
 

@@ -53,7 +53,7 @@ class ModerationNoticeTests(unittest.IsolatedAsyncioTestCase):
             context(), NS(send=send), "Banned", "Spam", action, removal=True
         )
         self.assertEqual(
-            events, ["Banned • Requested", "API action", "Banned • Completed"]
+            events, ["Banned • Requested", "API action", "Banned"]
         )
         self.assertEqual(result, "Delivered")
 
@@ -112,7 +112,7 @@ class ModerationNoticeTests(unittest.IsolatedAsyncioTestCase):
         case.assert_called_once()
         target.send.assert_awaited_once()
         self.assertEqual(
-            target.send.call_args.kwargs["embed"].title, "Warned • Completed"
+            target.send.call_args.kwargs["embed"].title, "Warned"
         )
         self.assertEqual(
             target.send.call_args.kwargs["allowed_mentions"].to_dict()["parse"], []
@@ -161,7 +161,7 @@ class ModerationNoticeTests(unittest.IsolatedAsyncioTestCase):
         await botmod.unban.callback(ctx, target.id)
         self.assertEqual(target.send.await_count, 2)
         self.assertEqual(
-            target.send.call_args.kwargs["embed"].title, "Unbanned • Completed"
+            target.send.call_args.kwargs["embed"].title, "Unbanned"
         )
 
     def test_long_reason_stays_within_embed_limits(self):

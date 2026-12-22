@@ -160,7 +160,7 @@ class WhoKnowsCrownTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Your rank **#11** · **89** plays", embed.description)
         self.assertNotIn("listener 11", embed.description)
         self.assertNotIn("indexed plays", embed.description)
-        self.assertIn("Some histories are incomplete", embed.footer.text)
+        self.assertIn("Some members are still syncing", embed.footer.text)
 
 
 if __name__ == "__main__":

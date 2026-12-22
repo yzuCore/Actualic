@@ -281,8 +281,7 @@ class Citrus(commands.Cog, name="Citrus"):
         if owner and self.problems:
             field(embed, "Problems (only you see these)",
                   "\n".join(f"**{safe(file, 60)}** · {safe(text, 200)}" for file, text in self.problems[:8]), inline=False)
-        if owner and folder() is not None:
-            embed.set_footer(text="New and changed scripts load by themselves within a few seconds")
+
         await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
 
     @citrus.command(name="reload")
@@ -290,7 +289,7 @@ class Citrus(commands.Cog, name="Citrus"):
     async def citrus_reload(self, ctx):
         """Loads the scripts folder again. Only the bot's owner can do this."""
         await self.reload()
-        embed = card("🍊 Citrus reloaded", f"{len(self.scripts)} command{'s' * (len(self.scripts) != 1)} loaded"
+        embed = card(None, f"🍊 {len(self.scripts)} command{'s' * (len(self.scripts) != 1)} loaded"
                      + (f", {len(self.problems)} problem{'s' * (len(self.problems) != 1)}. Use `{ctx.clean_prefix}citrus` "
                         "to see them." if self.problems else "."), colour=theme.SUCCESS if not self.problems else theme.WARNING)
         await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())

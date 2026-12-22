@@ -151,10 +151,8 @@ def install(bot, root):
         text = f"{chosen.mention} {'added to' if adding else 'removed from'} {target.mention}."
         if issue:
             text += f"\n{issue}"
-        embed = card(label, text, colour=WARNING if issue else SUCCESS)
-        embed.remove_footer()
-        embed.timestamp = None
-        await send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+        await send(embed=card(None, text, colour=WARNING if issue else SUCCESS),
+                   allowed_mentions=discord.AllowedMentions.none())
 
     @role.command(name="add", help="Give a member a role by mention, exact name or ID.")
     @commands.max_concurrency(1, per=commands.BucketType.guild)

@@ -11,11 +11,11 @@ def dm_embed(ctx, action, reason, *, duration=None, state="completed"):
     server = getattr(ctx.guild, "name", str(ctx.guild.id))
     descriptions = {
         "requested": "A moderator requested this action. It’s still pending.",
-        "completed": "A moderator took this action.",
+        "completed": None,
         "unconfirmed": "Actualic couldn’t confirm the result. Ask server staff for an update.",
     }
     embed = card(
-        f"{action} • {state.title()}",
+        action if state == "completed" else f"{action} • {state.title()}",
         descriptions[state],
         colour=SUCCESS if state == "completed" else WARNING,
     )
@@ -23,7 +23,7 @@ def dm_embed(ctx, action, reason, *, duration=None, state="completed"):
     field(embed, "Reason", safe(reason or "No reason provided."), inline=False)
     if duration:
         field(embed, "Duration", duration, inline=False)
-    embed.set_footer(text="Actualic • Server moderation notice")
+
     return embed
 
 

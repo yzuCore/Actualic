@@ -155,14 +155,14 @@ class ArchiveView(OwnedView):
             await interaction.followup.send(reason, ephemeral=True)
             return
         await interaction.followup.send(
-            embed=card("Channel archived", f"Here's the fresh one: {replacement.mention}"),
+            embed=card(None, f"Channel archived. Here's the new one: {replacement.mention}"),
             ephemeral=True,
         )
         try:
             await replacement.send(
                 embed=card(
-                    "Fresh channel",
-                    "The old one is safe in the archive.",
+                    None,
+                    "The old channel is safe in the archive.",
                 ),
                 allowed_mentions=discord.AllowedMentions.none(),
             )

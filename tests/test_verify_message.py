@@ -187,7 +187,7 @@ class VerifyCommandTests(unittest.IsolatedAsyncioTestCase):
     async def test_verify_says_so_when_someone_is_already_verified(self):
         self.author.roles = [self.role]
         await self.verify()
-        self.assertEqual(self.ctx.send.await_args.kwargs["embed"].title, "Already verified")
+        self.assertEqual(self.ctx.send.await_args.kwargs["embed"].description, "You're already verified here.")
 
     async def test_the_command_method_still_gives_the_role_by_account_age(self):
         self.cfg["method"] = "command"

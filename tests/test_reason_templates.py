@@ -49,7 +49,8 @@ class ReasonTemplateTests(unittest.IsolatedAsyncioTestCase):
         await self.cog.reasons.callback(self.cog, ctx)
         embed = ctx.send.await_args.kwargs["embed"]
         self.assertEqual([(f.name, f.value) for f in embed.fields][0], ("+spam", "Spam, flooding or raids"))
-        self.assertIn("1/25 saved", embed.footer.text)
+        self.assertIn("+spam posted 30 invites", embed.description)
+        self.assertIn("reasons add", embed.footer.text)
         await self.cog.remove.callback(self.cog, self.ctx(manage_guild=True), "spam")
         with self.assertRaises(UsageError):
             expand_reason(self.bot, GUILD, "+spam")

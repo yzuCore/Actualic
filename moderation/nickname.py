@@ -83,13 +83,15 @@ def install_nickname(bot, root):
             await asyncio.to_thread(abandon_intent,intent)
             raise
         number, issue = await asyncio.to_thread(confirm_intent, intent)
-        embed = card("Nickname updated" if new else "Nickname reset", target.mention, colour=WARNING if issue else SUCCESS)
-        field(embed, "Before", safe(old or "No nickname", 100))
-        field(embed, "After", safe(new or "No nickname", 100))
+        colour = WARNING if issue else SUCCESS
+        classic = card("Nickname updated" if new else "Nickname reset", target.mention, colour=colour)
+        field(classic, "Before", safe(old or "No nickname", 100))
+        field(classic, "After", safe(new or "No nickname", 100))
         if number is not None:
-            field(embed, "Case", f"#{number}")
+            field(classic, "Case", f"#{number}")
+        text = f"{target.mention} is now **{safe(new, 100)}**." if new else f"{target.mention}'s nickname was reset."
+        embed = card(None, text, colour=colour)
         if issue:
-            field(embed, "Case recording", issue, inline=False)
-        embed.remove_footer()
-        embed.timestamp = None
-        await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+            field(classic, "Case recording", issue, inline=False)
+            embed.description += f"\n{issue}"
+        await ctx.send(embed=embed, classic=classic, allowed_mentions=discord.AllowedMentions.none())

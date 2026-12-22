@@ -63,12 +63,9 @@ def guild_key(guild_id):
     return f"guild:{guild_id}"
 
 
-def notice(title, text, *, icon="starboard_featured", colour=COMMUNITY, footer=None):
-    """A short birthday confirmation in the same style as the birthday list."""
-    embed = card(prefix(icon, title, limit=256), text, colour=colour)
-    if footer:
-        embed.set_footer(text=footer)
-    return embed
+def notice(text, *, icon="starboard_featured", colour=COMMUNITY):
+    """A one-line birthday confirmation."""
+    return card(None, prefix(icon, text), colour=colour)
 
 
 class Birthdays(commands.Cog, name="Birthdays"):
@@ -223,8 +220,8 @@ class Birthdays(commands.Cog, name="Birthdays"):
         elif not today_members:
             embed.description = "No birthdays have been shared here yet."
         field(embed, "Your birthday", (
-            f"**{date_text(mine)}** · `{ctx.clean_prefix}birthday remove` to hide it."
-            if mine else f"`{ctx.clean_prefix}birthday set 14 March` · Day and month only."
+            f"**{date_text(mine)}** · `{ctx.clean_prefix}birthday remove`"
+            if mine else f"`{ctx.clean_prefix}birthday set 14 March`"
         ), inline=False)
         cfg = self.settings(ctx.guild.id)
         channel = ctx.guild.get_channel(cfg.get("channel") or 0)
@@ -243,15 +240,13 @@ class Birthdays(commands.Cog, name="Birthdays"):
         month, day = parse_date(date)
         await asyncio.to_thread(self.store.put, str(ctx.author.id), {"month": month, "day": day})
         await ctx.send(embed=notice(
-            "Birthday saved", f"## {date_text({'month': month, 'day': day})}\n"
-            "-# Shown in every server you share with Actualic that has birthdays on.",
-            footer=f"{ctx.clean_prefix}birthday remove deletes it"))
+            f"Birthday saved: **{date_text({'month': month, 'day': day})}**\n"
+            "-# Other servers you share with Actualic can show it too."))
 
     @birthday.command(name="remove", aliases=["clear", "delete"], help="Delete your saved birthday.")
     async def remove_birthday(self, ctx):
         await asyncio.to_thread(self.store.remove, str(ctx.author.id))
-        await ctx.send(embed=notice("Birthday deleted", "It no longer shows in any server.", icon="reply_success",
-                                    colour=NEUTRAL))
+        await ctx.send(embed=notice("Birthday deleted.", icon="reply_success", colour=NEUTRAL))
 
     @birthday.command(name="channel", help="Manage Server: where birthdays are announced. Use off to stop.")
     @commands.guild_only()
@@ -259,15 +254,13 @@ class Birthdays(commands.Cog, name="Birthdays"):
         await self.can_manage(ctx)
         if channel.casefold() == "off":
             await asyncio.to_thread(self.store.patch, guild_key(ctx.guild.id), {"channel": None})
-            await ctx.send(embed=notice("Birthday announcements off", "Saved birthdays still show in "
-                                        f"`{ctx.clean_prefix}birthday`.", colour=NEUTRAL))
+            await ctx.send(embed=notice("Birthday announcements are off.", colour=NEUTRAL))
             return
         target = await TextChannelReference().convert(ctx, channel)
         if not target.permissions_for(ctx.guild.me).send_messages:
             raise UsageError(f"Actualic needs Send Messages in {target.mention}.")
         await asyncio.to_thread(self.store.patch, guild_key(ctx.guild.id), {"channel": target.id})
-        await ctx.send(embed=notice("Birthday announcements on", f"Birthdays are announced in {target.mention}.",
-                                    footer=f"{ctx.clean_prefix}birthday channel off stops them"))
+        await ctx.send(embed=notice(f"Birthdays will be announced in {target.mention}."))
 
     @birthday.command(name="role", help="Manage Server: a role given for the day. Use off to stop.")
     @commands.guild_only()
@@ -275,8 +268,7 @@ class Birthdays(commands.Cog, name="Birthdays"):
         member = await self.can_manage(ctx)
         if role.casefold() == "off":
             await asyncio.to_thread(self.store.patch, guild_key(ctx.guild.id), {"role": None})
-            await ctx.send(embed=notice("Birthday role off", "Members won't get a role on their birthday.",
-                                        colour=NEUTRAL))
+            await ctx.send(embed=notice("The birthday role is off.", colour=NEUTRAL))
             return
         from community.auto_role import role_problem
 
@@ -288,8 +280,7 @@ class Birthdays(commands.Cog, name="Birthdays"):
         if not me.guild_permissions.manage_roles:
             raise UsageError("Actualic needs Manage Roles to give the birthday role.")
         await asyncio.to_thread(self.store.patch, guild_key(ctx.guild.id), {"role": target.id})
-        await ctx.send(embed=notice("Birthday role set", f"Members get {target.mention} for the day.",
-                                    footer=f"{ctx.clean_prefix}birthday role off stops it"),
+        await ctx.send(embed=notice(f"Members get {target.mention} on their birthday."),
                        allowed_mentions=discord.AllowedMentions.none())
 
     @commands.Cog.listener()

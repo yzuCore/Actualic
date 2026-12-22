@@ -79,16 +79,15 @@ def info_embed(bot, guild, *, joined=False):
     title = "Thanks for adding Actualic" if joined else "Hi, I'm Actualic"
     embed = card(
         f"{glyph('reply_help')}{title}",
-        f"My prefix here is `{prefix}`. You can also mention me instead of the prefix.\n"
-        f"-# Start with `{prefix}help`, or `{prefix}help <command>` for details.",
+        f"My prefix here is `{prefix}`. Start with `{prefix}help`.",
         colour=theme.PRIMARY,
     )
     embed.timestamp = None
     field(embed, "What I can do", "\n".join(
         f"{glyph(name)}**{label}** · {text}" for name, label, text in FEATURES), inline=False)
     field(embed, "Get set up",
-          f"Server owners can press **Set up Actualic** or run `{prefix}autosetup`. "
-          "Pick a kind of server and it sets up the rest. Your own settings are kept, and nobody gets punished automatically.",
+          f"The server owner can press **Set up Actualic** or run `{prefix}autosetup`. "
+          "Nothing is turned on until then.",
           inline=False)
     field(embed, "Links", f"[Website]({WEBSITE}) · [Dashboard]({DASHBOARD}) · [Support server]({SUPPORT})",
           inline=False)
@@ -96,7 +95,7 @@ def info_embed(bot, guild, *, joined=False):
     avatar = getattr(getattr(me, "display_avatar", None), "url", None)
     if avatar:
         embed.set_thumbnail(url=avatar)
-    embed.set_footer(text="Actualic is free. Every feature, every server.")
+
     return embed
 
 
@@ -205,7 +204,7 @@ class StarterButton(discord.ui.DynamicItem[discord.ui.Button],
             text = (f"Starter protection is on. Alerts go to {channel.mention}." if keys else
                     "Nothing was turned on. Actualic may need Manage Channels and View Audit Log.")
         await interaction.edit_original_response(
-            embed=card("Starter protection", text, colour=theme.SUCCESS), view=None)
+            embed=card(None, text, colour=theme.SUCCESS), view=None)
 
 
 APPLYING = set()  # Servers being set up right now, so two open panels can't both create channels.
@@ -306,7 +305,7 @@ class AutoSetupView(OwnedView):
             step.note = failed.get(step.key, step.note)
         embed = setup_embed(guild, after, prefix=self.ctx.clean_prefix, done=done)
         p = self.ctx.clean_prefix
-        field(embed, "Worth doing next", f"Press **Post a guide for members** so people know what's here.\n"
+        field(embed, "Worth doing next",
               f"`{p}levelreward 5 @Role` · roles for levels\n`{p}rolepanel button @Role` · let members pick roles\n"
               f"`{p}autorole` · a role for everyone who joins", inline=False)
         await interaction.edit_original_response(embed=embed, view=self)

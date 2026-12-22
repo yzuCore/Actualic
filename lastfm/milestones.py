@@ -222,10 +222,9 @@ class ListeningMilestones(commands.Cog):
         channel = ctx.guild.get_channel(channel_id or 0)
         p = ctx.clean_prefix
         embed = card("Listening milestones",
-                     "Actualic can announce when you pass milestones such as 1,000 plays of an artist "
-                     "or 10,000 scrobbles. It's off until you opt in, and only the milestones reached are kept.")
-        field(embed, "You", f"Opted in. Use `{p}milestonealerts off` to stop." if joined
-              else f"Not opted in. Use `{p}milestonealerts on`.", inline=False)
+                     "Tells the server when you pass a milestone, such as 10,000 scrobbles.")
+        field(embed, "You", f"On · `{p}milestonealerts off`" if joined
+              else f"Off · `{p}milestonealerts on`", inline=False)
         field(embed, "This server", f"Announced in {channel.mention}." if channel
               else f"No channel yet. Someone with Manage Server can use `{p}milestonealerts channel #channel`.",
               inline=False)

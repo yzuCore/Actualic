@@ -307,7 +307,7 @@ class SwapTests(LockedServerCase):
         click = self.click()
         with patch.dict(os.environ, {"ACTUALIC_VERIFY_ORIGIN": ""}):
             await self.cog.button(click)
-        self.assertEqual(click.followup.send.await_args.kwargs["embed"].title, "You're verified")
+        self.assertIn("You're verified", click.followup.send.await_args.kwargs["embed"].description)
         self.assertEqual({r.id for r in self.member.roles}, {EVERYONE, VERIFIED})
 
 

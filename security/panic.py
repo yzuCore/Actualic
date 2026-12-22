@@ -61,7 +61,7 @@ def panic_preview(jobs):
     if not steps:
         return panic_card("reply_info", "Nothing to change", "Panic has no eligible settings to change here.", NEUTRAL)
     embed = panic_card("security_panic", "Activate panic?", "\n".join(steps), WARNING)
-    embed.set_footer(text="Current settings are saved and restored when panic ends")
+    embed.set_footer(text="Everything is restored when panic ends")
     return embed
 
 

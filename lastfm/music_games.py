@@ -273,7 +273,7 @@ def register_music_games(register, service):
         if not lines:
             raise LastFmError("You haven't scrobbled anything this week. That's the roast.")
         embed = card("🔥 Your week in music", "\n\n".join(lines), colour=theme.MUSIC)
-        embed.set_footer(text="Last 7 days on Last.fm")
+
         await ctx.send(embed=embed)
 
     @register("whosong", "Guess whose song it is, or use join and leave to choose whether yours can come up: "
@@ -284,12 +284,12 @@ def register_music_games(register, service):
             if service.index.read_participant(ctx.author.id) is None:
                 raise LastFmError(f"Turn on your listening index first with `{p}fmindex on`.")
             await asyncio.to_thread(set_player, service.root, ctx.author.id, True)
-            await ctx.send(embed=card("You're in", "Your most-played song of the month can now come up in `whosong`, in any "
-                                      f"server you share with Actualic. Use `{p}whosong leave` to stop.", colour=theme.SUCCESS))
+            await ctx.send(embed=card(None, "You're in. Your most-played song of the month can now come up in `whosong`, "
+                                      "in any server you share with Actualic.", colour=theme.SUCCESS))
             return
         if choice == "leave":
             await asyncio.to_thread(set_player, service.root, ctx.author.id, False)
-            await ctx.send(embed=card("You're out", "Your songs won't come up in `whosong`.", colour=theme.NEUTRAL))
+            await ctx.send(embed=card(None, "Your songs won't come up in `whosong` any more.", colour=theme.NEUTRAL))
             return
         if choice:
             raise LastFmError(f"Use `{p}whosong`, `{p}whosong join` or `{p}whosong leave`.")

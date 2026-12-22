@@ -209,7 +209,7 @@ def install(bot, root):
             safe(incident.get("event", "Security incident"), 100)
             + ("\n\n" + summary if summary else ""),
         )
-        embed.set_footer(text="Up to eight recent notes")
+
         try:
             await ctx.author.send(
                 embed=embed, allowed_mentions=discord.AllowedMentions.none()

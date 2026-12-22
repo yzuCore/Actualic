@@ -125,7 +125,7 @@ class PurgeAndNukeTests(unittest.IsolatedAsyncioTestCase):
         async def capture(**kwargs):
             view = kwargs.get("view")
             if view:
-                self.assertIn("permanently delete its message history", kwargs["embed"].description)
+                self.assertIn("permanently deleted", kwargs["embed"].description)
                 self.assertIn(ctx.channel.mention, kwargs["embed"].description)
                 i = NS(
                     user=ctx.author,

@@ -269,7 +269,7 @@ class DataView(OwnedView):
         def stored(name):
             return "Stored" if name in collections else "None"
 
-        embed = card("Your data and privacy", "What Actualic keeps about you, and what you've agreed to.", colour=COMMUNITY)
+        embed = card("Your data and privacy", colour=COMMUNITY)
         field(embed, "Messages", f"Chat backup copies · {backed_up:,}\nSaved messages · {saved:,}")
         field(embed, "Last.fm", f"Account link · {stored('user_data.json')}\nAuthorisation · {stored('.lastfm_sessions.json')}\n"
               f"Preferences · {stored('lastfm_settings.json')}")

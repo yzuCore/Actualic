@@ -614,7 +614,7 @@ def install(bot):
                         inline=False,
                     )
                 more = f" · showing 15 of {len(found)}" if len(found) > 15 else ""
-                page.set_footer(text=f"{len(player.queue)} queued{more} · Positions as of now")
+                page.set_footer(text=f"{len(player.queue)} queued{more}")
                 await ctx.send(embed=page)
                 return
             if action == "queue" and sum(soundcloud_track(t) for t in player.queue) > 8:
@@ -634,7 +634,7 @@ def install(bot):
                         ),
                         colour=icons.ACCENTS["music_queue"],
                     )
-                    page.set_footer(text=f"{len(snapshot)} queued · Snapshot")
+                    page.set_footer(text=f"{len(snapshot)} queued")
                     pages.append(page)
                 if pages:
                     pager = PagesView(ctx, pages)
@@ -649,7 +649,7 @@ def install(bot):
                     live_track = player._next or player.current
                     view = controls(ctx, voice, player)
             else:
-                embed = card("Music", message, ctx=ctx, colour=theme.MUSIC)
+                embed = card(None, message, colour=theme.MUSIC)
                 view = None
         if view is None:
             await ctx.send(embed=embed)

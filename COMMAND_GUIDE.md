@@ -1,6 +1,6 @@
 # Actualic command guide
 
-Use `?ping` to check Actualic’s Discord connection or `?serverinfo` to see server
+Use `?ping` to see Actualic’s latency or `?serverinfo` to see server
 counts and the creation date. Replace `?` with your server prefix if it differs.
 
 ## Giveaways, birthdays, confessions and social notifications

@@ -392,7 +392,7 @@ class FunGames(commands.Cog, name="Fun games"):
                      colour=theme.SUCCESS if won else theme.WARNING if finished else theme.COMMUNITY)
         if finished:
             field(embed, "The word", f"**{answer.upper()}**")
-            embed.set_footer(text="Come back tomorrow for a new one")
+
         else:
             if missing := unused(guesses, answer):
                 field(embed, "Not in the word", missing)
@@ -420,8 +420,7 @@ class FunGames(commands.Cog, name="Fun games"):
         """Guess the daily five-letter word. Only you can see your guesses."""
         day = today()
         ends = datetime.combine(day + timedelta(days=1), datetime.min.time(), timezone.utc)
-        embed = card(f"Daily word {day_number(day)}", "One word a day, the same for everyone. Six tries, and only you can "
-                     "see your guesses.", colour=theme.COMMUNITY)
+        embed = card(f"Daily word {day_number(day)}", "Six tries. Only you can see your guesses.", colour=theme.COMMUNITY)
         field(embed, "Next word", f"<t:{int(ends.timestamp())}:R>")
         field(embed, "More", f"`{ctx.clean_prefix}wordle stats` · `{ctx.clean_prefix}wordle top`")
         view = OpenGame(self)

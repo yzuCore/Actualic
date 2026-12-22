@@ -274,7 +274,7 @@ class ListeningTests(unittest.IsolatedAsyncioTestCase):
         await self.index.report(ctx, "artist", False, "Artist")
         embed = ctx.send.await_args.kwargs["embed"]
         self.assertIn("Display Name (tester)", embed.description)
-        self.assertIn("Some histories are incomplete", embed.footer.text)
+        self.assertIn("Some members are still syncing", embed.footer.text)
         self.assertFalse(any(field.name == "Indexed lead" for field in embed.fields))
 
     async def picture(self, kind, query=None, *, albums=True, artist_photo=None):

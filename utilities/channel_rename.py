@@ -63,11 +63,11 @@ class ChannelRenamePreview(OwnedView):
                 renamed += 1
             except discord.HTTPException:
                 skipped += 1
-        detail = f"Applied `{renamed}` of `{len(self.plan)}` proposed renames."
+        detail = f"Renamed {renamed} of {len(self.plan)}."
         if skipped:
-            detail += f"\n{skipped} could not be applied. Open a fresh preview to check names and access."
+            detail += " Check that Actualic can manage the others."
         await interaction.edit_original_response(
-            embed=card("Channel renames", detail, colour=theme.WARNING if skipped else theme.SUCCESS),
+            embed=card(None, detail, colour=theme.WARNING if skipped else theme.SUCCESS),
             view=None,
         )
 
@@ -77,7 +77,7 @@ class ChannelRenamePreview(OwnedView):
             await interaction.response.send_message("This preview has already closed.", ephemeral=True)
             return
         self.stop()
-        await interaction.response.edit_message(embed=card("Renames cancelled", "Open a new preview to try again."), view=None)
+        await interaction.response.edit_message(embed=card(None, "Nothing was renamed."), view=None)
 
 
 class ChannelNameModal(discord.ui.Modal, title="Rename a channel or category"):

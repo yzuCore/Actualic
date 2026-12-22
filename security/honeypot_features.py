@@ -64,7 +64,8 @@ class Honeypot:
             embed.timestamp = None
             field(embed, "Action", LABELS.get(chosen, chosen) + (
                 f" for {duration_label(record.get('seconds', 86400))}" if chosen == "timeout" else ""))
-            field(embed, "Pending softban checks", f"`{count}`")
+            if count:
+                field(embed, "Softbans being finished", f"`{count}`")
             p = ctx.clean_prefix
             field(embed, "Commands", f"`{p}honeypot` set up · `{p}honeypot off` disarm\n"
                   f"`{p}honeypot action <softban|ban|kick|timeout|quarantine|alert>`", inline=False)

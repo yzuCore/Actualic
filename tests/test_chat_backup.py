@@ -469,7 +469,7 @@ class CogTests(unittest.IsolatedAsyncioTestCase):
         preview = ctx.author.send.await_args.kwargs["embed"]
         self.assertEqual(preview.title, "Chat restore preview")
         self.assertIn("!chatbackup restore 20", preview.fields[-1].value)
-        self.assertEqual(ctx.send.await_args.kwargs["embed"].title, "Preview sent")
+        self.assertEqual(ctx.send.await_args.kwargs["embed"].description, "Check your direct messages.")
         self.target.create_webhook.assert_not_awaited()
         self.target.send.reset_mock()
         self.target.visible.add(10)

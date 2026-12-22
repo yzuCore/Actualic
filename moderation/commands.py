@@ -16,7 +16,7 @@ from core.command_input import (
     duration_seconds,
     send_command_error,
 )
-from core.command_ui import BriefUsageError, RestrictedView, UsageError, avatar_url, card, field, safe, send_record_pages
+from core.command_ui import BriefUsageError, RestrictedView, UsageError, card, field, safe, send_record_pages
 from core.paths import RUNTIME as BASE_DIR
 from core.permissions import has_permission
 from database.data_manager import abandon_intent, confirm_intent, prepare_intent, record_action
@@ -299,8 +299,8 @@ async def purge(ctx, amount: int):
     count = len(deleted)
     await ctx.send(
         embed=card(
-            "Messages deleted" if count else "No messages deleted",
-            f"Deleted {count:,} earlier {'message' if count == 1 else 'messages'}.",
+            None,
+            f"Deleted {count:,} {'message' if count == 1 else 'messages'}." if count else "There was nothing to delete.",
             colour=theme.SUCCESS if count else theme.PRIMARY,
         )
     )
@@ -468,7 +468,7 @@ async def timeoutlist(ctx):
 
     embed = card(
         title,
-        f"`{count:,}` member{'s' if count != 1 else ''} · Soonest to end first",
+        f"{count:,} member{'s' if count != 1 else ''}",
         colour=theme.WARNING,
     )
     for member in members:
@@ -490,14 +490,14 @@ async def timeoutlist(ctx):
 async def nuke(ctx):
     channel_label = getattr(ctx.channel, "mention", "this channel")
     warning_embed = card(
-        icons.prefix("mod_warn", "Replace channel?", limit=256),
-        f"Actualic will recreate {channel_label} and **permanently delete its message history**.",
+        icons.prefix("mod_warn", "Clear this channel?", limit=256),
+        f"Every message in {channel_label} will be **permanently deleted**.",
         colour=theme.WARNING,
     )
     if (ctx.bot.protection.config(ctx.guild.id)["antinuke"] != "off"
             and not ctx.bot.protection.exempt(ctx.guild, ctx.author.id, ctx.author)):
         warning_embed.description += "\n-# Anti-nuke counts this as a deletion by you."
-    warning_embed.set_footer(text="Confirmation expires in 15 seconds")
+
     confirm_button = Button(
         label="Delete and recreate", style=discord.ButtonStyle.danger
     )
@@ -534,12 +534,9 @@ async def nuke(ctx):
                                        channel.id, channel.name, f"nuke-{channel.id}")
 
         embed = card(
-            icons.prefix("reply_success", "Fresh start", limit=256),
-            "This channel was recreated with the same settings. Its earlier messages are gone.",
+            None,
+            icons.prefix("reply_success", f"Channel cleared by {ctx.author.mention}."),
             colour=theme.SUCCESS,
-        )
-        embed.set_footer(
-            text=f"Requested by {ctx.author.display_name}"[:2048], icon_url=avatar_url(ctx.author)
         )
         await new_channel.send(embed=embed)
 

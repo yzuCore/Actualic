@@ -118,14 +118,12 @@ class EmojiTools(commands.Cog):
         embed = card("Emojis", f"{self.free_slots(g, False)} static and {self.free_slots(g, True)} animated slots free "
                                f"of {g.emoji_limit} each.")
         field(embed, "Commands", "\n".join((
-            f"`{p}emoji add name link` · add one emoji from a link or an attached image",
-            f"`{p}emoji copy :emoji: :emoji:` · copy custom emojis from other servers",
-            f"`{p}emoji bulk link link …` · add up to {BULK_LIMIT} at once from emojis or links",
-            f"`{p}emoji rename :emoji: newname` · rename one",
-            f"`{p}emoji remove :emoji:` · delete one",
+            f"`{p}emoji add name link` · from a link or an attached image",
+            f"`{p}emoji copy :emoji: :emoji:` · from other servers",
+            f"`{p}emoji bulk link link …` · up to {BULK_LIMIT} at once",
+            f"`{p}emoji rename :emoji: newname`",
+            f"`{p}emoji remove :emoji:`",
         )), inline=False)
-        field(embed, "Links", "Discord image links and emoji.gg images. On emoji.gg, right-click the emoji image "
-                              "and copy its link.", inline=False)
         await ctx.send(embed=embed)
 
     @emoji.command(name="add")

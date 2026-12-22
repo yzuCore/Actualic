@@ -6,7 +6,7 @@ import logging
 import discord
 from discord.ext import commands
 
-from core.command_ui import UsageError, card, field
+from core.command_ui import UsageError, card
 from core.permissions import has_permission
 from security.permission_doctor import POWERFUL, granted
 
@@ -87,12 +87,8 @@ class AutoRole(commands.Cog):
         """Give roles to members as soon as they join."""
         p = ctx.clean_prefix
         roles = [ctx.guild.get_role(r) for r in self.roles(ctx.guild)]
-        embed = card("Auto role", "Actualic gives these roles to people when they join. Members waiting on Discord's "
-                                  "membership screening get them once they've agreed to the rules. Bots are skipped.")
-        field(embed, "Roles", "\n".join(f"• {r.mention}" if r else "• A deleted role" for r in roles) or "None yet.",
-              inline=False)
-        field(embed, "Change", f"`{p}autorole add @role` · `{p}autorole remove @role` (Manage Server and Manage Roles)",
-              inline=False)
+        listed = "\n".join(f"• {r.mention}" if r else "• A deleted role" for r in roles) or "None yet."
+        embed = card("Roles for new members", f"{listed}\n\n`{p}autorole add @role` · `{p}autorole remove @role`")
         await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
 
     @autorole.command(name="add")

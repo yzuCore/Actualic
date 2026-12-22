@@ -550,7 +550,6 @@ class LastFmFeatures:
             embed.description = (
                 f"## {plays:,}\n-# scrobbles of **{discord.utils.escape_markdown(canonical)[:200]}** · {period}"
             )
-            embed.set_footer(text="Last.fm's latest weekly chart")
         else:
             ranked = sorted(
                 items, key=lambda item: count(item.get("playcount")), reverse=True
@@ -561,8 +560,8 @@ class LastFmFeatures:
             )
             embed.description = f"-# {period}\n\n" + (rows or "No scrobbles in this chart period.")
             total = sum(count(item.get("playcount")) for item in items)
-            embed.set_footer(text=f"{total:,} scrobbles across {len(items):,} artists" if items
-                             else "Last.fm's latest weekly chart")
+            if items:
+                embed.set_footer(text=f"{total:,} scrobbles")
         await ctx.send(embed=embed)
 
     async def global_artist(self, ctx, artist):
@@ -582,8 +581,7 @@ class LastFmFeatures:
             description=f"## {plays:,}\n-# scrobbles from **{listeners:,}** listeners worldwide",
             color=self.embed_colour(self.settings(ctx.author.id)),
         )
-        embed.set_footer(text=(f"About {plays / listeners:,.0f} plays per listener · " if listeners else "")
-                         + "All time on Last.fm")
+
         await ctx.send(embed=embed)
 
     async def listing(self, ctx, kind, username=None, period="7day"):
@@ -729,29 +727,18 @@ def index_card(mode, prefix, colour, *, state=None, retry=0, synced=0, partial=F
 
     title = icons.prefix("lastfm_scrobble", "Listening index", limit=256)
     if mode == "on":
-        embed = discord.Embed(title=icons.prefix("reply_success", "You've joined the listening index", limit=256),
-                              description="You'll appear in Who Knows and can win crowns once your "
-                                          "scrobbles are synced.", colour=colour)
-        embed.set_footer(text=f"{prefix}fmindex sync to start · {prefix}fmindex off to leave")
-        return embed
+        return discord.Embed(description=icons.prefix(
+            "reply_success", f"You've joined. Use `{prefix}fmindex sync` to add your scrobbles to Who Knows."),
+            colour=colour)
     if mode == "off":
-        embed = discord.Embed(title=icons.prefix("reply_success", "You've left the listening index", limit=256),
-                              description="Your synced scrobbles were deleted and you're out of every ranking.",
-                              colour=theme.NEUTRAL)
-        embed.set_footer(text=f"{prefix}fmindex on to join again")
-        return embed
+        return discord.Embed(description=icons.prefix(
+            "reply_success", "You've left. Your synced scrobbles were deleted."), colour=theme.NEUTRAL)
     if mode == "sync":
-        embed = discord.Embed(title=title, colour=colour,
-                              description=f"## {synced:,}\n-# scrobbles synced")
-        embed.set_footer(text="Still importing · it carries on in the background" if partial
-                         else "Up to date")
-        return embed
+        return discord.Embed(colour=colour, description=f"**{synced:,}** scrobbles synced."
+                             + (" Still importing the rest." if partial else ""))
     if state is None:
-        embed = discord.Embed(title=title, colour=theme.NEUTRAL,
-                              description="**You're not in the index.** Join to appear in Who Knows "
-                                          "and win crowns.")
-        embed.set_footer(text=f"{prefix}fmindex on to join")
-        return embed
+        return discord.Embed(colour=theme.NEUTRAL, description=(
+            f"You haven't joined yet. Use `{prefix}fmindex on` to appear in Who Knows and win crowns."))
     moment = int(time.time()) if now is None else now
     progress = state.get("progress", {})
     lines = [f"## {state['published_plays']:,}", "-# scrobbles synced"]
@@ -770,7 +757,7 @@ def index_card(mode, prefix, colour, *, state=None, retry=0, synced=0, partial=F
         # Discord shows this in the reader's own time zone, beside the footer.
         embed.timestamp = datetime.fromtimestamp(state["refreshed"], timezone.utc)
     else:
-        embed.set_footer(text="Waiting for the first sync · it runs in the background")
+        embed.set_footer(text="Waiting for the first sync")
     return embed
 
 

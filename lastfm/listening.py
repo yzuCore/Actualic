@@ -622,9 +622,9 @@ class ListeningIndex:
             if trusted_artwork(cover) and not placeholder_artwork(cover):
                 embed.set_thumbnail(url=cover)
         embed.timestamp = None
-        footer = f"{scope} · Shared plays"
+        footer = scope
         if incomplete:
-            footer += " · Some histories are incomplete"
+            footer += " · Some members are still syncing"
         embed.set_footer(text=footer)
         await asyncio.wait_for(
             ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none()),

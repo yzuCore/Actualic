@@ -49,7 +49,7 @@ def music_card(player, action, *, track=None, status=None):
             )
         else:
             field(embed, "Up next", "No tracks queued.", inline=False)
-        embed.set_footer(text=f"{queued} queued · SoundCloud")
+
     else:
         track = track if soundcloud_track(track) else current
         description = track_line(track) if track else "Nothing is playing."
@@ -82,7 +82,8 @@ def music_card(player, action, *, track=None, status=None):
                     field(embed, "Ends", f"<t:{int(time.time() + (length - position) / 1000)}:R>")
             else:
                 field(embed, "Duration", clock(length))
-        field(embed, "Queue", str(queued))
+        if queued:
+            field(embed, "Queue", str(queued))
         artwork = getattr(track, "artwork_url", None)
         if isinstance(artwork, str) and artwork.startswith("https://"):
             embed.set_thumbnail(url=artwork)

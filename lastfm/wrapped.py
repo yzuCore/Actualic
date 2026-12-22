@@ -278,12 +278,8 @@ class WrappedView(OwnedView):
                     f"\n\n**{found['artists']:,}** new artists · **{found['tracks']:,}** new tracks{share}\n\n"
                     + ranked(found["top"], total)
                 )
-        footer = "Indexed listening only"
         if data["partial"]:
-            footer += " · History import incomplete"
-        if data["refreshed"]:
-            footer += " · Last checked " + datetime.fromtimestamp(data["refreshed"], timezone.utc).strftime("%d %b %H:%M UTC")
-        embed.set_footer(text=footer)
+            embed.set_footer(text="Still importing your history")
         return embed
 
     async def page(self, page):

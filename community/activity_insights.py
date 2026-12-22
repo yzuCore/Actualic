@@ -224,7 +224,7 @@ def install_insights(bot, root, svc):
         stats = await asyncio.to_thread(monthly_activity, root, ctx.guild.id)
         title = prefix("starboard_featured", "Server Wrapped", limit=256)
         if not stats or not stats["awards"]:
-            await ctx.send(embed=card(title, "No qualifying Levels activity this month yet.", colour=COMMUNITY))
+            await ctx.send(embed=card(title, "No activity this month yet.", colour=COMMUNITY))
             return
         awards, previous = stats["awards"], stats["previous"]
         embed = card(title, f"**{safe(ctx.guild.name, 100)}** · {stats['month']}\n\n"
@@ -264,5 +264,5 @@ def install_insights(bot, root, svc):
             )
             field(embed, "Daily XP awards · Past 30 days", f"`{graph}`\n-# UTC · Peak {peak:,} awards", inline=False)
         else:
-            embed.description += "\n-# No qualifying XP activity in the past 30 days."
+            embed.description += "\nNo activity in the past 30 days."
         await ctx.send(embed=embed)

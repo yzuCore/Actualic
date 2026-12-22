@@ -96,41 +96,6 @@ def date(value):
     )
 
 
-READABLE_TITLES = {
-    "activityretention": "Activity retention",
-    "snipecapture": "Snipe capture",
-    "snipepolicy": "Snipe settings",
-    "snipeaccess": "Snipe access",
-    "forgetprofile": "Delete profile",
-    "ticketpanel": "Ticket panel",
-    "rolepanel": "Role panel",
-    "modstats": "Moderation statistics",
-    "timeoutlist": "Active timeouts",
-    "serverinfo": "Server information",
-    "channelinfo": "Channel information",
-    "roleinfo": "Role information",
-    "userinfo": "Member information",
-    "fmlogin": "Connect Last.fm",
-    "fmlogout": "Disconnect Last.fm",
-    "fmsettings": "Last.fm settings",
-    "levelcooldown": "XP cooldown",
-    "levelmessage": "Level-up message",
-    "levelreward": "Level reward",
-    "levelrewards": "XP roles",
-    "levelbackfill": "XP role backfill",
-    "nowplaying": "Now playing",
-    "eventlog": "Server logging",
-    "appealstatus": "Appeal status",
-    "stickymessage": "Sticky message",
-}
-
-
-def response_title(name):
-    return " ".join(
-        READABLE_TITLES.get(word, word.capitalize())
-        for word in name.replace("_", " ").split()
-    )
-
 
 def embed_limits(embed, budget=6000):
     original = embed.to_dict()
@@ -227,14 +192,12 @@ class ActualicContext(commands.Context):
             embed = discord.Embed.from_dict(deepcopy(kwargs["embed"].to_dict()))
             if embed.colour is None:
                 embed.colour = PRIMARY
-            if not embed.title:
-                embed.title = response_title(
-                    self.command.qualified_name if self.command else "Notice"
-                )
+            # An untitled embed stays untitled: the reply already says what happened. Discord needs a field to
+            # have a name, so an unnamed one gets an invisible character.
             for index, item in enumerate(embed.fields):
                 if not item.name:
                     embed.set_field_at(
-                        index, name="Details", value=item.value, inline=item.inline
+                        index, name="\u200b", value=item.value, inline=item.inline
                     )
             kwargs["embed"] = embed
         service = (
@@ -262,7 +225,7 @@ class ActualicContext(commands.Context):
             and not recovery_notice
             and (
                 receipt
-                or (name in COMMON_TITLES and COMMON_TITLES[name] == embed.title)
+                or (name in COMMON_TITLES and (classic is not None or COMMON_TITLES[name] == embed.title))
                 or (name == "nickname" and embed.title == "Nickname reset")
             )
             and service.enabled(self.guild.id, "responses")
@@ -324,6 +287,8 @@ class ActualicContext(commands.Context):
                 )
                 if removable:
                     embed.remove_field(index)
+            if receipt and embed.description:
+                embed.title = None  # "Banned @member." already says it.
             embed.remove_footer()
             embed.timestamp = None
             if recovery_notice:
@@ -469,12 +434,12 @@ class ProfileView(OwnedView):
         description += f"\n-# User ID `{member.id}`"
         embed = card(safe(getattr(member, "display_name", member.name), 220),
                      description, colour=PRIMARY)
-        embed.set_author(name="Server profile")
+
         if avatar := avatar_url(member):
             embed.set_thumbnail(url=avatar)
         joined = discord.utils.format_dt(member.joined_at, "D") if member.joined_at else "Unknown"
-        field(embed, "Server join", joined)
-        field(embed, "Discord account", discord.utils.format_dt(member.created_at, "D"))
+        field(embed, "Joined", joined)
+        field(embed, "Account made", discord.utils.format_dt(member.created_at, "D"))
         if self.presences:
             status = {
                 "online": "🟢 Online", "idle": "🌙 Idle", "dnd": "🔴 Do not disturb",
@@ -482,12 +447,12 @@ class ProfileView(OwnedView):
             }.get(str(getattr(member, "status", "offline")), "Unknown")
             field(embed, "Status", status)
         roles = [role for role in member.roles if role != self.ctx.guild.default_role]
-        field(embed, "Server roles",
-              f"{member.top_role.mention} · `{len(roles)}` assigned" if roles else "No assigned roles",
-              inline=False)
+        if roles:
+            others = f" and {len(roles) - 1} more" if len(roles) > 1 else ""
+            field(embed, "Roles", f"{member.top_role.mention}{others}", inline=False)
         if self.xp is not None:
             level = self.xp // 100
-            field(embed, "Server level", f"`{level}` · `{self.xp:,} XP`")
+            field(embed, "Level", f"{level} · {self.xp:,} XP")
         if self.music.get("artist"):
             favourite = safe(self.music["artist"], 120)
             if self.music.get("album"):
@@ -600,7 +565,7 @@ def record_pages(ctx, embed):
     def new_page():
         page = discord.Embed.from_dict(deepcopy(embed.to_dict()))
         page.clear_fields()
-        page.title = clipped(embed.title or "Records", 128)
+        page.title = clipped(embed.title, 128) if embed.title else None
         if page.description:
             page.description = clipped(page.description, 512)
         if page.footer.text:

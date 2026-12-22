@@ -141,7 +141,7 @@ class StaffSetup(OwnedView):
             f"`{self.ctx.clean_prefix}{example}`",
             inline=False,
         )
-        embed.set_footer(text="Staff setup · Controls expire after 3 minutes")
+
         return embed
 
     @discord.ui.button(label="Set up verification", style=discord.ButtonStyle.primary)

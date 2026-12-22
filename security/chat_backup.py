@@ -418,8 +418,8 @@ class ChatBackup(commands.Cog):
         channels, out, mine = await asyncio.to_thread(status, self.root, ctx.guild.id, ctx.author.id)
         p = ctx.clean_prefix
         embed = card("Chat backup",
-                     f"Backed-up channels keep their newest {MESSAGE_LIMIT} text messages for up to {KEEP_DAYS} days. "
-                     "If a channel is deleted and restored, staff can repost the history. Attachments are not kept.")
+                     f"Keeps the newest {MESSAGE_LIMIT} text messages in each channel for up to {KEEP_DAYS} days, "
+                     "so they can be put back if it's deleted.")
         author = ctx.author
         # The full inventory names channels a member may not be able to see, including deleted ones.
         staff = has_permission(author, "administrator")
@@ -445,16 +445,15 @@ class ChatBackup(commands.Cog):
         else:
             more = f"\nand {len(active) - 15} more" if len(active) > 15 else ""
             field(embed, "Backed up", "\n".join(active[:15]) + more or
-                  f"None: it's off until the server owner turns it on, with `{p}chatbackup on #channel` or `{p}chatbackup server on`.", inline=False)
+                  f"Nothing. The server owner can use `{p}chatbackup on #channel` or `{p}chatbackup server on`.", inline=False)
         if lost:
             field(embed, "Deleted channels", "\n".join(lost[:6]) + (f"\nand {len(lost) - 6} more" if len(lost) > 6 else ""),
                   inline=False)
         field(embed, "Automatic restore",
-              ("On: backed-up channels come back with their messages whoever deletes them." if ctx.guild.id in self.autorestore
-               else f"Off: deletion recovery rules apply. The owner can use `{p}chatbackup autorestore on`."), inline=False)
+              "On" if ctx.guild.id in self.autorestore else f"Off · `{p}chatbackup autorestore on`", inline=False)
         field(embed, "Your messages",
-              (f"Opted out. `{p}chatbackup optin` to allow backups again." if out
-               else f"{mine} kept. `{p}chatbackup optout` removes them and keeps yours out."), inline=False)
+              (f"Not kept · `{p}chatbackup optin`" if out
+               else f"{mine} kept · `{p}chatbackup optout` deletes them"), inline=False)
         await ctx.send(embed=embed)
 
     @chatbackup.command(name="on")
@@ -484,11 +483,7 @@ class ChatBackup(commands.Cog):
         if mode.casefold() not in ("on", "off"):
             raise UsageError(f"Use `{ctx.clean_prefix}chatbackup server on` or `off`.")
         text = await self.change_server(ctx.guild, ctx.author, mode.casefold() == "on", ctx.clean_prefix)
-        embed = card("Chat backup", text, colour=theme.SUCCESS)
-        if self.server_on(ctx.guild.id):
-            field(embed, "Leave a channel out", f"`{ctx.clean_prefix}chatbackup off #channel`", inline=False)
-        embed.timestamp = None
-        await ctx.send(embed=embed)
+        await ctx.send(embed=card(None, text, colour=theme.SUCCESS))
 
     @chatbackup.command(name="autorestore")
     @commands.guild_only()
@@ -552,7 +547,7 @@ class ChatBackup(commands.Cog):
             await ctx.send(embed=card(prefix("reply_error", "Couldn't send the preview"),
                                       "Allow direct messages from this server and try again.", colour=theme.ERROR))
         else:
-            await ctx.send(embed=card("Preview sent", "Check your direct messages.", colour=theme.INFORMATION))
+            await ctx.send(embed=card(None, "Check your direct messages.", colour=theme.INFORMATION))
 
     @chatbackup.command(name="restore")
     @commands.guild_only()

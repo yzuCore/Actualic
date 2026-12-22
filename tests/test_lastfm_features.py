@@ -33,7 +33,7 @@ class LastFmCommandTests(LastFmCase):
         self.assertIn("## 123,456", embed.description)
         self.assertIn("987", embed.description)
         self.assertIn("worldwide", embed.description)
-        self.assertIn("All time", embed.footer.text)
+        self.assertIsNone(embed.footer.text)
 
     async def test_global_without_argument_uses_latest_artist(self):
         self.request.side_effect = [
@@ -59,7 +59,7 @@ class LastFmCommandTests(LastFmCase):
         self.assertIn("1700000000", embed.description)
         self.assertIn("## 23", embed.description)
         self.assertIn("publicuser's week", embed.title)
-        self.assertIn("weekly chart", embed.footer.text)
+        self.assertIsNone(embed.footer.text)
 
     async def test_weekly_empty_chart_valid_zero(self):
         self.request.side_effect = [

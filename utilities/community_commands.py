@@ -101,23 +101,18 @@ def forget_guild(root, guild):
         db.execute("DELETE FROM afk WHERE guild=?", (guild,))
 
 
-def plain(embed, description):
-    """The same card without heading markup, for a server's custom {result} text."""
-    classic = embed.copy()
-    classic.description = description
-    return classic
+def spoiler_cards(title, question, label, answer):
+    """The question with its answer hidden, and the titled version a server's custom {result} text uses."""
+    question, hidden = safe(" ".join(question.split()), 2000), "||" + safe(answer, 1000) + "||"
+    classic = card(title, question)
+    field(classic, label, hidden, inline=False)
+    return card(None, f"{question}\n\n{hidden}"), classic
 
 
-def coin_card(side, flipper):
-    embed = card("Coin flip", f"## {side}")
-    embed.set_footer(text=f"Flipped by {flipper.display_name}"[:2048])
-    return embed
-
-
-def dice_card(rolls, sides, results):
+def dice_card(results):
     """The total leads; each die is listed when there's more than one."""
-    embed = card("Dice roll", f"## {sum(results):,}\n-# {rolls}d{sides:,}")
-    if rolls > 1:
+    embed = card(None, f"**{sum(results):,}**")
+    if len(results) > 1:
         chips, shown = [], 0
         for value in results:
             chip = f"`{value:,}`"
@@ -126,8 +121,7 @@ def dice_card(rolls, sides, results):
                 break
             chips.append(chip)
             shown += len(chip) + 1
-        field(embed, "Rolls", " ".join(chips), inline=False)
-        embed.set_footer(text=f"Lowest {min(results):,} · Highest {max(results):,} · Possible {rolls:,}–{rolls * sides:,}")
+        embed.description += "\n" + " ".join(chips)
     return embed
 
 
@@ -216,14 +210,10 @@ class CommunityCommands(commands.Cog, name="Community"):
             oldest, _ = self.away.popitem(last=False)
             await self.keep_afk(oldest)
         await self.keep_afk(key)
-        description = "Your next regular message clears this status. It expires after `7 days`."
-        if not ctx.channel.permissions_for(ctx.guild.me).embed_links:
-            await ctx.send("You're marked away. " + description)
-            return
-        embed = card(prefix("diag_uptime", "You're away"), description, colour=theme.COMMUNITY)
+        text = "You're away until your next message."
         if reason.strip():
-            field(embed, "Away message", discord.utils.escape_mentions(safe(reason.strip()[:100])), inline=False)
-        await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+            text += "\n> " + discord.utils.escape_mentions(safe(" ".join(reason.split())[:100]))
+        await ctx.send(embed=card(None, text, colour=theme.COMMUNITY), allowed_mentions=discord.AllowedMentions.none())
 
     @commands.Cog.listener()
     async def on_message(self, message):
@@ -282,7 +272,7 @@ class CommunityCommands(commands.Cog, name="Community"):
             return
         view = View()
         view.add_item(Button(label="Open Google results", url=url))
-        await ctx.send(embed=card("Web search", safe(query, 2000), ctx=ctx), view=view)
+        await ctx.send(embed=card(None, safe(query, 2000)), classic=card("Web search", safe(query, 2000)), view=view)
 
     @commands.command(aliases=["wikiroll"])
     @commands.cooldown(2, 10, commands.BucketType.user)
@@ -299,12 +289,10 @@ class CommunityCommands(commands.Cog, name="Community"):
             if type(item["id"]) is not int or item["id"] < 1 or not isinstance(title, str) or not title.strip():
                 raise ValueError("Invalid article")
             url = f"https://en.wikipedia.org/?curid={item['id']}"
-            embed = card(safe(title, 240), "A random article from English Wikipedia.", colour=theme.INFORMATION)
-            embed.set_author(name="Wikipedia · Random article")
+            embed = card(safe(title, 240), colour=theme.INFORMATION)
         except (aiohttp.ClientError, TimeoutError, ValueError, KeyError, TypeError, IndexError):
             url = "https://en.wikipedia.org/wiki/Special:Random"
-            embed = card(prefix("reply_info", "Wikipedia couldn’t pick an article"),
-                         "You can still get a random article directly on Wikipedia.", colour=theme.WARNING)
+            embed = card(None, "Wikipedia didn't answer. Open a random article there instead.", colour=theme.WARNING)
         view = View()
         view.add_item(Button(label="Random article" if url.endswith("Special:Random") else "Read article", url=url))
         await ctx.send(embed=embed, view=view)
@@ -313,7 +301,7 @@ class CommunityCommands(commands.Cog, name="Community"):
     @commands.cooldown(3, 10, commands.BucketType.user)
     async def coinflip(self, ctx):
         """Flip a coin and get heads or tails."""
-        await ctx.send(embed=coin_card(random.choice(("Heads", "Tails")), ctx.author))
+        await ctx.send(embed=card(None, random.choice(("Heads", "Tails"))))
 
     @commands.command()
     @commands.cooldown(2, 10, commands.BucketType.user)
@@ -392,19 +380,18 @@ class CommunityCommands(commands.Cog, name="Community"):
                 raise ValueError("Invalid joke")
         except (aiohttp.ClientError, TimeoutError, ValueError, KeyError, TypeError):
             setup, punchline = random.choice(fallback)
-        embed = card("Joke", "### " + safe(" ".join(setup.split()), 2000), ctx=ctx)
-        field(embed, "Punchline", "||" + safe(punchline, 1000) + "||", inline=False)
-        await ctx.send(embed=embed, classic=plain(embed, safe(setup, 2000)))
+        embed, classic = spoiler_cards("Joke", setup, "Punchline", punchline)
+        await ctx.send(embed=embed, classic=classic)
 
     @commands.command()
     async def trivia(self, ctx):
         """Answer a trivia question."""
         question, answer, from_provider = await self.next_trivia()
-        embed = card("Trivia", "### " + safe(" ".join(question.split()), 2000), ctx=ctx)
-        field(embed, "Answer", "||" + safe(answer, 1000) + "||", inline=False)
-        if from_provider:
+        embed, classic = spoiler_cards("Trivia", question, "Answer", answer)
+        if from_provider:  # Its licence asks for a credit.
             embed.set_footer(text="Open Trivia DB")
-        await ctx.send(embed=embed, classic=plain(embed, safe(question, 2000)))
+            classic.set_footer(text="Open Trivia DB")
+        await ctx.send(embed=embed, classic=classic)
 
     @commands.command()
     async def roll(self, ctx, dice: str = "1d6"):
@@ -419,7 +406,7 @@ class CommunityCommands(commands.Cog, name="Community"):
         classic = card("Dice roll", f"**{rolls}d{limit}**")
         field(classic, "Results", ", ".join(map(str, results)), inline=False)
         field(classic, "Total", str(sum(results)))
-        await ctx.send(embed=dice_card(rolls, limit, results), classic=classic)
+        await ctx.send(embed=dice_card(results), classic=classic)
 
     @commands.command()
     async def eightball(self, ctx, *, question: str):
@@ -449,9 +436,7 @@ class CommunityCommands(commands.Cog, name="Community"):
         pick = random.randrange(len(responses))
         # The first ten answers lean yes, the next five are non-committal and the last five lean no.
         colour = theme.SUCCESS if pick < 10 else theme.NEUTRAL if pick < 15 else theme.ERROR
-        embed = card("Magic 8-ball", f"> {safe(' '.join(question.split()), 1500)}\n## {responses[pick]}",
-                     colour=colour)
-        embed.set_footer(text=f"Asked by {ctx.author.display_name}"[:2048])
+        embed = card(None, f"> {safe(' '.join(question.split()), 1500)}\n**{responses[pick]}**", colour=colour)
         classic = card("Magic 8-ball", safe(question, 2000))
         field(classic, "Answer", responses[pick], inline=False)
         await ctx.send(embed=embed, classic=classic)
@@ -470,9 +455,10 @@ class CommunityCommands(commands.Cog, name="Community"):
         except (aiohttp.ClientError, TimeoutError, ValueError, KeyError, TypeError, IndexError, AttributeError):
             await ctx.send(f"Couldn’t fetch a {kind} picture right now.")
             return
-        embed = card(f"A {kind} for your day", ctx=ctx)
+        embed, classic = card(None), card(f"A {kind} for your day")
         embed.set_image(url=url)
-        await ctx.send(embed=embed)
+        classic.set_image(url=url)
+        await ctx.send(embed=embed, classic=classic)
 
     @commands.command()
     @commands.cooldown(2, 10, commands.BucketType.user)
