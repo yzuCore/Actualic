@@ -111,6 +111,7 @@ EXAMPLES = {
     "chatbackup server": "chatbackup server on",
     "chatbackup restore": "chatbackup restore 123456789012345678 #general",
     "choose": "choose pizza | pasta | burgers",
+    "citrus": "citrus toss",
     "confessions block": "confessions block 12 7",
     "confessions channel": "confessions channel #confessions",
     "confessions delete": "confessions delete 12",

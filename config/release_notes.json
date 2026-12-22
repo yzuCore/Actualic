@@ -1,15 +1,15 @@
 {
-  "version": "2026.12.22.6",
-  "title": "Nothing changes until you set it up",
-  "description": "Actualic no longer makes a channel or turns protection on by itself when it joins a server.",
-  "sections": [
-    {
-      "name": "You choose",
-      "value": "Server owners can turn protection on with ?autosetup, ?security or the dashboard."
-    },
-    {
-      "name": "Already set up?",
-      "value": "Your channels and settings stay exactly as they are."
-    }
-  ]
+    "version":  "2026.12.22.7",
+    "title":  "Citrus scripts, straight away",
+    "description":  "For people who host their own Actualic: script commands now start with ?citrus, and new scripts load by themselves.",
+    "sections":  [
+                     {
+                         "name":  "One place for scripts",
+                         "value":  "Run a script command with ?citrus and its name, such as ?citrus toss. ?citrus on its own lists them."
+                     },
+                     {
+                         "name":  "No reload needed",
+                         "value":  "New and changed scripts are ready within a few seconds. The Citrus app can send them to your bot for you."
+                     }
+                 ]
 }

@@ -1,10 +1,11 @@
 """Citrus: Lua scripts that self-hosters drop in a folder to add their own commands.
 
 Off unless ACTUALIC_CITRUS_SCRIPTS names a folder. Scripts run in citrus.engine's sandbox on a worker
-thread, and what they save lives in the citrus_store table, which backups, ?forgetprofile and leaving
+thread, as subcommands of ?citrus, and what they save lives in the citrus_store table, which backups, ?forgetprofile and leaving
 a server all cover.
 """
 import asyncio
+import hashlib
 import json
 import logging
 import os
@@ -20,6 +21,8 @@ from database.storage import _connection
 
 SETTING = "ACTUALIC_CITRUS_SCRIPTS"
 MAX_SCRIPTS = 50
+CHECK_EVERY = 3  # Seconds between looks at the folder. A saved script works without a reload.
+LOADED = ".loaded.json"  # What was loaded, for the Citrus app to read after it sends a script.
 PROJECT = Path(__file__).resolve().parents[1]
 ORANGE = 0xFF8C1A
 COLOURS = {"info": theme.INFORMATION, "success": theme.SUCCESS, "warning": theme.WARNING, "danger": theme.ERROR,
@@ -83,10 +86,29 @@ def folder():
     return path if path.is_absolute() else PROJECT / path
 
 
+def folder_state(where):
+    """The scripts in the folder and when each last changed, or None if it can't be read."""
+    try:
+        return [(path.name, stat.st_mtime_ns, stat.st_size, stat.st_ino)
+                for path in sorted(where.glob("*.lua")) for stat in (path.stat(),)]
+    except OSError:
+        return None
+
+
+def write_loaded(where, files):
+    """Leave a note of what was loaded. Citrus works the same without it."""
+    try:
+        fresh = where / f"{LOADED}.new"
+        fresh.write_text(json.dumps({"files": files}), encoding="utf-8")
+        os.replace(fresh, where / LOADED)
+    except OSError as error:
+        log.warning("Citrus couldn't write %s (%s).", LOADED, type(error).__name__)
+
+
 def context(ctx, text):
     guild, channel = ctx.guild, ctx.channel
     return {
-        "args": text.split(), "text": text, "prefix": ctx.clean_prefix,
+        "args": text.split(), "text": text, "prefix": f"{ctx.clean_prefix}citrus ",
         "author": {"id": str(ctx.author.id), "name": ctx.author.name, "display_name": ctx.author.display_name,
                    "mention": ctx.author.mention},
         "server": {"id": str(guild.id), "name": guild.name, "member_count": guild.member_count or 0},
@@ -120,43 +142,75 @@ class Citrus(commands.Cog, name="Citrus"):
         # whole, so two overlapping runs would otherwise lose one run's changes.
         self.locks = {}
         self.scripts, self.problems, self.registered = {}, [], []
+        self.loading, self.state, self.watcher = asyncio.Lock(), None, None
 
     async def cog_load(self):
         await self.reload()
+        if folder() is not None and engine.available():
+            self.watcher = asyncio.create_task(self.watch())
 
     async def cog_unload(self):
+        if self.watcher is not None:
+            self.watcher.cancel()
         self.unregister()
+
+    async def watch(self):
+        """Load scripts again whenever one is added, changed or removed."""
+        while True:
+            await asyncio.sleep(CHECK_EVERY)
+            try:
+                if await asyncio.to_thread(folder_state, folder()) != self.state:
+                    await self.reload()
+            except Exception:
+                log.exception("Citrus couldn't load the changed scripts.")
 
     def unregister(self):
         for command in self.registered:
-            if self.bot.get_command(command.name) is command:
-                self.bot.remove_command(command.name)
+            if self.citrus.get_command(command.name) is command:
+                self.citrus.remove_command(command.name)
         self.registered, self.scripts = [], {}
 
     async def reload(self):
-        self.unregister()
-        self.problems = []
+        async with self.loading:
+            await self.load_folder()
+
+    async def load_folder(self):
         where = folder()
-        if where is None or not engine.available():
+        if where is None or not engine.available() or not where.is_dir():
+            self.unregister()
+            missing = where is not None and engine.available()
+            self.problems = [("folder", "The scripts folder doesn't exist.")] if missing else []
+            self.state = None
             return
-        if not where.is_dir():
-            self.problems.append(("folder", "The scripts folder doesn't exist."))
-            return
+        # Noted before reading, so a script saved while these load is picked up on the next look.
+        self.state = await asyncio.to_thread(folder_state, where)
+        ready, problems, files = [], [], {}
         for path in sorted(where.glob("*.lua"))[:MAX_SCRIPTS]:
             try:
-                source = await asyncio.to_thread(path.read_text, encoding="utf-8")
+                data = await asyncio.to_thread(path.read_bytes)
+                files[path.name] = {"sha256": hashlib.sha256(data).hexdigest(), "commands": [], "problems": []}
+                source = data.decode("utf-8-sig")
                 found = await asyncio.to_thread(engine.load_script, source, path.name)
             except (OSError, UnicodeDecodeError):
-                self.problems.append((path.name, "Couldn't be read as UTF-8 text."))
-                continue
+                problems.append((path.name, "Couldn't be read as UTF-8 text."))
             except engine.ScriptError as error:
-                self.problems.append((path.name, str(error)))
-                continue
+                problems.append((path.name, str(error)))
+            else:
+                ready.append((path, source, found))
+        # Swapped in one go, so commands that didn't change never go missing.
+        self.unregister()
+        for path, source, found in ready:
             for command in found:
-                if command.name in self.scripts or self.bot.get_command(command.name):
-                    self.problems.append((path.name, f"{command.name} is already a command, so it was skipped."))
+                if self.citrus.get_command(command.name):
+                    problems.append((path.name, f"{command.name} is already a Citrus command, so it was skipped."))
                     continue
                 self.register(Script(path, source, command))
+                files[path.name]["commands"].append(command.name)
+        self.problems = problems
+        for name, words in problems:
+            if name in files:
+                files[name]["problems"].append(words)
+        await asyncio.to_thread(write_loaded, where, files)
         log.info("Citrus loaded %d commands, %d problems", len(self.scripts), len(self.problems))
 
     def register(self, script):
@@ -167,7 +221,7 @@ class Citrus(commands.Cog, name="Citrus"):
         command = commands.Command(callback, name=script.command.name,
                                    help=script.command.description or "A Citrus script command.",
                                    usage=script.command.usage.removeprefix(script.command.name).strip() or None)
-        self.bot.add_command(command)
+        self.citrus.add_command(command)
         self.registered.append(command)
         self.scripts[script.command.name] = script
 
@@ -205,8 +259,8 @@ class Citrus(commands.Cog, name="Citrus"):
             except discord.HTTPException:
                 pass
 
-    @commands.group(name="citrus", invoke_without_command=True)
-    async def citrus(self, ctx):
+    @commands.group(name="citrus", invoke_without_command=True, case_insensitive=True)
+    async def citrus(self, ctx, *, name: str = ""):
         """Lists the Citrus script commands on this bot."""
         owner = await self.bot.is_owner(ctx.author)
         embed = card("🍊 Citrus scripts", colour=ORANGE)
@@ -219,13 +273,16 @@ class Citrus(commands.Cog, name="Citrus"):
             embed.description = "No script commands are loaded yet."
         else:
             embed.description = "\n".join(
-                f"`{ctx.clean_prefix}{name}` {safe(script.command.description, 120) if script.command.description else ''}"
-                for name, script in sorted(self.scripts.items()))[:4000]
+                f"`{ctx.clean_prefix}citrus {key}` {safe(script.command.description, 120) if script.command.description else ''}"
+                for key, script in sorted(self.scripts.items()))[:4000]
+        if self.scripts and name:
+            missing = f"There's no Citrus command called {safe(name.split()[0], 60)}. These are ready to use:"
+            embed.description = f"{missing}\n{embed.description}"[:4096]
         if owner and self.problems:
             field(embed, "Problems (only you see these)",
-                  "\n".join(f"**{safe(name, 60)}** · {safe(text, 200)}" for name, text in self.problems[:8]), inline=False)
+                  "\n".join(f"**{safe(file, 60)}** · {safe(text, 200)}" for file, text in self.problems[:8]), inline=False)
         if owner and folder() is not None:
-            embed.set_footer(text=f"{ctx.clean_prefix}citrus reload picks up changed scripts")
+            embed.set_footer(text="New and changed scripts load by themselves within a few seconds")
         await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
 
     @citrus.command(name="reload")

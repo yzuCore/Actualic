@@ -127,6 +127,57 @@ class ExecutorTests(unittest.TestCase):
         self.assertIn("no juice", shown)
         self.assertEqual(mood, "oops")
 
+    def test_only_saved_scripts_that_ran_well_go_on_the_bot(self):
+        from citrus.link import LinkError
+
+        class Bot:
+            name, sent, taken = "Actualic", [], []
+
+            def send(self, name, text):
+                self.sent.append((name, text))
+                if "clash" in text:
+                    raise LinkError("Actualic says: toss is already a Citrus command, so it was skipped.")
+                return ["done"]
+
+            def remove(self, name):
+                self.taken.append(name)
+
+        async def steps(app, pilot):
+            bot = app.link = Bot()
+            code = app.query_one("#code")
+
+            async def execute(text, words, save=True):
+                app.action_clear()
+                code.text = text
+                await pilot.pause(0.05)
+                if save:
+                    await pilot.press("ctrl+s")
+                    await pilot.pause(0.05)
+                await pilot.press("f5")
+                self.assertTrue(await self.until(pilot, lambda: words in self.console(app)), self.console(app))
+
+            app._show(next(s for s in app.scripts if s.name == "toss.lua"))
+            await pilot.press("f5")
+            await self.until(pilot, lambda: "done in" in self.console(app))
+            self.assertEqual(bot.sent, [], "examples stay on the computer")
+            await pilot.press("ctrl+n")
+            good = 'command { name = "done", run = function(ctx) ctx:reply("done") end }'
+            await execute(good, "save it", save=False)
+            await execute("command { name = 'bad', run = function(ctx) error('no') end }", "✖")
+            self.assertEqual(bot.sent, [], "unsaved and failing scripts aren't sent")
+            await execute(good, "live on")
+            self.assertIn("citrus done", self.console(app))
+            await execute(good, "done in")
+            self.assertEqual(len(bot.sent), 1, "the same text isn't sent twice")
+            await execute(good + " -- clash", "already a Citrus command")
+            await pilot.press("f8")
+            self.assertTrue(await self.until(pilot, lambda: "off Actualic" in self.console(app)))
+            return bot
+
+        bot = self.drive(steps)
+        self.assertEqual(bot.sent[0][0], "fresh-1.lua")
+        self.assertEqual(bot.taken, ["fresh-1.lua"])
+
     def test_saving_an_example_makes_your_own_copy(self):
         async def steps(app, pilot):
             toss = next(s for s in app.scripts if s.name == "toss.lua")

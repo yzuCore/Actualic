@@ -3,8 +3,9 @@
     py -m citrus                 open the executor
     py -m citrus open a.lua      open it with these scripts in the hub
 
-Needs textual and numpy (py -m pip install textual numpy). Nothing here talks to Discord: every run
-goes through the same sandbox the bot uses, with a pretend server, channel and author.
+Needs textual and numpy (py -m pip install textual numpy). Every run goes through the same sandbox the
+bot uses, with a pretend server, channel and author. If bot.json links a bot (see citrus/GUIDE.md), a
+saved script of yours that runs without a problem is also put on the bot, ready to use on Discord.
 """
 from pathlib import Path
 import shlex
@@ -21,6 +22,7 @@ from textual.widgets import Button, Input, Label, ListItem, ListView, RichLog, S
 from textual.widgets.text_area import TextAreaTheme
 
 from citrus import engine
+from citrus.link import Link, LinkError
 from citrus.logo import PIXELS
 from citrus.orange import Orange
 
@@ -224,6 +226,7 @@ class Executor(App):
         Binding("ctrl+o", "open", "Open", priority=True),
         Binding("ctrl+l", "clear", "Clear output", priority=True),
         Binding("ctrl+e", "empty", "Empty stores", priority=True),
+        Binding("f8", "take_off", "Take off the bot", priority=True),
         Binding("ctrl+q", "quit", "Quit", priority=True),
     ]
     CSS = f"""
@@ -296,6 +299,11 @@ class Executor(App):
         super().__init__()
         self.splash = splash
         self.orange = Orange(reduced_motion)
+        self.link, self.link_problem, self.live = None, None, {}  # live: the text of each script on the bot
+        try:
+            self.link = Link.load()
+        except LinkError as error:
+            self.link_problem = str(error)
         self.scripts = []
         for path in [*sorted(EXAMPLES.glob("*.lua")), *sorted(Path("scripts").glob("*.lua")), *map(Path, paths)]:
             self._add(path)
@@ -332,12 +340,12 @@ class Executor(App):
         yield Static(id="keys")
         yield Input(placeholder="Path to a .lua file, then Enter (Esc cancels)", id="ask", compact=True)
 
-    @staticmethod
-    def _keys(wide=True):
+    def _keys(self, wide=True):
         out = Text()
         for key, words, short in (("F5", "execute", "run"), ("F6", "attach", "attach"), ("^S", "save", "save"),
                                   ("^N", "new", "new"), ("^O", "open", "open"), ("^E", "empty stores", "empty"),
-                                  ("^L", "clear output", "clear"), ("^Q", "quit", "quit")):
+                                  ("^L", "clear output", "clear"), *([("F8", "off the bot", "off")] if self.link else []),
+                                  ("^Q", "quit", "quit")):
             out.append(f" {key} ", style=f"bold {AMBER} on {RAISED}")
             out.append(f" {words if wide else short}" + ("   " if wide else "  "), style=PITH)
         return out
@@ -372,7 +380,11 @@ class Executor(App):
 
     def _greet(self):
         self.say(Text("🍊 " + GREETINGS[int(time.time()) % len(GREETINGS)], style=f"bold {ORANGE}"))
-        self.say(Text("Runs use the bot's own sandbox, in a pretend server. Nothing reaches Discord.", style=PITH))
+        self.say(Text("Runs use the bot's own sandbox, in a pretend server. "
+                      + (f"Execute a saved script of yours and it goes on {self.link.name} too." if self.link
+                         else "Nothing reaches Discord."), style=PITH))
+        if self.link_problem:
+            self.say(Text.assemble(("✖ ", f"bold {RED}"), (self.link_problem, "#ffb8ad")))
 
     # The hub ---------------------------------------------------------------------------------------
 
@@ -488,7 +500,7 @@ class Executor(App):
         except ValueError:
             words = self.query_one("#words", Input).value.split()
         command = script.commands[names.index(name)]
-        shown = " ".join(["?" + name, *words])
+        shown = " ".join(["?citrus", name, *words])
         self.say(Text.assemble(("▶ ", f"bold {ORANGE}"), (shown, f"bold {CREAM}")))
         if command.permission:
             self.say(Text(f"  on Discord, only people with {command.permission} can run this", style=PITH))
@@ -519,6 +531,57 @@ class Executor(App):
         self.orange.feel("happy", time.monotonic())
         self._mood("juicy!")
         self._stores()
+        self._offer(script)
+
+    # The bot -------------------------------------------------------------------------------------
+
+    def _offer(self, script):
+        """Put a script that just ran well on the linked bot, once it's saved."""
+        if self.link is None or script.path.parent == EXAMPLES or self.live.get(script) == script.attached_text:
+            return
+        if script.saved_text != script.attached_text:
+            self.say(Text(f"  not on {self.link.name} yet: save it (^S), then execute it again", style=AMBER))
+            return
+        self.say(Text(f"  sending it to {self.link.name}...", style=PITH))
+        self._send(script, script.attached_text)
+
+    @work(thread=True, group="bot")
+    def _send(self, script, text):
+        try:
+            commands = self.link.send(script.name, text)
+        except LinkError as error:
+            self.call_from_thread(self._oops, str(error))
+            return
+        self.call_from_thread(self._sent, script, text, commands)
+
+    def _sent(self, script, text, commands):
+        self.live[script] = text
+        names = ", ".join("citrus " + name for name in commands)
+        self.say(Text.assemble(("🍊 live on ", f"bold {LEAF}"), (self.link.name, f"bold {CREAM}"),
+                               ("  type your server's prefix, then ", PITH), (names, AMBER)))
+        self.orange.feel("happy", time.monotonic())
+        self._mood("fresh on discord!")
+
+    def action_take_off(self):
+        script = self.current
+        if self.link is None:
+            self._oops("No bot is linked, so there's nothing to take off.")
+        elif script is not None and script.path.parent == EXAMPLES:
+            self._oops("That's an example. Pick one of your own scripts to take off the bot.")
+        elif script is not None:
+            self._remove(script)
+
+    @work(thread=True, group="bot")
+    def _remove(self, script):
+        try:
+            self.link.remove(script.name)
+        except LinkError as error:
+            self.call_from_thread(self._oops, str(error))
+            return
+        self.live.pop(script, None)
+        self.call_from_thread(self.say, Text.assemble(
+            ("🍊 off ", f"bold {LEAF}"), (self.link.name, f"bold {CREAM}"),
+            (f"  {script.name} is still on this computer", PITH)))
 
     def _oops(self, words, script=None):
         self.say(Text.assemble(("✖ ", f"bold {RED}"), (words, "#ffb8ad")))
@@ -634,7 +697,7 @@ class Executor(App):
     def _commands(self):
         commands = self.current.commands if self.current else []
         select = self.query_one("#command", Select)
-        select.set_options([(f"?{c.name}", c.name) for c in commands])
+        select.set_options([(c.name, c.name) for c in commands])
         if commands:
             select.value = commands[0].name
 

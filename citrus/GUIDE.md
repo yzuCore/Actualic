@@ -9,7 +9,9 @@ Citrus is off unless you switch it on, and it only works on a bot you host yours
 1. Install Lua for Python: `python -m pip install -r config/requirements-citrus.txt`.
 2. Make a folder for your scripts, for example `citrus-scripts` next to `bot.py`.
 3. In your `.env`, set `ACTUALIC_CITRUS_SCRIPTS=citrus-scripts`. A relative path starts at the bot's folder.
-4. Restart the bot, or use `?citrus reload` if it was already on. Only the bot's owner can reload.
+4. Restart the bot.
+
+After that, new, changed and deleted scripts are picked up within a few seconds. `?citrus reload` does the same straight away, and only the bot's owner can use it.
 
 `?citrus` lists the script commands. The bot's owner also sees any script that failed to load, and why.
 
@@ -26,7 +28,7 @@ command {
 }
 ~~~
 
-Save it as `toss.lua` in the scripts folder, run `?citrus reload`, then `?toss`.
+Save it as `toss.lua` in the scripts folder, wait a few seconds, then use `?citrus toss`. Every script command starts with `?citrus`, or your server's own prefix in place of the `?`.
 
 You can try a script on your computer without Discord:
 
@@ -35,6 +37,24 @@ python -m citrus check toss.lua          # does it load, and which commands does
 python -m citrus run toss.lua toss       # run a command and see its replies
 python -m citrus run tally.lua tally 5 --store store.json   # keep the stores between runs
 ~~~
+
+## From the executor straight to your bot
+
+The executor (`python -m citrus`) can put your scripts on the bot for you. Make a `bot.json` in the folder you open it from. For a bot on the same computer:
+
+~~~json
+{"name": "Actualic", "folder": "C:/actualic/citrus-scripts"}
+~~~
+
+For a bot on a server you sign in to with an SSH key:
+
+~~~json
+{"name": "Actualic", "host": "me@example.com", "options": ["-i", "C:/keys/id"], "owner": "actualic", "folder": "/srv/actualic/citrus-scripts"}
+~~~
+
+`owner` is the account the bot runs as, and can be left out if it's the one you sign in with. Keep `bot.json` to yourself.
+
+Save a script of yours, then execute it. If it runs without a problem, it goes on the bot, and the executor tells you once the bot has loaded it. **F8** takes it off again and leaves your copy alone. The commands work in every server the bot is in.
 
 ## Defining commands
 
@@ -48,7 +68,7 @@ python -m citrus run tally.lua tally 5 --store store.json   # keep the stores be
 | `usage` | no | How to type it, for example `tally [amount]`. |
 | `permission` | no | One of `manage_messages`, `manage_guild`, `manage_roles`, `moderate_members`, `kick_members`, `ban_members`, `administrator`. People without it can't run the command. |
 
-One file can define several commands. A name that's already an Actualic command, or used by another script, is skipped and listed as a problem in `?citrus`.
+One file can define several commands. A name used by another script, or `reload`, is skipped and listed as a problem in `?citrus`.
 
 ## What `ctx` holds
 
@@ -56,7 +76,7 @@ One file can define several commands. A name that's already an Actualic command,
 | --- | --- |
 | `ctx.text` | Everything typed after the command: `"will it rain?"` |
 | `ctx.args` | The same, split into words: `{ "will", "it", "rain?" }` |
-| `ctx.prefix` | The prefix used, such as `"?"` |
+| `ctx.prefix` | What goes in front of a script command's name, such as `"?citrus "` |
 | `ctx.author.id`, `.name`, `.display_name`, `.mention` | The person who ran it. IDs are text. |
 | `ctx.server.id`, `.name`, `.member_count` | The server. |
 | `ctx.channel.id`, `.name` | The channel. |
