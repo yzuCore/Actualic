@@ -60,9 +60,9 @@ async function api(path, body) {
       ? {signal: AbortSignal.timeout(12000)}
       : {
           method: "POST",
-          signal: AbortSignal.timeout(20000),
-          headers: { "Content-Type": "application/json", "X-CSRF": csrf },
-          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(body instanceof Blob ? 60000 : 20000),
+          headers: { "Content-Type": body instanceof Blob ? body.type : "application/json", "X-CSRF": csrf },
+          body: body instanceof Blob ? body : JSON.stringify(body),
         },
   );
   if (response.status === 401) {

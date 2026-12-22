@@ -730,6 +730,9 @@ class Shell(Language, Jobs, Packages, Readings):
                     "alerts on|off|status|test", "Control centre", words=("on", "off", "status", "test")))
         add(Command("sign", "Forget this PC, so the next start asks for a password", self.sign_out, "sign out",
                     "Control centre", words=("out",)))
+        add(Command("chat", "Open the chat", lambda args: self.open_page("chat"), "chat", "Control centre"))
+        add(Command("settings", "Open the settings page", lambda args: self.open_page("settings"), "settings",
+                    "Control centre", aliases=("preferences",)))
         add(Command("history", "Commands typed this session", self.show_history, "history", "Control centre"))
         add(Command("clear", "Clear the shell", lambda args: self.host.clear(), "clear", "Control centre",
                     aliases=("cls",)))
@@ -738,6 +741,13 @@ class Shell(Language, Jobs, Packages, Readings):
         add(Command("exit", "Close the shell", lambda args: self.host.close(), "exit", "Control centre",
                     aliases=("quit",)))
 
+
+    def open_page(self, page):
+        opener = getattr(self.host, "open_page", None)
+        if opener is None:
+            self.say(f"The {page} page needs the full Control Centre, not the line shell.", AMBER)
+            return
+        self.say(opener(page))
 
     def sign_out(self, args):
         if args[:1] != ["out"]:

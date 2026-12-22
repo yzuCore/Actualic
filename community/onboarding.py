@@ -1,7 +1,7 @@
 """Introduce Actualic when it joins a server or is mentioned, and offer a safe automatic setup.
 
-Starter protections (STARTER) are on by default. A new server gets them when Actualic joins. A server
-that was already here is told first, and only settings its owner never chose are filled in a week later.
+Joining a server only posts a welcome message. No channel is made and no setting changes until the owner
+runs automatic setup or turns something on themselves.
 
 Automatic setup only fills gaps: anything a server already configured is left as it
 was. Everything it turns on reports to staff and doesn't punish anyone. Automatic quarantine
@@ -12,11 +12,11 @@ rooms, along with any channels they need. The preview lists each one before anyt
 """
 
 import logging
-from time import monotonic, time
+from time import monotonic
 
 import discord
 from discord import app_commands
-from discord.ext import commands, tasks
+from discord.ext import commands
 
 from core import theme
 from core.application_emojis import icon
@@ -32,7 +32,6 @@ from community.server_setup import (
     guide_embed,
     owner_check,
     plan,
-    private_alert_channel,
     start_protection,
     unchosen,
     welcome_channel,
@@ -45,13 +44,6 @@ DASHBOARD = "https://dashboard.actualic.net"
 SUPPORT = "https://discord.gg/MzY8UuR2RN"
 SOURCE = "https://github.com/yzuCore/Actualic"
 MENTION_COOLDOWN = 30
-STARTER_TEXT = {
-    "antinuke": "**Anti-nuke** · alerts staff when someone deletes channels or bans people quickly",
-    "automod": "**Spam filter** · deletes mention spam and repeated messages, and alerts staff",
-    "recovery": "**Channel recovery** · lets staff restore a deleted channel or role",
-}
-STARTER_NOTICE = 7 * 86400
-
 PRESETS = {
     "everything": ("Everything", "Protection, music and every community feature", tuple(EXTRAS)),
     "community": ("Community", "Welcomes, levels, starboard, suggestions and a server log",
@@ -180,27 +172,9 @@ def setup_embed(guild, steps, *, prefix, done=None):
 # --- Starter protections ---------------------------------------------------------------
 
 
-def starter_embed(guild, keys, *, prefix, due=None):
-    names = "\n".join(STARTER_TEXT[key] for key in keys)
-    if due:
-        embed = card(f"{glyph('reply_info')}Better protection starts soon",
-                     f"These turn on in **{discord.utils.escape_markdown(guild.name)}** <t:{due}:R>. "
-                     "Nobody gets punished automatically, and settings you've already chosen stay as they are.",
-                     colour=theme.INFORMATION)
-        field(embed, "What turns on", names, inline=False)
-        field(embed, "Your choice", "Turn them on now, or keep them off. Only the server owner can choose.", inline=False)
-    else:
-        embed = card(f"{glyph('reply_success')}Starter protection is on",
-                     "Alerts about this server appear here. Nobody gets punished automatically.", colour=theme.SUCCESS)
-        field(embed, "Turned on", names, inline=False)
-        field(embed, "Change anything", f"Use `{prefix}security`, or the [dashboard]({DASHBOARD}).", inline=False)
-    embed.timestamp = None
-    return embed
-
-
 class StarterButton(discord.ui.DynamicItem[discord.ui.Button],
                     template=r"actualic:starter:(?P<choice>on|off):(?P<guild>[0-9]+)"):
-    """The owner's answer to the starter notice. Works in DMs and after a restart."""
+    """The owner's answer to a starter notice. New notices aren't sent, but the ones already out still work."""
 
     def __init__(self, choice, guild_id):
         self.choice, self.guild_id = choice, guild_id
@@ -413,56 +387,7 @@ class Onboarding(commands.Cog):
         self.bot.add_dynamic_items(SetupButton, StarterButton)
 
     async def cog_unload(self):
-        self.starter.cancel()
         self.bot.remove_dynamic_items(SetupButton, StarterButton)
-
-    @commands.Cog.listener()
-    async def on_ready(self):
-        if not self.starter.is_running():
-            self.starter.start()
-
-    @tasks.loop(hours=6)
-    async def starter(self):
-        for guild in list(self.bot.guilds):
-            try:
-                await self.check_starter(guild, int(time()))
-            except (discord.HTTPException, OSError, UsageError):
-                log.info("Starter protection couldn't be checked in one server.")
-
-    async def check_starter(self, guild, now):
-        """Tell an existing server first; turn on what its owner never chose once the notice is a week old."""
-        protection = self.bot.protection
-        due = protection.state.data.get(str(guild.id), {}).get("starter")
-        keys = unchosen(protection, guild)
-        if due in ("done", "declined") or not keys:
-            return
-        prefix = guild_prefix(self.bot, guild)
-        if due is None:
-            due = now + STARTER_NOTICE
-            target = private_alert_channel(guild, protection) or guild.owner
-            if target is None:
-                return
-            view = discord.ui.View(timeout=None)
-            view.add_item(StarterButton("on", guild.id))
-            view.add_item(StarterButton("off", guild.id))
-            try:
-                await target.send(embed=starter_embed(guild, keys, prefix=prefix, due=due), view=view,
-                                  allowed_mentions=discord.AllowedMentions.none())
-            except discord.HTTPException:
-                return  # Nobody was told, so nothing changes.
-            finally:
-                view.stop()
-            await protection.change(guild.id, {"starter": due})
-        elif now >= due:
-            await self.begin(guild, prefix)
-
-    async def begin(self, guild, prefix):
-        keys, channel = await start_protection(self.bot, guild)
-        if not keys:
-            return
-        await self.bot.protection.change(guild.id, {"starter": "done"})
-        await channel.send(embed=starter_embed(guild, keys, prefix=prefix),
-                           allowed_mentions=discord.AllowedMentions.none())
 
     def cooled(self, key):
         now = monotonic()
@@ -475,11 +400,6 @@ class Onboarding(commands.Cog):
 
     @commands.Cog.listener()
     async def on_guild_join(self, guild):
-        if getattr(self.bot, "protection", None) is not None:
-            try:
-                await self.begin(guild, guild_prefix(self.bot, guild))
-            except (discord.HTTPException, OSError, UsageError):
-                log.info("Starter protection couldn't be turned on in a new server.")
         channel = welcome_channel(guild)
         if channel is None:
             return

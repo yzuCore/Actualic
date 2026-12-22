@@ -1,14 +1,100 @@
 """Sticky messages and the snipe cache."""
+import asyncio
 from datetime import timedelta
 from types import SimpleNamespace as NS
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 import discord
 
 import bot
 import bot as botmod
 from community.privacy import can_snipe
-from tests.fixtures import TempFolderCase, context
+from moderation import sticky as sticky_module
+from tests.fixtures import CommunityCase, TempFolderCase, context
+
+
+class StickyMoveTests(CommunityCase):
+    def setUp(self):
+        super().setUp()
+        self.sticky = sticky_module.install(self.bot)
+        self.bot._connection.user = NS(id=1, bot=True)
+        self.posted = self.bot.extra_events["on_message"][-1]
+        self.calls = []
+        self.channel = Mock(spec=discord.TextChannel, id=50, last_message_id=20)
+        self.channel.guild = NS(id=self.guild.id, me=None)
+        self.channel.permissions_for.return_value = NS(view_channel=True, send_messages=True)
+        self.channel.send = AsyncMock(side_effect=self.sent)
+        self.channel.get_partial_message = lambda number: NS(
+            delete=AsyncMock(side_effect=lambda: self.calls.append(("delete", number))))
+        self.sticky.records[50] = {"message": "Rules", "message_id": 10, "guild_id": self.guild.id}
+        for name, value in (("QUIET", 0.02), ("LONGEST", 0.2)):
+            patcher = patch.object(sticky_module, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def sent(self, *args, **kwargs):
+        self.calls.append(("send", kwargs["silent"]))
+        self.channel.last_message_id = 100 + len(self.calls)
+        return NS(id=self.channel.last_message_id)
+
+    async def say(self, number, author=None):
+        self.channel.last_message_id = number
+        await self.posted(NS(id=number, channel=self.channel, author=author or NS(id=5, bot=False)))
+
+    async def settled(self):
+        while self.sticky.tasks:
+            await asyncio.gather(*self.sticky.tasks)
+
+    async def test_a_burst_moves_it_once_and_posts_before_deleting(self):
+        for number in (20, 21, 22):
+            await self.say(number)
+        await self.settled()
+        self.assertEqual(self.calls, [("send", True), ("delete", 10)])
+        self.assertEqual(self.sticky.records[50]["message_id"], 101)
+        self.assertIn(10, self.sticky.removed)
+
+    async def test_its_own_new_copy_never_moves_it_again(self):
+        await self.say(20)
+        await self.settled()
+        await self.posted(NS(id=101, channel=self.channel, author=self.bot.user))
+        self.assertFalse(self.sticky.tasks)
+        self.sticky.records[50]["message_id"] = 10  # The message can arrive before the save finishes.
+        await self.posted(NS(id=101, channel=self.channel, author=self.bot.user))
+        self.sticky.records[50]["message_id"] = 101
+        await self.settled()
+        self.assertEqual(len(self.calls), 2)
+
+    async def test_other_bots_are_ignored_but_actualics_replies_count(self):
+        await self.say(20, NS(id=2, bot=True))
+        self.assertFalse(self.sticky.tasks)
+        await self.say(21, self.bot.user)
+        await self.settled()
+        self.assertEqual(self.calls[0], ("send", True))
+
+    async def test_a_busy_channel_still_moves_it(self):
+        with patch.object(sticky_module, "LONGEST", 0.05):
+            for number in range(20, 40):
+                await self.say(number)
+                await asyncio.sleep(0.01)
+            self.assertIn(("send", True), self.calls)
+            await self.settled()
+
+    async def test_a_failed_save_or_send_keeps_the_old_copy(self):
+        await self.say(20)
+        with patch.object(self.sticky, "save", AsyncMock(side_effect=OSError)), self.assertLogs("moderation.sticky"):
+            await self.settled()
+        self.assertEqual(self.calls, [("send", True), ("delete", 101)])
+        self.assertEqual(self.sticky.records[50]["message_id"], 10)
+
+    async def test_nothing_happens_without_permission_or_after_it_is_cleared(self):
+        self.channel.permissions_for.return_value.send_messages = False
+        await self.say(20)
+        await self.settled()
+        self.channel.permissions_for.return_value.send_messages = True
+        await self.say(21)
+        await self.sticky.clear(self.channel)
+        await self.settled()
+        self.assertEqual(self.calls, [("delete", 10)])
 
 
 class StickyAndSnipeTests(TempFolderCase):

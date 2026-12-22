@@ -5,7 +5,7 @@ import unittest
 
 from management.control_centre.signal_lost import art
 from management.control_centre.signal_lost.story import (
-    HOLD_SECONDS, Game, PupilHold, file_name, is_phrase, real_game, signal_lines,
+    HOLD_SECONDS, Game, PupilHold, file_name, is_phrase, signal_lines,
 )
 
 HAS_NUMPY = importlib.util.find_spec("numpy") is not None
@@ -119,6 +119,17 @@ class EntranceTests(unittest.TestCase):
         self.assertTrue(hold.woke())
         self.assertIsNone(hold.progress())
 
+    def test_a_hold_survives_small_drift_but_not_wandering_off(self):
+        now = [0.0]
+        hold = PupilHold(lambda: now[0])
+        hold.press((40, 12))
+        self.assertFalse(hold.strayed(43, 9))
+        now[0] = 3.0
+        self.assertEqual(hold.progress(), 0.5)
+        self.assertTrue(hold.strayed(44, 12))
+        hold.release()
+        self.assertFalse(hold.strayed(90, 90))
+
     def test_letting_go_early_starts_the_hold_again(self):
         clock = Clock()
         hold = PupilHold(clock)
@@ -148,22 +159,6 @@ class EntranceTests(unittest.TestCase):
         self.assertTrue(is_phrase("  connect >> $null "))
         for near in ("connect", "connect > $null", "Connect >> $null", "connect >> null"):
             self.assertFalse(is_phrase(near), near)
-
-
-    def test_real_game_is_found_only_beside_the_checkout(self):
-        import sys
-        import tempfile
-        from pathlib import Path
-
-        with tempfile.TemporaryDirectory() as folder:
-            root = Path(folder, "Actualic-studio")
-            root.mkdir()
-            self.assertIsNone(real_game(root))
-            build = Path(folder, "Station7-VR", "build")
-            build.mkdir(parents=True)
-            game = build / ("station7.exe" if sys.platform == "win32" else "station7.x86_64")
-            game.write_bytes(b"")
-            self.assertEqual(real_game(root), game)
 
 
 class PictureTests(unittest.TestCase):
@@ -297,35 +292,40 @@ class ControlCentreEntranceTests(unittest.TestCase):
         self.assertFalse(still_there)
         self.assertEqual(left, [False])
 
-    def test_pupil_opens_the_real_game_but_the_shell_keeps_the_terminal_one(self):
-        from pathlib import Path
+    def test_the_pupil_and_the_shell_both_open_the_terminal_game(self):
         from unittest import mock
 
         from management.control_centre.signal_lost.screen import SignalLostScreen
         from management.control_centre.signal_lost.sound import Player
 
-        game = Path("C:/games/Station7-VR/build/station7.exe")
+        async def steps(app, pilot):
+            opened = []
+            quiet = mock.patch("management.control_centre.signal_lost.screen.Player", lambda: Player(muted=True))
+            with quiet:
+                for via in ("pupil", "shell"):
+                    app.signal_waiting = False
+                    app.signal_detected(via)
+                    await pilot.pause(3.6)
+                    await pilot.press("y")
+                    await pilot.pause(0.3)
+                    opened.append(isinstance(app.screen, SignalLostScreen))
+                    app.pop_screen()
+                    await pilot.pause(0.2)
+            return opened
+
+        self.assertEqual(self.run_app(steps), [True, True])
+
+    def test_the_old_game_phrase_fetches_nothing(self):
+        from management.control_centre.signal_lost.screen import SignalLostScreen
 
         async def steps(app, pilot):
-            quiet = mock.patch("management.control_centre.signal_lost.screen.Player", lambda: Player(muted=True))
-            with mock.patch("management.control_centre.app.real_game", return_value=game), quiet, \
-                    mock.patch("management.control_centre.app.subprocess.Popen") as popen:
-                app.signal_detected("pupil")
-                await pilot.pause(3.6)
-                await pilot.press("y")
-                await pilot.pause(0.3)
-                launched = popen.call_args
-                popen.reset_mock()
-                app.signal_waiting = False
-                app.signal_detected("shell")
-                await pilot.pause(3.6)
-                await pilot.press("y")
-                await pilot.pause(0.3)
-                terminal = isinstance(app.screen, SignalLostScreen)
-                return launched, popen.called, terminal, [line.text for line in app.log_history]
+            app.submit_shell("connect >> %station7.exe")
+            await pilot.pause(0.8)
+            return isinstance(app.screen, SignalLostScreen), app.signal_waiting, \
+                [line.text for line in app.log_history]
 
-        launched, called_again, terminal, log = self.run_app(steps)
-        self.assertEqual(launched.args[0], [str(game), "--xr-mode", "off"])
-        self.assertIn("[!] connection established", log)
-        self.assertFalse(called_again)
-        self.assertTrue(terminal)
+        terminal, waiting, log = self.run_app(steps)
+        self.assertFalse(terminal)
+        self.assertFalse(waiting)
+        self.assertFalse(any("signal" in text or "MB" in text for text in log), log)
+

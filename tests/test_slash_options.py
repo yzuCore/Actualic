@@ -50,6 +50,7 @@ class SuggestionTests(unittest.TestCase):
     def test_help_finds_commands_by_name_and_by_purpose(self):
         self.assertEqual(sent(help_suggestions(app.bot, "/mute"))[0], "mute")
         self.assertIn("mute", sent(help_suggestions(app.bot, "timeout")))
+        self.assertIn("ping", sent(help_suggestions(app.bot, "gateway")))  # Only in its original wording.
         self.assertNotIn("eval", sent(help_suggestions(app.bot, "eval")))
 
     def test_help_suggestions_show_the_servers_own_prefix(self):

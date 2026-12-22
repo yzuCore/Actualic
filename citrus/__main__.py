@@ -31,6 +31,43 @@ def show(reply):
     print()
 
 
+def fail(words):
+    print(f"{RED}× {words}{RESET}")
+    return 1
+
+
+def read_text(path, what):
+    """A file's text, or a ValueError that says plainly what's wrong with it."""
+    try:
+        return path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        raise ValueError(f"There's no {what} at {path}.") from None
+    except IsADirectoryError:
+        raise ValueError(f"{path} is a folder, not a {what}.") from None
+    except UnicodeDecodeError:
+        raise ValueError(f"{path} isn't UTF-8 text.") from None
+    except OSError as error:
+        if path.is_dir():
+            raise ValueError(f"{path} is a folder, not a {what}.") from None
+        raise ValueError(f"Couldn't read {path}: {error.strerror or type(error).__name__}.") from None
+
+
+def read_stores(path):
+    """The stores kept by --store: {"store": {...}, "user_store": {...}}. A missing file means none yet."""
+    if path is None or not path.exists():
+        return {}, {}
+    try:
+        kept = json.loads(read_text(path, "store file"))
+    except json.JSONDecodeError as error:
+        raise ValueError(f"{path} isn't valid JSON (line {error.lineno}).") from None
+    if not isinstance(kept, dict):
+        raise ValueError(f"{path} should hold a JSON object with store and user_store.")
+    stores = kept.get("store") or {}, kept.get("user_store") or {}
+    if not all(isinstance(store, dict) for store in stores):
+        raise ValueError(f"In {path}, store and user_store should each be a JSON object.")
+    return stores
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="citrus", description="Check and run Citrus scripts locally.")
     actions = parser.add_subparsers(dest="action")
@@ -56,31 +93,36 @@ def main(argv=None):
     if not engine.available():
         print("Citrus needs lupa: py -m pip install -r requirements.txt")
         return 2
-    source = options.script.read_text(encoding="utf-8")
+    try:
+        source = read_text(options.script, "script")
+        store, mine = read_stores(getattr(options, "store", None))
+    except ValueError as error:
+        return fail(error)
     try:
         if options.action == "check":
             for command in engine.load_script(source, options.script.name):
                 extra = f"  {DIM}needs {command.permission}{RESET}" if command.permission else ""
                 print(f"{ORANGE}{command.name}{RESET}  {command.description}{extra}")
             return 0
-        saved = json.loads(options.store.read_text(encoding="utf-8")) if options.store and options.store.exists() else {}
         text = " ".join(options.words)
         context = {"args": options.words, "text": text, "prefix": "?",
                    "author": {"id": "1", "name": "you", "display_name": "You", "mention": "@You"},
                    "server": {"id": "1", "name": "Test server", "member_count": 1},
                    "channel": {"id": "1", "name": "general"}}
         result = engine.run_command(source, options.script.name, options.command, context,
-                                    saved.get("store"), saved.get("user_store"))
+                                    store, mine)
     except engine.ScriptError as error:
-        print(f"{RED}× {error}{RESET}")
-        return 1
+        return fail(error)
     for line in result.logs:
         print(f"{DIM}print: {line}{RESET}")
     for reply in result.replies:
         show(reply)
     if options.store:
-        options.store.write_text(json.dumps({"store": result.store, "user_store": result.user_store}, indent=2),
-                                 encoding="utf-8")
+        try:
+            options.store.write_text(json.dumps({"store": result.store, "user_store": result.user_store}, indent=2),
+                                     encoding="utf-8")
+        except OSError as error:
+            return fail(f"Couldn't save {options.store}: {error.strerror or type(error).__name__}.")
     return 0
 
 

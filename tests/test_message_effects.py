@@ -3,10 +3,16 @@ import unittest
 from io import BytesIO
 from types import SimpleNamespace
 
+from unittest.mock import patch
+
+import discord
 from PIL import Image, ImageDraw
 
+from core.command_ui import BriefUsageError
+from utilities import linked_images
+
 from utilities.message_effects import (
-    CaptionNotFound, MessageEffects, remove_caption, render_image, transform_text,
+    CaptionNotFound, MessageEffects, caption_bar, remove_caption, render_image, transform_text,
 )
 
 
@@ -24,6 +30,18 @@ def colourful(width, height, shift=0):
     return image
 
 
+def shut_in_gaps(image):
+    """How many white areas are completely surrounded by black."""
+    image = image.convert("L").point(lambda value: 0 if value < 128 else 255)
+    ImageDraw.floodfill(image, (0, 0), 0)
+    gaps = 0
+    while box := image.getbbox():
+        row = image.crop((0, box[1], image.width, box[1] + 1))
+        ImageDraw.floodfill(image, (row.getbbox()[0], box[1]), 0)
+        gaps += 1
+    return gaps
+
+
 def with_bottom_caption(picture, text="me when the gif"):
     canvas = Image.new("RGB", (picture.width, picture.height + 60), "white")
     canvas.paste(picture, (0, 0))
@@ -35,10 +53,10 @@ class MessageEffectTests(unittest.IsolatedAsyncioTestCase):
     def test_image_processing_bounds_and_clean_output(self):
         raw = BytesIO()
         Image.new("RGB", (40, 60), (10, 40, 90)).save(raw, format="PNG")
-        image = Image.open(render_image(raw.getvalue(), "invert"))
+        image = Image.open(render_image(raw.getvalue(), "invert")[0])
         self.assertEqual(image.getpixel((0, 0)), (245, 215, 165))
         self.assertNotIn("exif", image.info)
-        self.assertGreater(Image.open(render_image(raw.getvalue(), "caption", "A caption")).height, 60)
+        self.assertGreater(Image.open(render_image(raw.getvalue(), "caption", "A caption")[0]).height, 60)
         with self.assertRaises(OSError):
             render_image(b"not an image", "pixelate")
         self.assertEqual(transform_text("mock", "ABC 123 DEF"), "aBc 123 DeF")
@@ -48,7 +66,7 @@ class MessageEffectTests(unittest.IsolatedAsyncioTestCase):
             raw = BytesIO()
             Image.new("RGB", size, (200, 30, 30)).save(raw, format="PNG")
             for text in ("when the bot works", "x" * 160, "W " * 80):
-                image = Image.open(render_image(raw.getvalue(), "caption", text)).convert("RGB")
+                image = Image.open(render_image(raw.getvalue(), "caption", text)[0]).convert("RGB")
                 with self.subTest(size=size, text=text[:8]):
                     red = next(y for y in range(image.height) if image.getpixel((image.width // 2, y))[1] < 60
                                and image.getpixel((image.width // 2, y))[0] > 150)
@@ -62,7 +80,7 @@ class MessageEffectTests(unittest.IsolatedAsyncioTestCase):
     def test_uncaption_gives_back_the_picture_under_our_own_caption(self):
         picture = colourful(600, 300)
         for text in ("when the bot works", "W " * 80):
-            captioned = render_image(png(picture), "caption", text).getvalue()
+            captioned = render_image(png(picture), "caption", text)[0].getvalue()
             output, name = remove_caption(captioned)
             with self.subTest(text=text[:8]):
                 self.assertEqual(name, "actualic-uncaption.png")
@@ -101,7 +119,7 @@ class MessageEffectTests(unittest.IsolatedAsyncioTestCase):
     async def test_uncaption_command_replies_with_the_cropped_file(self):
         sent = {}
         attachment = SimpleNamespace(content_type="image/png", size=10,
-                                     read=lambda: _value(render_image(png(colourful(500, 200)), "caption", "hi").getvalue()))
+                                     read=lambda: _value(render_image(png(colourful(500, 200)), "caption", "hi")[0].getvalue()))
 
         async def send(**kwargs):
             sent.update(kwargs)
@@ -111,6 +129,31 @@ class MessageEffectTests(unittest.IsolatedAsyncioTestCase):
         cog.image_slots = __import__("asyncio").Semaphore(2)
         await cog.uncaption(ctx)
         self.assertEqual(Image.open(sent["file"].fp).size, (500, 200))
+
+    def test_every_effect_keeps_a_gif_moving(self):
+        frames = [colourful(200, 120, shift) for shift in (0, 60, 120)]
+        raw = BytesIO()
+        frames[0].save(raw, format="GIF", save_all=True, append_images=frames[1:], duration=[50, 80, 120], loop=0)
+        for effect in ("caption", "deepfry", "pixelate", "invert"):
+            output, name = render_image(raw.getvalue(), effect, "e")
+            result = Image.open(output)
+            with self.subTest(effect=effect):
+                self.assertEqual((name, result.n_frames), ("actualic-effect.gif", 3))
+                self.assertEqual(result.width, 320 if effect == "caption" else 200)
+                self.assertEqual(result.info["duration"], 50)
+
+    def test_big_gifs_are_made_smaller_instead_of_refused(self):
+        frames = [Image.new("RGB", (900, 600), (index * 8, 0, 90)) for index in range(12)]
+        raw = BytesIO()
+        frames[0].save(raw, format="GIF", save_all=True, append_images=frames[1:])
+        self.assertEqual(Image.open(render_image(raw.getvalue(), "invert")[0]).size, (480, 320))
+
+    def test_caption_letters_stay_open_instead_of_closing_into_circles(self):
+        # A thickened "e" closes at the side, which leaves two shut-in gaps instead of one.
+        for text, gaps in (("e", 1), ("a", 1), ("c", 0), ("s", 0), ("8", 2)):
+            for width in (320, 480, 900):
+                with self.subTest(text=text, width=width):
+                    self.assertEqual(shut_in_gaps(caption_bar(text, width)), gaps)
 
     async def test_uwuify_is_plain_text_and_leaves_links_alone(self):
         sent = {}
@@ -123,6 +166,114 @@ class MessageEffectTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sent["content"], "weawwy nyice https://example.com/really <@123> uwu")
         self.assertNotIn("embed", sent)
         self.assertFalse(sent["allowed_mentions"].users)
+
+
+def embed(kind, **parts):
+    return discord.Embed.from_dict({"type": kind, **parts})
+
+
+def posted(*embeds, content="", attachments=(), forwarded=()):
+    return SimpleNamespace(embeds=list(embeds), content=content, attachments=list(attachments), message_snapshots=list(forwarded))
+
+
+PROXY = "https://images-ext-1.discordapp.net/external/abc/https/example.com/cat.png"
+
+
+class LinkedImageTests(unittest.IsolatedAsyncioTestCase):
+    def test_picker_gifs_and_linked_pictures_are_found(self):
+        tenor = "https://tenor.com/view/cat-dance-gif-123"
+        giphy_file = "https://media2.giphy.com/media/v1.abc/xyz/giphy.gif"
+        klipy_file = "https://static2.klipy.com/ii/aa/3f/1e/pkKes7jy.webp"
+        still = {"url": "https://media.tenor.com/abc/cat.png", "proxy_url": PROXY}
+        for name, message, wanted in (
+            ("tenor", posted(embed("gifv", url=tenor, thumbnail=still)), tenor),
+            ("link before its preview loads", posted(content=f"look {tenor}"), tenor),
+            ("giphy file", posted(embed("image", url=giphy_file)), giphy_file),
+            ("klipy", posted(embed("gifv", url="https://klipy.com/gifs/cat", thumbnail={"url": klipy_file, "proxy_url": PROXY})), klipy_file),
+            ("any site", posted(embed("image", url="https://example.com/cat.png", thumbnail={"url": "https://example.com/cat.png", "proxy_url": PROXY})), PROXY),
+            ("forwarded", posted(forwarded=[posted(embed("gifv", url=tenor))]), tenor),
+            ("text only", posted(content="hello"), None),
+            ("still of an unknown gif", posted(embed("gifv", url="https://example.com/a", thumbnail=still)), None),
+        ):
+            with self.subTest(name=name):
+                self.assertEqual(linked_images.find(message), (None, wanted))
+
+    def test_attached_files_come_first(self):
+        file = SimpleNamespace(content_type="image/gif")
+        message = posted(content="https://tenor.com/view/a-1", attachments=[SimpleNamespace(content_type="video/mp4"), file])
+        self.assertEqual(linked_images.find(message), (file, None))
+        self.assertEqual(linked_images.find(posted(forwarded=[posted(attachments=[file])])), (file, None))
+        self.assertEqual(linked_images.find(None), (None, None))
+
+    def test_only_the_gif_sites_and_discord_are_allowed(self):
+        for url in ("http://media.tenor.com/a.gif", "https://media.tenor.com.evil.example/a.gif", "https://user@media.tenor.com/a.gif",
+                    "https://media.tenor.com:8443/a.gif", "https://127.0.0.1/a.gif", "https://eviltenor.com/a.gif",
+                    "https://example.com/media.tenor.com/a.gif", "https://[bad/a.gif", None):
+            with self.subTest(url=url):
+                self.assertFalse(linked_images.is_file(url) or linked_images.is_page(url))
+
+    async def test_redirects_are_checked_and_size_is_capped(self):
+        class Reply:
+            def __init__(self, status, body=b"", to=""):
+                self.status, self.headers = status, {"Location": to}
+                self.content = SimpleNamespace(iter_chunked=lambda size: self.chunks(body))
+
+            async def chunks(self, body):
+                yield body
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *error):
+                return False
+
+        asked = []
+
+        def session(replies):
+            return SimpleNamespace(get=lambda url, allow_redirects: asked.append((url, allow_redirects)) or replies[url])
+
+        start = "https://media.tenor.com/a.gif"
+        for replies, limit in (({start: Reply(302, to="https://127.0.0.1/secret")}, 99), ({start: Reply(302, to=start)}, 99),
+                               ({start: Reply(404)}, 99), ({start: Reply(200, b"x" * 100)}, 99)):
+            asked.clear()
+            with self.assertRaises(BriefUsageError):
+                await linked_images.fetch(session(replies), start, linked_images.is_file, limit)
+            self.assertEqual({url for url, _ in asked}, {start})
+            self.assertLessEqual(len(asked), 4)
+            self.assertFalse(any(follow for _, follow in asked))
+        moved = "https://media1.tenor.com/b.gif"
+        self.assertEqual(await linked_images.fetch(session({start: Reply(301, to=moved), moved: Reply(200, b"GIF")}), start,
+                                                   linked_images.is_file, 99), (moved, b"GIF"))
+
+    def test_the_gif_is_read_from_a_page_whatever_order_its_tags_use(self):
+        gif = "https://media1.tenor.com/m/abcAAAAC/cat.gif"
+        for tag in (f'<meta class="dynamic" property="og:image" content="{gif}">', f'<meta content="{gif}" property="og:image"/>'):
+            page = f'<meta property="og:image" content="https://media0.giphy.com/a/giphy.webp"/>{tag}'
+            self.assertEqual(linked_images.gif_on(page), gif)
+        self.assertIsNone(linked_images.gif_on('<meta property="og:image" content="https://example.com/a.gif">'))
+
+    async def test_commands_take_a_picker_gif_and_explain_what_they_need(self):
+        cog = MessageEffects.__new__(MessageEffects)
+        cog.image_slots = __import__("asyncio").Semaphore(2)
+        sent = {}
+
+        async def send(**kwargs):
+            sent.update(kwargs)
+
+        reply = posted(embed("gifv", url="https://tenor.com/view/cat-1"))
+        ctx = SimpleNamespace(message=posted(), send=send)
+        with patch("utilities.message_effects.reply_message", lambda ctx: _value(reply)), \
+                patch("utilities.linked_images.download", lambda url: _value(png(colourful(500, 200)))):
+            await cog.image_effect(ctx, "caption", "e")
+            self.assertGreater(Image.open(sent["file"].fp).height, 200)
+            await cog.image_effect(ctx, "invert")
+            self.assertEqual(sent["embed"].image.url, f"attachment://{sent['file'].filename}")
+            reply = posted(content="no picture")
+            with self.assertRaisesRegex(BriefUsageError, "GIF picker"):
+                await cog.uncaption(ctx)
+            reply = posted(embed("gifv", url="https://klipy.com/gifs/cat"))
+            with self.assertRaisesRegex(BriefUsageError, "Download it"):
+                await cog.uncaption(ctx)
 
 
 async def _value(value):

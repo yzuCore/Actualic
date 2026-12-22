@@ -64,6 +64,11 @@ def argument_legend(prefix):
     )
 
 
+def search_text(command, description):
+    """What help searches: every name, the description, and the exact terms in the command's own help."""
+    return " ".join((command.qualified_name, *command.aliases, description, command.help or "")).casefold()
+
+
 def search_help_pages(ctx, bot, query):
     prefix = getattr(ctx, "clean_prefix", None) or "?"
     typed = query.strip().casefold()
@@ -83,7 +88,7 @@ def search_help_pages(ctx, bot, query):
                 continue
             names = " ".join((command.qualified_name, *command.aliases)).casefold()
             description = command_description(ctx, command)
-            body = names + " " + description.casefold()
+            body = search_text(command, description)
             if all(word in body for word in words):
                 rank = (
                     0
@@ -129,10 +134,14 @@ def help_suggestions(bot, typed, prefix="?"):
     else:
         found = [c for name in GOOD_STARTS if (c := bot.get_command(name)) and public_command(c)]
     use = type("CommandHelp", (), {"clean_prefix": prefix})()
-    return matching_choices(
-        [(f"{c.qualified_name} · {command_description(use, c)}", c.qualified_name) for c in found],
-        typed.strip().removeprefix(prefix).removeprefix("/"),
-    )
+    typed = typed.strip().removeprefix(prefix).removeprefix("/")
+    shown = {c: (f"{c.qualified_name} · {command_description(use, c)}", c.qualified_name) for c in found}
+    choices = matching_choices(shown.values(), typed)
+    listed = {choice.value for choice in choices}
+    # Then commands that only match by another name or their exact terms.
+    others = [option for c, option in shown.items()
+              if option[1] not in listed and typed.casefold() in search_text(c, "")]
+    return (choices + matching_choices(others, ""))[:25]
 
 
 def search_help(ctx, bot, query):

@@ -25,7 +25,7 @@ from core.command_ui import PagesView, UsageError, card, safe
 from core.permissions import has_permission
 from community.music_ui import music_card, refresh_playback_card
 from community.music_voice import Voice, search_player_type
-from community.track_search import source_problem, select_track
+from community.track_search import SearchSuggestions, source_problem, select_track
 from community.player_controls import (
     choose_recording,
     move_queued_track,
@@ -371,7 +371,7 @@ def install(bot):
     add_mixtape(bot, mixtapes, validate_voice, library_voice)
 
     @bot.command(
-        help="Experimental music: ?music join, play SONG TITLE AND ARTIST, queue, pause, resume, skip, loop off|track|queue, disconnect."
+        help="Music from SoundCloud: ?music join, play SONG TITLE by ARTIST (or a SoundCloud link), queue, pause, resume, skip, loop off|track|queue, disconnect."
     )
     @commands.guild_only()
     @commands.cooldown(12, 10, commands.BucketType.member)
@@ -380,7 +380,7 @@ def install(bot):
         if action == "musicfilter":
             action = "filter"
         if action == "play" and not query.strip():
-            raise UsageError("Enter a song title. Add the artist if you know it.")
+            raise UsageError("Enter a song title, and the artist if you know it, or a SoundCloud link.")
         guild = ctx.guild
         if not bot.community.enabled(guild.id, "music"):
             raise UsageError("Music is turned off in this server. An administrator can turn it on with `?modules music on`.")
@@ -388,12 +388,19 @@ def install(bot):
         if not isinstance(voice, discord.VoiceChannel):
             raise UsageError("Join a voice channel first.")
         if action == "play":
-            matches = await select_track(await backend(), query)
+            matches = await select_track(
+                await backend(), query, catalogue=getattr(bot, "lastfm_service", None),
+            )
             choices = list(matches) if isinstance(matches, list) else [matches]
             track = None if isinstance(matches, list) else matches
             while choices:
                 if track is None:
-                    track = await choose_recording(ctx, choices)
+                    if isinstance(matches, SearchSuggestions):
+                        track = await choose_recording(
+                            ctx, choices, matches.description, heading=matches.heading,
+                        )
+                    else:
+                        track = await choose_recording(ctx, choices)
                     if track is None:
                         return
                 choices.remove(track)

@@ -77,7 +77,7 @@ def avatar_url(user):
 
 def card(title, description=None, *, ctx=None, colour=PRIMARY):
     return discord.Embed(
-        title=clipped(title, 256),
+        title=None if title is None else clipped(title, 256),
         description=clipped(description, 4096) if description else None,
         colour=colour,
     )

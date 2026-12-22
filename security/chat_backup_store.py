@@ -15,10 +15,7 @@ KEEP_DAYS = 30
 LOST_DAYS = 7
 # Server-wide backup: the most copies one server keeps. The oldest go first.
 SERVER_LIMIT = 10_000
-# Servers that never chose either way get server-wide backup after a public notice and this many days.
-# The privacy policy promises the notice, the owner's off switch and the limits, so change them together.
-DEFAULT_ON = True
-NOTICE_DAYS = 7
+# The privacy policy promises that it's off until the owner turns it on, the notice and these limits.
 PURPOSE = "chat-backup"
 
 
@@ -107,6 +104,17 @@ def server_settings(root):
         chosen = {g: (starts or 1) if on else 0 for g, on, starts in db.execute(
             "SELECT guild,server,starts FROM chat_backup_settings WHERE server IS NOT NULL")}
         return chosen, {(g, c) for g, c in db.execute("SELECT guild,channel FROM chat_backup_exempt")}
+
+
+def cancel_unstarted(root, now):
+    """Forget the start dates earlier releases set for servers whose owner never chose. Returns how many.
+
+    An owner turning it on starts it at once, so a start still to come was never anyone's choice.
+    """
+    with _connection(root) as db:
+        prepare(db)
+        return db.execute("UPDATE chat_backup_settings SET server=NULL, starts=NULL WHERE server=1 AND starts>?",
+                          (now,)).rowcount
 
 
 def set_server(root, guild, starts):

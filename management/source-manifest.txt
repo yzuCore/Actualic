@@ -7,6 +7,7 @@ community/activity_insights.py
 community/music.py
 community/music_controls.py
 community/player_controls.py
+community/track_matching.py
 community/track_search.py
 community/music_voice.py
 community/panels.py
@@ -251,6 +252,7 @@ dashboard/tools.js
 dashboard/verify.css
 dashboard/verify_web.py
 config/release_notes.json
+utilities/linked_images.py
 utilities/message_effects.py
 security/applications.py
 moderation/member_roles.py
@@ -332,3 +334,7 @@ citrus/examples/oracle.lua
 citrus/examples/streak.lua
 citrus/examples/tally.lua
 citrus/examples/toss.lua
+community/persona_custom.py
+core/presence.py
+tests/test_presence.py
+tests/test_persona_custom.py

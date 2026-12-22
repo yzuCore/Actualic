@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import subprocess
 import time
 from collections import deque
 from dataclasses import replace
@@ -22,10 +21,12 @@ from .eye_widget import EyeView
 from management.control_centre.animator import Style as EyeStyle
 from management.control_centre.accounts import ViewOnly
 from management.control_centre.alerts import Alerts
+from .chat.hub import ChatHub
+from .settings_screen import load_app_settings
 from core.diagnostic_events import describe_event, parse_event
 from management.control_centre.backend import Back, LogLine, failure_message
 from management.control_centre.shell import Shell
-from management.control_centre.signal_lost.story import PupilHold, is_phrase, real_game, signal_lines
+from management.control_centre.signal_lost.story import PupilHold, is_phrase, signal_lines
 from management.control_centre.status import CHECKS_FLASH, Mood, classify, size
 from management.control_centre.widgets import (
     BG,
@@ -134,6 +135,24 @@ class AppHost:
     def close(self):
         self.app.call_from_thread(self.app.close_shell)
 
+    def open_page(self, page):
+        """Open the chat or the settings page from the shell."""
+        self.app.call_from_thread(self.app.close_shell)
+        self.app.call_from_thread(getattr(self.app, f"action_{page}"))
+        return f"Opening {page}."
+
+
+def profile_autoconnect():
+    from .chat import profile
+
+    return profile.load()["autoconnect"]
+
+
+def profile_notify():
+    from .chat import profile
+
+    return profile.load()["notify"]
+
 
 # App ---------------------------------------------------------------------------------------------
 
@@ -175,6 +194,8 @@ class ControlCentre(App):
         Binding("h", "full_eye", "Full-screen eye", show=False),
         Binding("f", "filter_log", "Filter log", show=False),
         Binding("colon,grave_accent", "open_shell", "Shell", show=False),
+        Binding("j", "chat", "Chat", show=False),
+        Binding("comma", "settings", "Settings", show=False),
     ]
 
     def __init__(self, backend, reduced_motion=False, quality=None, record=False, accounts=None):
@@ -186,10 +207,13 @@ class ControlCentre(App):
         self.motion = Animator()
         self.pupil_hold = PupilHold()
         self.signal_via = None
-        self.game_process = None
         self.signal_waiting = False
         self.motion.style = EyeStyle(STYLES[Mood.OFFLINE].iris, 0.0, 1.4)  # starts shut, then wakes
-        self.motion.reduced_motion = reduced_motion
+        saved = load_app_settings()  # what the settings page saved; flags given at start win
+        self.strange_sounds = saved["strange_sounds"]
+        self.motion.reduced_motion = reduced_motion or saved["reduced_motion"]
+        if quality is None and saved["quality"] != "auto":
+            quality = saved["quality"]
         self.motion.set_theme(load_theme(), immediately=True)
         form, background = load_scene()
         self.motion.set_form(form, immediately=True)
@@ -234,6 +258,8 @@ class ControlCentre(App):
         self.recorder = None
         self.record_at_start = record and not (backend.demo or replaying)
         self.replay_done = False
+        self.chat_hub = ChatHub()
+        self.chat_hub.listen(self._chat_heard)
 
     def compose(self) -> ComposeResult:
         yield self.top_bar
@@ -305,6 +331,9 @@ class ControlCentre(App):
             self.bind("c", "classic", show=False)
         if self.record_at_start:
             self.notice(self.shell_record("start"))
+        self.chat_hub.display_name = self.person[0] if self.person else None
+        if profile_autoconnect() and self.chat_hub.ready():
+            self.chat_hub.start()
         self.set_interval(getattr(self.backend, "poll_interval", 2.0), self.poll)
         self.set_interval(1.0, self._clock)
         self.set_interval(0.25, self._blink)
@@ -484,7 +513,7 @@ class ControlCentre(App):
         gaze = self._towards(event.screen_x, event.screen_y)
         if gaze:
             self.motion.point(*gaze)
-        if self.pupil_hold.progress() is not None and not self._on_pupil(event.screen_x, event.screen_y):
+        if self.pupil_hold.strayed(event.screen_x, event.screen_y):
             self.pupil_hold.release()
 
     def _glance_at_log(self):
@@ -511,7 +540,10 @@ class ControlCentre(App):
         extra = (("c", "classic"),) if getattr(self.backend, "classic", False) else ()
         focus = (("p/b", "focus"),) if len(self.backend.instances) > 1 else ()
         tests = (("t", "tests"),) if not self.backend.demo and not getattr(self.backend, "replay", False) else ()
-        for key, label in (*focus, *extra, *tests, (":", "shell"), ("f", "filter"), ("m", "motion"), ("v", "quality"), ("w/i/u", "eye"), ("h", "full-screen eye"),
+        unread = getattr(getattr(self, "chat_hub", None), "unread", 0)
+        chat = ("j/,", f"chat ({unread})/settings" if unread else "chat/settings")
+        for key, label in (*focus, *extra, *tests, (":", "shell"), chat, ("f", "filter"),
+                           ("m", "motion"), ("v", "quality"), ("w/i/u", "eye"), ("h", "full-screen eye"),
                            ("?", "help"), ("q", "quit")):
             text.append(f"{key} ", style=f"bold {PURPLE}")
             text.append(f"{label}  ", style=DIM)
@@ -544,7 +576,7 @@ class ControlCentre(App):
     @on(events.MouseDown, "EyeView")
     def eye_pressed(self, event):
         if self._on_pupil(event.screen_x, event.screen_y):
-            self.pupil_hold.press()
+            self.pupil_hold.press((event.screen_x, event.screen_y))
 
     def on_mouse_up(self, event: events.MouseUp):
         self.pupil_hold.release()
@@ -558,7 +590,7 @@ class ControlCentre(App):
             self.signal_detected("pupil")
 
     def _on_pupil(self, x, y):
-        return self.eye_view.pupil_at(x, y)
+        return self.eye_view.pupil_at(x, y, reach=2)  # a hand is less exact than a pixel
 
     def signal_detected(self, via="shell"):
         if self.signal_waiting or len(self.screen_stack) > 1:
@@ -589,25 +621,11 @@ class ControlCentre(App):
             self.signal_waiting = False
             self.write_log(LogLine(time.strftime("%H:%M:%S"), "WARNING", None, "[!] connection refused"))
             return
-        game = real_game() if self.signal_via == "pupil" else None
-        if game is not None and self._open_game(game):
-            return
-        self.push_screen(SignalLostScreen(reduced_motion=self.motion.reduced_motion, on_leave=self._signal_left))
+        from .signal_lost.sound import Player
 
-    def _open_game(self, game):
-        try:
-            self.game_process = subprocess.Popen([str(game), "--xr-mode", "off"], cwd=game.parent)
-        except OSError:
-            return False
-        self.write_log(LogLine(time.strftime("%H:%M:%S"), "WARNING", None, "[!] connection established", True))
-        self.game_timer = self.set_interval(1.0, self._game_closed)
-        return True
-
-    def _game_closed(self):
-        if self.game_process is not None and self.game_process.poll() is not None:
-            self.game_process = None
-            self.game_timer.stop()
-            self._signal_left(True)
+        quiet = None if self.strange_sounds else Player(muted=True)  # None: the screen makes its usual player
+        self.push_screen(SignalLostScreen(reduced_motion=self.motion.reduced_motion, on_leave=self._signal_left,
+                                          player=quiet))
 
     def _signal_left(self, finished):
         self.signal_waiting = False
@@ -617,6 +635,65 @@ class ControlCentre(App):
 
     def action_help(self):
         self.push_screen(HelpScreen())
+
+    # Chat and settings ----------------------------------------------------------------------------
+
+    def action_chat(self):
+        from .chat.screen import ChatScreen
+
+        if isinstance(self.screen, ChatScreen):
+            return
+        if self.chat_hub.client is None:  # says so itself when the global chat isn't online
+            self.chat_hub.start()
+        self.push_screen(ChatScreen(self.chat_hub), lambda _: self._keys_refresh())
+
+    def action_settings(self):
+        from .settings_screen import SettingsScreen
+
+        if isinstance(self.screen, SettingsScreen):
+            return
+        quality = None if self.eye_view.auto_quality else self.eye_view.quality
+        self.push_screen(SettingsScreen(self.person[0] if self.person else None, motion=self.motion.reduced_motion,
+                                        quality=quality), self.settings_saved)
+
+    def settings_saved(self, result):
+        if not result:
+            return
+        theme, form, background = result["eye"]
+        try:
+            if theme != self.motion.theme:
+                self.choose_theme(theme)
+            self.choose_scene(form, background)
+        except (OSError, ValueError):
+            self.notice("Could not save the eye.")
+        values = result["app"]
+        self.strange_sounds = values["strange_sounds"]
+        if values["reduced_motion"] != self.motion.reduced_motion:
+            self.motion.reduced_motion = values["reduced_motion"]
+        if values["quality"] == "auto":
+            self.eye_view.auto_quality = True
+        else:
+            self.eye_view.auto_quality = False
+        self.eye_view.set_quality(self.eye_view.quality if values["quality"] == "auto" else values["quality"])
+        self.top_bar.refresh()
+        if result["chat_changed"] and (self.chat_hub.client is not None or result["chat"]["autoconnect"]):
+            self.notice(self.chat_hub.start())
+        else:
+            self.notice("Settings saved.")
+
+    def _chat_heard(self, kind, data):
+        if kind == "message" and not self.chat_hub.watching and self.chat_hub.unread:
+            if profile_notify():
+                self.notice(f"💬 {data['name']}: {data['text'][:80]}  (j opens the chat)")
+            self._keys_refresh()
+        elif kind == "status" and data.get("state") == "refused" and not self.chat_hub.watching:
+            self.notice(f"Chat: {data['words']}")
+
+    def _keys_refresh(self):
+        try:
+            self.query_one("#keys", Static).update(self._keys_text())
+        except Exception:  # not mounted yet, or a screen without the keys line
+            pass
 
     def action_motion(self):
         self.motion.reduced_motion = not self.motion.reduced_motion

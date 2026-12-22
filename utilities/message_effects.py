@@ -10,15 +10,17 @@ from discord.ext import commands
 
 from core import application_emojis, theme
 from core.command_ui import BriefUsageError, card, safe
+from utilities import linked_images
 
-MAX_INPUT = 4 * 1024 * 1024
+MAX_INPUT = linked_images.MAX_BYTES
 MAX_PIXELS = 6_000_000
-# Uncaption keeps GIFs whole, so it takes bigger files but caps the frames and the total decoded pixels.
-MAX_ANIMATED_INPUT = 8 * 1024 * 1024
+FORMATS = ["GIF", "PNG", "JPEG", "WEBP"]
+# GIFs keep every frame, so the frames and all their pixels are capped. Big ones are made smaller while they're read.
 MAX_FRAMES = 300
-MAX_TOTAL_PIXELS = 30_000_000
+MAX_TOTAL_PIXELS = 90_000_000
+MAX_KEPT_PIXELS = 24_000_000
+MAX_GIF_SIDE = 480
 MAX_OUTPUT = 8 * 1024 * 1024
-UNCAPTION_TYPES = {"image/gif", "image/jpeg", "image/png", "image/webp"}
 PLAIN = ("uwuify", "reverse", "clap", "zalgo")  # Sent as ordinary text, not in an embed.
 
 
@@ -110,33 +112,47 @@ def wrap_caption(text, font, stroke, width):
     return [*lines, line] if line else lines
 
 
+def caption_bar(caption, width):
+    """A white bar with big, bold black text, as wide as the picture."""
+    from PIL import Image, ImageDraw
+
+    from lastfm.wrapped_card import font as load_font
+
+    for size in range(width // 9, width // 22, -3):
+        font = load_font(size, bold=True)  # A real bold. Thickening a thin font fills in letters such as e and a.
+        lines = wrap_caption(caption, font, 0, width - width // 12)
+        if len(lines) <= 4:
+            break
+    text, spacing = "\n".join(lines), size // 5
+    left, top, right, bottom = ImageDraw.Draw(Image.new("RGB", (1, 1))).multiline_textbbox(
+        (0, 0), text, font=font, spacing=spacing, align="center")
+    padding = round(size * 0.6)
+    bar = Image.new("RGB", (width, round(bottom - top) + padding * 2), "#ffffff")
+    ImageDraw.Draw(bar).multiline_text(
+        ((width - (right - left)) / 2 - left, padding - top), text, font=font, fill="#000000",
+        spacing=spacing, align="center")
+    return bar
+
+
+def under_bar(bar, picture):
+    from PIL import Image
+
+    canvas = Image.new("RGB", (bar.width, bar.height + picture.height), "#ffffff")
+    canvas.paste(bar, (0, 0))
+    canvas.paste(picture, ((bar.width - picture.width) // 2, bar.height))
+    return canvas
+
+
 def meme_caption(original, caption):
-    """The image under a white bar with big, bold black text."""
-    from PIL import Image, ImageDraw, ImageFont
+    """The image under a caption bar."""
+    from PIL import Image
 
     if original.width < 480:
         scale = min(480 / original.width, 900 / original.height)
         if scale > 1:
             original = original.resize((max(1, round(original.width * scale)), max(1, round(original.height * scale))),
                                        Image.Resampling.LANCZOS)
-    width = max(480, original.width)
-    for size in range(width // 9, width // 22, -3):
-        font = ImageFont.load_default(size=size)
-        stroke = max(1, size // 24)  # The built-in font has no bold style, so thicken the letters.
-        lines = wrap_caption(caption, font, stroke, width - width // 12)
-        if len(lines) <= 4:
-            break
-    text, spacing = "\n".join(lines), size // 5
-    left, top, right, bottom = ImageDraw.Draw(original).multiline_textbbox(
-        (0, 0), text, font=font, spacing=spacing, align="center", stroke_width=stroke)
-    padding = round(size * 0.6)
-    bar = round(bottom - top) + padding * 2
-    canvas = Image.new("RGB", (width, bar + original.height), "#ffffff")
-    ImageDraw.Draw(canvas).multiline_text(
-        ((width - (right - left)) / 2 - left, padding - top), text, font=font, fill="#000000",
-        spacing=spacing, align="center", stroke_width=stroke, stroke_fill="#000000")
-    canvas.paste(original, ((width - original.width) // 2, bar))
-    return canvas
+    return under_bar(caption_bar(caption, max(480, original.width)), original)
 
 
 class CaptionNotFound(Exception):
@@ -202,17 +218,44 @@ def caption_edges(samples):
     return top, bottom
 
 
+def check_size(incoming):
+    """How many frames an opened image has, once it's known to be safe to decode."""
+    count, area = getattr(incoming, "n_frames", 1), incoming.width * incoming.height
+    if not 0 < area <= MAX_PIXELS or count > MAX_FRAMES or area * count > MAX_TOTAL_PIXELS:
+        raise ValueError("Image exceeds the pixel limit")
+    return count
+
+
+def read_frames(incoming, count, top=0, bottom=0, side=None):
+    """Every frame and how long each one shows, cropped, and shrunk when the whole GIF would be too big."""
+    from PIL import Image
+
+    width, height = incoming.width, incoming.height - top - bottom
+    scale = min(1, (MAX_KEPT_PIXELS / (width * height * count)) ** 0.5, (side or max(width, height)) / max(width, height))
+    size = (max(1, int(width * scale)), max(1, int(height * scale)))
+    frames, durations = [], []
+    for index in range(count):
+        incoming.seek(index)
+        frame = incoming.convert("RGBA").crop((0, top, width, top + height))
+        frames.append(frame if scale == 1 else frame.resize(size, Image.Resampling.BILINEAR))
+        durations.append(incoming.info.get("duration", 100))
+    return frames, durations
+
+
+def save_gif(frames, durations, loop, output):
+    frames[0].save(output, format="GIF", save_all=True, append_images=frames[1:], duration=durations,
+                   loop=loop, disposal=2)
+
+
 def remove_caption(raw):
     """The image or GIF with its caption bar cropped off, and the file name to send it as."""
     from PIL import Image, ImageOps
 
-    if len(raw) > MAX_ANIMATED_INPUT:
+    if len(raw) > MAX_INPUT:
         raise ValueError("Image exceeds the byte limit")
     output = BytesIO()
-    with Image.open(BytesIO(raw), formats=["GIF", "PNG", "JPEG", "WEBP"]) as incoming:
-        count, area = getattr(incoming, "n_frames", 1), incoming.width * incoming.height
-        if not 0 < area <= MAX_PIXELS or count > MAX_FRAMES or area * count > MAX_TOTAL_PIXELS:
-            raise ValueError("Image exceeds the pixel limit")
+    with Image.open(BytesIO(raw), formats=FORMATS) as incoming:
+        count = check_size(incoming)
         if count == 1:
             image = ImageOps.exif_transpose(incoming)
             image = image.convert("RGBA" if "A" in image.getbands() or "transparency" in image.info else "RGB")
@@ -225,13 +268,8 @@ def remove_caption(raw):
                 incoming.seek(index)
                 samples.append(incoming.convert("RGB"))
             top, bottom = caption_edges(samples)
-            frames, durations = [], []
-            for index in range(count):
-                incoming.seek(index)
-                frames.append(incoming.convert("RGBA").crop((0, top, incoming.width, incoming.height - bottom)))
-                durations.append(incoming.info.get("duration", 100))
-            frames[0].save(output, format="GIF", save_all=True, append_images=frames[1:], duration=durations,
-                           loop=incoming.info.get("loop", 0), disposal=2)
+            frames, durations = read_frames(incoming, count, top, bottom)
+            save_gif(frames, durations, incoming.info.get("loop", 0), output)
             name = "actualic-uncaption.gif"
     if output.tell() > MAX_OUTPUT:
         raise ResultTooLarge
@@ -239,33 +277,48 @@ def remove_caption(raw):
     return output, name
 
 
-def render_image(raw, effect, caption=""):
+def apply_effect(original, effect):
     from PIL import Image, ImageEnhance, ImageFilter, ImageOps
+
+    if effect == "invert":
+        return ImageOps.invert(original)
+    if effect == "pixelate":
+        size = tuple(max(1, side // 14) for side in original.size)
+        return original.resize(size, Image.Resampling.BOX).resize(original.size, Image.Resampling.NEAREST)
+    if effect == "deepfry":
+        original = ImageEnhance.Color(original).enhance(2.5)
+        original = ImageEnhance.Contrast(original).enhance(1.7).filter(ImageFilter.SHARPEN)
+        return ImageOps.posterize(original, 4)
+    raise ValueError("Unknown image effect")
+
+
+def render_image(raw, effect, caption=""):
+    """The finished picture, and the file name to send it as. A GIF keeps moving."""
+    from PIL import Image, ImageOps
 
     if len(raw) > MAX_INPUT:
         raise ValueError("Image exceeds the byte limit")
-    with Image.open(BytesIO(raw), formats=["JPEG", "PNG", "WEBP"]) as incoming:
-        if not 0 < incoming.width * incoming.height <= MAX_PIXELS:
-            raise ValueError("Image exceeds the pixel limit")
-        original = ImageOps.exif_transpose(incoming).convert("RGB")
-    original.thumbnail((900, 900), Image.Resampling.LANCZOS)
-    if effect == "invert":
-        original = ImageOps.invert(original)
-    elif effect == "pixelate":
-        size = tuple(max(1, side // 14) for side in original.size)
-        original = original.resize(size, Image.Resampling.BOX).resize(original.size, Image.Resampling.NEAREST)
-    elif effect == "deepfry":
-        original = ImageEnhance.Color(original).enhance(2.5)
-        original = ImageEnhance.Contrast(original).enhance(1.7).filter(ImageFilter.SHARPEN)
-        original = ImageOps.posterize(original, 4)
-    elif effect == "caption":
-        original = meme_caption(original, caption)
-    else:
-        raise ValueError("Unknown image effect")
-    output = BytesIO()
-    original.save(output, format="PNG")
+    output, name = BytesIO(), "actualic-effect.png"
+    with Image.open(BytesIO(raw), formats=FORMATS) as incoming:
+        count = check_size(incoming)
+        if count == 1:
+            original = ImageOps.exif_transpose(incoming).convert("RGB")
+            original.thumbnail((900, 900), Image.Resampling.LANCZOS)
+            original = meme_caption(original, caption) if effect == "caption" else apply_effect(original, effect)
+            original.save(output, format="PNG")
+        else:
+            frames, durations = read_frames(incoming, count, side=MAX_GIF_SIDE)
+            bar = caption_bar(caption, max(320, frames[0].width)) if effect == "caption" else None
+            for index, frame in enumerate(frames):
+                solid = Image.new("RGB", frame.size, "#ffffff")
+                solid.paste(frame, mask=frame)
+                frames[index] = under_bar(bar, solid) if bar else apply_effect(solid, effect)
+            save_gif(frames, durations, incoming.info.get("loop", 0), output)
+            name = "actualic-effect.gif"
+    if output.tell() > MAX_OUTPUT:
+        raise ResultTooLarge
     output.seek(0)
-    return output
+    return output, name
 
 
 class MessageEffects(commands.Cog, name="Message effects"):
@@ -320,46 +373,26 @@ class MessageEffects(commands.Cog, name="Message effects"):
     async def image_effect(self, ctx, effect, caption=""):
         if len(caption) > 160 or (effect == "caption" and not caption.strip()):
             raise BriefUsageError("Write a caption of 1–160 characters and attach or reply to an image.")
-        message = ctx.message if ctx.message.attachments else await reply_message(ctx)
-        image = next((item for item in message.attachments if item.content_type in {
-            "image/jpeg", "image/png", "image/webp"}) , None) if message else None
-        if image is None or image.size > MAX_INPUT:
-            raise BriefUsageError("Attach or reply to a PNG, JPEG or WebP image under 4 MB.")
-        if self.image_slots.locked():
-            raise BriefUsageError("Two other images are being made. Try again in a moment.")
-        async with self.image_slots:
-            from PIL import Image
-
-            try:
-                async with asyncio.timeout(8):
-                    data = await image.read()
-                output = await asyncio.to_thread(render_image, data, effect, caption)
-            except (discord.HTTPException, TimeoutError, ValueError, OSError, Image.DecompressionBombError):
-                raise BriefUsageError("Actualic couldn't open that image. Try a smaller PNG or JPEG.") from None
-        file = discord.File(output, filename="actualic-effect.png")
+        file = await self.edited(ctx, render_image, effect, caption)
         if effect == "caption":  # A meme is the whole message, ready to save or forward.
             await ctx.send(file=file, allowed_mentions=discord.AllowedMentions.none())
             return
         embed = card(effect.title(), colour=theme.COMMUNITY)
-        embed.set_image(url="attachment://actualic-effect.png")
+        embed.set_image(url=f"attachment://{file.filename}")
         await ctx.send(embed=embed, file=file, allowed_mentions=discord.AllowedMentions.none())
 
-    async def uncaption(self, ctx):
+    async def edited(self, ctx, make, *details):
+        """The file made from the attached or replied-to picture."""
         message = ctx.message if ctx.message.attachments else await reply_message(ctx)
-        image = next((item for item in message.attachments if item.content_type in UNCAPTION_TYPES),
-                     None) if message else None
-        if image is None or image.size > MAX_ANIMATED_INPUT:
-            raise BriefUsageError("Attach or reply to a GIF, PNG, JPEG or WebP under 8 MB. "
-                                  "For a Tenor link, download the GIF and upload the file.")
         if self.image_slots.locked():
             raise BriefUsageError("Two other images are being made. Try again in a moment.")
         async with self.image_slots:
             from PIL import Image
 
             try:
-                async with asyncio.timeout(10):
-                    data = await image.read()
-                output, name = await asyncio.to_thread(remove_caption, data)
+                async with asyncio.timeout(12):
+                    data = await linked_images.read(message)
+                output, name = await asyncio.to_thread(make, data, *details)
             except CaptionNotFound:
                 raise BriefUsageError("I couldn't find a caption bar on that image. Uncaption removes a plain "
                                       "bar of text above or below the picture.") from None
@@ -368,7 +401,11 @@ class MessageEffects(commands.Cog, name="Message effects"):
             except (discord.HTTPException, TimeoutError, ValueError, OSError, Image.DecompressionBombError):
                 raise BriefUsageError("Actualic couldn't open that image. Try a GIF with fewer than "
                                       f"{MAX_FRAMES} frames, or a smaller picture.") from None
-        await ctx.send(file=discord.File(output, filename=name), allowed_mentions=discord.AllowedMentions.none())
+        return discord.File(output, filename=name)
+
+    async def uncaption(self, ctx):
+        file = await self.edited(ctx, remove_caption)
+        await ctx.send(file=file, allowed_mentions=discord.AllowedMentions.none())
 
 
 def install_effects(cog):
@@ -381,9 +418,9 @@ def install_effects(cog):
             else:
                 await cog.text_effect(ctx, kind, text)
         callback = commands.cooldown(2, 12, commands.BucketType.user)(callback)
-        help_text = "Attach a PNG, JPEG or WebP, or reply to an image." if image else "Add text or reply to a message."
+        help_text = "Attach a picture or GIF, or reply to one." if image else "Add text or reply to a message."
         if kind == "caption":
-            help_text = "Add a caption and attach a PNG, JPEG or WebP, or reply to an image."
+            help_text = "Add a caption and attach a picture or GIF, or reply to one."
         command = commands.Command(callback, name=kind, help=help_text)
         cog.bot.add_command(command)
         cog.registered.append(command)
@@ -396,6 +433,6 @@ def install_effects(cog):
     async def uncaption(ctx):
         await cog.uncaption(ctx)
     command = commands.Command(commands.cooldown(2, 12, commands.BucketType.user)(uncaption), name="uncaption",
-                               help="Attach or reply to a GIF, PNG, JPEG or WebP to crop off its caption bar.")
+                               help="Attach a picture or GIF, or reply to one, to crop off its caption bar.")
     cog.bot.add_command(command)
     cog.registered.append(command)

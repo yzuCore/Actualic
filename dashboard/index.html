@@ -167,6 +167,21 @@
                   </div>
                 </div>
                 <div id="persona-grid" class="persona-grid" aria-label="Looks"></div>
+                <form id="persona-form" class="persona-form" hidden>
+                  <h3>Your own look</h3>
+                  <label>Name <input id="persona-form-nick" maxlength="32" autocomplete="off" placeholder="Actualic"></label>
+                  <div class="persona-style">
+                    <label>Name effect <select id="persona-form-effect"></select></label>
+                    <label>Font <select id="persona-form-font"></select></label>
+                    <label id="persona-form-first">Colour <input id="persona-form-colour" type="color" value="#ffb3d4"></label>
+                    <label id="persona-form-second">Second colour <input id="persona-form-colour2" type="color" value="#c9a7ff"></label>
+                  </div>
+                  <label>Bio <textarea id="persona-form-bio" maxlength="190" rows="3"></textarea></label>
+                  <label>Picture <input id="persona-form-avatar" type="file" accept="image/png,image/jpeg,image/webp,image/gif"></label>
+                  <label>Banner <input id="persona-form-banner" type="file" accept="image/png,image/jpeg,image/webp,image/gif"></label>
+                  <p class="muted">Pictures can be up to 8 MB. Banners look best at 1360 × 480. Animated ones keep their first frame. Leave a picture empty to keep the one you have. An empty name or bio uses Actualic's usual one.</p>
+                  <div class="actions"><button id="persona-save" class="primary" type="submit">Save</button><button id="persona-delete" type="button">Delete this look</button></div>
+                </form>
                 <h3>Seasonal looks</h3>
                 <label class="device-toggle"><input id="persona-seasonal" type="checkbox"> Switch to each seasonal look on its dates, then back</label>
                 <ul id="persona-seasons" class="persona-seasons"></ul>

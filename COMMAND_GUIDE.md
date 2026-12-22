@@ -38,7 +38,7 @@ Three features sound alike. **Channel recovery** puts a deleted channel back. **
 
 - Open `?recovermessages` to check availability, recording readiness, recent captures and your private retrieval options. In **My saved messages**, enable auto-save for your future text or turn it off and erase your saved copies. **Test recovery** uses an isolated synthetic copy and makes no Discord changes.
 - Use `?recovermessages server forever` or **Default retention** → `forever` to keep new eligible copies without a time limit. The default covers new channels too. Channel and category overrides, server and channel quotas, individual consent, and deletion safeguards still apply. Existing expiry dates stay in force. After a bot disconnect, unconfirmed no-expiry copies are removed after seven days because Discord may have missed a deletion. Confirmed copies remain subject to the existing restoration history and access checks.
-- Chat backup covers a server's text channels by default, starting 7 days after a notice. The server owner can stop it with `?chatbackup server off`, which also deletes the copies, and members can use `?chatbackup optout`. Age-restricted channels, tickets and quarantine rooms are never included.
+- Chat backup is off until the server owner turns it on with `?chatbackup server on`, which posts a notice for members. `?chatbackup server off` stops it and deletes the copies, and members can use `?chatbackup optout`. Age-restricted channels, tickets and quarantine rooms are never included.
 - `?chatbackup on #channel` (server owner) keeps the channel's newest 500 text messages for up to 30 days and posts a notice there. When deletion recovery restores the channel, automatically or with `?protection restore`, Actualic reposts the history there through a webhook, with each author's name, avatar and original time and no pings, and says so in the alert channel. If the channel was recreated another way, an administrator runs `?chatbackup restore OLD_CHANNEL_ID`; Actualic finds a recreated channel with the same name, or you can name one. Members can use `?chatbackup optout`. `?chatbackup` shows what's backed up.
 - `?chatbackup preview OLD_CHANNEL_ID [#destination]` sends administrators a private restore plan with the destination, remaining message count and next command. It checks access without reposting or opening a webhook.
 - `?role @Member "Game Nights"` adds the role or shows a **Remove** confirmation if they already have it. The older add/remove subcommands still work. Powerful or integration-managed roles must be handled directly in Discord.
@@ -59,7 +59,7 @@ Three features sound alike. **Channel recovery** puts a deleted channel back. **
 - `?queue` shows the current track and the next eight. `?nowplaying` or `?np` shows progress, queue size, artwork where available, and playback controls.
 - `?pause`, `?resume`, `?skip`, `?loop track`, and `?disconnect` operate from your voice channel. The old `?music` actions use the same backend and cooldown.
 - Playback buttons expire after 90 seconds. They are for the requester and recheck voice membership, maintenance, and which track the card represents.
-- Enable music in `?modules` first. Playback remains experimental. Last.fm has its own category and keeps its existing settings.
+- Enable music in `?modules` first. Songs play from SoundCloud. Search with `?music play TITLE by ARTIST`, or paste a link to one SoundCloud song. Many official uploads only play in SoundCloud's own app; when that happens, Actualic says so and shows the other uploads it found. Last.fm has its own category and keeps its existing settings.
 
 ## Configure a server from Discord
 
@@ -70,7 +70,7 @@ Three features sound alike. **Channel recovery** puts a deleted channel back. **
 | Command responses | `?response warn fields case,reason` |
 | Welcome and goodbye | `?greeting welcome #arrivals embed Welcome {user}!` |
 | Levels | `?levelmessage {user} reached level {level}!`, `?levelreward 5 @Regular`, `?levelrewards` (XP roles and what to fix), `?levelbackfill 5` (preview, then confirm) |
-| Personas | `?persona` (pick a look), `?persona cute`, `?persona preview y2k`, `?persona default`, `?persona seasonal on` (Christmas, Halloween, New Year and April Fools on their dates, then back) (server owner; changes Actualic's name, avatar, banner and bio in this server only) |
+| Personas | `?persona` (pick a look), `?persona custom` (your own name, name font and colours, picture, banner and bio), `?persona cute`, `?persona preview y2k`, `?persona default`, `?persona seasonal on` (Christmas, Halloween, New Year and April Fools on their dates, then back) (server owner; changes Actualic's name, avatar, banner and bio in this server only) |
 | Reaction roles and tickets | `?rolepanel button @Events`, `?ticketpanel "Support Tickets" @Support Open a ticket below.` |
 | Starboard and logging | `?starboard #highlights ⭐ 3`, `?eventlog #staff-log edit delete` |
 | Protection and recovery | `?security setup`, `?protection`, `?protection recovery approval` |
@@ -244,7 +244,7 @@ See [Privacy & support](https://actualic.net/privacy) for data controls and repo
 ## Message effects, staff activity and Who Knows
 
 - Use `?uwuify`, `?brainrot`, `?mock`, `?quote`, or `?achievement` with supplied text or a reply. Quoted messages carry an attribution and jump link. Transforms suppress mentions and leave the original intact.
-- Use `?deepfry`, `?pixelate`, `?invert`, or `?caption your text` with a PNG, JPEG, or WebP attachment, or reply to a message containing one. The input limit is 4 MiB. `?uncaption` crops a plain caption bar off the top or bottom of a GIF, PNG, JPEG or WebP (up to 8 MiB and 300 frames) and keeps GIFs animated. **Apps → Quote message** gives you a private preview.
+- Use `?deepfry`, `?pixelate`, `?invert` or `?caption your text` on a GIF, PNG, JPEG or WebP. Attach it, or reply to a message with one: an attachment, a forwarded message, a linked picture or a GIF from Discord's GIF picker. `?uncaption` crops a plain caption bar off the top or bottom. GIFs keep moving. The limits are 8 MiB and 300 frames, and large GIFs are made smaller. **Apps → Quote message** gives you a private preview.
 - Staff activity continues through `?staff leaderboard`. Old shift records remain governed by their original expiry and no longer appear in staff records or statistics.
 - Who Knows puts names and indexed play counts first. The footer identifies scope, opt-in coverage and incomplete imports.
 

@@ -160,6 +160,8 @@ class Sources:
             data = json.loads((self.home / "settings.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return {}
+        if not isinstance(data, dict):
+            return {}  # Valid JSON of the wrong shape (a list, a number) is treated like a missing file.
         return {key: value for key, value in data.items() if key in SETTINGS and isinstance(value, str) and value}
 
     def save(self, **changes):

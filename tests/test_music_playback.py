@@ -177,7 +177,7 @@ class PlaybackTests(CommunityCase):
         await command(ctx, "play", query="artist song")
         self.assertEqual(
             [c.args[0] for c in audio.get_tracks.await_args_list],
-            ["scsearch:artist song"],
+            ["scsearch[0,50]:artist song"],
         )
         player.play.assert_awaited_once()
         player._next = object()
