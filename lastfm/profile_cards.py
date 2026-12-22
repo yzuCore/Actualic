@@ -169,10 +169,8 @@ def milestone_card(*, position, total, track, artist, album, stamp, colour,
     )
     if cover:
         embed.set_thumbnail(url=cover)
-    embed.set_footer(
-        text="Indexed order only · older or unsynced listens may be missing" if indexed
-        else "Counted from your first Last.fm scrobble"
-    )
+    if indexed:
+        embed.set_footer(text="Some older listens may be missing")
     return embed
 
 

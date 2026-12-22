@@ -253,8 +253,8 @@ class StaffOperations(commands.Cog):
                 mark = icon("security_panic")
                 embed = card(
                     (f"{mark} " if mark else "") + "Potential scam link",
-                    (f"Exact match from the phishing feed for `{host}`." if source == "feed" else
-                     f"Matches a link your moderators reviewed ({source.split()[-1]}): `{host}`."),
+                    (f"`{host}` is a known scam link." if source == "feed" else
+                     f"`{host}` was flagged by your moderators ({source.split()[-1]})."),
                     colour=theme.SECURITY,
                 )
                 embed.timestamp = None
@@ -263,7 +263,7 @@ class StaffOperations(commands.Cog):
                 field(embed, "Message", "Removed" if deleted else
                       f"[Jump to message](https://discord.com/channels/{guild.id}/{message.channel.id}/{message.id})")
                 field(embed, "Action", outcome, inline=False)
-                embed.set_footer(text="Actualic never opens reported links")
+
                 await channel.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
             except (discord.HTTPException, UsageError):
                 LOG.warning("Scam alert delivery failed.")
@@ -490,7 +490,7 @@ class StaffOperations(commands.Cog):
         self.verifying.add(key)
         try:
             try:
-                age = check_age(ctx.author, cfg)
+                check_age(ctx.author, cfg)
             except UsageError:
                 await self.verification_log(ctx.author, cfg, "age declined")
                 raise
@@ -500,9 +500,8 @@ class StaffOperations(commands.Cog):
             self.verifying.discard(key)
         await ctx.send(
             embed=card(
-                "Verified",
-                f"{age}\nYour channels are open now.",
-                ctx=ctx,
+                None,
+                "You're verified. Your channels are open now.",
                 colour=theme.SUCCESS,
             )
         )
@@ -523,20 +522,16 @@ class StaffOperations(commands.Cog):
             from security.verification_access import drop_waiting
 
             await drop_waiting(ctx.author, cfg)
-            await ctx.send(embed=card("Already verified", "You're already verified here, so there's nothing to do.",
-                                      colour=theme.SUCCESS))
+            await ctx.send(embed=card(None, "You're already verified here.", colour=theme.SUCCESS))
             return
         from security.web_verification import check_age
 
         try:
-            age = check_age(ctx.author, cfg)
+            check_age(ctx.author, cfg)
         except UsageError:
             await self.verification_log(ctx.author, cfg, "age declined")
             raise
         embed, view = message(ctx.guild, cfg)
-        field(embed, "Step 1 of 2 · Account age", age, inline=False)
-        field(embed, "Step 2 of 2 · Website check", "Press the button, finish on verify.actualic.net, and your roles "
-                                                   "change by themselves.", inline=False)
         await ctx.send(embed=embed, view=view, delete_after=600)
 
     @commands.command(
@@ -592,13 +587,13 @@ class StaffOperations(commands.Cog):
             p = ctx.clean_prefix
             embed = card(
                 "Staff operations",
-                "Choose a workflow below. Private records are delivered by DM.",
+                "Private records are sent by DM.",
                 ctx=ctx,
             )
             field(
                 embed,
                 "Configuration",
-                f"`{p}staff` · `{p}scam` · `{p}verification` · `{p}automation` · `{p}appeals`\n`{p}ops feed` checks phishing feed health.",
+                f"`{p}staff` · `{p}scam` · `{p}verification` · `{p}automation` · `{p}appeals`\n`{p}ops feed` checks the scam link list.",
                 inline=False,
             )
             field(

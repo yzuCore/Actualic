@@ -455,24 +455,24 @@ class StaffCommands(commands.Cog):
     @scam.command(name="block", help="Moderators: flag an exact link, or a whole domain you name, for 90 days.")
     async def scam_block(self, ctx, kind: str, value: str):
         value = await self.scam_change(ctx, self.impl.links.block, kind.casefold(), value, with_actor=True)
-        await ctx.send(embed=card("Scam links", f"Messages with `{safe(value, 200)}` now alert staff for 90 days. "
-                                  "Reviewed links never remove messages.", colour=theme.SUCCESS))
+        await ctx.send(embed=card(None, f"Messages with `{safe(value, 200)}` now alert staff for 90 days.",
+                                  colour=theme.SUCCESS))
 
     @scam.command(name="unblock", help="Moderators: stop flagging a link or domain.")
     async def scam_unblock(self, ctx, kind: str, value: str):
         value, removed = await self.scam_change(ctx, self.impl.links.unblock, kind.casefold(), value)
-        await ctx.send(embed=card("Scam links", f"`{safe(value, 200)}` " + (
+        await ctx.send(embed=card(None, f"`{safe(value, 200)}` " + (
             "is no longer flagged." if removed else "wasn't on this server's list."), colour=theme.SUCCESS))
 
     @scam.command(name="allow", help="Moderators: never flag an exact link or a domain in this server.")
     async def scam_allow(self, ctx, kind: str, value: str):
         value = await self.scam_change(ctx, self.impl.links.allow, kind.casefold(), value, with_actor=True)
-        await ctx.send(embed=card("Scam links", f"`{safe(value, 200)}` is allowlisted in this server.", colour=theme.SUCCESS))
+        await ctx.send(embed=card(None, f"`{safe(value, 200)}` won't be flagged here.", colour=theme.SUCCESS))
 
     @scam.command(name="disallow", help="Moderators: remove a link or domain from the allowlist.")
     async def scam_disallow(self, ctx, kind: str, value: str):
         value, removed = await self.scam_change(ctx, self.impl.links.disallow, kind.casefold(), value)
-        await ctx.send(embed=card("Scam links", f"`{safe(value, 200)}` " + (
+        await ctx.send(embed=card(None, f"`{safe(value, 200)}` " + (
             "was removed from the allowlist." if removed else "wasn't allowlisted."), colour=theme.SUCCESS))
 
     @scam.command(name="list", help="Moderators: this server's reviewed links, allowlist and pending reports.")
@@ -511,7 +511,7 @@ class StaffCommands(commands.Cog):
             value = await asyncio.to_thread(self.impl.links.decide, ctx.guild.id, report, actor.id, True, scope)
         except ValueError as error:
             raise UsageError(plain_reason(error)) from None
-        await ctx.send(embed=card("Scam links", f"Report #{report} approved: `{safe(value, 200)}` now alerts staff.",
+        await ctx.send(embed=card(None, f"Report #{report} approved: `{safe(value, 200)}` now alerts staff.",
                                   colour=theme.SUCCESS))
 
     @scam.command(name="reject", help="Moderators: reject a report without flagging anything.")
@@ -521,7 +521,7 @@ class StaffCommands(commands.Cog):
             await asyncio.to_thread(self.impl.links.decide, ctx.guild.id, report, actor.id, False)
         except ValueError as error:
             raise UsageError(plain_reason(error)) from None
-        await ctx.send(embed=card("Scam links", f"Report #{report} rejected.", colour=theme.SUCCESS))
+        await ctx.send(embed=card(None, f"Report #{report} rejected.", colour=theme.SUCCESS))
 
     @commands.group(
         case_insensitive=True,

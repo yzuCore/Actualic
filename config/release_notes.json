@@ -1,15 +1,19 @@
 {
-    "version":  "2026.12.22.7",
-    "title":  "Citrus scripts, straight away",
-    "description":  "For people who host their own Actualic: script commands now start with ?citrus, and new scripts load by themselves.",
-    "sections":  [
-                     {
-                         "name":  "One place for scripts",
-                         "value":  "Run a script command with ?citrus and its name, such as ?citrus toss. ?citrus on its own lists them."
-                     },
-                     {
-                         "name":  "No reload needed",
-                         "value":  "New and changed scripts are ready within a few seconds. The Citrus app can send them to your bot for you."
-                     }
-                 ]
+  "version": "2026.12.22.8",
+  "title": "Fewer words",
+  "description": "Replies across Actualic are much shorter, and it no longer picks a channel to post in for you.",
+  "sections": [
+    {
+      "name": "Just the answer",
+      "value": "?ping is only the number, ?choose is only the choice, and confirmations say what happened once."
+    },
+    {
+      "name": "Image checks",
+      "value": "?imagescan server tells members in the channel you use or name. It never posts in a rules channel by itself."
+    },
+    {
+      "name": "Inspirations",
+      "value": "?inspirations is now a short list of the ideas behind Actualic and the bots they came from."
+    }
+  ]
 }

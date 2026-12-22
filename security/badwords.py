@@ -480,7 +480,7 @@ class FilterPanel(discord.ui.View):
         cfg = self.service.config(self.ctx.guild.id)
         on = bool(cfg.get("enabled"))
         mark = icon("security_panic")
-        state = "**Enabled** · matching messages are handled as below" if on else "**Disabled** · nothing is checked"
+        state = "**On**" if on else "**Off**"
         if not self.overview:
             state += f"\nEditing the **{self.tier}** list"
         embed = card((f"{mark} " if mark else "") + "Bad word filter", state,

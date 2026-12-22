@@ -128,13 +128,13 @@ def ticket_welcome(member, choice, prefix="?"):
     heading = f"{choice} ticket" if choice else "Support ticket"
     embed = card(
         icons.prefix("ticket_open", safe(heading, 80), limit=256),
-        f"{member.mention}, tell us what you need help with. Staff will reply here.",
+        f"{member.mention}, what do you need help with?",
         colour=theme.COMMUNITY,
     )
     embed.add_field(
-        name="Staff controls",
-        value=f"`{prefix}ticket claim` to take it · `{prefix}ticket transfer @Staff` to hand it over\n"
-              f"`{prefix}ticket close` when it’s resolved · `{prefix}ticket transcript` to save a copy",
+        name="Staff",
+        value=f"`{prefix}ticket claim` · `{prefix}ticket transfer @Staff` · `{prefix}ticket transcript` · "
+              f"`{prefix}ticket close`",
         inline=False,
     )
     return embed
@@ -363,7 +363,7 @@ def add_restoring(bot, svc):
 async def publish_ticket_panel(svc, guild_id, send, category, staff, text):
     """Post a ticket panel with `send` and save it, so its button works."""
     embed = card(icons.prefix("ticket_open", "Open a support ticket"), text, colour=theme.COMMUNITY)
-    embed.add_field(name="What happens next", value="**Open ticket** creates a private channel for you and the support team.", inline=False)
+
     embed.remove_footer()
     embed.timestamp = None
     msg = await send(embed=embed, view=Panel(svc, "ticket"))
@@ -408,15 +408,9 @@ def add_tickets(bot, svc, persist):
         await message.edit(view=view)
         await persist(ctx.guild.id, panel_id, updated)
         bot.add_view(view, message_id=panel_id)
-        heading = "Ticket types updated" if chosen else "Ticket types removed"
-        embed = card(icons.prefix("ticket_open", heading, limit=256),
-                     "Members now choose a type from the panel's menu." if chosen
-                     else "The panel has a single Open ticket button again.",
-                     colour=theme.SUCCESS)
-        if chosen:
-            embed.add_field(name="Types", value="\n".join(f"• {safe(item, 40)}" for item in chosen), inline=False)
-            embed.add_field(name="Channels", value=f"Named like `{ticket_slug(chosen[0])}-<member ID>`", inline=False)
-        await ctx.send(embed=embed)
+        text = ("Ticket types: " + ", ".join(f"**{safe(item, 40)}**" for item in chosen) if chosen
+                else "Ticket types removed.")
+        await ctx.send(embed=card(None, icons.prefix("ticket_open", text), colour=theme.SUCCESS))
 
     @bot.command(
         help="Inside a ticket: claim, unclaim, transfer @Staff, reopen [@Member], access [@Member ...] (administrators), close or transcript."

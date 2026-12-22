@@ -201,41 +201,38 @@ TIMESTAMP_STYLES = (("F", "Full"), ("D", "Date"), ("t", "Time"), ("f", "Date and
 
 def timestamp_card(moment):
     """The moment as readers see it, then each format ready to copy."""
-    embed = card("Discord timestamp", "### " + discord.utils.format_dt(moment, "F") + "\n"
-                 + discord.utils.format_dt(moment, "R"))
-    field(embed, "Copy a format", "\n".join(
+    embed = card(None, discord.utils.format_dt(moment, "F") + "\n" + discord.utils.format_dt(moment, "R"))
+    field(embed, "Copy", "\n".join(
         f"`{discord.utils.format_dt(moment, style)}` {label}" for style, label in TIMESTAMP_STYLES
     ), inline=False)
-    embed.set_footer(text="Everyone sees these in their own time zone")
     return embed
 
 
-def uptime_card(seconds, now):
+def uptime_card(seconds):
     days, rest = divmod(max(0, seconds), 86400)
     hours, rest = divmod(rest, 3600)
     minutes, rest = divmod(rest, 60)
     parts = [f"{days}d"] * bool(days) + [f"{hours}h"] * bool(days or hours) + [f"{minutes}m"]
     if not (days or hours):
         parts.append(f"{rest}s")
-    return card("Bot uptime", f"## {' '.join(parts)}\n-# Online since <t:{now - seconds}:f>")
+    return card(None, " ".join(parts))
 
 
-def lock_card(channel, result, prefix, *, unlock=False):
+def lock_card(channel, result, *, unlock=False):
     """channel_lock returns a sentence; only these two mean the change was made."""
     where = getattr(channel, "mention", "This channel")
     if result.startswith("@everyone can no longer send messages"):
-        embed = card(icons.prefix("mod_lock", "Channel locked", limit=256),
-                     f"{where} is read-only for @everyone.\n"
-                     "-# Administrators and roles with their own Send Messages allow can still talk.",
-                     colour=theme.SUCCESS)
-        embed.set_footer(text=f"{prefix}unlock restores the previous setting")
-        return embed
+        text = icons.prefix("mod_lock", f"{where} is locked.")
+        # Only worth saying when it's true here: these roles were given their own permission to talk.
+        overwrites = getattr(channel, "overwrites", None)
+        still = [role.mention for role, rule in (overwrites.items() if isinstance(overwrites, dict) else ())
+                 if isinstance(role, discord.Role) and not role.is_default() and rule.send_messages]
+        if still:
+            text += "\n-# Still able to talk: " + " ".join(still[:10]) + (f" and {len(still) - 10} more" if len(still) > 10 else "")
+        return card(None, text, colour=theme.SUCCESS)
     if result.startswith("The saved @everyone Send Messages setting has been restored"):
-        return card(icons.prefix("mod_unlock", "Channel unlocked", limit=256),
-                    f"{where} is back to how it was before the lock.", colour=theme.SUCCESS)
-    return card(icons.prefix("mod_unlock" if unlock else "mod_lock",
-                             "Unlock not changed" if unlock else "Lock not changed", limit=256),
-                result, colour=WARNING)
+        return card(None, icons.prefix("mod_unlock", f"{where} is unlocked."), colour=theme.SUCCESS)
+    return card(None, icons.prefix("mod_unlock" if unlock else "mod_lock", result), colour=WARNING)
 
 
 @commands.command(hidden=True)
@@ -330,10 +327,12 @@ async def panel(ctx):
             announcement_embed = discord.Embed(
                 title="Staff announcement", description=msg.content, color=theme.ACCENT
             )
+            from community.server_setup import welcome_channel
+
             guilds = list(bot.guilds)
             delivered = 0
             for guild in guilds:
-                channel = guild.text_channels[0] if guild.text_channels else None
+                channel = welcome_channel(guild)  # Never a rules or announcement channel.
                 if channel is None:
                     continue
                 try:
@@ -512,10 +511,8 @@ def install_utility_commands(bot, root):
     async def renamechannels(ctx):
         view = ChannelRenamePanel(ctx)
         view.message = await ctx.send(embed=card(
-            icons.prefix("voice_rename", "Rename channels and categories"),
-            "Select up to 10 channels or categories to remove emojis from their names. "
-            "To enter a new name, select one and choose **Rename one**.\n"
-            "-# Review the proposed names before applying.",
+            icons.prefix("voice_rename", "Rename channels"),
+            "Pick up to 10 to remove emojis from their names, or pick one and choose **Rename one**.",
             colour=theme.INFORMATION,
         ), view=view)
 
@@ -528,12 +525,16 @@ def install_utility_commands(bot, root):
             or not channel.permissions_for(ctx.author).view_channel
         ):
             raise commands.BadArgument("Choose an accessible text channel.")
-        embed = card("Channel information", channel.mention, ctx=ctx)
-        field(embed, "Channel ID", str(channel.id))
-        field(embed, "Slowmode", f"{channel.slowmode_delay}s")
+        embed = card(None, channel.mention)
+        if channel.topic:
+            embed.description += f"\n{safe(channel.topic)}"
+        field(embed, "ID", str(channel.id))
+        if channel.slowmode_delay:
+            field(embed, "Slowmode", f"{channel.slowmode_delay}s")
         field(embed, "Created", discord.utils.format_dt(channel.created_at, "D"))
-        field(embed, "Topic", safe(channel.topic or "No topic set."), inline=False)
-        await ctx.send(embed=embed)
+        classic = embed.copy()
+        classic.title = "Channel information"
+        await ctx.send(embed=embed, classic=classic)
 
     @bot.command(aliases=["perms"], help="Explain a member’s effective permissions here or in a chosen channel.")
     @commands.guild_only()
@@ -653,9 +654,7 @@ def install_utility_commands(bot, root):
             )
             return
         choice = safe(" ".join(random.choice(choices).split()))
-        embed = card("Decision made", "## " + choice)
-        embed.set_footer(text=f"Picked from {len(choices)} options")
-        await ctx.send(embed=embed, classic=card("Decision made", choice))
+        await ctx.send(embed=card(None, choice), classic=card("Decision made", choice))
 
     @bot.command(
         help="Create a Discord timestamp from an ISO date/time with timezone, e.g. ?timestamp 2026-12-25T18:00+00:00."
@@ -676,13 +675,13 @@ def install_utility_commands(bot, root):
         field(classic, "Copy into Discord", f"`{absolute}`\n`{relative}`", inline=False)
         await ctx.send(embed=timestamp_card(moment), classic=classic)
 
-    @bot.command(help="Show how long the current bot process has been running.")
+    @bot.command(help="See how long Actualic has been running.")
     async def uptime(ctx):
         seconds = int(time.monotonic() - state.started)
         days, rest = divmod(seconds, 86400)
         hours, rest = divmod(rest, 3600)
         minutes, rest = divmod(rest, 60)
-        await ctx.send(embed=uptime_card(seconds, int(time.time())),
+        await ctx.send(embed=uptime_card(seconds),
                        classic=card("Bot uptime", f"{days}d {hours}h {minutes}m {rest}s"))
 
     @bot.command(
@@ -692,7 +691,7 @@ def install_utility_commands(bot, root):
     async def lock(ctx, channel: TextChannelReference = None):
         target = channel or ctx.channel
         result = await state.channel_lock(ctx, target)
-        await ctx.send(embed=lock_card(target, result, ctx.clean_prefix))
+        await ctx.send(embed=lock_card(target, result))
 
     @bot.command(
         help="Restore a channel’s saved @everyone Send Messages setting after ?lock."
@@ -701,7 +700,7 @@ def install_utility_commands(bot, root):
     async def unlock(ctx, channel: TextChannelReference = None):
         target = channel or ctx.channel
         result = await state.channel_lock(ctx, target, unlock=True)
-        await ctx.send(embed=lock_card(target, result, ctx.clean_prefix, unlock=True))
+        await ctx.send(embed=lock_card(target, result, unlock=True))
 
     @bot.command(
         hidden=True,
@@ -716,12 +715,8 @@ def install_utility_commands(bot, root):
             await state.set_maintenance(mode.lower() == "on")
         await ctx.send(
             embed=card(
-                "Maintenance mode",
-                (
-                    f"Enabled ({MAINTENANCE_LABELS[state.maintenance_reason]}) • commands are paused."
-                    if state.data.get("maintenance")
-                    else "Disabled • commands are available."
-                ),
-                ctx=ctx,
+                None,
+                f"Maintenance mode is on ({MAINTENANCE_LABELS[state.maintenance_reason]})."
+                if state.data.get("maintenance") else "Maintenance mode is off.",
             )
         )

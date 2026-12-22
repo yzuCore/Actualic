@@ -1982,9 +1982,9 @@
         },
         {
           "name": "imagescan server",
-          "description": "Server owner: check every channel, including new ones. Use off to go back to chosen channels.",
-          "usage": "?imagescan server [mode=on]",
-          "example": "?imagescan server on",
+          "description": "Server owner: check every channel, and tell members here or in the channel you name. Use off to go back.",
+          "usage": "?imagescan server [mode=on] [channel]",
+          "example": "?imagescan server on #general",
           "aliases": [],
           "permissions": [],
           "owner_only": true,

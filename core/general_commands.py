@@ -24,28 +24,16 @@ async def updates(ctx):
     )
 
 
-@commands.command(name="ping", help="Show the current Discord gateway latency.")
+@commands.command(name="ping", help="See Actualic's latency.")
 async def ping(ctx):
     latency = ctx.bot.latency * 1000
     if not isfinite(latency):
-        embed = discord.Embed(
-            title="Connection status",
-            description="Waiting for Discord’s heartbeat.",
-            colour=theme.NEUTRAL,
-        )
+        embed = discord.Embed(description="Still connecting. Try again in a moment.", colour=theme.NEUTRAL)
         classic = None
     else:
         classic = discord.Embed(title="Connection status", description=f"**{latency:.0f} ms** to Discord")
-        colour, label = (
-            (theme.SUCCESS, "Fast")
-            if latency < 100
-            else (theme.WARNING, "Steady") if latency < 250 else (theme.ERROR, "Slow")
-        )
-        embed = discord.Embed(
-            title="Connection status",
-            description=f"## {latency:.0f} ms\n-# {label} · Discord gateway heartbeat",
-            colour=colour,
-        )
+        colour = theme.SUCCESS if latency < 100 else theme.WARNING if latency < 250 else theme.ERROR
+        embed = discord.Embed(description=f"{latency:.0f}ms", colour=colour)
     await ctx.send(embed=embed, classic=classic)
 
 

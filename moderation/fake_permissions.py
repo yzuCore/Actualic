@@ -466,9 +466,8 @@ class FakePermissions(commands.Cog, name="Fake permissions"):
 
     def overview(self, ctx, note=None):
         guild = ctx.guild
-        embed = card("Fake permissions", "Let people moderate through Actualic without giving them the real Discord permission. "
-                     "If someone reaches a limit, Actualic blocks the action, stops their access and quarantines them.",
-                     colour=theme.SECURITY)
+        embed = card("Fake permissions", "Let people moderate through Actualic without the real Discord permission. "
+                     "Anyone who reaches a limit is stopped and quarantined.", colour=theme.SECURITY)
         if note:
             field(embed, "Update", note, inline=False)
         lines = []
@@ -481,13 +480,12 @@ class FakePermissions(commands.Cog, name="Fake permissions"):
         field(embed, "Limits", "\n".join(f"**{action.label}** · {describe_limit(self.limit(guild.id, name))}"
                                          for name, action in ACTIONS.items()), inline=False)
         if real := self.real_permissions(guild):
-            field(embed, "Also have the real permission", ", ".join(real[:10]) + "\nThey can act in Discord without Actualic. "
-                  "It still counts and they're still quarantined, but only after the fact. Remove the real permission "
-                  "so Actualic can block it.", inline=False)
+            field(embed, "Also have the real permission", ", ".join(real[:10]) + "\nActualic can only step in after they've acted. "
+                  "Remove the real permission to block it first.", inline=False)
         stopped = [f"<@{member}>" for server, member in self.stops if server == guild.id]
         if stopped:
             field(embed, "Stopped", ", ".join(stopped[:20]), inline=False)
-        embed.set_footer(text="Server owner only · Through Actualic, they can only act on members below their own highest role")
+
         return embed
 
     @commands.group(name="fakepermissions", aliases=["fakeperms", "fakeperm"], invoke_without_command=True, case_insensitive=True)

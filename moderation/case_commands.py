@@ -79,14 +79,8 @@ async def cases(ctx, user: str, before: int = None, *, action: str = None):
             f"{safe(entry.get('reason'),600)}\n-# {formatted}{byline}",
             inline=False,
         )
-    embed.set_footer(
-        text=(
-            f"Older cases · {ctx.clean_prefix}cases {uid} {cursor}"
-            + (f" {action}" if action else "")
-            if cursor
-            else ("End of warnings" if action == "warn" else "End of moderation history")
-        )
-    )
+    if cursor:
+        embed.set_footer(text=f"Older cases · {ctx.clean_prefix}cases {uid} {cursor}" + (f" {action}" if action else ""))
     embed.timestamp = None
     await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
 
@@ -156,8 +150,8 @@ async def casereason(ctx, reference: str, *, reason: str):
         raise UsageError("That case was not found in this server.")
     await ctx.send(
         embed=card(
-            "Case reason updated",
-            f"Saved an audited edit for `{reference}`.",
+            None,
+            f"Reason updated for case `{reference}`.",
             colour=theme.SUCCESS,
         )
     )
@@ -183,14 +177,10 @@ async def casehistory(ctx, reference: str):
     actor = await confirm_permission(ctx.guild, ctx.author.id, "administrator", commands.CheckFailure())
     embed = card(
         f"Case edit history · {reference}",
-        "No retained edits." if not history else None,
+        "No edits." if not history else None,
     )
     if len(history) > 30:
-        embed.set_footer(
-            text="Showing the newest 30 edits. Older retained edits are omitted."
-        )
-    else:
-        embed.set_footer(text=f"{len(history)} retained edits")
+        embed.set_footer(text="Newest 30 edits")
     for moderator, when, old, new in history[:30]:
         field(
             embed,
@@ -216,7 +206,7 @@ async def modstats(ctx, moderator: MemberReference = None):
     )
     embed = card(
         "Moderation activity",
-        f"Recorded actions for {moderator.mention} in this server.",
+        moderator.mention,
         ctx=ctx,
     )
     embed.set_thumbnail(url=avatar_url(moderator))

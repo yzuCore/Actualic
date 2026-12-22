@@ -190,7 +190,7 @@ class ScanTests(unittest.IsolatedAsyncioTestCase):
         message.delete.assert_not_awaited()  # Delete mode applies to the feed only.
         self.assertEqual(self.ops.incident.await_args.args[1], "Reviewed scam link")
         self.assertEqual(self.ops.incident.await_args.kwargs["context"]["source"], "reviewed url")
-        self.assertIn("reviewed (url)", self.destination.send.await_args.kwargs["embed"].description)
+        self.assertIn("flagged by your moderators (url)", self.destination.send.await_args.kwargs["embed"].description)
 
     async def test_trusted_hosts_allowlist_and_disabled_servers_are_respected(self):
         self.store.block(8, "domain", "scam.example.test", actor=5)

@@ -84,11 +84,9 @@ def transform_text(kind, content):
 
 def quote_card(text, source=None):
     quote = safe(text, 1300)
-    embed = card("Quote", "\n".join("> " + line for line in quote.splitlines()),
-                 colour=theme.NEUTRAL)
+    embed = card(None, "\n".join("> " + line for line in quote.splitlines()), colour=theme.NEUTRAL)
     if source is not None:
-        embed.set_footer(text=f"Quoted from {safe(source.author.display_name, 70)}")
-        embed.url = source.jump_url
+        embed.description += f"\n— [{safe(source.author.display_name, 70)}]({source.jump_url})"
     return embed
 
 
@@ -365,9 +363,7 @@ class MessageEffects(commands.Cog, name="Message effects"):
             embed = card(application_emojis.prefix("starboard_featured", "Achievement unlocked", limit=256),
                          safe(text, 1300), colour=theme.SUCCESS)
         else:
-            embed = card(kind.title(), safe(transform_text(kind, text), 1300), colour=theme.COMMUNITY)
-            if source is not None:
-                embed.url = source.jump_url
+            embed = card(None, safe(transform_text(kind, text), 1300), colour=theme.COMMUNITY)
         await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
 
     async def image_effect(self, ctx, effect, caption=""):
@@ -377,7 +373,7 @@ class MessageEffects(commands.Cog, name="Message effects"):
         if effect == "caption":  # A meme is the whole message, ready to save or forward.
             await ctx.send(file=file, allowed_mentions=discord.AllowedMentions.none())
             return
-        embed = card(effect.title(), colour=theme.COMMUNITY)
+        embed = card(None, colour=theme.COMMUNITY)
         embed.set_image(url=f"attachment://{file.filename}")
         await ctx.send(embed=embed, file=file, allowed_mentions=discord.AllowedMentions.none())
 

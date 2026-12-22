@@ -103,7 +103,7 @@ class Snipes:
             await ctx.send("There is no recent deleted message to snipe.")
             return
         embed = discord.Embed(
-            title="Recently deleted message",
+
             description=snipe_data["content"] or "This message had no text content.",
             color=theme.INFORMATION,
             timestamp=snipe_data["time"],

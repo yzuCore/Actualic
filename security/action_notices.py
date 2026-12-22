@@ -28,9 +28,7 @@ def notice_embed(member_id, action, label):
         return discord.Embed(
             title=prefix("security_panic", "Member quarantined", limit=256),
             description=(
-                f"<@{member_id}>’s server access was restricted.\n"
-                f"**Reason** · {discord.utils.escape_markdown(label)}\n\n"
-                "**Release** restores saved access. **Ban** opens a confirmation."
+                f"<@{member_id}>\n**Reason** · {discord.utils.escape_markdown(label)}"
             ),
             colour=theme.SECURITY,
         )

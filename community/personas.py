@@ -481,7 +481,7 @@ class Personas(commands.Cog, name="Personas"):
             if bio:
                 field(embed, "Bio" if persona["bio"] else "Album", bio, inline=False)
             embed.set_image(url="attachment://persona.png")
-        embed.set_footer(text="Only changes Actualic in this server · the owner can switch any time")
+
         return embed
 
     def look_card(self, guild, look, notes=()):
@@ -513,7 +513,7 @@ class Personas(commands.Cog, name="Personas"):
                     name = f"{kind}.{'png' if persona_custom.picture_type(look[kind]) == 'image/png' else 'jpg'}"
                     files.append(discord.File(io.BytesIO(look[kind]), name))
                     show(url=f"attachment://{name}")
-        embed.set_footer(text="Only changes Actualic in this server · animated pictures keep their first frame")
+
         return embed, files
 
     async def reply(self, send, guild, name, notes=()):
@@ -554,8 +554,7 @@ class Personas(commands.Cog, name="Personas"):
                     f"Turn on seasonal looks with `{ctx.clean_prefix}persona seasonal on`.")
         embed = card(
             f"Persona · {PERSONAS[current]['label']}",
-            "Pick a look for Actualic in this server. It changes the bot’s name, avatar, banner and bio "
-            "here only.\n\n" + "\n".join(
+            "Pick a look for Actualic in this server.\n\n" + "\n".join(
                 f"{'**' if key == current else ''}`{key}` · {PERSONAS[key]['label']}{'**' if key == current else ''}"
                 f" — {PERSONAS[key]['blurb']}"
                 for key in available(self.beta())
@@ -563,7 +562,7 @@ class Personas(commands.Cog, name="Personas"):
             colour=PERSONAS[current]["colour"],
         )
         embed.timestamp = None
-        embed.set_footer(text=f"{ctx.clean_prefix}persona <name> · one change every {wait_text(self.cooldown())}")
+        embed.set_footer(text=f"One change every {wait_text(self.cooldown())}")
         view = PersonaPicker(ctx, self, current)
         view.message = await ctx.send(embed=embed, view=view)
 

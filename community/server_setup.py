@@ -18,7 +18,7 @@ from core.command_ui import card, field, UsageError
 log = logging.getLogger(__name__)
 ALERT_CHANNEL = "actualic-alerts"
 # Channels a welcome message must never land in.
-AVOID = re.compile(r"rule|announce|news|update|changelog|info|verify|verification|welcome-?gate", re.I)
+AVOID = re.compile(r"rule|guideline|terms|polic|read-?me|announce|news|update|changelog|info|verify|verification|welcome-?gate", re.I)
 # None of these punish anyone: alerts, removing spam messages, and staff-approved channel restores.
 STARTER = {"antinuke": "alerts", "automod": "delete", "recovery": "approval"}
 REASON = "Actualic automatic setup"
@@ -41,18 +41,20 @@ def glyph(name):
     return f"{emoji} " if emoji else ""
 
 
+def for_reading(guild, channel):
+    """Whether this is a rules, announcement or similar channel, where Actualic only posts if it's told to."""
+    special = (getattr(guild, "rules_channel", None), getattr(guild, "public_updates_channel", None))
+    news = getattr(channel, "is_news", None)
+    return (any(channel is other for other in special if other is not None)
+            or bool(news and news()) or bool(AVOID.search(getattr(channel, "name", None) or "")))
+
+
 def welcome_channel(guild):
     """A public text channel Actualic can post in, avoiding rules and announcement channels."""
-    me = guild.me
-    excluded = {getattr(guild, "rules_channel", None), getattr(guild, "public_updates_channel", None)}
-    excluded.discard(None)
-
     def usable(channel):
-        if not isinstance(channel, discord.TextChannel) or channel in excluded:
+        if not isinstance(channel, discord.TextChannel) or for_reading(guild, channel):
             return False
-        if channel.is_news() or AVOID.search(channel.name):
-            return False
-        perms = channel.permissions_for(me)
+        perms = channel.permissions_for(guild.me)
         return perms.view_channel and perms.send_messages and perms.embed_links
 
     system = guild.system_channel
@@ -402,7 +404,7 @@ async def guide_embed(bot, guild, prefix):
     cog = bot.get_cog("Suggestions")
     board = await asyncio.to_thread(suggestion_channel, cog.root, guild.id) if cog else None
     embed = card(f"{glyph('reply_help')}What you can do with Actualic",
-                 f"A few favourites to start with. `{prefix}help` has the rest.", colour=theme.PRIMARY)
+                 f"`{prefix}help` has the rest.", colour=theme.PRIMARY)
     for key, symbol, label, text in GUIDE:
         place = saved_place(guild, cfg, key, board) if key and key != "music" else None
         if key and key != "suggestions" and not bot.community.enabled(guild.id, key):
@@ -413,7 +415,7 @@ async def guide_embed(bot, guild, prefix):
         field(embed, f"{glyph(symbol)}{label}",
               text.format(p=prefix, place=getattr(place, "mention", ""), emoji=emoji), inline=False)
     embed.timestamp = None
-    embed.set_footer(text=f"{guild.name} · Every feature is free")
+
     return embed
 
 

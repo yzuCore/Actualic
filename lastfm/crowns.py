@@ -13,7 +13,7 @@ from discord.ext import commands
 
 from core import theme
 from core.application_emojis import icon, prefix
-from core.command_ui import UsageError, card, field, safe, send_pages
+from core.command_ui import UsageError, card, safe, send_pages
 from database.storage import _connection
 
 DEFAULT_MINIMUM = 30
@@ -190,23 +190,20 @@ class Crowns(commands.Cog):
         enabled, minimum = await asyncio.to_thread(settings, self.root, ctx.guild.id)
         p = ctx.clean_prefix
         if not enabled:
-            embed = card(title("Crowns"), "Crowns are off in this server. When they're on, the top opted-in "
-                         "listener of an artist, album or track holds its crown.", colour=theme.MUSIC)
-            field(embed, "Turn them on", f"Someone with Manage Server can use `{p}crowns on`.", inline=False)
-            return await ctx.send(embed=embed)
+            return await ctx.send(embed=card(None, "Crowns are off in this server. Someone with Manage Server can use "
+                                             f"`{p}crowns on`.", colour=theme.MUSIC))
         rows = await asyncio.to_thread(held_by, self.root, ctx.guild.id, member.id)
         who = safe(member.display_name, 80)
         if not rows:
-            embed = card(title(f"{who}'s crowns"), "No crowns yet.", colour=theme.MUSIC)
-            field(embed, "How to get one", f"Be #1 in `{p}wk`, `{p}wka` or `{p}wkt` with at least "
-                  f"**{minimum:,}** plays and a clear lead. You need `{p}fmindex on` first.", inline=False)
-            return await ctx.send(embed=embed)
+            return await ctx.send(embed=card(
+                title(f"{who}'s crowns"), f"No crowns yet. Be #1 in `{p}wk` with at least **{minimum:,}** plays to get one. "
+                f"You need `{p}fmindex on` first.", colour=theme.MUSIC))
         lines = [f"`{i:>3}.` **{safe(name, 90)}** · {KINDS[kind]} · {plays:,} plays · since <t:{since}:d>"
                  for i, (kind, name, plays, since) in enumerate(rows, 1)]
         pages = []
         for start in range(0, len(lines), 15):
             embed = card(title(f"{who}'s crowns"), "\n".join(lines[start:start + 15]), colour=theme.MUSIC)
-            embed.set_footer(text=f"{len(rows):,} crown{'s' * (len(rows) != 1)} · Opted-in indexed plays")
+            embed.set_footer(text=f"{len(rows):,} crown{'s' * (len(rows) != 1)}")
             pages.append(embed)
         await send_pages(ctx, pages)
 
@@ -250,12 +247,8 @@ class Crowns(commands.Cog):
         """Turn crowns on in this server."""
         await asyncio.to_thread(configure, self.root, ctx.guild.id, enabled=True)
         _, minimum = await asyncio.to_thread(settings, self.root, ctx.guild.id)
-        p = ctx.clean_prefix
-        embed = card(title("Crowns are on"), "The top listener in Who Knows now takes the crown. Only members "
-                     "who opted in to the listening index take part.", colour=theme.SUCCESS)
-        field(embed, "Minimum", f"**{minimum:,}** plays · change it with `{p}crowns minimum <plays>`")
-        field(embed, "Try it", f"`{p}wk <artist>` · `{p}crowns top`")
-        await ctx.send(embed=embed)
+        await ctx.send(embed=card(None, f"Crowns are on. The top listener in `{ctx.clean_prefix}wk` takes the crown, "
+                                  f"with at least **{minimum:,}** plays.", colour=theme.SUCCESS))
 
     @crowns.command(name="off")
     @commands.guild_only()
@@ -263,8 +256,7 @@ class Crowns(commands.Cog):
     async def turn_off(self, ctx):
         """Turn crowns off. Existing crowns are kept for when they're turned back on."""
         await asyncio.to_thread(configure, self.root, ctx.guild.id, enabled=False)
-        await ctx.send(embed=card(title("Crowns are off"), "Who Knows won't change crowns. Existing crowns are "
-                                  "kept in case you turn them back on.", colour=theme.NEUTRAL))
+        await ctx.send(embed=card(None, "Crowns are off. Existing ones are kept.", colour=theme.NEUTRAL))
 
     @crowns.command(name="minimum", aliases=["threshold"])
     @commands.guild_only()
@@ -274,8 +266,7 @@ class Crowns(commands.Cog):
         if not 5 <= plays <= 10_000:
             raise UsageError("Choose a minimum between 5 and 10,000 plays.")
         await asyncio.to_thread(configure, self.root, ctx.guild.id, minimum=plays)
-        await ctx.send(embed=card(title("Crown minimum set"), f"New crowns need at least **{plays:,}** plays. "
-                                  "Current holders keep theirs.", colour=theme.SUCCESS))
+        await ctx.send(embed=card(None, f"New crowns now need at least **{plays:,}** plays.", colour=theme.SUCCESS))
 
     @commands.Cog.listener()
     async def on_guild_remove(self, guild):

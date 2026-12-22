@@ -90,7 +90,7 @@ class AnnouncerTests(unittest.IsolatedAsyncioTestCase):
         b = self.announcer()
         self.assertEqual(await b.publish(), "sent")
         self.assertIn(
-            "Detailed release notes have not been added",
+            "Actualic has been updated.",
             self.channel.messages[-1].embeds[0].description,
         )
         self.assertNotIn(

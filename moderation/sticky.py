@@ -8,7 +8,7 @@ from weakref import WeakValueDictionary
 import discord
 from discord.ext import commands
 from core.command_input import TextChannelReference
-from core.command_ui import UsageError, card, clipped, field
+from core.command_ui import UsageError, card, clipped
 from core.theme import COMMUNITY, SUCCESS
 
 log = logging.getLogger(__name__)
@@ -151,16 +151,13 @@ def install(bot):
             and (channel := ctx.guild.get_channel(channel_id)) is not None
             and channel.permissions_for(ctx.author).view_channel
         ]
-        embed = card(
-            "Sticky messages",
-            "Keeps one message at the bottom of a channel, so people always see it.",
-            colour=COMMUNITY,
-        )
         more = f" and {len(channels) - 20} more" if len(channels) > 20 else ""
-        field(embed, "Channels with one", " ".join(channels[:20]) + more if channels else "None yet.", inline=False)
-        field(embed, "Add or change one", f"`{prefix}stickymessage set #channel Your message`", inline=False)
-        field(embed, "Remove one", f"`{prefix}stickymessage clear #channel`", inline=False)
-        await ctx.send(embed=embed)
+        await ctx.send(embed=card(
+            "Sticky messages",
+            (" ".join(channels[:20]) + more if channels else "None yet.")
+            + f"\n\n`{prefix}stickymessage set #channel Your message`\n`{prefix}stickymessage clear #channel`",
+            colour=COMMUNITY,
+        ))
 
     def destination(ctx, channel):
         channel = channel or ctx.channel
@@ -180,15 +177,8 @@ def install(bot):
         if not 1 <= len(message) <= 2000:
             raise UsageError("Sticky messages must contain 1–2,000 characters.")
         await sticky.replace(channel, message)
-        embed = card(
-            "Sticky message set",
-            f"It stays at the bottom of {channel.mention}. It moves down when the chat goes quiet for "
-            f"{QUIET} seconds, or every {LONGEST} seconds if it doesn't.",
-            colour=SUCCESS,
-        )
-        field(embed, "Message", preview(message), inline=False)
-        embed.set_footer(text=f"Remove it with {ctx.clean_prefix}stickymessage clear")
-        await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+        await ctx.send(embed=card(None, f"Sticky message set in {channel.mention}.\n{preview(message)}", colour=SUCCESS),
+                       allowed_mentions=discord.AllowedMentions.none())
 
     @stickymessage.command(name="clear", help="Clear a sticky message in a channel.")
     @commands.guild_only()
@@ -196,8 +186,7 @@ def install(bot):
     async def clear_sticky(ctx, channel: TextChannelReference = None):
         channel = destination(ctx, channel)
         await sticky.clear(channel)
-        await ctx.send(embed=card(
-            "Sticky message removed", f"{channel.mention} no longer has one.", colour=SUCCESS))
+        await ctx.send(embed=card(None, f"Sticky message removed from {channel.mention}.", colour=SUCCESS))
 
     async def raw_delete(payload):
         if payload.cached_message is None and payload.channel_id in sticky.records:

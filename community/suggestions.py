@@ -142,16 +142,13 @@ def suggestion_card(record, author_name):
     label, colour = STATUSES[record["status"]]
     embed = card(prefix("starboard_star", f"Suggestion #{record['number']}", limit=256),
                  safe(record["text"], MAX_LENGTH), colour=colour)
+    # The votes are on the buttons, so they aren't repeated here.
     embed.add_field(name="From", value=author_name)
-    embed.add_field(name="Status", value=label)
-    total = record["up"] + record["down"]
-    share = f" · {round(100 * record['up'] / total)}% for" if total else ""
-    embed.add_field(name="Votes", value=f"▲ {record['up']} · ▼ {record['down']}{share}")
+    if record["status"] != "open":
+        embed.add_field(name="Status", value=label)
     if record["note"]:
         embed.add_field(name="Staff note", value=safe(record["note"], 500), inline=False)
     embed.timestamp = None
-    embed.set_footer(text="Vote with the buttons · pressing again takes your vote back"
-                     if record["status"] not in FINAL else "Voting has closed")
     return embed
 
 
@@ -253,10 +250,8 @@ class Suggestions(commands.Cog):
                 await asyncio.to_thread(remove, self.root, ctx.guild.id, number)
                 raise UsageError(f"Actualic couldn't post in {channel.mention}. Ask staff to check its permissions.")
             await asyncio.to_thread(attach, self.root, ctx.guild.id, number, posted.id)
-        embed = card(prefix("reply_success", f"Suggestion #{number} posted", limit=256),
-                     f"It's in {channel.mention} for everyone to vote on.", colour=theme.SUCCESS)
-        embed.add_field(name="Changed your mind?", value=f"`{ctx.clean_prefix}suggestion withdraw {number}`")
-        await ctx.send(embed=embed)
+        await ctx.send(embed=card(None, prefix("reply_success", f"Suggestion #{number} posted in {channel.mention}."),
+                                  colour=theme.SUCCESS))
 
     @commands.group(name="suggestions", invoke_without_command=True)
     @commands.guild_only()
@@ -267,7 +262,7 @@ class Suggestions(commands.Cog):
         embed = card(prefix("starboard_star", "Suggestions", limit=256),
                      f"Suggestions go to {channel.mention}." if channel else "Suggestions are off in this server.",
                      colour=theme.COMMUNITY)
-        embed.add_field(name="Post one", value=f"`{p}suggest your idea`", inline=False)
+        embed.add_field(name="Members", value=f"`{p}suggest your idea` · `{p}suggestion withdraw <number>`", inline=False)
         embed.add_field(name="Staff", value=f"`{p}suggestion planned|considering|declined|done <number> [note]`\n"
                         f"`{p}suggestions channel #channel` · `{p}suggestions off`", inline=False)
         await ctx.send(embed=embed)
@@ -281,9 +276,8 @@ class Suggestions(commands.Cog):
         if not (perms.view_channel and perms.send_messages and perms.embed_links):
             raise UsageError(f"Actualic needs View Channel, Send Messages and Embed Links in {channel.mention}.")
         await asyncio.to_thread(set_channel, self.root, ctx.guild.id, channel.id)
-        await ctx.send(embed=card(prefix("reply_success", "Suggestions are on", limit=256),
-                                  f"Members can post with `{ctx.clean_prefix}suggest` and they'll appear in "
-                                  f"{channel.mention}.", colour=theme.SUCCESS))
+        await ctx.send(embed=card(None, prefix("reply_success", f"Suggestions will be posted in {channel.mention}."),
+                                  colour=theme.SUCCESS))
 
     @suggestions.command(name="off")
     @commands.guild_only()
@@ -291,9 +285,7 @@ class Suggestions(commands.Cog):
     async def board_off(self, ctx):
         """Stop taking new suggestions. Posted ones and their votes stay."""
         await asyncio.to_thread(set_channel, self.root, ctx.guild.id, None)
-        await ctx.send(embed=card(prefix("starboard_star", "Suggestions are off", limit=256),
-                                  "No new suggestions can be posted. Existing ones keep their votes.",
-                                  colour=theme.NEUTRAL))
+        await ctx.send(embed=card(None, "Suggestions are off.", colour=theme.NEUTRAL))
 
     @commands.command(name="suggestion",
                       help="Staff: ?suggestion planned|considering|declined|done|open <number> [note]. "
@@ -316,9 +308,7 @@ class Suggestions(commands.Cog):
                         await channel.get_partial_message(record["message"]).delete()
                     except discord.HTTPException:
                         pass
-                return await ctx.send(embed=card(prefix("reply_success", f"Suggestion #{number} withdrawn",
-                                                        limit=256), "It and its votes were removed.",
-                                                 colour=theme.NEUTRAL))
+                return await ctx.send(embed=card(None, f"Suggestion #{number} withdrawn.", colour=theme.NEUTRAL))
             if action not in STATUSES:
                 raise UsageError("Choose planned, considering, declined, done, open or withdraw.")
             if not staff:
@@ -328,11 +318,7 @@ class Suggestions(commands.Cog):
             record = await asyncio.to_thread(load, self.root, ctx.guild.id, number=number)
             await self.refresh(ctx.guild, record)
         label, colour = STATUSES[action]
-        embed = card(prefix("starboard_star", f"Suggestion #{number}: {label}", limit=256),
-                     safe(record["text"], 300), colour=colour)
-        if note:
-            embed.add_field(name="Note", value=safe(note, 500), inline=False)
-        await ctx.send(embed=embed)
+        await ctx.send(embed=card(None, f"Suggestion #{number} is now **{label.lower()}**.", colour=colour))
 
 
 def previews():

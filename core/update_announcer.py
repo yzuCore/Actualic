@@ -129,7 +129,7 @@ class UpdateAnnouncer:
             embed = discord.Embed(
                 title="Actualic | Bot update",
                 color=theme.PRIMARY,
-                description="A new version of Actualic has been deployed. Detailed release notes have not been added for this revision.",
+                description="Actualic has been updated.",
                 timestamp=discord.utils.utcnow(),
             )
         embed.set_footer(text="Actualic updates")

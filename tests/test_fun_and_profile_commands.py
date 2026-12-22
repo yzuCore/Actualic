@@ -21,7 +21,10 @@ class FunCommandTests(unittest.IsolatedAsyncioTestCase):
             side_effect=TimeoutError,
         ):
             await CommunityCommands.joke.callback(CommunityCommands(), ctx)
-        self.assertEqual(ctx.send.await_args.kwargs["embed"].title, "Joke")
+        sent = ctx.send.await_args.kwargs
+        self.assertIsNone(sent["embed"].title)
+        self.assertRegex(sent["embed"].description, r"\S\n\n\|\|.+\|\|$")
+        self.assertEqual(sent["classic"].title, "Joke")
 
     async def test_roll_has_readable_results_and_total(self):
         ctx = context()
@@ -31,8 +34,7 @@ class FunCommandTests(unittest.IsolatedAsyncioTestCase):
             cog = CommunityCommands()
             await cog.roll.callback(cog, ctx, "2d6")
         embed = ctx.send.call_args.kwargs["embed"]
-        self.assertEqual({f.name: f.value for f in embed.fields}, {"Rolls": "`6` `6`"})
-        self.assertTrue(embed.description.startswith("## 12\n"))
+        self.assertEqual(embed.description, "**12**\n`6` `6`")
 
     async def test_wiki_success_and_direct_link_fallback(self):
         ctx = NS(send=AsyncMock(), command=None)
@@ -75,7 +77,7 @@ class ProfileTests(unittest.IsolatedAsyncioTestCase):
         )
         await view.overview_button.callback(interaction)
         overview = interaction.response.edit_message.call_args.kwargs["embed"]
-        self.assertEqual(overview.author.name, "Server profile")
+        self.assertIsNone(overview.author.name)
         self.assertEqual(overview.title, target.name)
         self.assertEqual(view.overview_button.style, discord.ButtonStyle.primary)
 
@@ -95,8 +97,8 @@ class ProfileTests(unittest.IsolatedAsyncioTestCase):
             for command in ("ui", "userinfo"):
                 sent = icons.decorate_embed(view.overview(), command)
                 self.assertEqual(sent.title, view.overview().title)
-        level = next(item.value for item in view.overview().fields if item.name == "Server level")
-        self.assertEqual(level, "`12` · `1,234 XP`")
+        level = next(item.value for item in view.overview().fields if item.name == "Level")
+        self.assertEqual(level, "12 · 1,234 XP")
         view.stop()
 
     async def test_user_info_handles_missing_join_date(self):
@@ -121,7 +123,7 @@ class ProfileTests(unittest.IsolatedAsyncioTestCase):
             await command.callback(ctx, member)
             embed = ctx.send.call_args.kwargs["embed"]
             fields = {f.name: f.value for f in embed.fields}
-            self.assertEqual(fields["Server join"], "Unknown")
+            self.assertEqual(fields["Joined"], "Unknown")
             self.assertIn("**member**", embed.description)
             if botmod.bot.intents.presences:
                 self.assertEqual(fields["Status"], "⚫ Offline / Invisible")

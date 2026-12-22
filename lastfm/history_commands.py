@@ -207,7 +207,7 @@ def register_history(register, service):
             else:
                 days = max(1, (last - first) // 86400)
                 description = name + "\n".join((
-                    f"{glyph('lastfm_scrobble')}`{count:,}` indexed scrobbles",
+                    f"{glyph('lastfm_scrobble')}`{count:,}` scrobbles",
                     f"{glyph('diag_uptime')}<t:{first}:D> → <t:{last}:D>",
                     f"{glyph('lastfm_top')}About `{count / days:,.1f}` a day",
                 ))
@@ -218,7 +218,7 @@ def register_history(register, service):
             name=getattr(ctx.author, "display_name", "You") + f" · {username}",
             icon_url=getattr(getattr(ctx.author, "display_avatar", None), "url", None),
         )
-        embed.set_footer(text="Indexed history · older or unsynced listens may be missing")
+        embed.set_footer(text="Some older listens may be missing")
         await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
 
     @register("milestone", "Show milestones from your free Last.fm listening index.")

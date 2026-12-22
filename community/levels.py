@@ -256,7 +256,7 @@ def add_level_commands(bot, root, svc):
             prefix("starboard_star", f"Level {xp // 100}", limit=256),
             f"{target.mention} · {standing}\n\n"
             f"`{bar}`  **{progress}/100 XP** to level {xp // 100 + 1}\n"
-            f"-# {xp:,} lifetime server XP",
+            f"-# {xp:,} XP in total",
             colour=COMMUNITY,
         )
         if avatar_url(target):

@@ -112,14 +112,9 @@ async def newyear(ctx):
     now = discord.utils.utcnow()
     target = datetime(now.year + 1, 1, 1, tzinfo=timezone.utc)
     embed = discord.Embed(
-        title=f"New Year's Countdown • {target.year}",
-        description=(
-            f"**{discord.utils.format_dt(target, 'R')}**\n"
-            f"Until midnight on 1 January {target.year} (UTC).\n\n"
-            f"{discord.utils.format_dt(target, 'F')}"
-        ),
+        description=f"**{target.year}** starts {discord.utils.format_dt(target, 'R')}.\n"
+                    f"-# {discord.utils.format_dt(target, 'F')}",
         colour=theme.INFORMATION,
-        timestamp=now,
     )
     message = await ctx.send(embed=embed)
     try:
@@ -130,7 +125,7 @@ async def newyear(ctx):
         )
     except (sqlite3.Error, OSError, RuntimeError):
         await ctx.send(
-            "The countdown is visible. I couldn’t schedule its midnight greeting."
+            "Actualic couldn't set up the message for midnight. Run the command again."
         )
 
 
@@ -177,7 +172,7 @@ async def recognition_result(result):
             description += f"\n-# Released {discord.utils.format_dt(released, 'D')}"
     embed = card(safe(title, 220), description,
                  colour=theme.MUSIC if colour is None else colour)
-    embed.set_author(name="Song identified")
+
     if artwork:
         embed.set_thumbnail(url=artwork)
     view = discord.ui.View()
@@ -217,11 +212,11 @@ async def shazam(ctx, link: str = None):
     except ValueError:
         valid = False
     if not valid:
-        await ctx.send(embed=recognition_notice("That link couldn’t be used", "Send a direct HTTP or HTTPS media link."))
+        await ctx.send(embed=recognition_notice("That link couldn’t be used", "Send a link straight to an audio or video file."))
         return
 
     outage = recognition_notice(
-        "Song recognition unavailable", "The recognition service isn’t available right now. Try again later."
+        "Song recognition is down", "Try again later."
     )
     if not (api_key := os.getenv("AUDD_API_KEY")):
         await ctx.send(embed=outage)
@@ -229,7 +224,7 @@ async def shazam(ctx, link: str = None):
 
     loading = str(icon("shazam_loading") or icon("reply_loading") or "")
     progress = await ctx.send(embed=card(
-        f"{loading} Listening for a match".strip(), "Checking the clip against known recordings.", colour=theme.MUSIC,
+        None, f"{loading} Identifying song...".strip(), colour=theme.MUSIC,
     ))
     embed, view = outage, None
     try:

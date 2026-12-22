@@ -326,9 +326,9 @@ class WebVerification(commands.Cog):
                 if cfg.get("unverified"):
                     await drop_waiting(interaction.user, cfg)
                 raise UsageError("You're already verified here, so there's nothing to do.")
-            age = check_age(interaction.user, cfg)
+            check_age(interaction.user, cfg)
             if not uses_website(cfg):
-                await self.by_age(interaction, role, cfg, age)
+                await self.by_age(interaction, role, cfg)
                 return
             # Last, so a refused click doesn't use up one of the member's links.
             link = self.start(guild, interaction.user)
@@ -339,12 +339,11 @@ class WebVerification(commands.Cog):
         view = discord.ui.View()
         view.add_item(discord.ui.Button(label="Open verify.actualic.net", url=link))
         await interaction.response.send_message(
-            embed=card("Your private link", f"{age}\n\nThis link works once, for the next 10 minutes.\n"
-                       "**1.** Pass the quick check.\n**2.** Sign in with Discord. Actualic only sees who you are.\n"
-                       "**3.** Come back here. Your channels open by themselves.", colour=theme.SUCCESS),
+            embed=card("Your private link", "Pass the quick check and sign in with Discord. Actualic only sees who you are.\n"
+                       "-# Works once, for the next 10 minutes.", colour=theme.SUCCESS),
             view=view, ephemeral=True)
 
-    async def by_age(self, interaction, role, cfg, age):
+    async def by_age(self, interaction, role, cfg):
         """Verify from the button where members are only checked by account age."""
         await interaction.response.defer(ephemeral=True)
         try:
@@ -357,7 +356,7 @@ class WebVerification(commands.Cog):
             return
         await self.ops_cog.verification_log(interaction.user, cfg, "verified")
         await interaction.followup.send(
-            embed=card("You're verified", f"{age}\nYour channels are open now.", colour=theme.SUCCESS), ephemeral=True)
+            embed=card(None, "You're verified. Your channels are open now.", colour=theme.SUCCESS), ephemeral=True)
 
     async def review_button(self, interaction, value):
         decision, _, rest = value.partition(":")

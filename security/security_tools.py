@@ -4,7 +4,7 @@ from time import monotonic
 import discord
 from discord.ext import commands
 
-from core.command_ui import card, field, UsageError
+from core.command_ui import card, UsageError
 from core.permissions import has_permission
 from security.security_setup import AuditPrompt, ServerSetupView, SetupView, show_security
 
@@ -24,9 +24,9 @@ def install_security_tools(bot):
     @commands.cooldown(2, 15, commands.BucketType.member)
     async def server_setup(ctx):
         view = ServerSetupView(ctx, service)
-        embed = card("Server setup", "Choose a feature below. Actualic will open its settings or show what to run.")
-        field(embed, "New server?", f"`{ctx.clean_prefix}autosetup` walks you through a starter configuration.", inline=False)
-        field(embed, "Check permissions", f"`{ctx.clean_prefix}doctor` sends you a private readiness report.", inline=False)
+        p = ctx.clean_prefix
+        embed = card("Server setup", f"Choose a feature below.\n\n`{p}autosetup` · set up a new server\n"
+                     f"`{p}doctor` · check Actualic's permissions")
         embed.timestamp = None
         embed.remove_footer()
         view.message = await ctx.send(embed=embed, view=view)

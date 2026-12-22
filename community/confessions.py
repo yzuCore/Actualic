@@ -150,7 +150,7 @@ class Confessions(commands.Cog, name="Confessions"):
         await asyncio.to_thread(self.store.mutate, settings_key(guild.id), allocate)
         number = numbers["n"]
         embed = card(f"Confession #{number}", text, colour=COMMUNITY)
-        embed.set_footer(text="Anonymous · press Confess to send your own")
+
         try:
             message = await channel.send(embed=embed, view=ConfessionView(self),
                                          allowed_mentions=discord.AllowedMentions.none())
@@ -230,14 +230,13 @@ class Confessions(commands.Cog, name="Confessions"):
     async def confessions(self, ctx):
         cfg = self.settings(ctx.guild.id)
         channel = ctx.guild.get_channel(cfg.get("channel") or 0)
-        embed = card("Confessions", "Members press **Confess** in the confessions channel to post anonymously. "
-                     f"Nobody can see who wrote one; the link used for blocking is deleted after {AUTHOR_DAYS} days.")
+        embed = card("Confessions", f"Nobody can see who wrote one. Authors can be blocked for {AUTHOR_DAYS} days after posting.")
         field(embed, "Channel", channel.mention if channel else f"Off · `{ctx.clean_prefix}confessions channel #channel`")
         reports = ctx.guild.get_channel(cfg.get("reports") or 0)
         field(embed, "Reports", reports.mention if reports else "Off")
         field(embed, "Threads", "On" if cfg.get("threads") else "Off")
         field(embed, "Posted", f"{cfg.get('next', 1) - 1:,}")
-        embed.set_footer(text=f"{ctx.clean_prefix}confessions channel · reports · threads · block · unblock · delete")
+
         await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
 
     @confessions.command(name="channel", help="Manage Server: turn confessions on in a channel, or off.")
@@ -253,7 +252,7 @@ class Confessions(commands.Cog, name="Confessions"):
         if not (perms.send_messages and perms.embed_links):
             raise UsageError(f"Actualic needs Send Messages and Embed Links in {target.mention}.")
         await asyncio.to_thread(self.store.patch, settings_key(ctx.guild.id), {"channel": target.id})
-        embed = card("Confessions", "Press **Confess** to post anonymously. Be kind; the server's rules still apply.",
+        embed = card("Confessions", "Post anonymously. The server's rules still apply.",
                      colour=COMMUNITY)
         await target.send(embed=embed, view=ConfessionView(self))
         await ctx.send(f"Confessions are on in {target.mention}.")

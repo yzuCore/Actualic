@@ -184,7 +184,6 @@ class Giveaways(commands.Cog, name="Giveaways"):
             field(embed, "Requirements", requirement_text(record), inline=False)
         if ended:
             field(embed, "Won by", " ".join(f"<@{w}>" for w in (winners or [])) or "No eligible entries", inline=False)
-        embed.set_footer(text="Giveaway" + (" · ended" if ended else " · click Enter to join"))
         return embed
 
 
@@ -405,8 +404,7 @@ class Giveaways(commands.Cog, name="Giveaways"):
             field(embed, record["prize"][:250],
                   f"[Jump]({link}) · ends <t:{int(record['ends'])}:R> · {len(record.get('entrants', ())):,} entries "
                   f"· {record['winners']} winner{'s' if record['winners'] != 1 else ''}", inline=False)
-        embed.set_footer(text=f"{ctx.clean_prefix}giveaway start <duration> <winners> <prize> · "
-                              "end · reroll · cancel · require")
+
         await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
 
 

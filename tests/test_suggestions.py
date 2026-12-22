@@ -62,12 +62,13 @@ class StorageTests(unittest.TestCase):
         embed = s.suggestion_card(record, "Ana")
         text = str(embed.to_dict())
         self.assertIn("Suggestion #4", embed.title)
-        self.assertIn("75% for", text)
+        self.assertIn("Declined", text)
         self.assertIn("Not this year", text)
-        self.assertEqual(embed.footer.text, "Voting has closed")
+        self.assertNotIn("▲", text)  # The buttons already show the votes.
+        self.assertIsNone(embed.footer.text)
         view = s.SuggestionView(NS(), record)
         self.assertTrue(view.upvote.disabled)
-        self.assertEqual(view.upvote.label, "▲ 3")
+        self.assertEqual((view.upvote.label, view.downvote.label), ("▲ 3", "▼ 1"))
 
 
 class CommandTests(unittest.IsolatedAsyncioTestCase):

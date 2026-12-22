@@ -72,5 +72,5 @@ def register_discovery(register, service):
                          + ", ".join(safe(b, 60) for b in because[:2]))
         embed = card(f"New artists for {safe(username, 60)}", "\n".join(lines),
                      colour=service.embed_colour(service.settings(ctx.author.id), None))
-        embed.set_footer(text="From Last.fm's similar artists · artists already in your library are left out")
+
         await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())

@@ -16,7 +16,7 @@ from discord.ext import commands, tasks
 from community.settings import owner, single_emoji
 from core import metrics, theme
 from core.command_input import TextChannelReference
-from core.command_ui import UsageError, card, field
+from core.command_ui import UsageError, card
 
 
 def public_source(channel):
@@ -85,8 +85,7 @@ def register_clownboard(bot, svc):
             if channel.casefold() != "off":
                 raise UsageError(f"Choose a channel, such as `{ctx.clean_prefix}clownboard #clownboard`, or `off`.")
             await asyncio.to_thread(svc.set_module, ctx.guild.id, CLOWNS.name, False)
-            await ctx.send(embed=card("Clownboard", "The clownboard is off. The clowns are safe, for now.",
-                                      colour=CLOWNS.colour))
+            await ctx.send(embed=card(None, "The clownboard is off. The clowns are safe, for now.", colour=CLOWNS.colour))
             return
         if channel.guild != ctx.guild or not 1 <= count <= 100:
             raise UsageError("Choose a channel in this server and between 1 and 100 reactions.")
@@ -97,11 +96,8 @@ def register_clownboard(bot, svc):
             raise UsageError(f"Actualic needs View Channel, Send Messages, Embed Links and Read Message History in #{channel.name}.")
         await asyncio.to_thread(svc.change, ctx.guild.id, clownboard=dict(channel=channel.id, emoji=emoji, count=count))
         await asyncio.to_thread(svc.set_module, ctx.guild.id, CLOWNS.name, True)
-        embed = card("Clownboard", f"The worst messages now end up in {channel.mention}.", colour=CLOWNS.colour)
-        field(embed, "What it takes", f"{count} × {emoji}")
-        field(embed, "Turn it off", f"`{ctx.clean_prefix}clownboard off`")
-        embed.set_footer(text="Only messages everyone can already see are posted")
-        await ctx.send(embed=embed)
+        await ctx.send(embed=card(None, f"Messages with {count} {emoji} now end up in {channel.mention}.",
+                                  colour=CLOWNS.colour))
 
 
 def install(bot, board=STARS):

@@ -117,9 +117,9 @@ class PilotTests(unittest.IsolatedAsyncioTestCase):
         self.guild.system_channel = self.guild.rules_channel = None
         self.guild.text_channels = [self.review, self.general]
         self.channels[3] = Channel(3)
-        await self.cog.set_scope(self.guild, 99, True)
+        await self.cog.set_scope(self.guild, 99, True, here=self.general)
         self.review.send.assert_not_awaited()
-        self.general.send.assert_awaited_once()  # One notice for the whole server, somewhere public.
+        self.general.send.assert_awaited_once()  # One notice for the whole server, where the owner is.
         await self.cog.set_exempt(self.guild, 99, [self.channels[3]])
         cfg = self.cog.config(10)
         thread, skipped = Channel(40), Channel(41)
@@ -265,10 +265,13 @@ class ReliabilityTests(unittest.IsolatedAsyncioTestCase):
         self.cog.timing[10] = (2, 0.2)
         self.cog.stats[10] = {"scanned": 2}
         embed = self.cog.status(self.guild)
-        setup = embed.fields[0].value
+        self.assertEqual((embed.fields[0].name, embed.fields[0].value), ("Staff channel", "<#2>"))
+        self.assertIn("100 ms average", next(f.value for f in embed.fields if f.name == "Since restart"))
+        self.settings[10][s.CONFIG]["enabled"] = False  # Something is left to do, so the steps are listed.
+        setup = self.cog.status(self.guild).fields[0].value
         self.assertIn("✓ Private review channel · <#2>", setup)
         self.assertIn("✓ Checking <#1>", setup)
-        self.assertIn("100 ms average", next(f.value for f in embed.fields if f.name == "Since restart"))
+        self.assertIn("○ Turned on", setup)
 
     async def test_turning_on_needs_the_model_and_a_review_channel(self):
         with patch("security.image_safety.require_server_owner"):

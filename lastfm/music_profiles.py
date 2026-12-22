@@ -256,7 +256,7 @@ def register_report(register, service):
         label = (
             "Lifetime"
             if start is None
-            else f"<t:{int(start.timestamp())}:d> to <t:{int(now.timestamp())}:d> · UTC"
+            else f"<t:{int(start.timestamp())}:d> to <t:{int(now.timestamp())}:d>"
         )
         embed = card(
             f"Listening report · {safe(username,60)}",
@@ -278,7 +278,7 @@ def register_report(register, service):
                 ).days + 1
                 field(
                     embed,
-                    "Daily average since registration",
+                    "Daily average",
                     f"{total/days:,.1f} plays",
                 )
         if start and total is not None:
@@ -317,7 +317,7 @@ def register_report(register, service):
                 ]
                 if values:
                     field(
-                        embed, f"Top {key} · lifetime", "\n".join(values), inline=False
+                        embed, f"Top {key}", "\n".join(values), inline=False
                     )
         else:
             for category, chart in charts:
@@ -339,7 +339,7 @@ def register_report(register, service):
             trend = sorted(by_day.items())[-7:]
             field(
                 embed,
-                "Recent active days (UTC)",
+                "Recent days",
                 " · ".join(f"{day:%b %d}: {plays}" for day, plays in trend),
                 inline=False,
             )
@@ -362,18 +362,11 @@ def register_report(register, service):
                 field(
                     embed,
                     "Estimated listening time",
-                    f"{time_label(seconds)} for {measured:,} sampled plays with known track lengths",
+                    f"{time_label(seconds)} across {measured:,} plays of your top tracks",
                     inline=False,
                 )
             if total is None or len(rows) < total:
-                section = (
-                    "Trends and estimates"
-                    if start is None
-                    else "Top lists, trends and estimates"
-                )
-                embed.set_footer(
-                    text=f"{section} use the latest {len(rows):,} scrobbles in this period."
-                )
+                embed.set_footer(text=f"Based on your latest {len(rows):,} scrobbles")
         service.require_generation(ctx.author.id, generation)
         await ctx.send(embed=embed)
 
@@ -441,7 +434,7 @@ def register_compare(register, service):
                 + " in this period. Try a longer period."
             )
         else:
-            ratio = len(shared) / len(union)
+
             ranks = [{key: 25 - position for position, key in enumerate(chart)}
                      for chart in (a, b)]
             compatibility = sum(min(ranks[0][key], ranks[1][key]) for key in shared)
@@ -449,18 +442,18 @@ def register_compare(register, service):
             cells = round(10 * compatibility)
             summary = (
                 f"**{compatibility:.0%} compatibility**  `{'▰' * cells}{'▱' * (10 - cells)}`"
-                f"\n-# {len(shared)} shared artists · {ratio:.0%} overlap"
+                f"\n-# {len(shared)} shared artist{'s' * (len(shared) != 1)}"
             )
             if not shared:
-                summary += "\nBoth charts returned artists. None overlap in the top 25."
+                summary += "\nNo shared artists in your top 25."
         period_label = {"7day": "Past week", "1month": "Past month", "3month": "Past 3 months",
                         "6month": "Past 6 months", "12month": "Past year", "overall": "Lifetime"}[window]
         embed = card(
             f"{safe(current,65)} × {safe(other,65)}",
-            f"-# {period_label} · Last.fm top artists\n\n{summary}",
+            f"-# {period_label}\n\n{summary}",
             colour=service.embed_colour(service.settings(ctx.author.id)),
         )
-        embed.set_author(name="Music compatibility")
+
         for label, chart, keys in (
             ("Shared artists", a, shared),
             (f"Only in {safe(current,40)}’s chart", a, a.keys() - b.keys()),
@@ -470,7 +463,7 @@ def register_compare(register, service):
             if names:
                 label = prefix("lastfm_scrobble", label) if chart is a and keys is shared else label
                 field(embed, label, " · ".join(names), inline=keys is not shared)
-        embed.set_footer(text="Compatibility weights chart rank · Up to 25 artists per listener")
+
         service.require_generation(ctx.author.id, generation)
         if target is not None:
             privacy = await asyncio.to_thread(get_record, path, target)

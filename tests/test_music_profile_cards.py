@@ -74,7 +74,8 @@ class MusicProfileCardTests(unittest.IsolatedAsyncioTestCase):
         service.request.side_effect = [chart("Artist A"), chart("Artist B")]
         await callbacks["fmcompare"](ctx, "second")
         embed = ctx.send.await_args.kwargs["embed"]
-        self.assertIn("0% overlap", embed.description)
+        self.assertIn("**0% compatibility**", embed.description)
+        self.assertIn("No shared artists", embed.description)
         self.assertEqual(len(embed.fields), 2)
 
     async def show_album(self):

@@ -356,5 +356,5 @@ def settings_card(settings, colour):
         f"Your scrobbles · {switch(settings['scrobbles'])}\n"
         f"Track controls · {switch(settings['buttons'])}\n"
         f"Reactions · {switch(False) if settings['reactions'] == 'off' else '**' + settings['reactions'].title() + '**'}"))
-    embed.set_footer(text="Preview below · Love changes your Last.fm library, reactions stay on Discord")
+
     return embed

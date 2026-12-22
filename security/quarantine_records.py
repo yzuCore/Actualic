@@ -309,7 +309,7 @@ class QuarantineCleanup(OwnedView):
         embed = card("Old quarantine channels", text, colour=theme.SECURITY)
         if count:
             field(embed, "Archive", "Keeps the messages in a staff-only category.", inline=False)
-        embed.set_footer(text="Channels with someone in quarantine aren't listed")
+
         embed.timestamp = None
         return embed
 

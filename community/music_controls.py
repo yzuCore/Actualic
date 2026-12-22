@@ -356,13 +356,6 @@ def add_vote_skip(bot, locks, validate_voice):
                 embed = skip_card("Skipped", f"**{title}** was skipped. {reason}")
             else:
                 skip_votes[guild.id] = (current, voters)
-                embed = skip_card("Vote to skip", f"**{title}**")
-                embed.add_field(name="Votes", value=f"{vote_bar(len(voters), needed)} **{len(voters)}/{needed}**")
-                embed.add_field(name="Needed", value=f"{quorum}% of {len(listeners)} listeners")
-                embed.add_field(
-                    name="Add yours",
-                    value=f"Others in the channel can use `{ctx.clean_prefix}voteskip`. "
-                          "Votes reset when the track changes.",
-                    inline=False,
-                )
+                embed = skip_card("Vote to skip", f"**{title}**\n{vote_bar(len(voters), needed)} "
+                                  f"**{len(voters)}/{needed}** · `{ctx.clean_prefix}voteskip`")
         await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())

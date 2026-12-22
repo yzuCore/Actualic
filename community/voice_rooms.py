@@ -631,12 +631,10 @@ class VoiceRooms(commands.Cog):
 
 def panel_embed():
     embed = card(
-        icons.prefix("voice_room", "Temporary voice rooms"),
-        "Join **Join to create** to open a room. Its controls work while you’re inside.",
+        icons.prefix("voice_room", "Voice rooms"),
+        "Join **Join to create** to make your own, then use these buttons to manage it.",
         colour=COMMUNITY,
     )
-    field(embed, "Room access", "Lock entry, hide the room, set a limit or manage who can join.", inline=False)
-    field(embed, "Ownership", "Transfer the room or claim it after the owner leaves. Empty rooms close automatically.", inline=False)
     embed.remove_footer()
     embed.timestamp = None
     return embed

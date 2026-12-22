@@ -11,14 +11,14 @@ from discord.ext import commands
 
 from community.birthdays import notice
 from core import theme
-from community.settings import COMMON_TITLES
+
 from core.command_ui import ActualicContext, card
 from lastfm.lastfm_features import DEFAULT_SETTINGS, index_card
 from lastfm.account_views import settings_card
 from management.embed_preview import problems
 from security.panic import lockdown_notice, panic_preview
 from tests import test_utility_features
-from utilities.community_commands import coin_card, dice_card
+from utilities.community_commands import dice_card
 from utilities.utility_features import FeatureState, lock_card, timestamp_card, uptime_card
 
 NOW = 1_800_000_000
@@ -42,11 +42,10 @@ class EmbedRedesignTests(unittest.TestCase):
                 "published_plays": 10**9, "refreshed": NOW, "retry_at": NOW + 60, "history_page": 2,
                 "progress": {"history": lane(), "recent": lane(), "review": lane("verifying")}}),
             settings_card(DEFAULT_SETTINGS, 1),
-            coin_card("Tails", NS(display_name="x" * 300)),
-            dice_card(100, 1_000_000, [1_000_000] * 100),
+            dice_card([1_000_000] * 100),
             timestamp_card(datetime(9999, 12, 31, tzinfo=timezone.utc)),
-            uptime_card(10**9, NOW),
-            notice("Birthday saved", "## 29 February"),
+            uptime_card(10**9),
+            notice("Birthday saved: **29 February**"),
         ]
         for embed in cards:
             with self.subTest(title=embed.title):
@@ -54,14 +53,12 @@ class EmbedRedesignTests(unittest.TestCase):
                 self.assertLessEqual(len(embed.fields), 4)
 
     def test_dice_lead_with_the_total_and_cap_the_chips(self):
-        one = dice_card(1, 20, [17])
-        self.assertEqual(one.description, "## 17\n-# 1d20")
-        self.assertEqual(one.fields, [])
-        many = dice_card(100, 1_000_000, [1_000_000] * 100)
-        self.assertTrue(many.description.startswith("## 100,000,000"))
-        self.assertLessEqual(len(many.fields[0].value), 1024)
-        self.assertTrue(many.fields[0].value.endswith("more"))
-        self.assertIn("Possible 100–100,000,000", many.footer.text)
+        self.assertEqual(dice_card([17]).description, "**17**")
+        many = dice_card([1_000_000] * 100)
+        self.assertTrue(many.description.startswith("**100,000,000**\n"))
+        self.assertLessEqual(len(many.description), 1100)
+        self.assertTrue(many.description.endswith("more"))
+        self.assertEqual((many.fields, many.footer.text), ([], None))
 
     def test_index_status_drops_lifetime_disclaimer_and_shows_lanes(self):
         embed = index_card("status", "?", 7, now=NOW, state={
@@ -81,7 +78,7 @@ class EmbedRedesignTests(unittest.TestCase):
     def test_index_off_state_points_to_joining(self):
         embed = index_card("status", "!", 7, state=None)
         self.assertEqual(embed.colour.value, theme.NEUTRAL)
-        self.assertEqual(embed.footer.text, "!fmindex on to join")
+        self.assertIn("`!fmindex on`", embed.description)
 
     def test_settings_card_is_grouped_and_readable(self):
         embed = settings_card(dict(DEFAULT_SETTINGS, color="#ff8800", reactions="heart", album=False), 0xFF8800)
@@ -107,16 +104,8 @@ class EmbedRedesignTests(unittest.TestCase):
             self.assertIn(f"`<t:1798221600:{style}>`", value)
 
     def test_uptime_drops_seconds_once_it_has_hours(self):
-        self.assertTrue(uptime_card(3 * 86400 + 4 * 3600 + 720, NOW).description.startswith("## 3d 4h 12m\n"))
-        self.assertTrue(uptime_card(75, NOW).description.startswith("## 1m 15s\n"))
-        self.assertIn(f"<t:{NOW - 75}:f>", uptime_card(75, NOW).description)
-
-    def test_custom_response_titles_are_unchanged(self):
-        # Server custom responses match on these exact titles.
-        self.assertEqual(coin_card("Heads", NS(display_name="a")).title, "Coin flip")
-        self.assertEqual(dice_card(1, 6, [3]).title, COMMON_TITLES["roll"])
-        self.assertEqual(timestamp_card(datetime.now(timezone.utc)).title, COMMON_TITLES["timestamp"])
-        self.assertEqual(uptime_card(1, NOW).title, COMMON_TITLES["uptime"])
+        self.assertEqual(uptime_card(3 * 86400 + 4 * 3600 + 720).description, "3d 4h 12m")
+        self.assertEqual(uptime_card(75).description, "1m 15s")
 
 
 class CustomResponseTests(unittest.IsolatedAsyncioTestCase):
@@ -135,7 +124,7 @@ class CustomResponseTests(unittest.IsolatedAsyncioTestCase):
     async def test_custom_text_keeps_the_plain_result_and_fields(self):
         classic = card("Dice roll", "**2d6**")
         classic.add_field(name="Total", value="9")
-        new = dice_card(2, 6, [4, 5])
+        new = dice_card([4, 5])
         text = await self.send("roll", {"text": "Rolled {result}", "style": "text"}, new, classic)
         self.assertEqual(text.args[0], "Rolled **2d6**")
         styled = (await self.send("roll", {"text": "Nice, {user}", "style": "embed"}, new, classic)).kwargs["embed"]
@@ -143,7 +132,7 @@ class CustomResponseTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(styled.fields[0].value, "9")
 
     async def test_without_custom_text_the_new_layout_is_sent(self):
-        new = dice_card(2, 6, [4, 5])
+        new = dice_card([4, 5])
         for config in ({}, {"colour": 0x123456}):
             embed = (await self.send("roll", config, new, card("Dice roll", "old"))).kwargs["embed"]
             self.assertEqual(embed.description, new.description)
@@ -161,16 +150,15 @@ class LockCardTests(unittest.IsolatedAsyncioTestCase):
     async def test_lock_card_recognises_real_lock_results(self):
         ctx, channel = self.lock_context()
         channel.mention = "<#200>"
-        locked = lock_card(channel, await self.state.channel_lock(ctx, channel), "?")
-        self.assertIn("Channel locked", locked.title)
-        self.assertEqual(locked.footer.text, "?unlock restores the previous setting")
-        again = lock_card(channel, await self.state.channel_lock(ctx, channel), "?")
-        self.assertIn("Lock not changed", again.title)
+        locked = lock_card(channel, await self.state.channel_lock(ctx, channel))
+        self.assertIn("<#200> is locked.", locked.description)
+        self.assertEqual((locked.title, locked.footer.text), (None, None))
+        again = lock_card(channel, await self.state.channel_lock(ctx, channel))
+        self.assertNotIn("is locked.", again.description)
         self.assertEqual(again.colour.value, theme.WARNING)
-        unlocked = lock_card(channel, await FeatureState(self.root).channel_lock(ctx, channel, unlock=True), "?",
-                             unlock=True)
-        self.assertIn("Channel unlocked", unlocked.title)
-        nothing = lock_card(channel, await FeatureState(self.root).channel_lock(ctx, channel, unlock=True), "?",
-                            unlock=True)
-        self.assertIn("Unlock not changed", nothing.title)
+        unlocked = lock_card(channel, await FeatureState(self.root).channel_lock(ctx, channel, unlock=True), unlock=True)
+        self.assertIn("<#200> is unlocked.", unlocked.description)
+        nothing = lock_card(channel, await FeatureState(self.root).channel_lock(ctx, channel, unlock=True), unlock=True)
+        self.assertNotIn("is unlocked.", nothing.description)
+        self.assertEqual(nothing.colour.value, theme.WARNING)
 

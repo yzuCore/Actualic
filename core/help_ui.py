@@ -53,7 +53,7 @@ def command_detail(ctx, command):
                 inline=False,
             )
     embed.timestamp = None
-    embed.set_footer(text="Actualic command guide")
+
     return embed
 
 
@@ -117,7 +117,7 @@ def search_help_pages(ctx, bot, query):
         )
         embed.timestamp = None
         embed.set_footer(
-            text=f"{len(results)} matches · {prefix}help <command> for details"
+            text=f"{prefix}help <command> for details"
         )
         pages.append(embed)
     return pages
@@ -197,7 +197,6 @@ class HelpView(OwnedView):
         if self.category == "Getting started":
             embed = card(
                 help_glyph("Getting started") + "Actualic help",
-                "Music, Last.fm, moderation and server tools in one bot, and all of it free. "
                 "Pick a category below or search for a command.",
             )
             field(
@@ -207,8 +206,8 @@ class HelpView(OwnedView):
                     (
                         f"`{prefix}fm` · Share what you’re listening to",
                         f"`{prefix}play Stay by Rihanna` · Search for a song in voice",
-                        f"`{prefix}autosetup` · Set up the whole server in a few clicks (server owner)",
-                        f"`{prefix}help mute` · See exactly how a command works",
+                        f"`{prefix}autosetup` · Set up the whole server (server owner)",
+                        f"`{prefix}help mute` · See how a command works",
                     )
                 ),
                 inline=False,
@@ -249,7 +248,7 @@ class HelpView(OwnedView):
                 "antinuke-status",
                 "setguild-antinuke",
             }:
-                description = "Show the opt-in protection setup and current status. New protections start off; legacy stored enable flags do not activate them."
+                description = "Set up server protection and see what's on. Everything starts off."
             field(
                 embed,
                 usage,
@@ -257,7 +256,7 @@ class HelpView(OwnedView):
                 inline=False,
             )
         embed.set_footer(
-            text=f"Page {self.page+1}/{max(1,(len(items)+4)//5)} · {len(items)} commands · {prefix}help <command> for details"
+            text=f"Page {self.page+1}/{max(1,(len(items)+4)//5)} · {prefix}help <command> for details"
         )
         return embed
 

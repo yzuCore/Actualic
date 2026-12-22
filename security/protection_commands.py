@@ -133,21 +133,14 @@ def add_overview(service, protection):
             cfg = service.config(ctx.guild.id)
             embed = card(
                 prefix("security_panic", f"Integration guard {mode}", limit=256),
-                ("When a member who isn't exempt adds a bot or creates a webhook, Actualic quarantines the bot "
-                 "or deletes the webhook straight away, and posts the details in the alert channel.")
-                if mode == "on" else "New bots and webhooks are no longer contained automatically.",
+                "New bots are quarantined and new webhooks are deleted, unless an exempt member added them."
+                if mode == "on" else None,
                 colour=theme.SECURITY,
             )
             field(embed, "Now", guard_summary(cfg), inline=False)
             if mode == "on":
-                field(embed, "Who added it",
-                      "Quarantined too while anti-nuke is set to quarantine. "
-                      f"Change that with `{ctx.clean_prefix}antinuke quarantine`.", inline=False)
-                field(embed, "Trusted bots and staff",
-                      "The owner and exempt members and roles are never affected. Exempt bots that make their own "
-                      f"webhooks with `{ctx.clean_prefix}protection exempt add @Bot`.", inline=False)
-                field(embed, "Approving a bot",
-                      f"`{ctx.clean_prefix}quarantine release @Bot` gives back its roles and its own role's permissions.",
+                field(embed, "Allow a bot",
+                      f"`{ctx.clean_prefix}protection exempt add @Bot` · `{ctx.clean_prefix}quarantine release @Bot`",
                       inline=False)
             await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
             return
@@ -166,7 +159,7 @@ def add_overview(service, protection):
         await service.change(ctx.guild.id, {key: mode == "on"})
         if kind == "contain":
             await ctx.send(
-                f"Integration burst containment is {mode}. The existing anti-nuke threshold and exemptions apply."
+                f"Stopping bursts of new bots and webhooks is {mode}."
             )
         else:
             await ctx.send(f"Alerts for {kind} are {mode}.")
@@ -183,7 +176,7 @@ def add_watchers(service, protection):
 
     def watch_card(cfg, heading, colour=theme.SECURITY):
         embed = card(prefix("security_panic", heading, limit=256),
-                     "Alerts go to the protection alert channel. They never punish anyone on their own.",
+                     "These only tell staff. They never punish anyone.",
                      colour=colour)
         for kind, (label, detail) in watchers.items():
             state = "On" if cfg.get(f"alert_{kind}") else "Off"
@@ -340,7 +333,7 @@ def add_settings(service, protection):
 
             await service.change(ctx.guild.id, changes)
         await ctx.send(
-            "Quarantine staff access updated for configured categories and review rooms."
+            "Quarantine staff access updated."
         )
 
     @protection.command(
@@ -358,7 +351,7 @@ def add_settings(service, protection):
         )
         await service.set_threshold(ctx.guild.id, count, seconds)
         await ctx.send(
-            f"Anti-nuke threshold: {count} destructive actions within {seconds}s. Apply exemptions before enabling quarantine."
+            f"Anti-nuke now reacts to {count} deletions, kicks or bans within {seconds} seconds."
         )
 
     @protection.command(
@@ -410,7 +403,7 @@ def add_modes(bot, service):
             return
         await service.change(ctx.guild.id, {"antinuke": mode, **(preset_changes(preset) if preset else {})})
         await ctx.send(
-            f"Anti-nuke mode: {mode}. Owner, bot and configured exemptions are excluded. Quarantine is triggered by the configured audit threshold."
+            "Anti-nuke is off." if mode == "off" else "Anti-nuke is on. It only alerts staff."
         )
 
     @bot.command(

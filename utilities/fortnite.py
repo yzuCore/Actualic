@@ -32,7 +32,7 @@ def image(embed, value, *, thumbnail=False):
 
 def game_card(title, description=None):
     embed = card(title, description)
-    embed.set_footer(text="Fortnite-API · Community data")
+    embed.set_footer(text="Fortnite-API")
     embed.timestamp = None
     return embed
 

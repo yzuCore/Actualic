@@ -235,7 +235,7 @@ class FunCommands(commands.Cog, name="Fun extras"):
         score = percent("rate", thing.casefold().strip()) / 10
         mood = ("Elite." if score >= 9 else "Solid." if score >= 7 else "Fine, I suppose." if score >= 4
                 else "Absolutely not.")
-        await ctx.send(embed=card("Rating", f"**{safe(thing, 300)}**\n## {score:g}/10\n{mood}", colour=theme.COMMUNITY),
+        await ctx.send(embed=card(None, f"**{safe(thing, 300)}** · **{score:g}/10**\n{mood}", colour=theme.COMMUNITY),
                        allowed_mentions=discord.AllowedMentions.none())
 
     @commands.command(aliases=["cooked"])
@@ -319,7 +319,7 @@ class FunCommands(commands.Cog, name="Fun extras"):
         holder = await asyncio.to_thread(take_vape, self.root, ctx.guild.id, ctx.author.id,
                                          lambda member: ctx.guild.get_member(member) is not None, int(time()))
         source = f"from **{name_in(ctx.guild, holder)}**" if holder else "off the floor"
-        await ctx.send(embed=card("Yoink", f"**{safe(ctx.author.display_name, 60)}** took the vape {source}.",
+        await ctx.send(embed=card(None, f"Yoink. **{safe(ctx.author.display_name, 60)}** took the vape {source}.",
                                   colour=theme.COMMUNITY))
 
     @vape.command(aliases=["puff"])
@@ -350,7 +350,7 @@ class FunCommands(commands.Cog, name="Fun extras"):
             raise UsageError(f"Choose a flavour: {options}.")
         if not await asyncio.to_thread(set_flavour, self.root, ctx.guild.id, ctx.author.id, flavour):
             raise BriefUsageError("Only the person with the vape can change its flavour.")
-        await ctx.send(embed=card("New flavour", f"The vape is now **{flavour}**. Enjoy.", colour=theme.COMMUNITY))
+        await ctx.send(embed=card(None, f"The vape is now **{flavour}**.", colour=theme.COMMUNITY))
 
     @vape.command(name="top", aliases=["leaderboard"])
     @commands.guild_only()

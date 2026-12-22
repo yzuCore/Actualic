@@ -527,25 +527,22 @@ class SecurityPanel(StaffView):
             )
             coverage = ACTION_COVERAGE if cfg.get("preset") in PRESETS else "Channel/category renames and deletions, role deletions, kicks and bans."
             field(embed, "What counts", f"{coverage}\n{integration_summary(cfg)}", inline=False)
-            if cfg["antinuke"] == "quarantine":
-                field(embed, "Name recovery",
-                      "After containment, Actualic can restore up to five verified channel or category names per incident.",
-                      inline=False)
+
             users = self.service.exemption_ids(self.ctx.guild.id, "users")
             roles = self.service.exemption_ids(self.ctx.guild.id, "roles")
-            field(embed, "Exemptions", f"{len(users)} members · {len(roles)} roles. See Exemptions for details.")
+            field(embed, "Exemptions", f"{len(users)} members · {len(roles)} roles")
             field(
                 embed,
                 "Change response",
-                f"`{prefix}antinuke alerts medium` previews activity without containment. "
-                f"`{prefix}antinuke quarantine medium` opens a confirmation. Use light, medium or harsh.",
+                f"`{prefix}antinuke alerts medium` only tells staff. `{prefix}antinuke quarantine medium` stops them too.\n"
+                "Choose light, medium or harsh.",
                 inline=False,
             )
             return embed
         if self.page == "spam":
             embed = card(
                 "Spam filter",
-                "Checks messages for mention spam and repeated text.",
+                None,
                 ctx=self.ctx,
             )
             field(
@@ -556,7 +553,7 @@ class SecurityPanel(StaffView):
             field(
                 embed,
                 "Triggers",
-                f"**{cfg['mention_limit']} distinct mentions**, an everyone/here ping, or **{cfg['repeat_limit']} matching messages** from one person in **{cfg['repeat_window']} seconds**.",
+                f"**{cfg['mention_limit']} mentions**, an everyone or here ping, or **{cfg['repeat_limit']} matching messages** in **{cfg['repeat_window']} seconds**.",
                 inline=False,
             )
             field(
@@ -568,7 +565,7 @@ class SecurityPanel(StaffView):
             return embed
         embed = card(
             "Protection exemptions",
-            "Exempt members and roles bypass anti-nuke and message spam rules.",
+            "These skip the anti-nuke and spam rules.",
             ctx=self.ctx,
         )
         for label, items in (
