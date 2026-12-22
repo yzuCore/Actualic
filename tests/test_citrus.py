@@ -102,6 +102,47 @@ class SandboxTests(unittest.TestCase):
 
 
 @unittest.skipUnless(engine.available(), "lupa isn't installed")
+class CitrusCommandLineTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.script = self.root / "count.lua"
+        self.script.write_text(script('ctx:reply(ctx.store:increment("n"))'), encoding="utf-8")
+
+    def cli(self, *args):
+        from contextlib import redirect_stdout
+        from io import StringIO
+
+        from citrus.__main__ import main
+
+        out = StringIO()
+        with redirect_stdout(out):
+            code = main([str(arg) for arg in args])
+        return code, out.getvalue()
+
+    def test_missing_and_unreadable_scripts_are_explained(self):
+        code, out = self.cli("check", self.root / "nope.lua")
+        self.assertEqual((code, "There's no script" in out), (1, True))
+        (self.root / "bad.lua").write_bytes(b"\xff\xfe nonsense")
+        self.assertIn("isn't UTF-8", self.cli("run", self.root / "bad.lua", "test")[1])
+        self.assertIn("is a folder", self.cli("check", self.root)[1])
+
+    def test_broken_or_oddly_shaped_store_files_are_explained(self):
+        store = self.root / "store.json"
+        for text, words in (("{nope", "isn't valid JSON"), ("[1, 2]", "JSON object"),
+                            ('{"store": [1]}', "each be a JSON object")):
+            with self.subTest(text=text):
+                store.write_text(text, encoding="utf-8")
+                code, out = self.cli("run", self.script, "test", "--store", store)
+                self.assertEqual(code, 1)
+                self.assertIn(words, out)
+        store.unlink()
+        self.assertEqual(self.cli("run", self.script, "test", "--store", store)[0], 0)
+        self.assertIn("2", self.cli("run", self.script, "test", "--store", store)[1])
+
+
+@unittest.skipUnless(engine.available(), "lupa isn't installed")
 class CitrusBotTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -184,3 +225,20 @@ class CitrusBotTests(unittest.IsolatedAsyncioTestCase):
         locked = citrus.Script(Path("x.lua"), script(""), engine.Command("test", permission="manage_guild"))
         with self.assertRaises(citrus.BriefUsageError):
             await cog.run(ctx, locked, "")
+
+    async def test_overlapping_runs_of_one_script_keep_every_change(self):
+        from utilities import citrus_scripts as citrus
+
+        async def send(content=None, **kwargs):
+            pass
+
+        guild = SimpleNamespace(id=1, name="S", member_count=2)
+        ctxs = [SimpleNamespace(guild=guild, channel=SimpleNamespace(id=2, name="general"), clean_prefix="?", send=send,
+                                author=SimpleNamespace(id=7 + n, name="a", display_name="Ann", mention="@Ann",
+                                                       guild_permissions=SimpleNamespace()))
+                for n in range(2)]
+        slow = 'local n = ctx.store:get("n") or 0 local x = 0 for i = 1, 300000 do x = x + i end ctx.store:set("n", n + 1) ctx:reply("ok")'
+        cog = citrus.Citrus(SimpleNamespace(), self.root)
+        count = citrus.Script(Path("count.lua"), script(slow), engine.Command("test"))
+        await asyncio.gather(*(cog.run(ctx, count, "") for ctx in ctxs))
+        self.assertEqual(citrus.load_stores(self.root, 1, "count", 7)[0], {"n": 2})

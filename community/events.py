@@ -258,6 +258,9 @@ def install(bot):
             message_ids={payload.message_id},
             deleted_posts={payload.message_id},
         )
+        sticky = getattr(bot, "sticky_service", None)
+        if sticky and payload.message_id in sticky.removed:
+            return  # Actualic moved its own sticky message.
         guild = bot.get_guild(payload.guild_id)
         if guild and payload.channel_id != svc.config(guild.id).get("eventlog", {}).get(
             "channel"

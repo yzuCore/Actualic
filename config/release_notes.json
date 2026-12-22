@@ -1,19 +1,15 @@
 {
-  "version": "2026.12.18.1",
-  "title": "Uncaption, and scripts for self-hosters",
-  "description": "A new image command, plus a way for people who host Actualic themselves to add their own commands.",
+  "version": "2026.12.22.6",
+  "title": "Nothing changes until you set it up",
+  "description": "Actualic no longer makes a channel or turns protection on by itself when it joins a server.",
   "sections": [
     {
-      "name": "New: ?uncaption",
-      "value": "Reply to a captioned meme or GIF with `?uncaption` and Actualic crops the caption bar off. GIFs stay animated."
+      "name": "You choose",
+      "value": "Server owners can turn protection on with ?autosetup, ?security or the dashboard."
     },
     {
-      "name": "New for self-hosters: Citrus",
-      "value": "If you run your own copy of Actualic, you can now add commands written in Lua. They run in a safe sandbox. `?citrus` explains more."
-    },
-    {
-      "name": "Behind the scenes",
-      "value": "Fixes for Actualic's own monitoring tools. Every other command works as before."
+      "name": "Already set up?",
+      "value": "Your channels and settings stay exactly as they are."
     }
   ]
 }

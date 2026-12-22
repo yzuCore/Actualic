@@ -237,6 +237,7 @@ bot = ActualicBot(
     case_insensitive=True,
     intents=intents,
     allowed_mentions=discord.AllowedMentions.none(),
+    status=discord.Status.idle,  # core/presence.py adds the line under the name.
 )
 bot.module_registry = Registry.discover()
 try:
@@ -331,10 +332,6 @@ error = "❌"
 @bot.event
 async def on_ready():
     lastfm_features.start_sync_worker()
-    status = "actualic.py"
-    await bot.change_presence(
-        status=discord.Status.online, activity=discord.Game(name=status)
-    )
     print("done")
 
 

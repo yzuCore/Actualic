@@ -448,6 +448,13 @@ pre { background: var(--sunken); padding: 12px; border-radius: var(--radius-sm);
 .persona-card img { width: 72px; height: 72px; border-radius: 50%; background: var(--sunken); }
 .persona-card:hover { background: var(--hover); }
 .persona-card[aria-pressed="true"] { border-color: var(--persona, var(--brand)); box-shadow: 0 0 0 2px var(--persona, var(--brand)); }
+.persona-form { display: grid; gap: 12px; max-width: 560px; margin-bottom: 26px; }
+.persona-form[hidden] { display: none; }
+.persona-style { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; }
+.persona-style label[hidden] { display: none; }
+.persona-style input[type="color"] { width: 100%; height: 44px; padding: 4px; }
+.persona-styled { width: fit-content; background: linear-gradient(90deg, var(--name-from), var(--name-to)); background-clip: text; -webkit-background-clip: text; color: transparent; }
+.persona-form h3, .persona-form p { margin: 0; }
 .persona-seasons { margin: 8px 0 0; padding-left: 1.2em; color: var(--muted); }
 
 @media (max-width: 600px) { .persona-avatar { width: 80px; height: 80px; margin: -40px 0 0 16px; border-width: 4px; } .persona-details { padding: 6px 16px 16px; } }

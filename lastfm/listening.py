@@ -412,6 +412,18 @@ class ListeningIndex:
             return (display_names(db, who, "artist", [row[0]])[row[0]],
                     display_names(db, who, "album", [row[1]])[row[1]])
 
+    def plays_since(self, since):
+        """Scrobbles since a time by everyone in the index, or None until two of them have some.
+
+        One person's count would be their own listening, not the bot's.
+        """
+        with _connection(self.service.root) as db:
+            prepare(db)
+            plays, people = db.execute(
+                """SELECT sum(l.copies),count(DISTINCT l.member) FROM fm_participants p
+                JOIN fm_listens l ON l.member=p.member AND l.stamp>=?""", (since,)).fetchone()
+        return plays if people >= 2 else None
+
     def totals(self, artist, title, kind, aliases=None):
         filters = {"artist": "", "track": " AND l.track=?", "album": " AND l.album=?"}
         artist_names = sorted(

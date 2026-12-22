@@ -210,7 +210,7 @@ class FinalUIRegressionTests(unittest.IsolatedAsyncioTestCase):
                     self.assertNotRegex(text, r"@(everyone|here)|<@[!&]?\d")
                 seen.append(text)
         # The lock command still explains itself; only the mention is defused.
-        self.assertIn("everyone Send Messages", "".join(seen))
+        self.assertIn("everyone talking in a channel", "".join(seen))
 
     def test_help_accepts_a_slash_command_name_with_a_custom_prefix(self):
         from core.help_ui import search_help_pages

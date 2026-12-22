@@ -5,10 +5,8 @@ sounds, pauses, scene changes and scares. Game.idle lets the station act while n
 """
 import random
 import re
-import sys
 import time
 from dataclasses import dataclass
-from pathlib import Path
 
 PHRASE = "connect >> $null"
 HOLD_SECONDS = 6.0
@@ -43,17 +41,29 @@ def scare(name="sting"):
 
 
 class PupilHold:
-    """Times a press on the pupil. Six seconds without letting go or sliding off wakes the signal."""
+    """Times a press on the pupil. Six seconds without letting go or wandering off wakes the signal.
+
+    The eye keeps moving and its pupil narrows while it's held, so once a press has started on the pupil it
+    only needs to stay near where it began, not on the pupil itself.
+    """
+
+    REACH = 3  # cells the pointer may drift from where it pressed
 
     def __init__(self, clock=time.monotonic):
         self.clock = clock
-        self.since = None
+        self.since = self.at = None
 
-    def press(self):
-        self.since = self.clock()
+    def press(self, at=None):
+        self.since, self.at = self.clock(), at
 
     def release(self):
-        self.since = None
+        self.since = self.at = None
+
+    def strayed(self, x, y):
+        """Whether the pointer has gone too far from where the press began."""
+        if self.since is None or self.at is None:
+            return False
+        return max(abs(x - self.at[0]), abs(y - self.at[1])) > self.REACH
 
     def progress(self):
         """0 to 1 while held, None when not."""
@@ -76,13 +86,6 @@ def signal_lines(rng=random):
     where = rng.choice(places) if rng.random() < 0.5 else address
     return ["[!] signal detected", "[!] source: null", f"[!!!] unidentified connection at {where}",
             "[?] Establish connection? [Y/N]"]
-
-
-def real_game(root=Path(__file__).resolve().parents[3]):
-    """The full Station 7 build, if it sits in a Station7-VR folder beside this checkout."""
-    name = "station7.exe" if sys.platform == "win32" else "station7.x86_64"
-    path = Path(root).parent / "Station7-VR" / "build" / name
-    return path if path.is_file() else None
 
 
 def is_phrase(line):

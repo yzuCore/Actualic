@@ -1,13 +1,85 @@
 """Finding the right track for a search, and the picker shown when several fit."""
 
+import asyncio
 import re
+from difflib import SequenceMatcher
+from urllib.parse import urlsplit
 
 import aiohttp
 import discord
 
 from community.music_library import soundcloud_track
+from community.track_matching import (
+    ALTERED, agreed_lengths, altered, artist_uploads, credited, extra_words, name_key, named_in_full, same_recording, split_request, words,
+)
 from core.command_input import ServiceError
 from core.command_ui import UsageError
+from lastfm.lastfm_client import LastFmError
+
+
+PRESENTATION = re.compile(r"\s*[\[(](?:official (?:music )?(?:video|audio)|lyrics? video)[\])]", re.I)
+
+
+# Lavalink returns 10 results by default, before unplayable ones are left out.
+SEARCH = "scsearch[0,50]:"
+KNOWN_LISTENERS = 1000
+SOUNDCLOUD_HOSTS = {"soundcloud.com", "www.soundcloud.com", "m.soundcloud.com", "on.soundcloud.com"}
+
+
+class SearchSuggestions(list):
+    """Matches that need the requester to choose before playback, and why."""
+
+    def __init__(self, tracks=(), *, heading="Did you mean?",
+                 description="These are close matches. Choose a recording to play it."):
+        super().__init__(tracks)
+        self.heading = heading
+        self.description = description
+
+
+def soundcloud_link(query):
+    """Return a clean address for a link to one SoundCloud song, or None when the text isn't a link."""
+    query = query.strip().strip("<>")
+    if not re.match(r"(?:https?://)?(?:[\w-]+\.)*soundcloud\.com(?:[/:?#]|$)", query, re.I):
+        return None
+    problem = UsageError("Use a link to one SoundCloud song, such as `https://soundcloud.com/artist/song`.")
+    if len(query) > 500 or "\\" in query or any(ord(ch) <= 32 for ch in query):
+        raise problem
+    try:
+        link = urlsplit(query if "://" in query else "https://" + query)
+        if link.username or link.password or link.port:
+            raise problem
+    except ValueError:
+        raise problem from None
+    host, path = (link.hostname or "").casefold(), [part for part in link.path.split("/") if part]
+    if host not in SOUNDCLOUD_HOSTS or not all(re.fullmatch(r"[A-Za-z0-9_-]+", part) for part in path):
+        raise problem
+    if host == "on.soundcloud.com":
+        if len(path) != 1:
+            raise problem
+        return f"https://{host}/{path[0]}"
+    secret = len(path) == 3 and path[2].startswith("s-")
+    if not (len(path) == 2 or secret) or path[1] in {"sets", "likes", "tracks", "albums", "reposts"}:
+        raise problem
+    return "https://soundcloud.com/" + "/".join(path)
+
+
+async def load_link(client, link):
+    from lavalink.errors import LavalinkError
+
+    try:
+        result = await client.get_tracks(link)
+    except (LavalinkError, aiohttp.ClientError, TimeoutError):
+        raise ServiceError("SoundCloud is unavailable. Try again shortly.") from None
+    if getattr(result, "error", None):
+        raise ServiceError(source_problem(result.error))
+    tracks = [track for track in result.tracks if soundcloud_track(track)]
+    if len(tracks) > 1:
+        raise UsageError("That link holds several songs. Use a link to one song.")
+    if not tracks:
+        raise UsageError(
+            "That link can't be played. SoundCloud may keep the song for its own app, or it was removed."
+        )
+    return tracks[0]
 
 
 def identifier(query):
@@ -24,9 +96,9 @@ def identifier(query):
         re.I,
     ) or query.startswith("//"):
         raise UsageError(
-            "Links don't work here. Type the song title and artist instead."
+            "Only SoundCloud links work here. For anything else, type the song title and artist."
         )
-    return "scsearch:" + query
+    return SEARCH + query
 
 
 def source_problem(error):
@@ -60,48 +132,213 @@ def source_problem(error):
     return "The audio backend reported an error while loading this track."
 
 
-async def select_track(client, query):
+async def known_song(catalogue, title, artist):
+    """Whether Last.fm knows this as a song by this artist, and its length in milliseconds if listed."""
+    if catalogue is None:
+        return False, None
+    try:
+        async with asyncio.timeout(3):
+            data = await catalogue.request("track.getInfo", artist=artist, track=title, autocorrect=1)
+        song = data["track"]
+        length, listeners = int(song.get("duration") or 0), int(song.get("listeners") or 0)
+    except (LastFmError, TimeoutError, KeyError, TypeError, ValueError, AttributeError):
+        return False, None
+    # Anything one person has ever scrobbled gets a page, so a page alone proves nothing.
+    return listeners >= KNOWN_LISTENERS, length if length > 0 else None
+
+
+async def match_song(tracks, title, artist, catalogue):
+    """The artist's own upload, or a menu of faithful re-uploads. None when neither is there."""
+    if not credited(tracks, title, artist):
+        return None
+    _, length = await known_song(catalogue, title, artist)
+    # Last.fm's lengths are sometimes wrong, so what the uploads agree on counts too. Either one catches
+    # impostors and cut-down uploads that carry the artist's name.
+    lengths = [*([length] if length else ()), *agreed_lengths(tracks, title, artist)]
+    if own := artist_uploads(tracks, title, artist, lengths):
+        return own[0]
+    copies = same_recording(tracks, title, artist, lengths)
+    if copies:
+        return SearchSuggestions(
+            unique(copies), heading="Choose an upload",
+            description="I couldn't find an upload by the artist that plays here. These look like the full song, "
+                        "but other people posted them, so one could be a cover.",
+        )
+    return None
+
+
+def unique(tracks):
+    return list({getattr(track, "uri", None) or id(track): track for track in tracks}.values())[:5]
+
+
+def other_versions(tracks, title, artist):
+    versions = [track for track in credited(tracks, title, artist) if soundcloud_track(track)]
+    if not versions:
+        return None
+    versions.sort(key=lambda track: (
+        altered(track, f"{title} {artist}"), len(extra_words(track, title, artist)),
+    ))
+    return SearchSuggestions(
+        unique(versions), heading="Couldn't find the original",
+        description="Official uploads are often kept for SoundCloud's own app. These name the song but could be "
+                    "remixes, covers or edits, so check before you choose.",
+    )
+
+
+async def select_track(client, query, *, catalogue=None):
     from lavalink.errors import LavalinkError
 
+    if link := soundcloud_link(query):
+        return await load_link(client, link)
     search = identifier(query)
-    tracks = []
-    problem = None
-    try:
-        result = await client.get_tracks(search)
-    except (LavalinkError, aiohttp.ClientError, TimeoutError):
-        problem = "SoundCloud search is unavailable. Try again shortly."
-    else:
+    title, artist = split_request(query)
+    searches = [search]
+    if artist:
+        searches.extend((SEARCH + title, SEARCH + artist))
+    tracks, problem = [], None
+    for index, look_up in enumerate(dict.fromkeys(searches)):
+        if index == 2:
+            if credited(tracks, title, artist):
+                break  # The song was found, so searching the artist for a misspelt title won't help.
+            suggestions = suggest_tracks(title, artist, tracks)
+            if suggestions:
+                return suggestions
+        try:
+            result = await client.get_tracks(look_up)
+        except (LavalinkError, aiohttp.ClientError, TimeoutError):
+            problem = "SoundCloud search is unavailable. Try again shortly."
+            continue
         if getattr(result, "error", None):
             problem = source_problem(result.error)
-        tracks = result.tracks[:25]
-    try:
-        if tracks:
-            return rank_tracks(query, tracks)
-    except UsageError:
-        pass
-    segments = re.split(r"\s+by\s+", query.strip(), flags=re.I)
-    title, artist = (
-        (" by ".join(segments[:-1]), segments[-1:])
-        if len(segments) > 1
-        else (query, [])
-    )
-    if artist and title and artist[0]:
-        try:
-            result = await client.get_tracks("scsearch:" + title)
-            if result.tracks:
-                # Keep the original artist constraint when ranking the broader search.
-                return rank_tracks(query, [*tracks, *result.tracks[:25]])
-            if result.error:
-                problem = source_problem(result.error)
-        except (LavalinkError, aiohttp.ClientError, TimeoutError):
-            pass
+        tracks.extend(track for track in result.tracks[:50] if soundcloud_track(track))
+        song = (title, artist) if artist else named_in_full(query, tracks)
+        if song and (match := await match_song(tracks, *song, catalogue)):
+            return match
+        if tracks and not artist:
+            try:
+                return prefer_unaltered(query, rank_tracks(query, tracks))
+            except UsageError:
+                pass
+    if artist and (found := await title_with_by(query, title, artist, tracks, catalogue)):
+        return found
+    # The spelling is right if uploads name the song, so "did you mean" would only bring back what was rejected.
+    if artist and (versions := other_versions(tracks, title, artist)):
+        return versions
+    suggestions = suggest_tracks(title, artist, tracks)
+    if suggestions:
+        return suggestions
     if problem:
         raise ServiceError(problem)
-    raise UsageError("No close match. Check the title and artist or try the exact upload name.")
+    if catalogue is not None and artist and title:
+        correction = await catalogue_match(catalogue, title, artist)
+        if correction:
+            corrected_title, corrected_artist = correction
+            try:
+                corrected_search = identifier(f"{corrected_title} by {corrected_artist}")
+                result = await client.get_tracks(corrected_search) if (
+                    corrected_search.casefold() != search.casefold()
+                ) else None
+            except (LavalinkError, aiohttp.ClientError, TimeoutError, UsageError):
+                result = None
+            if result is not None:
+                choices = suggest_tracks(
+                    corrected_title, corrected_artist, result.tracks[:50],
+                )
+                if choices:
+                    return choices
+            raise UsageError(
+                f"I found **{discord.utils.escape_markdown(corrected_title[:100])}** by "
+                f"**{discord.utils.escape_markdown(corrected_artist[:100])}**, but couldn't find "
+                "a matching recording on SoundCloud. Official uploads are often kept for its own app."
+            )
+    raise UsageError("No close match on SoundCloud. The recording may be unavailable there.")
 
 
-def words(text):
-    return set(re.findall(r"\w+", text.casefold()))
+async def title_with_by(query, title, artist, tracks, catalogue):
+    """"Stand by Me" is a whole title, but fans also post songs as "Strobe by deadmau5"."""
+    whole = [track for track in tracks if words(track.title) == words(query)]
+    if not whole or (await known_song(catalogue, title, artist))[0]:
+        return None
+    found = rank_tracks(query, whole)
+    return found if isinstance(found, list) else SearchSuggestions([found])
+
+
+def prefer_unaltered(query, found):
+    """Leave changed versions out of a menu when there is anything else to offer."""
+    if not isinstance(found, list):
+        return found
+    plain = [track for track in found if not altered(track, query)]
+    return plain or found
+
+
+def name_similarity(wanted, candidate):
+    if not wanted or not candidate:
+        return 0.0
+    if wanted == candidate:
+        return 1.0
+    if min(len(wanted), len(candidate)) < 4:
+        return 0.0
+    score = SequenceMatcher(None, wanted, candidate, autojunk=False).ratio()
+    return score if score >= (0.75 if len(wanted) <= 5 else 0.84) else 0.0
+
+
+async def catalogue_match(catalogue, title, artist):
+    try:
+        async with asyncio.timeout(3):
+            data = await catalogue.request("artist.getTopTracks", artist=artist, limit=30, autocorrect=1)
+    except (LastFmError, TimeoutError):
+        return None
+    top_tracks = data.get("toptracks")
+    if not isinstance(top_tracks, dict) or not isinstance(entries := top_tracks.get("track"), list):
+        return None
+    wanted_title, wanted_artist = name_key(title), name_key(artist)
+    candidates = {}
+    for track in entries[:30]:
+        if not isinstance(track, dict) or not isinstance(credited := track.get("artist"), dict):
+            continue
+        candidate_title, candidate_artist = track.get("name"), credited.get("name")
+        if not isinstance(candidate_title, str) or not isinstance(candidate_artist, str):
+            continue
+        if (words(candidate_title) & ALTERED) - words(title):
+            continue
+        title_score = name_similarity(wanted_title, name_key(candidate_title))
+        artist_score = name_similarity(wanted_artist, name_key(candidate_artist))
+        if title_score and artist_score and max(title_score, artist_score) == 1.0:
+            candidates[(candidate_title, candidate_artist)] = title_score + artist_score
+    ranked = sorted(candidates, key=candidates.get, reverse=True)
+    if ranked and (len(ranked) == 1 or candidates[ranked[0]] > candidates[ranked[1]]):
+        return ranked[0]
+    return None
+
+
+def suggest_tracks(title, artist, tracks):
+    wanted_title, wanted_artist = name_key(title), name_key(artist)
+    requested_versions = words(title) & ALTERED
+    ranked = {}
+    for track in tracks:
+        if not soundcloud_track(track) or (words(track.title) & ALTERED) - requested_versions:
+            continue
+        candidate_title = name_key(PRESENTATION.sub("", track.title))
+        candidate_artist = name_key(track.author or "")
+        if artist:
+            title_score = name_similarity(wanted_title, candidate_title)
+            artist_score = name_similarity(wanted_artist, candidate_artist)
+            if not (title_score and artist_score):
+                continue
+            if max(title_score, artist_score) < 1.0 and min(title_score, artist_score) < 0.88:
+                continue
+        else:
+            title_score = max(
+                name_similarity(wanted_title, candidate_title),
+                name_similarity(wanted_title, candidate_title + candidate_artist),
+                name_similarity(wanted_title, candidate_artist + candidate_title),
+            )
+            if not title_score:
+                continue
+            artist_score = 1.0
+        identity = getattr(track, "uri", None) or (candidate_title, candidate_artist)
+        ranked.setdefault(identity, (title_score + artist_score, track))
+    return SearchSuggestions(track for _, track in sorted(ranked.values(), key=lambda row: row[0], reverse=True)[:5])
 
 
 def rank_tracks(query, tracks):
@@ -150,12 +387,7 @@ def rank_tracks(query, tracks):
         # Ignore presentation labels when grouping alternate uploads of a recording.
         artist_words = author - {"vevo", "topic"}
         artist_words = {word.removesuffix("vevo") for word in artist_words}
-        recording = re.sub(
-            r"\s*[\[(](?:official (?:music )?(?:video|audio)|lyrics? video)[\])]",
-            "",
-            track.title,
-            flags=re.I,
-        )
+        recording = PRESENTATION.sub("", track.title)
         key = (
             frozenset(words(recording) - artist_words) or frozenset(title),
             frozenset(artist_words),
@@ -168,7 +400,7 @@ def rank_tracks(query, tracks):
             artist <= author,
             covered == wanted,
             len(covered),
-            not bool((title - wanted) & {"cover", "remix", "flip", "slowed", "sped", "nightcore", "karaoke"}),
+            not bool((title - wanted) & ALTERED),
             -len(title - wanted),
         )
         ranked.append((score, key, track))

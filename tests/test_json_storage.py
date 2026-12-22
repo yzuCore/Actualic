@@ -28,6 +28,18 @@ class JsonStorageTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 load_json(p)
 
+    def test_files_are_never_written_in_a_shape_they_cannot_be_read_back(self):
+        from database.json_files import load_json as read_file, save_json as write_file
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "settings.json"
+            write_file(path, {"kept": 1})
+            for bad in ([1, 2], "text", {"x": float("nan")}, {"x": float("inf")}):
+                with self.subTest(bad=bad), self.assertRaises(ValueError):
+                    write_file(path, bad)
+            self.assertEqual(read_file(path), {"kept": 1})
+            self.assertEqual([p.name for p in Path(folder).iterdir()], ["settings.json"])
+
     def test_old_json_folder_is_read_when_the_new_file_is_missing(self):
         with tempfile.TemporaryDirectory(dir=ROOT.parent) as tmp:
             root = Path(tmp)

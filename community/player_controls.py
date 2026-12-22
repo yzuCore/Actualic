@@ -88,11 +88,14 @@ async def set_audio_filter(player, preset):
     return f"SoundCloud audio preset set to {preset}."
 
 
-async def choose_recording(ctx, tracks, description="Choose an upload within 45 seconds. Check the uploader and version before playing."):
+async def choose_recording(
+    ctx, tracks, description="Choose an upload within 45 seconds. Check the uploader and version before playing.",
+    *, heading="Choose a track",
+):
     picker = TrackPicker(ctx.author.id, tracks)
     prompt = await ctx.send(
         embed=card(
-            "Choose a track",
+            heading,
             description,
             ctx=ctx,
             colour=theme.MUSIC,

@@ -564,38 +564,29 @@ class ServerWideTests(CogTests):
         await asyncio.gather(*self.cog.auto_tasks)
         self.assertIn("hello", self.webhook.send.await_args.args[0])
 
-    async def test_default_waits_out_the_notice_and_respects_choices(self):
-        now = int(time.time())
-        await self.cog.check_default(self.guild, now)
-        self.lobby.send.assert_awaited_once()
-        await self.cog.on_message(self.message(1))
-        self.assertEqual(self.texts(), [])
-        self.cog.servers[10] = now - 1
-        await self.cog.on_message(self.message(2, text="after"))
-        self.assertEqual(self.texts(), ["after"])
-        await self.cog.change_server(self.guild, self.admin, False)
-        await self.cog.check_default(self.guild, now)
-        self.lobby.send.assert_awaited_once()
-
-    async def test_default_tells_each_server_once_and_keeps_an_owners_choice(self):
+    async def test_nothing_is_kept_until_the_owner_turns_it_on(self):
         self.bot.is_ready, self.bot.guilds = lambda: True, [self.guild]
         await self.cog.sweep.coro(self.cog)
-        await self.cog.sweep.coro(self.cog)
-        self.lobby.send.assert_awaited_once()
-        self.assertIn("chatbackup server off", str(self.lobby.send.await_args.kwargs["embed"].to_dict()))
-        self.assertAlmostEqual(self.cog.servers[10], time.time() + 7 * 86400, delta=60)
-        await self.cog.change_server(self.guild, self.admin, False)
-        again = cb.ChatBackup(self.bot, self.root)  # As after a restart.
-        again.cipher = cipher()
-        again.servers, again.exempt = cb.server_settings(self.root)
-        await again.sweep.coro(again)
-        self.lobby.send.assert_awaited_once()
-        self.assertFalse(again.server_on(10))
-
-    async def test_default_waits_when_no_notice_can_be_posted(self):
-        self.lobby.send.side_effect = discord.HTTPException(NS(status=403, reason="no"), "no")
-        await self.cog.check_default(self.guild, int(time.time()))
+        await self.cog.on_message(self.message(1))
+        self.lobby.send.assert_not_awaited()
         self.assertFalse(self.cog.server_on(10))
+        self.assertEqual(self.texts(), [])
+        await self.cog.change_server(self.guild, self.admin, True)
+        self.lobby.send.assert_awaited_once()  # Members are told when the owner starts it.
+        self.assertIn("chatbackup server off", str(self.lobby.send.await_args.kwargs["embed"].to_dict()))
+        await self.cog.on_message(self.message(2, text="after"))
+        self.assertEqual(self.texts(), ["after"])
+
+    async def test_start_dates_nobody_chose_are_cancelled_but_an_owners_choice_stays(self):
+        now = int(time.time())
+        cb.set_server(self.root, 10, now - 60)  # Turned on by its owner.
+        cb.set_server(self.root, 11, now + 7 * 86400)  # Set by an earlier release.
+        cb.set_server(self.root, 12, None)  # Turned off by its owner.
+        cb.set_autorestore(self.root, 11, True)
+        self.assertEqual(cb.cancel_unstarted(self.root, now), 1)
+        self.assertEqual(cb.cancel_unstarted(self.root, now), 0)
+        self.assertEqual(cb.server_settings(self.root)[0], {10: now - 60, 12: 0})
+        self.assertEqual(set(cb.autorestore_guilds(self.root)), {11})
 
     async def test_oldest_copies_go_first_at_the_server_limit(self):
         await self.cog.change_server(self.guild, self.admin, True)

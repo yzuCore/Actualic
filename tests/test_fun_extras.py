@@ -67,6 +67,7 @@ class FunTests(CommunityCase):
         for _ in range(2):
             await self.cog.act(self.ctx, "bonk", person(2, "Sam"))
         self.assertIn("2 times", self.ctx.send.await_args.kwargs["embed"].description)
+        self.assertIsNone(self.ctx.send.await_args.kwargs["embed"].title)
         await self.cog.act(self.ctx, "hug", person(2, "Sam"))
         self.assertIn("for the first time", self.ctx.send.await_args.kwargs["embed"].description)
         await self.cog.act(self.ctx, "slap", self.ctx.author)

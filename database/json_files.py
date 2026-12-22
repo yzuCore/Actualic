@@ -18,7 +18,12 @@ def load_json(path):
 
 
 def save_json(path, value):
+    """Write a JSON object atomically. Refuses anything load_json would later refuse to read."""
     path = Path(path)
+    if not isinstance(value, dict):
+        raise ValueError(f"{path.name} must contain a JSON object")
+    # NaN and Infinity aren't JSON; other tools (and strict readers) can't load a file holding them.
+    text = json.dumps(value, indent=4, ensure_ascii=False, allow_nan=False)
     if path.exists():
         load_json(path)
     fd, temporary = tempfile.mkstemp(
@@ -26,7 +31,7 @@ def save_json(path, value):
     )
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            json.dump(value, handle, indent=4, ensure_ascii=False)
+            handle.write(text)
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(temporary, path)

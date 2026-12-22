@@ -179,13 +179,13 @@ class EyeView(Widget):
         ys, xs = np.nonzero(dark)
         return self.region.x + int(xs.mean()), self.region.y + int(ys.mean())
 
-    def pupil_at(self, x, y):
-        """True when screen cell (x, y) is on the drawn pupil, or one cell beside it."""
+    def pupil_at(self, x, y, reach=1):
+        """True when screen cell (x, y) is on the drawn pupil, or within `reach` cells of it."""
         dark = self._dark_patch()
         if dark is None:
             return False
         cx, cy = x - self.region.x, y - self.region.y
-        return bool(dark[max(0, cy - 1):cy + 2, max(0, cx - 1):cx + 2].any())
+        return bool(dark[max(0, cy - reach):cy + reach + 1, max(0, cx - reach):cx + reach + 1].any())
 
     def _dark_patch(self):
         """The pupil is drawn as the darkest cells, often blanks, so take the dark patch nearest the centre."""

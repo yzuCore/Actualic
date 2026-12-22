@@ -8,7 +8,7 @@ Run `?help` for categories and search, or `?help verification setup` for a comma
 - `?queue` shows the current track and the next eight. `?nowplaying` or `?np` shows progress, queue size, artwork where available, and playback controls.
 - `?pause`, `?resume`, `?skip`, `?loop track`, and `?disconnect` operate from your voice channel. The old `?music` actions use the same backend and cooldown.
 - Playback buttons expire after 90 seconds. They are for the requester and recheck voice membership, maintenance, and which track the card represents.
-- Enable music in `?modules` first. Playback remains experimental. Last.fm has its own category and keeps its existing settings.
+- Enable music in `?modules` first. Songs play from SoundCloud. Search with `?music play TITLE by ARTIST`, or paste a link to one SoundCloud song. Many official uploads only play in SoundCloud's own app; when that happens, Actualic says so and shows the other uploads it found. Last.fm has its own category and keeps its existing settings.
 
 ## Configure a server from Discord
 

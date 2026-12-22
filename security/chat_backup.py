@@ -1,7 +1,8 @@
 """Channel history backup, reposted through a webhook after a deleted channel is restored.
 
 A server backs up chosen channels, or every text channel except the ones it exempts. Server-wide backup
-never covers age-restricted channels, tickets or quarantine rooms, and always starts after a public notice.
+never covers age-restricted channels, tickets or quarantine rooms. Nothing is kept until the server owner turns
+it on, and members are told first.
 
 Copies are encrypted at rest (core.at_rest). Before reposting, the destination must be no more visible
 than the original channel was when it was deleted, and each post's messages are reloaded so opt-outs
@@ -26,13 +27,13 @@ from core.permissions import has_permission
 from security.chat_backup_store import (
     advance,
     autorestore_guilds,
+    cancel_unstarted,
     carry_over,
     CHANNEL_LIMIT,
     channel_lost,
     claim,
     current,
     DAY,
-    DEFAULT_ON,
     disable,
     discard,
     edit,
@@ -46,7 +47,6 @@ from security.chat_backup_store import (
     KEEP_DAYS,
     MESSAGE_LIMIT,
     migrate_plain,
-    NOTICE_DAYS,
     opt_out,
     prepare,
     PURPOSE,
@@ -207,6 +207,9 @@ class ChatBackup(commands.Cog):
         return True
 
     async def cog_load(self):
+        cancelled = await asyncio.to_thread(cancel_unstarted, self.root, int(time()))
+        if cancelled:
+            log.info("Cancelled chat backup in %s servers where nobody had turned it on.", cancelled)
         try:
             self.cipher = at_rest.cipher(PURPOSE)
         except at_rest.Unavailable:
@@ -247,9 +250,8 @@ class ChatBackup(commands.Cog):
                 f"{KEEP_DAYS} days, so they can be restored if the channel is deleted. Edits update the copy and "
                 f"deleted messages are removed. Use `{prefix}chatbackup optout` to keep your messages out.")
 
-    def server_notice(self, prefix, starts=None):
-        when = f"Starting <t:{starts}:R>, Actualic will keep" if starts else "Actualic now keeps"
-        embed = card("Chat backup", f"{when} an encrypted copy of recent text messages here, so they can be "
+    def server_notice(self, prefix):
+        embed = card("Chat backup", "Actualic now keeps an encrypted copy of recent text messages here, so they can be "
                      "put back if a channel is deleted.", colour=theme.INFORMATION)
         field(embed, "What's kept", f"The newest {MESSAGE_LIMIT} messages in each channel, for up to {KEEP_DAYS} days. "
               "Editing or deleting a message changes the copy too. Attachments, age-restricted channels, tickets and "
@@ -259,14 +261,14 @@ class ChatBackup(commands.Cog):
         embed.timestamp = None
         return embed
 
-    async def announce(self, guild, prefix, starts=None):
+    async def announce(self, guild, prefix):
         from community.server_setup import welcome_channel
 
         channel = welcome_channel(guild)
         if channel is None:
             return False
         try:
-            await channel.send(embed=self.server_notice(prefix, starts), allowed_mentions=discord.AllowedMentions.none())
+            await channel.send(embed=self.server_notice(prefix), allowed_mentions=discord.AllowedMentions.none())
         except discord.HTTPException:
             return False
         return True
@@ -294,16 +296,6 @@ class ChatBackup(commands.Cog):
             self.enabled = {key for key in self.enabled if key[0] != guild.id}
             self.lost = {key for key in self.lost if key[0] != guild.id}
         return "Chat backup is off, and every saved copy from this server is deleted."
-
-    async def check_default(self, guild, now):
-        """Tell a server that never chose, then start once the notice period is over."""
-        if self.cipher is None or guild.id in self.servers or any(key[0] == guild.id for key in self.enabled):
-            return
-        community = getattr(self.bot, "community", None)
-        starts = now + NOTICE_DAYS * DAY
-        if await self.announce(guild, community.guild_prefix(guild.id) if community else "?", starts):
-            await asyncio.to_thread(set_server, self.root, guild.id, starts)
-            self.servers[guild.id] = starts
 
     async def change_exempt(self, guild, channel, on, prefix):
         """Leave a channel out of server-wide backup, or bring it back."""
@@ -418,13 +410,6 @@ class ChatBackup(commands.Cog):
             await asyncio.to_thread(expire, self.root, int(time()))
         except (sqlite3.Error, OSError):
             log.warning("Chat backup retention sweep failed.")
-        if not DEFAULT_ON or not self.bot.is_ready():
-            return
-        for guild in list(self.bot.guilds):
-            try:
-                await self.check_default(guild, int(time()))
-            except (sqlite3.Error, OSError, discord.HTTPException):
-                log.warning("A server's chat backup notice couldn't be handled.")
 
     @commands.group(name="chatbackup", invoke_without_command=True, case_insensitive=True)
     @commands.guild_only()
@@ -460,7 +445,7 @@ class ChatBackup(commands.Cog):
         else:
             more = f"\nand {len(active) - 15} more" if len(active) > 15 else ""
             field(embed, "Backed up", "\n".join(active[:15]) + more or
-                  f"None. The server owner can use `{p}chatbackup on #channel` or `{p}chatbackup server on`.", inline=False)
+                  f"None: it's off until the server owner turns it on, with `{p}chatbackup on #channel` or `{p}chatbackup server on`.", inline=False)
         if lost:
             field(embed, "Deleted channels", "\n".join(lost[:6]) + (f"\nand {len(lost) - 6} more" if len(lost) > 6 else ""),
                   inline=False)

@@ -31,6 +31,25 @@ class ServerLogTests(CommunityCase):
         await self.bot.community_log(guild, "edit", "public destination")
         dest.send.assert_awaited_once()
 
+    async def test_moved_sticky_messages_stay_out_of_the_log(self):
+        events.install(self.bot)
+        dest = self.guild.channel()
+        dest.permissions_for = lambda _: discord.Permissions.none()
+        self.bot.get_guild = lambda _: self.guild
+        self.svc.change(
+            self.guild.id,
+            modules={"logging": True},
+            eventlog={"channel": dest.id, "events": ["delete"]},
+        )
+        self.bot.sticky_service = NS(removed=[10])
+        handle = self.bot.extra_events["on_raw_message_delete"][0]
+        event = NS(guild_id=self.guild.id, channel_id=dest.id + 1, message_id=10, cached_message=None)
+        await handle(event)
+        dest.send.assert_not_awaited()
+        event.message_id = 11  # Someone else deleted the current copy.
+        await handle(event)
+        dest.send.assert_awaited_once()
+
     async def test_edit_log_feedback_and_bursts(self):
         from unittest.mock import patch
 

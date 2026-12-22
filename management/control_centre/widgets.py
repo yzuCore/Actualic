@@ -277,6 +277,7 @@ class HelpScreen(ModalScreen):
         if not app.backend.demo and not getattr(app.backend, "replay", False):
             rows.append(("t", "Run the full regression suite on this PC"))
         rows += [(":", "Shell: type commands (help lists them), Esc closes"),
+                 ("j", "Chat with people in your room"), (",", "Settings: profile, picture, room, eye, motion"),
                  ("p / b", "Point the eye at production / beta"), ("tab", "Move between cards"),
                  ("f", "Log filter: all / warnings / errors"), ("m", "Reduced motion on or off"),
                  ("v", "Animation quality"), ("w", "Cycle eye theme"),

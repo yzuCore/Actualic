@@ -25,10 +25,16 @@ def day_of(stamp):
     if type(stamp) in (int, float) and 0 < stamp < 4_102_444_800:
         return datetime.fromtimestamp(stamp, timezone.utc).date().isoformat()
     if isinstance(stamp, str) and len(stamp) >= 10:
+        # Moderation cases are stamped "2026-12-19 10:00:00 UTC"; others use ISO with Z or an offset.
+        text = stamp.strip().removesuffix(" UTC").replace("Z", "+00:00")
         try:
-            return datetime.fromisoformat(stamp.replace("Z", "+00:00")).date().isoformat()
+            moment = datetime.fromisoformat(text)
         except ValueError:
             return None
+        # Group every kind of time by its UTC day, the same as Unix times; a time without a zone is UTC.
+        if moment.tzinfo is not None:
+            moment = moment.astimezone(timezone.utc)
+        return moment.date().isoformat()
     return None
 
 

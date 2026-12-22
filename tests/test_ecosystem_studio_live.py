@@ -87,6 +87,30 @@ class SettingsTests(unittest.TestCase):
             self.assertNotIn("abc", text)  # keys never appear in what Studio shows
 
 
+class SettingsShapeTests(unittest.TestCase):
+    def test_a_settings_file_of_the_wrong_shape_is_ignored_not_fatal(self):
+        for text in ("[1, 2]", "42", '"text"', "null"):
+            with self.subTest(text=text), TemporaryDirectory() as folder:
+                home = Path(folder) / "studio"
+                home.mkdir()
+                (home / "settings.json").write_text(text, encoding="utf-8")
+                found = Sources(Path(folder), home=home, environ={}, fetch=FakeWeb({}))
+                self.assertEqual(found.settings, {})
+
+
+class DayGroupingTests(unittest.TestCase):
+    def test_every_timestamp_style_lands_on_its_utc_day(self):
+        from ecosystem.studio.reader import day_of
+
+        cases = {"2026-12-19 10:00:00 UTC": "2026-12-19", "2026-12-19T23:30:00Z": "2026-12-19",
+                 "2026-12-19T23:30:00-05:00": "2026-12-20", "2026-12-20T00:30:00+02:00": "2026-12-19",
+                 "2026-12-19T10:00:00": "2026-12-19", 1_766_188_800: "2025-12-20", "not a time": None,
+                 True: None, None: None}
+        for stamp, day in cases.items():
+            with self.subTest(stamp=stamp):
+                self.assertEqual(day_of(stamp), day)
+
+
 class ServerTests(unittest.TestCase):
     def read(self, returncode=0, stdout=b"{}", error=None):
         from types import SimpleNamespace

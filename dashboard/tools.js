@@ -515,7 +515,7 @@ function addTools() {
     section.hidden = true;
   });
   // Personas page. Every change goes through the same code as the ?persona command.
-  let personaData = null, personaPick = "";
+  let personaData = null, personaPick = "", personaForm = "";
   const personaArt = (key, kind, version) => base() + "personaart&name=" + encodeURIComponent(key)
     + "&kind=" + kind + (version ? "&v=" + encodeURIComponent(version) : "");
   const personaDate = (iso) => new Date(iso + "T00:00:00Z").toLocaleDateString(undefined, {day: "numeric", month: "long", timeZone: "UTC"});
@@ -525,10 +525,20 @@ function addTools() {
     const minutes = Math.ceil(seconds / 60);
     return minutes + (minutes === 1 ? " minute" : " minutes");
   }
+  function personaColours() {
+    const effect = Number(el("persona-form-effect").value);
+    el("persona-form-first").hidden = !effect;
+    el("persona-form-second").hidden = effect !== 2;
+  }
+  el("persona-form-effect").onchange = personaColours;
   function paintPersona() {
     const d = personaData;
     if (!d) return;
     const pick = d.personas.find(p => p.key === personaPick) || d.personas[0];
+    const own = d.custom;
+    // Custom has only the pictures its owner uploaded; the version stops the browser showing an old one.
+    const art = (p, kind) => p.key === "custom" ? (own?.[kind] ? personaArt("custom", kind, own.version) : "")
+      : drawn(p) && (kind === "banner" || p.key !== "nowplaying") ? personaArt(p.key, kind, p.key === "nowplaying" ? d.album : "") : "";
     const drawn = (p) => p.key !== "default" && (p.key !== "nowplaying" || (d.current === "nowplaying" && d.album));
     el("persona-grid").replaceChildren(...d.personas.map(p => {
       const card = document.createElement("button");
@@ -536,30 +546,61 @@ function addTools() {
       card.className = "persona-card";
       card.style.setProperty("--persona", p.colour);
       card.setAttribute("aria-pressed", String(p.key === pick.key));
-      const art = document.createElement("img");
-      art.alt = ""; art.width = 96; art.height = 96; art.loading = "lazy";
-      art.src = p.key !== "default" && p.key !== "nowplaying" ? personaArt(p.key, "avatar") : "/brand/assets/actualic-mark-256.png";
+      const face = document.createElement("img");
+      face.alt = ""; face.width = 96; face.height = 96; face.loading = "lazy";
+      face.src = art(p, "avatar") || "/brand/assets/actualic-mark-256.png";
       const label = document.createElement("span");
       label.textContent = p.label + (p.key === d.current ? " · in use" : "");
-      card.append(art, label);
+      card.append(face, label);
       card.onclick = () => { personaPick = p.key; paintPersona(); };
       return card;
     }));
     const banner = el("persona-banner");
-    banner.hidden = !drawn(pick);
-    if (drawn(pick)) banner.src = personaArt(pick.key, "banner", pick.key === "nowplaying" ? d.album : "");
+    const bannerArt = art(pick, "banner");
+    banner.hidden = !bannerArt;
+    if (bannerArt) banner.src = bannerArt;
     banner.parentElement.style.setProperty("--persona", pick.colour);
     const avatar = el("persona-avatar");
-    avatar.src = drawn(pick) && pick.key !== "nowplaying" ? personaArt(pick.key, "avatar") : "/brand/assets/actualic-mark-256.png";
+    avatar.src = art(pick, "avatar") || "/brand/assets/actualic-mark-256.png";
     el("persona-name").textContent = pick.label;
     el("persona-nick").textContent = pick.key === "default" ? "Actualic's usual name, avatar and banner."
       : "Name: " + pick.nick + (d.nickname ? "" : " (needs Change Nickname)");
     el("persona-bio").textContent = pick.bio || (pick.key === "nowplaying"
       ? (d.current === "nowplaying" && d.album ? "Now showing: " + d.album + ". " : "") + pick.blurb
       : pick.blurb);
+    const custom = pick.key === "custom";
+    if (custom) {
+      el("persona-nick").textContent = "Name: " + (own?.nick || "Actualic's usual name") + (d.nickname ? "" : " (needs Change Nickname)");
+      el("persona-bio").textContent = own ? own.bio || "Actualic's usual bio." : "Make your own look below, then put it on.";
+    }
+    const using = pick.key === d.current && !(custom && own?.changed);
     const apply = el("persona-apply");
-    apply.disabled = pick.key === d.current;
-    apply.textContent = pick.key === d.current ? "In use" : "Use this look";
+    apply.disabled = using || (custom && !own);
+    apply.textContent = using ? "In use" : "Use this look";
+    // The heading takes the style's colours. Discord's fonts aren't on this page, so the font is only named.
+    const style = custom ? own?.style : pick.style, title = el("persona-name");
+    title.classList.toggle("persona-styled", !!style);
+    if (style) {
+      const hex = style.colours.map(c => "#" + c.toString(16).padStart(6, "0"));
+      title.style.setProperty("--name-from", hex[0]);
+      title.style.setProperty("--name-to", hex.at(-1));
+      const named = (list, id) => list.find(item => item.id === id)?.name || "";
+      el("persona-nick").textContent += " · " + named(d.fonts, style.font) + " font, " + named(d.effects, style.effect).toLowerCase();
+    }
+    el("persona-form").hidden = !custom;
+    el("persona-delete").disabled = !own || d.current === "custom";
+    // Fill the form when its saved look changes, never over what someone is typing.
+    const version = String(own?.version || "none");
+    if (custom && personaForm !== version) {
+      personaForm = version;
+      el("persona-form-nick").value = own?.nick || "";
+      el("persona-form-bio").value = own?.bio || "";
+      const fill = (id, items, chosen) => el(id).replaceChildren(...items.map(item => new Option(item.name, item.id, false, item.id === chosen)));
+      fill("persona-form-effect", [{id: 0, name: "Plain"}, ...d.effects], own?.style?.effect || 0);
+      fill("persona-form-font", d.fonts, own?.style?.font || 11);
+      (own?.style?.colours || []).forEach((c, i) => { el(i ? "persona-form-colour2" : "persona-form-colour").value = "#" + c.toString(16).padStart(6, "0"); });
+      personaColours();
+    }
     const lines = ["Only changes Actualic in this server."];
     if (d.wait) lines.push("Discord allows one profile change every " + personaWait(d.cooldown) + ", so the next change can happen in " + personaWait(d.wait) + ".");
     if (!d.nickname) lines.push("Give Actualic Change Nickname to let personas set its name.");
@@ -595,9 +636,36 @@ function addTools() {
     if (current(gid, version)) await personas().catch(error);
   }
   el("persona-apply").onclick = () => personaChange({op: "apply", name: personaPick}, el("persona-apply"));
+  el("persona-form").onsubmit = async (event) => {
+    event.preventDefault();
+    const gid = el("server").value, version = revision, save = el("persona-save");
+    save.disabled = true;
+    try {
+      const result = await api(base() + "personas", {op: "custom", nick: el("persona-form-nick").value, bio: el("persona-form-bio").value,
+        style: {font: Number(el("persona-form-font").value), effect: Number(el("persona-form-effect").value),
+          colours: el("persona-form-colour").value + " " + el("persona-form-colour2").value}});
+      for (const kind of ["avatar", "banner"]) {
+        const file = el("persona-form-" + kind).files[0];
+        if (!file || !current(gid, version)) continue;
+        if (file.size > 8 * 1024 * 1024) throw Error("That " + (kind === "avatar" ? "picture" : "banner") + " is over 8 MB. Choose a smaller one.");
+        await api(base() + "personaimage&kind=" + kind, file);
+        el("persona-form-" + kind).value = "";
+      }
+      if (current(gid, version)) note(result.message, "done");
+    } catch (err) {
+      if (current(gid, version)) note(err.message);
+    } finally {
+      save.disabled = false;
+    }
+    if (current(gid, version)) await personas().catch(error);
+  };
+  el("persona-delete").onclick = () => {
+    if (window.confirm("Delete your look and its pictures?")) personaChange({op: "delete"}, el("persona-delete"));
+  };
   el("persona-seasonal").onchange = () => personaChange({op: "seasonal", on: el("persona-seasonal").checked}, el("persona-seasonal"));
   document.addEventListener("actualic:server-loading", () => {
-    personaData = null; personaPick = "";
+    personaData = null; personaPick = ""; personaForm = "";
+    el("persona-form").reset(); el("persona-form").hidden = true;
     for (const id of ["persona-grid", "persona-seasons", "persona-state", "persona-name", "persona-nick", "persona-bio"])
       el(id).replaceChildren();
     el("persona-banner").hidden = true;

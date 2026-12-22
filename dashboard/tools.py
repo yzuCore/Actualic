@@ -87,7 +87,7 @@ async def dashboard_tools(bot, req, guild, uid, ops):
         if action == "xproles":
             return await xp_roles_response(bot, guild, uid)
         if action == "personas":
-            return web.json_response(personas_cog(bot).overview(guild))
+            return web.json_response(await personas_cog(bot).details(guild))
         if action == "chatbackup":
             return web.json_response(await chat_backup_cog(bot).overview(guild))
         if action == "permissiondoctor":
@@ -110,6 +110,8 @@ async def dashboard_tools(bot, req, guild, uid, ops):
         raise web.HTTPBadRequest()
     if bot.feature_state.data.get("maintenance"):
         raise web.HTTPServiceUnavailable()
+    if action == "personaimage":
+        return await persona_upload(bot, req, guild, uid, ops)
     data = await req.json()
     if not isinstance(data, dict):
         raise web.HTTPBadRequest()
@@ -451,6 +453,13 @@ async def persona_art(bot, guild, name, kind):
         raise web.HTTPNotFound() from None
     if name == "default":
         raise web.HTTPNotFound()
+    if name == "custom":
+        from community.persona_custom import picture_type
+
+        look = await cog.look(guild.id)
+        if look is None or not look[kind]:
+            raise web.HTTPNotFound()
+        return web.Response(body=look[kind], content_type=picture_type(look[kind]))
     if name == "nowplaying":
         # Only the cover already applied here; previews never fetch listening data.
         banner = cog.album_art.get(guild.id)
@@ -463,6 +472,42 @@ async def persona_art(bot, guild, name, kind):
         avatar, banner = await asyncio.to_thread(render, name)
         image = avatar if kind == "avatar" else banner
     return web.Response(body=image, content_type="image/png", headers={"Cache-Control": "private, max-age=3600"})
+
+
+async def persona_upload(bot, req, guild, uid, ops):
+    """Save one picture for the owner's own look. The body is the picture itself, read up to a fixed size."""
+    from community.persona_custom import MAX_BYTES
+
+    kind = req.query.get("kind", "")
+    if kind not in ("avatar", "banner"):
+        raise web.HTTPBadRequest()
+    raw = bytearray()
+    try:
+        async with asyncio.timeout(45):
+            async for chunk in req.content.iter_chunked(65536):
+                raw += chunk
+                if len(raw) > MAX_BYTES:
+                    raise UsageError("That picture is over 8 MB. Choose a smaller one.")
+        if not raw:
+            raise UsageError("Choose a picture.")
+        await personas_cog(bot).update_look(guild, uid, pictures={kind: bytes(raw)})
+    except TimeoutError:
+        raise web.HTTPBadRequest(text="The picture took too long to arrive. Try again.") from None
+    except (UsageError, OwnerSettingsRequired) as error:
+        raise web.HTTPBadRequest(text=str(error)) from None
+    return web.json_response({"message": await persona_history(
+        ops, guild, uid, None, {"custom": kind}, f"The {'picture' if kind == 'avatar' else 'banner'} is saved.")})
+
+
+async def persona_history(ops, guild, uid, before, after, message):
+    """Add a persona change to the server's history. Returns the message, with a note if that failed."""
+    if ops:
+        try:
+            await ops.store.write(lambda db: event(db, guild.id, "audit", uid, None, {
+                "setting": "persona", "before": before, "after": after}, 90))
+        except (OSError, RuntimeError, sqlite3.Error):
+            message += " The history entry could not be recorded."
+    return message
 
 
 async def persona_change(bot, guild, uid, data, ops):
@@ -482,16 +527,23 @@ async def persona_change(bot, guild, uid, data, ops):
         if type(data.get("on")) is not bool:
             raise UsageError("Choose on or off.")
         message = await cog.set_seasonal(guild, uid, data["on"])
+    elif op == "custom":
+        nick, bio = data.get("nick"), data.get("bio")
+        if not isinstance(nick, str) or not isinstance(bio, str) or len(nick) > 200 or len(bio) > 1000:
+            raise UsageError("Check the name and bio.")
+        style = data.get("style")
+        if not isinstance(style, dict) or not isinstance(style.get("colours"), str) or len(style["colours"]) > 60:
+            raise UsageError("Check the name style.")
+        await cog.update_look(guild, uid, nick=nick, bio=bio, style=(style.get("font"), style.get("effect"), style["colours"]))
+        return web.json_response({"message": await persona_history(
+            ops, guild, uid, None, {"custom": "name, style and bio"}, "Your look is saved. Choose Use this look to put it on.")})
+    elif op == "delete":
+        await cog.delete_look(guild, uid)
+        return web.json_response({"message": await persona_history(
+            ops, guild, uid, None, {"custom": "deleted"}, "Your look and its pictures are deleted.")})
     else:
         raise UsageError("Choose a persona action.")
-    if ops:
-        after = cog.current(guild.id)
-        try:
-            await ops.store.write(lambda db: event(db, guild.id, "audit", uid, None, {
-                "setting": "persona",
-                "before": {k: before.get(k) for k in ("name", "seasonal")},
-                "after": {k: after.get(k) for k in ("name", "seasonal")},
-            }, 90))
-        except (OSError, RuntimeError, sqlite3.Error):
-            message += " The history entry could not be recorded."
-    return web.json_response({"message": message})
+    after = cog.current(guild.id)
+    return web.json_response({"message": await persona_history(
+        ops, guild, uid, {k: before.get(k) for k in ("name", "seasonal")},
+        {k: after.get(k) for k in ("name", "seasonal")}, message)})

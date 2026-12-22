@@ -204,6 +204,7 @@ EXAMPLES = {
     "panic set": "panic set duration 15m",
     "passportmusic": "passportmusic Rihanna | ANTI",
     "permissions": "permissions @Member #general",
+    "persona custom": "persona custom",
     "persona preview": "persona preview cute",
     "persona seasonal": "persona seasonal on",
     "persona": "persona cute",

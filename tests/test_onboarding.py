@@ -411,41 +411,36 @@ class StarterTests(ProtectionCase):
         cfg = self.service.config(100)
         return cfg["antinuke"], cfg["automod"], cfg["recovery"]
 
-    async def test_existing_server_is_told_a_week_before_anything_changes(self):
-        self.service.update(100, automod="off")  # The owner chose this, so it stays.
-        await self.cog.check_starter(self.guild, 1000)
+    async def test_joining_a_server_makes_no_channel_and_changes_no_settings(self):
+        self.service.state.mutate(100, lambda _: None)
+        self.guild.create_text_channel = AsyncMock()
+        with patch.object(onboarding, "welcome_channel", lambda guild: self.channel):
+            await self.cog.on_guild_join(self.guild)
         self.channel.send.assert_awaited_once()
+        self.guild.create_text_channel.assert_not_awaited()
         self.assertEqual(self.settings(), ("off", "off", "off"))
-        await self.cog.check_starter(self.guild, 1000 + onboarding.STARTER_NOTICE - 1)
-        self.assertEqual(self.settings(), ("off", "off", "off"))
-        await self.cog.check_starter(self.guild, 1000 + onboarding.STARTER_NOTICE)
-        self.assertEqual(self.settings(), ("alerts", "off", "approval"))
-        self.assertEqual(self.channel.send.await_count, 2)
-        await self.cog.check_starter(self.guild, 10**9)
-        self.assertEqual(self.channel.send.await_count, 2)
+        self.assertFalse(self.service.state.data.get("100"))
 
-    async def test_nothing_changes_when_the_notice_cannot_be_delivered(self):
-        self.channel.send.side_effect = discord.Forbidden(NS(status=403, reason="no"), "no")
-        for now in (1000, 10**9):
-            await self.cog.check_starter(self.guild, now)
-        self.assertEqual(self.settings(), ("off", "off", "off"))
+    def test_nothing_runs_on_a_timer_or_at_startup_to_turn_protection_on(self):
+        from discord.ext import tasks
+
+        self.assertFalse([name for name, value in vars(Onboarding).items() if isinstance(value, tasks.Loop)])
+        self.assertEqual({name for name, _ in self.cog.get_listeners()}, {"on_guild_join", "on_message"})
 
     async def test_only_the_owner_can_answer_and_no_is_remembered(self):
-        await self.cog.check_starter(self.guild, 1000)
         button = onboarding.StarterButton("off", 100)
         click = NS(client=self.bot, user=self.guild.members[1], response=AsyncMock(), edit_original_response=AsyncMock())
         await button.callback(click)
         self.assertNotIn("antinuke", self.service.state.data["100"])
         click.user = self.guild.members[99]
         await button.callback(click)
-        await self.cog.check_starter(self.guild, 10**9)
         self.assertEqual(self.settings(), ("off", "off", "off"))
         self.assertEqual(self.service.state.data["100"]["starter"], "declined")
 
-    async def test_a_new_server_starts_protected_with_a_private_alert_channel(self):
+    async def test_owner_pressing_yes_on_an_old_notice_makes_a_private_alert_channel(self):
         self.service.state.mutate(100, lambda _: None)
-        await self.cog.begin(self.guild, "?")
+        click = NS(client=self.bot, user=self.guild.members[99], response=AsyncMock(), edit_original_response=AsyncMock())
+        await onboarding.StarterButton("on", 100).callback(click)
         created = self.guild.get_channel(self.service.config(100)["alert_channel"])
         self.assertIs(created.overwrites[self.guild.default_role].view_channel, False)
         self.assertEqual(self.settings(), ("alerts", "delete", "approval"))
-        created.send.assert_awaited_once()

@@ -11,7 +11,7 @@
     "Fun",
     "Utilities"
   ],
-  "total": 442,
+  "total": 443,
   "commands": [
     {
       "name": "about",
@@ -31,7 +31,7 @@
     },
     {
       "name": "achievement",
-      "description": "Add text or reply to a message.",
+      "description": "Turn text into an achievement. Type it, or reply to a message.",
       "usage": "?achievement [text]",
       "example": "?achievement Finished the raid",
       "aliases": [],
@@ -43,7 +43,7 @@
     },
     {
       "name": "activityretention",
-      "description": "Set how long inactive XP is kept.",
+      "description": "Choose after how many inactive days members lose their XP. 0 keeps it for good.",
       "usage": "?activityretention <days>",
       "example": "?activityretention 90",
       "aliases": [],
@@ -69,7 +69,7 @@
     },
     {
       "name": "afk",
-      "description": "Mark yourself away in this server until you send your next regular message.",
+      "description": "Tell people you're away when they mention you. Your next message turns it off.",
       "usage": "?afk [reason]",
       "example": "?afk Back after lunch",
       "aliases": [],
@@ -81,7 +81,7 @@
     },
     {
       "name": "antinuke",
-      "description": "Review anti-nuke or choose alerts, off, quarantine, light, medium or harsh.",
+      "description": "Stop someone wrecking the server. Choose off, alerts, quarantine, light, medium or harsh.",
       "usage": "?antinuke [status|off|alerts|quarantine]",
       "example": "?antinuke quarantine",
       "aliases": [],
@@ -95,7 +95,7 @@
     },
     {
       "name": "antinuke-status",
-      "description": "Show the anti-nuke status.",
+      "description": "Open the anti-nuke page. Same as ?antinuke.",
       "usage": "?antinuke-status",
       "example": null,
       "aliases": [],
@@ -121,7 +121,7 @@
     },
     {
       "name": "appeals",
-      "description": "Manage appeals or open the appeal inbox.",
+      "description": "Set up ban appeals, or read the ones you've received.",
       "usage": "?appeals",
       "example": null,
       "aliases": [],
@@ -132,7 +132,7 @@
       "subcommands": [
         {
           "name": "appeals channel",
-          "description": "Choose a private destination for appeal notifications.",
+          "description": "Choose the private channel new appeals are sent to.",
           "usage": "?appeals channel <channel>",
           "example": "?appeals channel #ban-appeals",
           "aliases": [],
@@ -143,7 +143,7 @@
         },
         {
           "name": "appeals inbox",
-          "description": "Receive recent ban appeals by DM.",
+          "description": "Get recent ban appeals by DM.",
           "usage": "?appeals inbox",
           "example": null,
           "aliases": [],
@@ -154,7 +154,7 @@
         },
         {
           "name": "appeals review",
-          "description": "Record an approval or denial for an appeal.",
+          "description": "Approve or deny a ban appeal.",
           "usage": "?appeals review <appeal ID> <approve|deny> <reason>",
           "example": "?appeals review 42 deny Review complete",
           "aliases": [],
@@ -180,7 +180,7 @@
     },
     {
       "name": "applications",
-      "description": "Open a private staff application.",
+      "description": "Apply to join the staff team. Your answers are private.",
       "usage": "?applications",
       "example": null,
       "aliases": [],
@@ -191,7 +191,7 @@
       "subcommands": [
         {
           "name": "applications configure",
-          "description": "Enter up to five questions separated by |, or enter off.",
+          "description": "Set up to five questions separated by |, or use off to close applications.",
           "usage": "?applications configure <form>",
           "example": "?applications configure Why do you want to help? | How old are you?",
           "aliases": [],
@@ -204,7 +204,7 @@
         },
         {
           "name": "applications inbox",
-          "description": "See the 15 most recent pending and decided applications privately.",
+          "description": "See the 15 latest applications privately.",
           "usage": "?applications inbox",
           "example": null,
           "aliases": [],
@@ -217,7 +217,7 @@
         },
         {
           "name": "applications review",
-          "description": "Open an application and its human review controls privately.",
+          "description": "Open one application privately and accept or decline it.",
           "usage": "?applications review <reference>",
           "example": "?applications review 12",
           "aliases": [],
@@ -230,7 +230,7 @@
         },
         {
           "name": "applications status",
-          "description": "See the status of your most recent application privately.",
+          "description": "See how your latest application is going. Only you can see it.",
           "usage": "?applications status",
           "example": null,
           "aliases": [],
@@ -244,7 +244,7 @@
     },
     {
       "name": "archivenuke",
-      "description": "Preserve this channel in an administrator-only archive and create a fresh copy. Requires confirmation; deletes no history.",
+      "description": "Swap this channel for an empty copy and keep the old one where only admins see it. Asks first.",
       "usage": "?archivenuke",
       "example": null,
       "aliases": [],
@@ -258,7 +258,7 @@
     },
     {
       "name": "artist",
-      "description": "Explore an artist, your scrobbles and their top releases.",
+      "description": "See an artist's top albums and tracks, and how often you've played them.",
       "usage": "?artist [artist]",
       "example": "?artist Rihanna",
       "aliases": [
@@ -272,7 +272,7 @@
     },
     {
       "name": "artistmilestone",
-      "description": "Show your indexed total and listening dates for an artist.",
+      "description": "See your total plays of an artist, and when you first and last listened.",
       "usage": "?artistmilestone [artist]",
       "example": "?artistmilestone Rihanna",
       "aliases": [],
@@ -284,7 +284,7 @@
     },
     {
       "name": "automation",
-      "description": "Manage custom replies, keyword rules and join notices.",
+      "description": "Make your own commands, keyword replies and welcome messages.",
       "usage": "?automation",
       "example": null,
       "aliases": [],
@@ -295,7 +295,7 @@
       "subcommands": [
         {
           "name": "automation action",
-          "description": "Change a rule to reply, send or alert. Send and alert need a destination.",
+          "description": "Change what a rule does: reply, send or alert. Send and alert need a channel.",
           "usage": "?automation action <number> <action> [channel]",
           "example": "?automation action 1 alert #staff-log",
           "aliases": [],
@@ -306,7 +306,7 @@
         },
         {
           "name": "automation keyword",
-          "description": "Reply when a message contains a keyword. Quote a multiword keyword.",
+          "description": "Reply whenever someone says a word. Put phrases in quotes.",
           "usage": "?automation keyword <keyword> <reply>",
           "example": "?automation keyword \"server rules\" See the rules channel.",
           "aliases": [],
@@ -317,7 +317,7 @@
         },
         {
           "name": "automation list",
-          "description": "List stable rule IDs, triggers and actions.",
+          "description": "See your rules, their IDs and what they do.",
           "usage": "?automation list",
           "example": null,
           "aliases": [],
@@ -328,7 +328,7 @@
         },
         {
           "name": "automation options",
-          "description": "Set an existing rule's minimum account age and cooldown in seconds.",
+          "description": "Set how old an account must be, and the wait between uses, for one rule.",
           "usage": "?automation options <number> <min_days> <cooldown>",
           "example": "?automation options 1 7 30",
           "aliases": [],
@@ -339,7 +339,7 @@
         },
         {
           "name": "automation remove",
-          "description": "Remove a rule by the ID or number shown in automation list.",
+          "description": "Delete a rule, using its ID or number from ?automation list.",
           "usage": "?automation remove <rule ID or number>",
           "example": "?automation remove 1",
           "aliases": [],
@@ -350,7 +350,7 @@
         },
         {
           "name": "automation reply",
-          "description": "Create a custom prefix command that replies with a message.",
+          "description": "Make a command that replies with your message.",
           "usage": "?automation reply <command name> <reply>",
           "example": "?automation reply rules Read the rules before posting.",
           "aliases": [],
@@ -361,7 +361,7 @@
         },
         {
           "name": "automation run",
-          "description": "Run a saved custom command, including names shared with built-in commands.",
+          "description": "Run one of your commands, even if it shares a built-in command's name.",
           "usage": "?automation run <name>",
           "example": "?automation run rules",
           "aliases": [],
@@ -372,7 +372,7 @@
         },
         {
           "name": "automation template",
-          "description": "Add the rules or welcome template. Welcome requires a channel.",
+          "description": "Add a ready-made rules or welcome message. Welcome needs a channel.",
           "usage": "?automation template <name> [channel]",
           "example": "?automation template welcome #welcome",
           "aliases": [],
@@ -397,7 +397,7 @@
     },
     {
       "name": "automod",
-      "description": "Set spam handling: off, alerts, delete, or timeout with a length such as 10m. Handles mention spam and repeated text.",
+      "description": "Choose what happens to repeated messages and mass mentions: off, alerts, delete, or timeout with a length such as 10m.",
       "usage": "?automod [status|off|alerts|delete|timeout] [length]",
       "example": "?automod timeout 10m",
       "aliases": [],
@@ -463,7 +463,7 @@
     },
     {
       "name": "avatar",
-      "description": "View a member's avatar at full size.",
+      "description": "See someone's profile picture at full size.",
       "usage": "?avatar [user]",
       "example": "?avatar @Member",
       "aliases": [],
@@ -475,7 +475,7 @@
     },
     {
       "name": "badwords",
-      "description": "Manage the tiered word filter and test rules privately.",
+      "description": "Block words you choose, and test the filter privately.",
       "usage": "?badwords",
       "example": null,
       "aliases": [],
@@ -488,7 +488,7 @@
       "subcommands": [
         {
           "name": "badwords logging",
-          "description": "Set the shared private protection alert destination.",
+          "description": "Choose the staff channel for word filter alerts. Other protection alerts use it too.",
           "usage": "?badwords logging <channel>",
           "example": "?badwords logging #mod-alerts",
           "aliases": [],
@@ -501,7 +501,7 @@
         },
         {
           "name": "badwords mode",
-          "description": "Enable or disable the word filter.",
+          "description": "Turn the word filter on or off.",
           "usage": "?badwords mode <state>",
           "example": "?badwords mode on",
           "aliases": [],
@@ -517,7 +517,7 @@
     },
     {
       "name": "ban",
-      "description": "Ban someone.",
+      "description": "Ban a member from the server.",
       "usage": "?ban <member mention, ID or exact name> [reason]",
       "example": "?ban @Member Repeated harassment",
       "aliases": [],
@@ -531,7 +531,7 @@
     },
     {
       "name": "bible",
-      "description": "Look up an English World English Bible passage, for example John 3:16–18.",
+      "description": "Look up a Bible verse, such as John 3:16–18.",
       "usage": "?bible <reference>",
       "example": "?bible John 3:16-18",
       "aliases": [],
@@ -633,7 +633,7 @@
     },
     {
       "name": "brainrot",
-      "description": "Add text or reply to a message.",
+      "description": "Turn a message into brainrot. Type it, or reply to one.",
       "usage": "?brainrot [text]",
       "example": "?brainrot this song is great",
       "aliases": [],
@@ -645,7 +645,7 @@
     },
     {
       "name": "caption",
-      "description": "Add a caption and attach a PNG, JPEG or WebP, or reply to an image.",
+      "description": "Add a caption to a picture or GIF. Attach one, or reply to one.",
       "usage": "?caption [text]",
       "example": "?caption When the bass drops",
       "aliases": [],
@@ -657,7 +657,7 @@
     },
     {
       "name": "casefind",
-      "description": "Search moderation case reasons in this server.",
+      "description": "Search the reasons on this server's moderation cases.",
       "usage": "?casefind <phrase>",
       "example": "?casefind spam",
       "aliases": [],
@@ -671,7 +671,7 @@
     },
     {
       "name": "casehistory",
-      "description": "DM the edit history for a case using MEMBER_ID/CASE_NUMBER. Administrator only.",
+      "description": "Administrators: get a case's edits by DM. Use MEMBER_ID/CASE_NUMBER.",
       "usage": "?casehistory <reference>",
       "example": "?casehistory 123456789012345678/4",
       "aliases": [],
@@ -685,7 +685,7 @@
     },
     {
       "name": "casereason",
-      "description": "Update the reason on a case, using MEMBER_ID/CASE_NUMBER. The original reason is kept in the audit history.",
+      "description": "Change a case's reason. Use MEMBER_ID/CASE_NUMBER. The old reason stays in the history.",
       "usage": "?casereason <reference> <reason>",
       "example": "?casereason 123456789012345678/4 Repeated spam in two channels",
       "aliases": [],
@@ -699,7 +699,7 @@
     },
     {
       "name": "cases",
-      "description": "Review a member's recent moderation cases. ?warns @member shows only warnings, including image scan warns.",
+      "description": "See a member's warnings, mutes, kicks and bans. ?warns @member shows only warnings.",
       "usage": "?cases <user> [before] [action]",
       "example": "?cases @Member",
       "aliases": [
@@ -715,7 +715,7 @@
     },
     {
       "name": "cat",
-      "description": "kitty cat",
+      "description": "Get a random cat photo.",
       "usage": "?cat",
       "example": null,
       "aliases": [],
@@ -727,7 +727,7 @@
     },
     {
       "name": "channelinfo",
-      "description": "View a text channel’s topic, slowmode and creation date.",
+      "description": "See a channel's topic, slowmode and when it was made.",
       "usage": "?channelinfo [channel]",
       "example": "?channelinfo #general",
       "aliases": [],
@@ -739,7 +739,7 @@
     },
     {
       "name": "chatbackup",
-      "description": "Show which channels keep a restorable copy of their recent messages.",
+      "description": "See which channels keep a backup of recent messages.",
       "usage": "?chatbackup",
       "example": null,
       "aliases": [],
@@ -845,7 +845,7 @@
     },
     {
       "name": "choose",
-      "description": "Pick between 2–10 options: ?choose pizza | pasta | burgers.",
+      "description": "Can't decide? Actualic picks for you: ?choose pizza | pasta | burgers.",
       "usage": "?choose <options>",
       "example": "?choose pizza | pasta | burgers",
       "aliases": [],
@@ -857,7 +857,7 @@
     },
     {
       "name": "citrus",
-      "description": "Lists the Citrus script commands on this bot.",
+      "description": "See the custom script commands on this bot.",
       "usage": "?citrus",
       "example": null,
       "aliases": [],
@@ -868,7 +868,7 @@
       "subcommands": [
         {
           "name": "citrus reload",
-          "description": "Loads the scripts folder again. Only the bot's owner can do this.",
+          "description": "Bot owner: load the script commands again after changing them.",
           "usage": "?citrus reload",
           "example": null,
           "aliases": [],
@@ -882,7 +882,7 @@
     },
     {
       "name": "clap",
-      "description": "Add text or reply to a message.",
+      "description": "Put 👏 between 👏 every 👏 word. Type it, or reply to a message.",
       "usage": "?clap [text]",
       "example": "?clap read the rules",
       "aliases": [],
@@ -894,7 +894,7 @@
     },
     {
       "name": "clearqueue",
-      "description": "Remove queued tracks while keeping the current track.",
+      "description": "Empty the queue. The song playing now carries on.",
       "usage": "?clearqueue",
       "example": null,
       "aliases": [],
@@ -918,7 +918,7 @@
     },
     {
       "name": "coinflip",
-      "description": "Flip a coin and get heads or tails.",
+      "description": "Flip a coin.",
       "usage": "?coinflip",
       "example": null,
       "aliases": [
@@ -1026,7 +1026,7 @@
     },
     {
       "name": "connectfour",
-      "description": "Play connectfour.",
+      "description": "Play Connect Four with someone. Get four in a row to win.",
       "usage": "?connectfour <opponent>",
       "example": "?connectfour @Member",
       "aliases": [],
@@ -1120,7 +1120,7 @@
     },
     {
       "name": "deepfry",
-      "description": "Attach a PNG, JPEG or WebP, or reply to an image.",
+      "description": "Deep-fry a picture or GIF. Attach one, or reply to one.",
       "usage": "?deepfry [text]",
       "example": "?deepfry",
       "aliases": [],
@@ -1132,7 +1132,7 @@
     },
     {
       "name": "disconnect",
-      "description": "Disconnect Actualic from your voice channel.",
+      "description": "Stop the music and make Actualic leave voice.",
       "usage": "?disconnect",
       "example": null,
       "aliases": [
@@ -1146,7 +1146,7 @@
     },
     {
       "name": "discover",
-      "description": "Find artists you haven't played yet, based on your listening: ?discover [week|month|year|all]",
+      "description": "Find artists you haven't played yet: ?discover [week|month|year|all]",
       "usage": "?discover [period]",
       "example": "?discover month",
       "aliases": [
@@ -1160,7 +1160,7 @@
     },
     {
       "name": "discoveries",
-      "description": "Show artists you recently discovered in your listening index.",
+      "description": "See artists you've recently played for the first time.",
       "usage": "?discoveries",
       "example": null,
       "aliases": [],
@@ -1172,7 +1172,7 @@
     },
     {
       "name": "discoverydate",
-      "description": "Show your first indexed listen for an artist.",
+      "description": "See when you first played an artist.",
       "usage": "?discoverydate [artist]",
       "example": "?discoverydate Rihanna",
       "aliases": [
@@ -1210,7 +1210,7 @@
     },
     {
       "name": "doctor",
-      "description": "Check server setup, service health and backup age.",
+      "description": "Check that Actualic is set up properly here. You get the report by DM.",
       "usage": "?doctor",
       "example": null,
       "aliases": [],
@@ -1335,7 +1335,7 @@
     },
     {
       "name": "eventlog",
-      "description": "Show event logging or set a private staff channel and the events to log.",
+      "description": "Choose a private channel to log server events in, and which ones.",
       "usage": "?eventlog <#private-channel> <events>",
       "example": "?eventlog #staff-log edit delete",
       "aliases": [],
@@ -1440,7 +1440,7 @@
     },
     {
       "name": "fm",
-      "description": "Share your current Last.fm track and personal play counts.",
+      "description": "Show the song you're listening to, and how often you've played it.",
       "usage": "?fm",
       "example": null,
       "aliases": [],
@@ -1452,7 +1452,7 @@
     },
     {
       "name": "fmalbum",
-      "description": "Look up an album with artist | album, or use your latest album.",
+      "description": "Look up an album: ?fmalbum artist | album. Leave it blank for the last one you played.",
       "usage": "?fmalbum [artist | album]",
       "example": "?fmalbum Che | REST IN BASS: ENCORE",
       "aliases": [
@@ -1466,7 +1466,7 @@
     },
     {
       "name": "fmcollage",
-      "description": "Make an album or artist artwork grid. Example: ?fmcollage album month 3 art",
+      "description": "Make a picture grid of your top albums or artists. Example: ?fmcollage album month 3 art",
       "usage": "?fmcollage [album|artist] [period] [2|3] [labelled|art]",
       "example": "?fmcollage album month 3 art",
       "aliases": [],
@@ -1478,7 +1478,7 @@
     },
     {
       "name": "fmcolour",
-      "description": "Show which colour setting your Last.fm cards currently use.",
+      "description": "Check whether your Last.fm cards use the artwork's colour or your own.",
       "usage": "?fmcolour",
       "example": null,
       "aliases": [],
@@ -1490,7 +1490,7 @@
     },
     {
       "name": "fmcompare",
-      "description": "Compare music taste with a public Last.fm username or an opted-in Discord member.",
+      "description": "Compare your music taste with a Last.fm username, or a member who allows it.",
       "usage": "?fmcompare <Last.fm username> [period]",
       "example": "?fmcompare rj month",
       "aliases": [],
@@ -1502,7 +1502,7 @@
     },
     {
       "name": "fmindex",
-      "description": "Opt in, opt out, or sync your indexed listening history: ?fmindex on|off|sync|status",
+      "description": "Let Actualic save your listening history for charts and milestones: ?fmindex on|off|sync|status",
       "usage": "?fmindex <on|off|sync|status>",
       "example": "?fmindex status",
       "aliases": [],
@@ -1514,7 +1514,7 @@
     },
     {
       "name": "fmlogin",
-      "description": "Authorise Last.fm privately to love/unlove tracks.",
+      "description": "Connect your Last.fm account privately, so you can love and unlove tracks.",
       "usage": "?fmlogin",
       "example": null,
       "aliases": [],
@@ -1526,7 +1526,7 @@
     },
     {
       "name": "fmlogout",
-      "description": "Forget your saved Last.fm authorisation; keep your username and settings.",
+      "description": "Disconnect Last.fm sign-in. Your username and settings stay.",
       "usage": "?fmlogout",
       "example": null,
       "aliases": [],
@@ -1538,7 +1538,7 @@
     },
     {
       "name": "fmreport",
-      "description": "Show your Last.fm scrobbles for day, week, month, year or lifetime.",
+      "description": "See how much you've listened: day, week, month, year or lifetime.",
       "usage": "?fmreport [period=week]",
       "example": "?fmreport month",
       "aliases": [],
@@ -1550,7 +1550,7 @@
     },
     {
       "name": "fmroast",
-      "description": "Get your last week of listening roasted",
+      "description": "Get roasted for what you listened to last week.",
       "usage": "?fmroast",
       "example": null,
       "aliases": [],
@@ -1562,7 +1562,7 @@
     },
     {
       "name": "fmsettings",
-      "description": "Customise your Last.fm embeds: ?fmsettings [option] [value]",
+      "description": "Change how your Last.fm cards look: ?fmsettings [option] [value]",
       "usage": "?fmsettings [option] [value]",
       "example": "?fmsettings colour #5865F2",
       "aliases": [
@@ -1576,7 +1576,7 @@
     },
     {
       "name": "fmshare",
-      "description": "Opt in or out of linked-account comparisons when someone uses fmcompare with your Discord mention.",
+      "description": "Choose whether others can compare their taste with yours by mentioning you: on, off or status.",
       "usage": "?fmshare [mode=status]",
       "example": "?fmshare on",
       "aliases": [],
@@ -1588,7 +1588,7 @@
     },
     {
       "name": "forgetprofile",
-      "description": "Delete your linked Last.fm profile, preferences and XP.",
+      "description": "Delete your Last.fm link, music library, saved messages, XP and settings. Lists it all first.",
       "usage": "?forgetprofile [confirmation]",
       "example": "?forgetprofile",
       "aliases": [],
@@ -1765,7 +1765,7 @@
     },
     {
       "name": "globalartist",
-      "description": "Worldwide all-time artist scrobbles: ?globalartist [artist]",
+      "description": "See an artist's total plays from everyone on Last.fm: ?globalartist [artist]",
       "usage": "?globalartist [artist]",
       "example": "?globalartist Rihanna",
       "aliases": [],
@@ -1804,7 +1804,7 @@
     },
     {
       "name": "gwk",
-      "description": "Rank opted-in listeners across Actualic by indexed plays for an artist.",
+      "description": "See who's played an artist most across every server. Counts members who turned on ?fmindex.",
       "usage": "?gwk [query]",
       "example": "?gwk Rihanna",
       "aliases": [],
@@ -1816,7 +1816,7 @@
     },
     {
       "name": "gwka",
-      "description": "Rank opted-in Actualic-wide listeners by album. Example: ?gwka artist | title",
+      "description": "See who's played an album most across every server. Counts members who turned on ?fmindex. Example: ?gwka artist | album",
       "usage": "?gwka [query]",
       "example": "?gwka Rihanna | ANTI",
       "aliases": [],
@@ -1828,7 +1828,7 @@
     },
     {
       "name": "gwkt",
-      "description": "Rank opted-in Actualic-wide listeners by track. Example: ?gwkt artist | title",
+      "description": "See who's played a track most across every server. Counts members who turned on ?fmindex. Example: ?gwkt artist | track",
       "usage": "?gwkt [query]",
       "example": "?gwkt Rihanna | Stay",
       "aliases": [],
@@ -1840,7 +1840,7 @@
     },
     {
       "name": "hangman",
-      "description": "Play hangman.",
+      "description": "Guess the hidden word one letter at a time.",
       "usage": "?hangman",
       "example": null,
       "aliases": [],
@@ -1852,7 +1852,7 @@
     },
     {
       "name": "help",
-      "description": "Browse categories or look up a command by name or alias.",
+      "description": "Find a command and see how to use it.",
       "usage": "?help [name]",
       "example": "?help mute",
       "aliases": [],
@@ -1864,7 +1864,7 @@
     },
     {
       "name": "higherlower",
-      "description": "Play higherlower.",
+      "description": "Guess whether the hidden card is higher or lower.",
       "usage": "?higherlower",
       "example": null,
       "aliases": [],
@@ -1876,7 +1876,7 @@
     },
     {
       "name": "honeypot",
-      "description": "Create a warned spam trap. Use ?honeypot status, ?honeypot off, or ?honeypot action <softban|ban|kick|timeout|quarantine|alert>.",
+      "description": "Set a trap channel that catches spam bots. Use status, off, or ?honeypot action <softban|ban|kick|timeout|quarantine|alert>.",
       "usage": "?honeypot [setup|status|off]",
       "example": "?honeypot status",
       "aliases": [],
@@ -2004,7 +2004,7 @@
         },
         {
           "name": "imagescan threshold",
-          "description": "Server owner: how confident the classifier must be before staff see a flag (70–99%).",
+          "description": "Server owner: how sure the scanner must be before staff are told (70–99%).",
           "usage": "?imagescan threshold <percent>",
           "example": "?imagescan threshold 90",
           "aliases": [],
@@ -2018,7 +2018,7 @@
     },
     {
       "name": "incidentreview",
-      "description": "Read a security incident by DM. Add notes and resolve it in a restricted staff channel.",
+      "description": "Read one security incident by DM. Add notes and close it in a private staff channel.",
       "usage": "?incidentreview <incident_id> [decision=view] [text]",
       "example": "?incidentreview 12 resolve Checked with the team",
       "aliases": [],
@@ -2032,7 +2032,7 @@
     },
     {
       "name": "incidents",
-      "description": "Send a private timeline of recent moderation and security incidents.",
+      "description": "Get a private list of recent moderation and security events.",
       "usage": "?incidents [scope=all] [page=1]",
       "example": "?incidents security 1",
       "aliases": [],
@@ -2046,7 +2046,7 @@
     },
     {
       "name": "insights",
-      "description": "Server owner: enable aggregate channel, member growth and approximate voice statistics, or turn them off and clear them.",
+      "description": "Server owner: count channel activity, joins and voice time. Totals only. Use on, off or status.",
       "usage": "?insights [mode=status]",
       "example": "?insights on",
       "aliases": [],
@@ -2072,7 +2072,7 @@
     },
     {
       "name": "invert",
-      "description": "Attach a PNG, JPEG or WebP, or reply to an image.",
+      "description": "Flip the colours of a picture or GIF. Attach one, or reply to one.",
       "usage": "?invert [text]",
       "example": "?invert",
       "aliases": [],
@@ -2084,7 +2084,7 @@
     },
     {
       "name": "join",
-      "description": "Connect Actualic to your voice channel.",
+      "description": "Bring Actualic into your voice channel.",
       "usage": "?join",
       "example": null,
       "aliases": [
@@ -2110,7 +2110,7 @@
     },
     {
       "name": "kick",
-      "description": "Remove a member from the server and attempt to DM the reason.",
+      "description": "Remove a member from the server and try to DM them why. They can rejoin.",
       "usage": "?kick <member> [reason]",
       "example": "?kick @Member Repeated spam",
       "aliases": [],
@@ -2124,7 +2124,7 @@
     },
     {
       "name": "lastlistened",
-      "description": "Show your last indexed listen for an artist.",
+      "description": "See when you last played an artist.",
       "usage": "?lastlistened [artist]",
       "example": "?lastlistened Rihanna",
       "aliases": [],
@@ -2136,7 +2136,7 @@
     },
     {
       "name": "leaderboard",
-      "description": "Browse the top 100 members in this server by XP.",
+      "description": "See the 100 members with the most XP here.",
       "usage": "?leaderboard",
       "example": null,
       "aliases": [],
@@ -2148,7 +2148,7 @@
     },
     {
       "name": "levelbackfill",
-      "description": "Preview giving a level's XP role to members who already reached it, then confirm.",
+      "description": "Give a level's role to everyone who already reached it. Shows who first.",
       "usage": "?levelbackfill <level>",
       "example": "?levelbackfill 10",
       "aliases": [],
@@ -2160,7 +2160,7 @@
     },
     {
       "name": "levelcooldown",
-      "description": "Set the minimum time between XP awards per member (15–3600 seconds).",
+      "description": "Set how long members wait between earning XP (15–3600 seconds).",
       "usage": "?levelcooldown <seconds>",
       "example": "?levelcooldown 60",
       "aliases": [],
@@ -2172,7 +2172,7 @@
     },
     {
       "name": "levelmessage",
-      "description": "Set the level-up message; supports {user} and {level}.",
+      "description": "Change the level-up message. {user} and {level} fill themselves in.",
       "usage": "?levelmessage <message>",
       "example": "?levelmessage {user} reached level {level}!",
       "aliases": [],
@@ -2184,7 +2184,7 @@
     },
     {
       "name": "levelreward",
-      "description": "Set a cosmetic reward role for a level, or omit the role to remove it.",
+      "description": "Give a role at a level. Leave the role out to stop.",
       "usage": "?levelreward <level> [role]",
       "example": "?levelreward 10 @Regulars",
       "aliases": [],
@@ -2196,7 +2196,7 @@
     },
     {
       "name": "levelrewards",
-      "description": "Show XP roles, whether Actualic can give each one, and how to fix any that it can't.",
+      "description": "See which roles levels give, and fix any Actualic can't hand out.",
       "usage": "?levelrewards",
       "example": null,
       "aliases": [],
@@ -2208,7 +2208,7 @@
     },
     {
       "name": "library",
-      "description": "Review personal playlists, favourites and playback history.",
+      "description": "See your saved playlists, favourite songs and what you've played.",
       "usage": "?library",
       "example": null,
       "aliases": [],
@@ -2219,7 +2219,7 @@
       "subcommands": [
         {
           "name": "library delete",
-          "description": "Remove a personal playlist, or use favourites to clear that list.",
+          "description": "Delete one of your playlists, or use favourites to clear your favourites.",
           "usage": "?library delete <name>",
           "example": "?library delete Road trip",
           "aliases": [],
@@ -2230,7 +2230,7 @@
         },
         {
           "name": "library favourite",
-          "description": "Save the current track to your private favourites.",
+          "description": "Add the song playing now to your favourites. Only you can see them.",
           "usage": "?library favourite",
           "example": null,
           "aliases": [],
@@ -2241,7 +2241,7 @@
         },
         {
           "name": "library history",
-          "description": "View private playback history, turn it on, or turn it off and erase it.",
+          "description": "See what you've played. Turn history on, or off to delete it.",
           "usage": "?library history [mode=status]",
           "example": "?library history on",
           "aliases": [],
@@ -2252,7 +2252,7 @@
         },
         {
           "name": "library play",
-          "description": "Add a private playlist or favourites to the current voice queue.",
+          "description": "Add one of your playlists or your favourites to the queue.",
           "usage": "?library play <name>",
           "example": "?library play Road trip",
           "aliases": [],
@@ -2263,7 +2263,7 @@
         },
         {
           "name": "library remove",
-          "description": "Remove one track by its number in your playlist.",
+          "description": "Remove one song from your playlist, by its number.",
           "usage": "?library remove <position> <name>",
           "example": "?library remove 3 Road trip",
           "aliases": [],
@@ -2274,7 +2274,7 @@
         },
         {
           "name": "library rename",
-          "description": "Rename a private playlist. Quote names containing spaces.",
+          "description": "Rename one of your playlists. Put names with spaces in quotes.",
           "usage": "?library rename <name> <new_name>",
           "example": "?library rename \"Road trip\" Summer",
           "aliases": [],
@@ -2285,7 +2285,7 @@
         },
         {
           "name": "library save",
-          "description": "Save the current track and queued tracks as a private playlist.",
+          "description": "Save the current song and queue as a playlist.",
           "usage": "?library save <name>",
           "example": "?library save Road trip",
           "aliases": [],
@@ -2299,7 +2299,7 @@
     },
     {
       "name": "lock",
-      "description": "Deny @everyone Send Messages in one text channel; saves the prior setting for ?unlock. Explicit role overrides still apply.",
+      "description": "Stop @everyone talking in a channel. Roles allowed in that channel can still talk. ?unlock undoes it.",
       "usage": "?lock [channel]",
       "example": "?lock #general",
       "aliases": [],
@@ -2311,7 +2311,7 @@
     },
     {
       "name": "loop",
-      "description": "Set repeat mode to off, track, or queue.",
+      "description": "Repeat the current song (track), the whole queue (queue), or nothing (off).",
       "usage": "?loop [query]",
       "example": "?loop track",
       "aliases": [],
@@ -2323,7 +2323,7 @@
     },
     {
       "name": "love",
-      "description": "Love a track on Last.fm: ?love [artist | track]",
+      "description": "Love a track on Last.fm: ?love [artist | track]. Leave it blank for your latest.",
       "usage": "?love [query]",
       "example": "?love Rihanna | Stay",
       "aliases": [
@@ -2363,7 +2363,7 @@
     },
     {
       "name": "memory",
-      "description": "Play memory.",
+      "description": "Find all the matching pairs.",
       "usage": "?memory",
       "example": null,
       "aliases": [],
@@ -2375,7 +2375,7 @@
     },
     {
       "name": "milestone",
-      "description": "Show milestones from your free Last.fm listening index.",
+      "description": "See listening milestones you've reached.",
       "usage": "?milestone [number]",
       "example": "?milestone 10000",
       "aliases": [],
@@ -2387,7 +2387,7 @@
     },
     {
       "name": "milestonealerts",
-      "description": "Opt in to announcements when you pass listening milestones in this server.",
+      "description": "Choose whether this server hears about it when you reach a listening milestone.",
       "usage": "?milestonealerts",
       "example": null,
       "aliases": [
@@ -2438,7 +2438,7 @@
     },
     {
       "name": "mixtape",
-      "description": "View the shared SoundCloud mixtape. Use open, add, play, close, remove or reset.",
+      "description": "A shared playlist for the server. Use open, add, play, close, remove or reset.",
       "usage": "?mixtape [action=show] [position=0]",
       "example": "?mixtape add",
       "aliases": [],
@@ -2450,7 +2450,7 @@
     },
     {
       "name": "mock",
-      "description": "Add text or reply to a message.",
+      "description": "mAkE tExT lOoK lIkE tHiS. Type it, or reply to a message.",
       "usage": "?mock [text]",
       "example": "?mock this song is great",
       "aliases": [],
@@ -2462,7 +2462,7 @@
     },
     {
       "name": "modreconcile",
-      "description": "Review an interrupted action using its journal reference and Discord audit entry ID.",
+      "description": "Finish recording a moderation action that was interrupted. Needs its reference and audit log ID.",
       "usage": "?modreconcile <operation> <audit_entry>",
       "example": "?modreconcile a1b2c3d4 123456789012345678",
       "aliases": [],
@@ -2476,7 +2476,7 @@
     },
     {
       "name": "modstats",
-      "description": "Show your moderation statistics for this server.",
+      "description": "See how many moderation actions you, or another moderator, have taken here.",
       "usage": "?modstats [moderator]",
       "example": "?modstats @Moderator",
       "aliases": [],
@@ -2490,7 +2490,7 @@
     },
     {
       "name": "modules",
-      "description": "Server owner: browse modules or enable and disable an individual feature.",
+      "description": "Server owner: turn Actualic's features on or off.",
       "usage": "?modules [feature on|off]",
       "example": "?modules tickets on",
       "aliases": [],
@@ -2502,7 +2502,7 @@
     },
     {
       "name": "movequeue",
-      "description": "Move a queued track, for example movequeue 3 1.",
+      "description": "Move a song in the queue: ?movequeue 3 1 moves song 3 to the front.",
       "usage": "?movequeue [query]",
       "example": "?movequeue 3 1",
       "aliases": [],
@@ -2514,7 +2514,7 @@
     },
     {
       "name": "ms",
-      "description": "Show your moderation statistics for this server.",
+      "description": "See how many moderation actions someone has taken here. Same as ?modstats.",
       "usage": "?ms [moderator]",
       "example": "?ms @Moderator",
       "aliases": [],
@@ -2528,7 +2528,7 @@
     },
     {
       "name": "music",
-      "description": "Play SoundCloud tracks in voice. Use shortcuts like ?play or ?queue.",
+      "description": "Play music from SoundCloud in voice. Shortcuts like ?play and ?queue do the same.",
       "usage": "?music [action] [song title by artist]",
       "example": "?music play Stay by Rihanna",
       "aliases": [],
@@ -2540,7 +2540,7 @@
     },
     {
       "name": "musicdj",
-      "description": "Server owner: set the music DJ role, or omit the role to clear the restriction.",
+      "description": "Server owner: choose a DJ role for music controls. Leave the role out to remove the limit.",
       "usage": "?musicdj [role]",
       "example": "?musicdj @DJ",
       "aliases": [],
@@ -2552,7 +2552,7 @@
     },
     {
       "name": "musicfilter",
-      "description": "Set the audio preset to flat or bass.",
+      "description": "Change the sound: bass for more bass, flat for normal.",
       "usage": "?musicfilter [query]",
       "example": "?musicfilter bass",
       "aliases": [],
@@ -2564,7 +2564,7 @@
     },
     {
       "name": "musicguess",
-      "description": "Play musicguess.",
+      "description": "Answer a music question. Pick from the choices.",
       "usage": "?musicguess",
       "example": null,
       "aliases": [],
@@ -2576,7 +2576,7 @@
     },
     {
       "name": "mute",
-      "description": "Apply a timeout (for example 10m or 1h30m) and notify the member.",
+      "description": "Stop a member talking for a while, such as 10m or 1h30m, and let them know.",
       "usage": "?mute <member> <duration> [reason]",
       "example": "?mute @Member 10m Repeated spam",
       "aliases": [
@@ -2592,7 +2592,7 @@
     },
     {
       "name": "mw",
-      "description": "Apply a severity warning: low 15m, med 25m, high 60m; severe bans. Requires the matching moderation permissions.",
+      "description": "Warn and mute in one go: low 15m, med 25m, high 60m. Severe bans them.",
       "usage": "?mw <member> <severity>",
       "example": "?mw @Member low",
       "aliases": [],
@@ -2620,7 +2620,7 @@
     },
     {
       "name": "newyear",
-      "description": "Countdown to the New Year",
+      "description": "Count down to the New Year.",
       "usage": "?newyear",
       "example": null,
       "aliases": [],
@@ -2646,7 +2646,7 @@
     },
     {
       "name": "nowplaying",
-      "description": "Show the current track and playback controls.",
+      "description": "See the song playing now, with buttons to control it.",
       "usage": "?nowplaying",
       "example": null,
       "aliases": [
@@ -2660,7 +2660,7 @@
     },
     {
       "name": "nuke",
-      "description": "After confirmation, delete and recreate this channel. The existing message history is lost.",
+      "description": "Delete this channel and make an empty copy. Its messages are lost for good. Asks first.",
       "usage": "?nuke",
       "example": null,
       "aliases": [],
@@ -2674,7 +2674,7 @@
     },
     {
       "name": "ops",
-      "description": "Staff operations. Use without arguments for setup and examples.",
+      "description": "Staff tools. Run it on its own to see how to set them up.",
       "usage": "?ops [action] [args]",
       "example": "?ops",
       "aliases": [],
@@ -2686,7 +2686,7 @@
     },
     {
       "name": "outofsync",
-      "description": "Check Last.fm directly and show your latest track if playback looks out of sync.",
+      "description": "Refresh your latest track if the one shown looks wrong or old.",
       "usage": "?outofsync",
       "example": null,
       "aliases": [
@@ -2700,7 +2700,7 @@
     },
     {
       "name": "panic",
-      "description": "Preview emergency protection before activating it.",
+      "description": "Lock the server down in an emergency. Shows what will change first.",
       "usage": "?panic",
       "example": null,
       "aliases": [],
@@ -2713,7 +2713,7 @@
       "subcommands": [
         {
           "name": "panic exempt",
-          "description": "Add or remove a channel exemption.",
+          "description": "Leave a channel out of the lockdown, or put it back in.",
           "usage": "?panic exempt <add|remove> <channel>",
           "example": "?panic exempt add #staff",
           "aliases": [],
@@ -2726,7 +2726,7 @@
         },
         {
           "name": "panic off",
-          "description": "Restore panic changes and retry any incomplete recovery.",
+          "description": "End the lockdown and put everything back. Run it again if something didn't restore.",
           "usage": "?panic off",
           "example": null,
           "aliases": [],
@@ -2739,7 +2739,7 @@
         },
         {
           "name": "panic set",
-          "description": "Set lock/invites/raid on or off, slowmode 0–120s, or expiry like 15m or off.",
+          "description": "Choose what a lockdown does: lock, invites or raid alerts on/off, slowmode 0–120s, or how long it lasts.",
           "usage": "?panic set <lock|invites|raid|slow|duration> <value>",
           "example": "?panic set duration 15m",
           "aliases": [],
@@ -2752,7 +2752,7 @@
         },
         {
           "name": "panic status",
-          "description": "Show current emergency protection and pending restoration.",
+          "description": "See whether a lockdown is on and what's still to be put back.",
           "usage": "?panic status",
           "example": null,
           "aliases": [],
@@ -2768,7 +2768,7 @@
     },
     {
       "name": "passportmusic",
-      "description": "Share favourite music on your public Passport or use off to hide it. Example: ?passportmusic Artist | Album",
+      "description": "Show your favourite music on your profile, or use off to hide it. Example: ?passportmusic Artist | Album",
       "usage": "?passportmusic [favourites]",
       "example": "?passportmusic Rihanna | ANTI",
       "aliases": [],
@@ -2780,7 +2780,7 @@
     },
     {
       "name": "pause",
-      "description": "Pause playback.",
+      "description": "Pause the music. Use ?resume to carry on.",
       "usage": "?pause",
       "example": null,
       "aliases": [],
@@ -2792,7 +2792,7 @@
     },
     {
       "name": "permissiondoctor",
-      "description": "Scan roles, channels and safety settings for risky permissions. The report is sent by DM.",
+      "description": "Check roles and channels for risky permissions. You get the report by DM.",
       "usage": "?permissiondoctor",
       "example": null,
       "aliases": [
@@ -2809,7 +2809,7 @@
     },
     {
       "name": "permissions",
-      "description": "Explain a member’s effective permissions here or in a chosen channel.",
+      "description": "See what a member can do, here or in another channel, and why.",
       "usage": "?permissions [member] [channel]",
       "example": "?permissions @Member #general",
       "aliases": [
@@ -2832,6 +2832,17 @@
       "context": "server",
       "slash": false,
       "subcommands": [
+        {
+          "name": "persona custom",
+          "description": "Server owner: give Actualic your own name, name style, picture, banner and bio here.",
+          "usage": "?persona custom",
+          "example": "?persona custom",
+          "aliases": [],
+          "permissions": [],
+          "owner_only": true,
+          "context": "server",
+          "slash": false
+        },
         {
           "name": "persona preview",
           "description": "Server owner: see a persona's artwork without applying it.",
@@ -2871,7 +2882,7 @@
     },
     {
       "name": "ping",
-      "description": "Show the current Discord gateway latency.",
+      "description": "Check how fast Actualic is responding to Discord.",
       "usage": "?ping",
       "example": null,
       "aliases": [],
@@ -2883,7 +2894,7 @@
     },
     {
       "name": "pixelate",
-      "description": "Attach a PNG, JPEG or WebP, or reply to an image.",
+      "description": "Make a picture or GIF blocky. Attach one, or reply to one.",
       "usage": "?pixelate [text]",
       "example": "?pixelate",
       "aliases": [],
@@ -2895,7 +2906,7 @@
     },
     {
       "name": "play",
-      "description": "Search by song and artist and add a track to the queue.",
+      "description": "Play a song: title by artist, or a SoundCloud link. It joins the queue if one is playing.",
       "usage": "?play <song title> [by artist]",
       "example": "?play Stay by Rihanna",
       "aliases": [],
@@ -2931,7 +2942,7 @@
     },
     {
       "name": "protection",
-      "description": "Configure opt-in anti-nuke, spam rules, alert channel and exemptions.",
+      "description": "Settings for anti-nuke, spam, alerts and who they skip.",
       "usage": "?protection",
       "example": "?protection alerts #mod-alerts",
       "aliases": [],
@@ -2970,7 +2981,7 @@
         },
         {
           "name": "protection dismiss",
-          "description": "Close a recovery case without creating another object.",
+          "description": "Close a saved deletion without bringing anything back.",
           "usage": "?protection dismiss <old_id>",
           "example": "?protection dismiss 123456789012345678",
           "aliases": [],
@@ -2983,7 +2994,7 @@
         },
         {
           "name": "protection exempt",
-          "description": "Add/remove a member or role exemption for both anti-nuke and spam rules.",
+          "description": "Let a member or role skip the anti-nuke and spam rules, or stop letting them.",
           "usage": "?protection exempt <add|remove> <@Role or @Member>",
           "example": "?protection exempt add @TrustedRole",
           "aliases": [],
@@ -2996,7 +3007,7 @@
         },
         {
           "name": "protection integrations",
-          "description": "Alerts and an optional guard for unapproved bots and webhooks.",
+          "description": "Get alerts about new bots and webhooks, and optionally block ones nobody approved.",
           "usage": "?protection integrations [kind=status] [mode=status]",
           "example": "?protection integrations bots on",
           "aliases": [],
@@ -3009,7 +3020,7 @@
         },
         {
           "name": "protection protected",
-          "description": "Allow only the owner to moderate protected members with Actualic.",
+          "description": "Choose members only the server owner can moderate through Actualic.",
           "usage": "?protection protected [mode=status] [member]",
           "example": "?protection protected add @Member",
           "aliases": [],
@@ -3020,7 +3031,7 @@
         },
         {
           "name": "protection quarantinecheck",
-          "description": "Check whether a quarantined member can see other channels.",
+          "description": "Check whether a quarantined member can still see other channels.",
           "usage": "?protection quarantinecheck <member>",
           "example": "?protection quarantinecheck @Member",
           "aliases": [],
@@ -3033,7 +3044,7 @@
         },
         {
           "name": "protection recovery",
-          "description": "Choose off, approval or auto. With no mode, show saved deletions and their IDs.",
+          "description": "Bring back deleted channels and roles: off, approval or auto. Leave blank to see what's saved.",
           "usage": "?protection recovery [off|approval|auto|status]",
           "example": "?protection recovery approval",
           "aliases": [],
@@ -3046,7 +3057,7 @@
         },
         {
           "name": "protection restore",
-          "description": "Approve one saved deletion by its old ID from ?protection recovery.",
+          "description": "Bring back one deleted item, using its old ID from ?protection recovery.",
           "usage": "?protection restore <old ID>",
           "example": "?protection restore 123456789012345678",
           "aliases": [],
@@ -3059,7 +3070,7 @@
         },
         {
           "name": "protection spam",
-          "description": "Set mention limit (3–20), repeated messages (3–10) and repeat window (3–30 seconds).",
+          "description": "Set the spam limits: mentions (3–20), repeated messages (3–10) and seconds (3–30).",
           "usage": "?protection spam <mentions> <repeats> <seconds>",
           "example": "?protection spam 6 4 8",
           "aliases": [],
@@ -3072,7 +3083,7 @@
         },
         {
           "name": "protection staff",
-          "description": "Choose roles allowed to view quarantine review rooms. Administrators always have access.",
+          "description": "Choose which roles can see quarantine rooms. Administrators always can.",
           "usage": "?protection staff <add|remove> <@Role>",
           "example": "?protection staff add @Moderators",
           "aliases": [],
@@ -3085,7 +3096,7 @@
         },
         {
           "name": "protection status",
-          "description": "Show protection enforcement, thresholds and alert readiness.",
+          "description": "See what's protected, the current limits and whether alerts work.",
           "usage": "?protection status",
           "example": null,
           "aliases": [],
@@ -3098,7 +3109,7 @@
         },
         {
           "name": "protection threshold",
-          "description": "Set 1–10 destructive audit actions within 5–60 seconds. A threshold of 1 reacts to any single deletion/ban/kick.",
+          "description": "How many bans, kicks or deletions (1–10) in 5–60 seconds set off anti-nuke. 1 reacts to any.",
           "usage": "?protection threshold <actions> <seconds>",
           "example": "?protection threshold 3 15",
           "aliases": [],
@@ -3111,7 +3122,7 @@
         },
         {
           "name": "protection watch",
-          "description": "Optional alerts for permission grants, sustained moderation and server changes.",
+          "description": "Get alerts about new permissions, heavy moderation and server changes.",
           "usage": "?protection watch [kind=status] [mode]",
           "example": "?protection watch server_changes on",
           "aliases": [],
@@ -3127,7 +3138,7 @@
     },
     {
       "name": "purge",
-      "description": "Delete 1–1,000 messages posted before this command.",
+      "description": "Delete the last 1–1,000 messages in this channel.",
       "usage": "?purge <count>",
       "example": "?purge 20",
       "aliases": [],
@@ -3142,7 +3153,7 @@
     },
     {
       "name": "quarantine",
-      "description": "Quarantine with ?q @member [reason]. Use ?q @member again or ?q release @member to release.",
+      "description": "Cut a member off from the server while you look into it: ?q @member [reason]. Use it again to let them out.",
       "usage": "?quarantine <@member> <reason>",
       "example": "?q @member repeated role deletions",
       "aliases": [
@@ -3170,7 +3181,7 @@
         },
         {
           "name": "quarantine release",
-          "description": "Restore a quarantined member’s saved roles and access.",
+          "description": "Let a member out of quarantine and give their roles back.",
           "usage": "?quarantine release <@member, name or ID>",
           "example": "?q release @Member",
           "aliases": [],
@@ -3183,7 +3194,7 @@
         },
         {
           "name": "quarantine retention",
-          "description": "Set how long dated completed releases are kept. Off keeps them indefinitely.",
+          "description": "Choose how long finished quarantine records are kept. Off keeps them for good.",
           "usage": "?quarantine retention [days|off]",
           "example": "?q retention 90",
           "aliases": [],
@@ -3196,7 +3207,7 @@
         },
         {
           "name": "quarantine status",
-          "description": "Review active quarantines in a private paginated list.",
+          "description": "See who's in quarantine. Only you see the list.",
           "usage": "?quarantine status",
           "example": null,
           "aliases": [],
@@ -3212,7 +3223,7 @@
     },
     {
       "name": "queue",
-      "description": "See the queue, or search it: queue <title or uploader>.",
+      "description": "See which songs are next, or search the queue: ?queue song name.",
       "usage": "?queue [query]",
       "example": "?queue Rihanna",
       "aliases": [
@@ -3226,7 +3237,7 @@
     },
     {
       "name": "quiz",
-      "description": "Play quiz.",
+      "description": "Answer a general knowledge question. Pick from the choices.",
       "usage": "?quiz",
       "example": null,
       "aliases": [],
@@ -3238,7 +3249,7 @@
     },
     {
       "name": "quote",
-      "description": "Add text or reply to a message.",
+      "description": "Turn text into a quote card. Type it, or reply to a message.",
       "usage": "?quote [text]",
       "example": "?quote Music is the answer",
       "aliases": [],
@@ -3262,7 +3273,7 @@
     },
     {
       "name": "quran",
-      "description": "Look up an English Quran verse by surah and ayah, for example 2:255.",
+      "description": "Look up a Quran verse in English, such as 2:255.",
       "usage": "?quran <reference>",
       "example": "?quran 2:255",
       "aliases": [],
@@ -3288,7 +3299,7 @@
     },
     {
       "name": "rank",
-      "description": "Show activity XP and level for a member.",
+      "description": "See your level and XP, or someone else's.",
       "usage": "?rank [member]",
       "example": "?rank @Member",
       "aliases": [],
@@ -3360,7 +3371,7 @@
     },
     {
       "name": "recent",
-      "description": "Your 10 recent scrobbles: ?recent [Last.fm username]",
+      "description": "See the last 10 tracks you played: ?recent [Last.fm username]",
       "usage": "?recent [username]",
       "example": "?recent rj",
       "aliases": [],
@@ -3372,7 +3383,7 @@
     },
     {
       "name": "recovermessages",
-      "description": "Save your own selected messages for private recovery after a channel is restored.",
+      "description": "Keep a private copy of your own messages, in case a channel is deleted.",
       "usage": "?recovermessages",
       "example": null,
       "aliases": [],
@@ -3383,7 +3394,7 @@
       "subcommands": [
         {
           "name": "recovermessages auto",
-          "description": "Opt in to automatic saving of your own future text in eligible channels.",
+          "description": "Save your new messages automatically: on or off.",
           "usage": "?recovermessages auto <mode>",
           "example": "?recovermessages auto on",
           "aliases": [],
@@ -3394,7 +3405,7 @@
         },
         {
           "name": "recovermessages availability",
-          "description": "Keep recovery available indefinitely, or pause new saves.",
+          "description": "Administrators: keep saving available, or pause new saves.",
           "usage": "?recovermessages availability <mode>",
           "example": "?recovermessages availability on",
           "aliases": [],
@@ -3407,7 +3418,7 @@
         },
         {
           "name": "recovermessages category",
-          "description": "Override a category. Zero excludes it. Use -1 to inherit.",
+          "description": "Administrators: days to keep messages from a category. 0 skips it, -1 uses the server setting.",
           "usage": "?recovermessages category <category> <days>",
           "example": "?recovermessages category \"Text channels\" 14",
           "aliases": [],
@@ -3420,7 +3431,7 @@
         },
         {
           "name": "recovermessages configure",
-          "description": "Set channel retention, forever, inherit or exclude.",
+          "description": "Administrators: how long to keep a channel's messages: days, forever, inherit or exclude.",
           "usage": "?recovermessages configure <channel> <days>",
           "example": "?recovermessages configure #general 14",
           "aliases": [],
@@ -3433,7 +3444,7 @@
         },
         {
           "name": "recovermessages forget",
-          "description": "Delete your saved message copies from this server.",
+          "description": "Delete every copy of your messages saved from this server.",
           "usage": "?recovermessages forget",
           "example": null,
           "aliases": [],
@@ -3444,7 +3455,7 @@
         },
         {
           "name": "recovermessages read",
-          "description": "Send your latest saved text from a restored channel by DM.",
+          "description": "Get your saved messages by DM, once a deleted channel has been restored.",
           "usage": "?recovermessages read [old_channel_id]",
           "example": "?recovermessages read 123456789012345678",
           "aliases": [],
@@ -3455,7 +3466,7 @@
         },
         {
           "name": "recovermessages save",
-          "description": "Save your own replied-to message for recovery after channel deletion.",
+          "description": "Reply to one of your messages with this to keep a copy.",
           "usage": "?recovermessages save",
           "example": null,
           "aliases": [],
@@ -3466,7 +3477,7 @@
         },
         {
           "name": "recovermessages server",
-          "description": "Set default retention for eligible channels. Zero disables inheritance.",
+          "description": "Administrators: how many days to keep messages by default. 0 turns the default off.",
           "usage": "?recovermessages server <days>",
           "example": "?recovermessages server 14",
           "aliases": [],
@@ -3479,7 +3490,7 @@
         },
         {
           "name": "recovermessages status",
-          "description": "Review your recoverable copies and, for administrators, channel settings.",
+          "description": "See your saved copies. Administrators also see the channel settings.",
           "usage": "?recovermessages status",
           "example": null,
           "aliases": [],
@@ -3493,7 +3504,7 @@
     },
     {
       "name": "remove",
-      "description": "Remove a queued track by its queue position.",
+      "description": "Take a song out of the queue, by its number.",
       "usage": "?remove [query]",
       "example": "?remove 3",
       "aliases": [],
@@ -3505,7 +3516,7 @@
     },
     {
       "name": "renamechannels",
-      "description": "Preview a new channel name or remove emojis from several channels and categories.",
+      "description": "Rename a channel, or remove emojis from several at once. Shows the changes first.",
       "usage": "?renamechannels",
       "example": null,
       "aliases": [
@@ -3521,7 +3532,7 @@
     },
     {
       "name": "response",
-      "description": "Server owner: ?response COMMAND text|embed|title|colour|reaction|emoji VALUE. For moderation receipts use fields all, none or a comma-separated list, or ?response COMMAND reset. Use {user}, {server}, {command}.",
+      "description": "Server owner: change how a command replies: ?response COMMAND text|embed|title|colour|reaction|emoji VALUE, or ?response COMMAND reset. For moderation replies use fields with all, none or a list. {user}, {server} and {command} fill themselves in.",
       "usage": "?response <command> <style> [value]",
       "example": "?response ban text {target} was banned for {reason}.",
       "aliases": [],
@@ -3533,7 +3544,7 @@
     },
     {
       "name": "resume",
-      "description": "Resume playback.",
+      "description": "Carry on playing after a pause.",
       "usage": "?resume",
       "example": null,
       "aliases": [],
@@ -3545,7 +3556,7 @@
     },
     {
       "name": "reverse",
-      "description": "Add text or reply to a message.",
+      "description": "Write text backwards. Type it, or reply to a message.",
       "usage": "?reverse [text]",
       "example": "?reverse this song is great",
       "aliases": [],
@@ -3557,7 +3568,7 @@
     },
     {
       "name": "riddle",
-      "description": "Play riddle.",
+      "description": "Solve a riddle. Pick from the choices.",
       "usage": "?riddle",
       "example": null,
       "aliases": [],
@@ -3581,7 +3592,7 @@
     },
     {
       "name": "role",
-      "description": "Give a member a role or confirm removing a role they already have.",
+      "description": "Give a member a role, or take it away if they have it.",
       "usage": "?role [member] [selected]",
       "example": "?role @Member @Events",
       "aliases": [],
@@ -3619,7 +3630,7 @@
     },
     {
       "name": "roleinfo",
-      "description": "View a role’s colour, position and granted permissions.",
+      "description": "See a role's colour, position and permissions.",
       "usage": "?roleinfo <role>",
       "example": "?roleinfo @Events",
       "aliases": [],
@@ -3631,7 +3642,7 @@
     },
     {
       "name": "rolepanel",
-      "description": "Publish cosmetic role controls: ?rolepanel button|dropdown @Role [@Role ...], or ?rolepanel reaction EMOJI @Role",
+      "description": "Let members pick their own roles: ?rolepanel button|dropdown @Role [@Role ...], or ?rolepanel reaction EMOJI @Role",
       "usage": "?rolepanel <button|dropdown|reaction> <roles or emoji and role>",
       "example": "?rolepanel button @Events",
       "aliases": [],
@@ -3655,7 +3666,7 @@
     },
     {
       "name": "rps",
-      "description": "Play rps.",
+      "description": "Play rock, paper, scissors with someone.",
       "usage": "?rps <opponent>",
       "example": "?rps @Member",
       "aliases": [],
@@ -3719,7 +3730,7 @@
     },
     {
       "name": "s",
-      "description": "Show the last deleted message in this channel.",
+      "description": "See the last message deleted here. Same as ?snipe.",
       "usage": "?s",
       "example": null,
       "aliases": [],
@@ -3733,7 +3744,7 @@
     },
     {
       "name": "scam",
-      "description": "Open phishing protection setup and current settings.",
+      "description": "Protect members from scam links, and see the current settings.",
       "usage": "?scam",
       "example": null,
       "aliases": [],
@@ -3744,7 +3755,7 @@
       "subcommands": [
         {
           "name": "scam allow",
-          "description": "Moderators: never flag an exact link or a domain in this server.",
+          "description": "Moderators: never flag a link, or a whole website, in this server.",
           "usage": "?scam allow <url|domain> <link or domain>",
           "example": "?scam allow domain partner.example.test",
           "aliases": [],
@@ -3755,7 +3766,7 @@
         },
         {
           "name": "scam approve",
-          "description": "Moderators: approve a report. Choose url (exact link) or domain.",
+          "description": "Moderators: confirm a report. Choose url for that link, or domain for the whole website.",
           "usage": "?scam approve <report number> [url|domain]",
           "example": "?scam approve 3 url",
           "aliases": [],
@@ -3766,7 +3777,7 @@
         },
         {
           "name": "scam block",
-          "description": "Moderators: flag an exact link, or a whole domain you name, for 90 days.",
+          "description": "Moderators: alert staff when a link, or a whole website, is posted. Lasts 90 days.",
           "usage": "?scam block <url|domain> <link or domain>",
           "example": "?scam block url https://scam.example.test/login",
           "aliases": [],
@@ -3777,7 +3788,7 @@
         },
         {
           "name": "scam channel",
-          "description": "Choose a private staff alert channel.",
+          "description": "Choose the private staff channel for scam alerts.",
           "usage": "?scam channel <channel>",
           "example": "?scam channel #mod-alerts",
           "aliases": [],
@@ -3788,7 +3799,7 @@
         },
         {
           "name": "scam disallow",
-          "description": "Moderators: remove a link or domain from the allowlist.",
+          "description": "Moderators: take a link or website off the never-flag list.",
           "usage": "?scam disallow <url|domain> <link or domain>",
           "example": "?scam disallow domain partner.example.test",
           "aliases": [],
@@ -3799,7 +3810,7 @@
         },
         {
           "name": "scam feed",
-          "description": "Check phishing feed freshness and availability.",
+          "description": "Check the scam link list is working and up to date.",
           "usage": "?scam feed",
           "example": null,
           "aliases": [],
@@ -3810,7 +3821,7 @@
         },
         {
           "name": "scam list",
-          "description": "Moderators: this server's reviewed links, allowlist and pending reports.",
+          "description": "Moderators: see allowed and flagged links, and reports waiting for you.",
           "usage": "?scam list",
           "example": null,
           "aliases": [],
@@ -3821,7 +3832,7 @@
         },
         {
           "name": "scam mode",
-          "description": "Choose alert only or remove exact feed matches.",
+          "description": "Choose whether scam links are only reported to staff, or removed too.",
           "usage": "?scam mode <alert|delete>",
           "example": "?scam mode alert",
           "aliases": [],
@@ -3843,7 +3854,7 @@
         },
         {
           "name": "scam reject",
-          "description": "Moderators: reject a report without flagging anything.",
+          "description": "Moderators: turn down a report. The link isn't flagged.",
           "usage": "?scam reject <report number>",
           "example": "?scam reject 3",
           "aliases": [],
@@ -3865,7 +3876,7 @@
         },
         {
           "name": "scam test",
-          "description": "Run a local simulation without opening links or enforcing rules.",
+          "description": "Try the scam check safely. No links are opened and nobody is punished.",
           "usage": "?scam test",
           "example": null,
           "aliases": [],
@@ -3876,7 +3887,7 @@
         },
         {
           "name": "scam trust",
-          "description": "Add or remove an exact trusted hostname.",
+          "description": "Trust one exact website address, or stop trusting it.",
           "usage": "?scam trust <add|remove> <hostname>",
           "example": "?scam trust add example.com",
           "aliases": [],
@@ -3887,7 +3898,7 @@
         },
         {
           "name": "scam unblock",
-          "description": "Moderators: stop flagging a link or domain.",
+          "description": "Moderators: stop alerting staff about a link or website.",
           "usage": "?scam unblock <url|domain> <link or domain>",
           "example": "?scam unblock domain scam.example.test",
           "aliases": [],
@@ -3901,7 +3912,7 @@
     },
     {
       "name": "scramble",
-      "description": "Play scramble.",
+      "description": "Work out the jumbled word. Pick from the choices.",
       "usage": "?scramble",
       "example": null,
       "aliases": [],
@@ -3913,7 +3924,7 @@
     },
     {
       "name": "search",
-      "description": "Search Google for a query.",
+      "description": "Get a Google search link for anything.",
       "usage": "?search <query>",
       "example": "?search Rihanna tour dates",
       "aliases": [],
@@ -3925,7 +3936,7 @@
     },
     {
       "name": "security",
-      "description": "Server security dashboard, audit, raid settings and setup.",
+      "description": "See how well the server is protected, and change it.",
       "usage": "?security",
       "example": null,
       "aliases": [],
@@ -3938,7 +3949,7 @@
       "subcommands": [
         {
           "name": "security audit",
-          "description": "Review privileged roles, channel overrides and protection settings.",
+          "description": "Check for powerful roles, channel exceptions and weak protection settings.",
           "usage": "?security audit",
           "example": null,
           "aliases": [],
@@ -3951,7 +3962,7 @@
         },
         {
           "name": "security dashboard",
-          "description": "Show protection modes and recommended actions.",
+          "description": "See which protections are on and what to do next.",
           "usage": "?security dashboard",
           "example": null,
           "aliases": [],
@@ -3964,7 +3975,7 @@
         },
         {
           "name": "security raid",
-          "description": "Join alerts: ?security raid alerts 8 30, off, or status.",
+          "description": "Get an alert when lots of people join at once: ?security raid alerts 8 30, off, or status.",
           "usage": "?security raid [mode=status] [count] [seconds]",
           "example": "?security raid alerts 8 30",
           "aliases": [],
@@ -3977,7 +3988,7 @@
         },
         {
           "name": "security setup",
-          "description": "Choose a moderator channel and preview alerts-only setup.",
+          "description": "Pick a staff channel and turn on alerts only. Shows what will change first.",
           "usage": "?security setup",
           "example": null,
           "aliases": [],
@@ -3993,7 +4004,7 @@
     },
     {
       "name": "seek",
-      "description": "Jump to a point in the current track, for example 1:30.",
+      "description": "Jump to a time in the song, such as 1:30.",
       "usage": "?seek [query]",
       "example": "?seek 1:30",
       "aliases": [],
@@ -4005,7 +4016,7 @@
     },
     {
       "name": "serveractivity",
-      "description": "Compare aggregate server XP activity over 7, 30 and 90 days.",
+      "description": "Compare how active the server was over 7, 30 and 90 days.",
       "usage": "?serveractivity",
       "example": null,
       "aliases": [],
@@ -4019,7 +4030,7 @@
     },
     {
       "name": "serverinfo",
-      "description": "View this server’s creation date, membership and channel counts.",
+      "description": "See when this server was made, and its member and channel counts.",
       "usage": "?serverinfo",
       "example": null,
       "aliases": [],
@@ -4031,7 +4042,7 @@
     },
     {
       "name": "serverwrapped",
-      "description": "See this month’s community activity milestones from the Levels module.",
+      "description": "See how active the server has been this month. Uses XP from Levels.",
       "usage": "?serverwrapped",
       "example": null,
       "aliases": [],
@@ -4055,7 +4066,7 @@
     },
     {
       "name": "setguild-antinuke",
-      "description": "Setup anti-nuke for your server.",
+      "description": "Open the anti-nuke page. Same as ?antinuke.",
       "usage": "?setguild-antinuke",
       "example": null,
       "aliases": [],
@@ -4069,7 +4080,7 @@
     },
     {
       "name": "setup",
-      "description": "Open the guided server configuration centre.",
+      "description": "Set up Actualic in this server, step by step.",
       "usage": "?setup",
       "example": null,
       "aliases": [],
@@ -4083,7 +4094,7 @@
     },
     {
       "name": "setup-antinuke",
-      "description": "Setup anti-nuke settings for your server.",
+      "description": "Open the anti-nuke page. Same as ?antinuke.",
       "usage": "?setup-antinuke",
       "example": null,
       "aliases": [],
@@ -4121,7 +4132,7 @@
     },
     {
       "name": "shuffle",
-      "description": "Switch queue shuffle on or off.",
+      "description": "Turn shuffle on or off.",
       "usage": "?shuffle",
       "example": null,
       "aliases": [],
@@ -4133,7 +4144,7 @@
     },
     {
       "name": "skip",
-      "description": "Skip the current track.",
+      "description": "Skip to the next song.",
       "usage": "?skip",
       "example": null,
       "aliases": [],
@@ -4157,7 +4168,7 @@
     },
     {
       "name": "snipe",
-      "description": "Show the last deleted message in this channel.",
+      "description": "See the last message deleted in this channel.",
       "usage": "?snipe",
       "example": null,
       "aliases": [],
@@ -4171,7 +4182,7 @@
     },
     {
       "name": "snipeaccess",
-      "description": "Choose who can use snipe: everyone, moderators, or chosen roles.",
+      "description": "Choose who can use ?snipe: everyone, moderators or certain roles.",
       "usage": "?snipeaccess [who]",
       "example": "?snipeaccess mods",
       "aliases": [],
@@ -4185,7 +4196,7 @@
     },
     {
       "name": "snipecapture",
-      "description": "Enable or disable deleted-message capture for this server.",
+      "description": "Turn ?snipe on or off here. Off also clears what it remembers.",
       "usage": "?snipecapture <enabled>",
       "example": "?snipecapture on",
       "aliases": [],
@@ -4199,7 +4210,7 @@
     },
     {
       "name": "snipepolicy",
-      "description": "Set message capture retention and excluded channels.",
+      "description": "Choose how long ?snipe remembers messages (60–3600 seconds), and channels to skip.",
       "usage": "?snipepolicy <seconds> [excluded_channels]",
       "example": "?snipepolicy 300 #staff",
       "aliases": [],
@@ -4254,7 +4265,7 @@
     },
     {
       "name": "staff",
-      "description": "Open staff setup. Manage notes, infractions and staff activity.",
+      "description": "Set up your staff team: notes, warnings for staff, and activity.",
       "usage": "?staff",
       "example": null,
       "aliases": [],
@@ -4265,7 +4276,7 @@
       "subcommands": [
         {
           "name": "staff audit",
-          "description": "Receive the settings change history by DM.",
+          "description": "Get a list of settings changes by DM.",
           "usage": "?staff audit",
           "example": null,
           "aliases": [],
@@ -4276,7 +4287,7 @@
         },
         {
           "name": "staff configlog",
-          "description": "Privately compare recent safe staff settings and restore a reviewed record.",
+          "description": "Compare recent staff settings privately, and go back to an earlier version.",
           "usage": "?staff configlog [record_id] [confirmation]",
           "example": "?staff configlog 12",
           "aliases": [],
@@ -4289,7 +4300,7 @@
         },
         {
           "name": "staff expiry",
-          "description": "Keep new infractions for 1–365 days, or use 0 for no automatic expiry.",
+          "description": "Choose how many days new staff warnings last (1–365). 0 means they never run out.",
           "usage": "?staff expiry <days>",
           "example": "?staff expiry 90",
           "aliases": [],
@@ -4300,7 +4311,7 @@
         },
         {
           "name": "staff grant",
-          "description": "Set a role's delegated scopes. Omit scopes to remove its grant.",
+          "description": "Choose what a role can do through Actualic. List nothing to take it all away.",
           "usage": "?staff grant <@role> [scope ...]",
           "example": "?staff grant @Moderators staff_read staff_write",
           "aliases": [],
@@ -4311,7 +4322,7 @@
         },
         {
           "name": "staff incidents",
-          "description": "Receive security incidents by DM, or switch incident history on or off.",
+          "description": "Get security events by DM, or turn keeping them on or off.",
           "usage": "?staff incidents [state]",
           "example": "?staff incidents on",
           "aliases": [],
@@ -4322,7 +4333,7 @@
         },
         {
           "name": "staff infraction",
-          "description": "Record a staff infraction without applying a Discord punishment.",
+          "description": "Record a warning for a staff member. It doesn't punish them on Discord.",
           "usage": "?staff infraction <@member> <reason>",
           "example": "?staff infraction @Member Missed assigned review",
           "aliases": [],
@@ -4333,7 +4344,7 @@
         },
         {
           "name": "staff leaderboard",
-          "description": "Receive staff activity and moderation cases by DM.",
+          "description": "Get staff activity and case counts by DM.",
           "usage": "?staff leaderboard",
           "example": null,
           "aliases": [],
@@ -4344,7 +4355,7 @@
         },
         {
           "name": "staff module",
-          "description": "Turn a staff or safety module on or off.",
+          "description": "Turn one staff or safety feature on or off.",
           "usage": "?staff module <module> <state>",
           "example": "?staff module appeals on",
           "aliases": [],
@@ -4355,7 +4366,7 @@
         },
         {
           "name": "staff note",
-          "description": "Save a private staff note in a restricted staff channel.",
+          "description": "Save a private note about a member. Use it in a private staff channel.",
           "usage": "?staff note <@member> <note>",
           "example": "?staff note @Member Confirmed account recovery",
           "aliases": [],
@@ -4366,7 +4377,7 @@
         },
         {
           "name": "staff permissions",
-          "description": "Open the staff permissions setup and toggle delegation.",
+          "description": "Choose whether staff can use Actualic's moderation without Discord permissions.",
           "usage": "?staff permissions",
           "example": null,
           "aliases": [],
@@ -4377,7 +4388,7 @@
         },
         {
           "name": "staff purge",
-          "description": "Remove this server's staff-operation records for a member or departed-member ID.",
+          "description": "Delete a member's staff records, even if they've left. Needs their ID.",
           "usage": "?staff purge <member ID> <DELETE>",
           "example": "?staff purge 123456789012345678 DELETE",
           "aliases": [],
@@ -4388,7 +4399,7 @@
         },
         {
           "name": "staff records",
-          "description": "Receive private staff records by DM. Add a record number to open one case.",
+          "description": "Get staff records by DM. Add a number to open one.",
           "usage": "?staff records [number]",
           "example": "?staff records 12",
           "aliases": [],
@@ -4399,7 +4410,7 @@
         },
         {
           "name": "staff restrict",
-          "description": "Require delegated moderation scopes as well as native Discord permissions.",
+          "description": "Make staff need both an Actualic permission and the Discord one to moderate.",
           "usage": "?staff restrict <state>",
           "example": "?staff restrict on",
           "aliases": [],
@@ -4410,7 +4421,7 @@
         },
         {
           "name": "staff retention",
-          "description": "Keep new staff records for 7–365 days.",
+          "description": "Choose how many days new staff records are kept (7–365).",
           "usage": "?staff retention <days>",
           "example": "?staff retention 90",
           "aliases": [],
@@ -4421,7 +4432,7 @@
         },
         {
           "name": "staff scopes",
-          "description": "List available delegated staff and moderation permissions.",
+          "description": "See every permission you can give staff with ?staff grant.",
           "usage": "?staff scopes",
           "example": null,
           "aliases": [],
@@ -4432,7 +4443,7 @@
         },
         {
           "name": "staff strike",
-          "description": "Record a private staff strike.",
+          "description": "Give a staff member a strike. Only staff records show it.",
           "usage": "?staff strike <member> [reason=No reason provided.]",
           "example": "?staff strike @Member Missed assigned review",
           "aliases": [],
@@ -4443,7 +4454,7 @@
         },
         {
           "name": "staff suspension",
-          "description": "Record a staff suspension handled outside Actualic.",
+          "description": "Record that a staff member was suspended. Actualic doesn't change their roles.",
           "usage": "?staff suspension <member> [reason=No reason provided.]",
           "example": "?staff suspension @Member Two weeks, agreed with the team",
           "aliases": [],
@@ -4454,7 +4465,7 @@
         },
         {
           "name": "staff termination",
-          "description": "Record a staff termination handled outside Actualic.",
+          "description": "Record that a staff member was removed. Actualic doesn't change their roles.",
           "usage": "?staff termination <member> [reason=No reason provided.]",
           "example": "?staff termination @Member Left the team",
           "aliases": [],
@@ -4468,7 +4479,7 @@
     },
     {
       "name": "starboard",
-      "description": "Server owner: ?starboard #destination emoji count. Highlights public text channels only.",
+      "description": "Server owner: repost popular messages in a channel: ?starboard #channel emoji count. Public channels only.",
       "usage": "?starboard <#channel> <emoji> <count>",
       "example": "?starboard #highlights ⭐ 3",
       "aliases": [],
@@ -4480,7 +4491,7 @@
     },
     {
       "name": "stickymessage",
-      "description": "Manage sticky messages. Use the set or clear subcommand.",
+      "description": "Keep a message at the bottom of a channel, so people always see it. Use set or clear.",
       "usage": "?stickymessage",
       "example": null,
       "aliases": [
@@ -4493,7 +4504,7 @@
       "subcommands": [
         {
           "name": "stickymessage clear",
-          "description": "Remove the saved sticky message for a channel.",
+          "description": "Remove a channel's sticky message.",
           "usage": "?stickymessage clear [channel]",
           "example": "?stickymessage clear #general",
           "aliases": [],
@@ -4506,7 +4517,7 @@
         },
         {
           "name": "stickymessage set",
-          "description": "Save a sticky message in the specified channel.",
+          "description": "Choose the message to keep at the bottom of a channel. It comes back if it's deleted.",
           "usage": "?stickymessage set [channel] <message>",
           "example": "?stickymessage set #general Read the rules before posting.",
           "aliases": [],
@@ -4598,7 +4609,7 @@
     },
     {
       "name": "ticket",
-      "description": "Manage a ticket from inside its channel.",
+      "description": "Manage a ticket. Use it inside the ticket's channel.",
       "usage": "?ticket <action> [@member ...]",
       "example": "?ticket access @Member1 @Member2",
       "aliases": [],
@@ -4610,7 +4621,7 @@
     },
     {
       "name": "ticketpanel",
-      "description": "Publish a ticket panel here: ?ticketpanel CATEGORY STAFF_ROLE Your panel text",
+      "description": "Post a button here for opening tickets: ?ticketpanel CATEGORY STAFF_ROLE Your message",
       "usage": "?ticketpanel <category name or ID> <@staff role> <message>",
       "example": "?ticketpanel \"Support Tickets\" @Support Open a private ticket below.",
       "aliases": [],
@@ -4634,7 +4645,7 @@
     },
     {
       "name": "tictactoe",
-      "description": "Play tictactoe.",
+      "description": "Play noughts and crosses with someone.",
       "usage": "?tictactoe <opponent>",
       "example": "?tictactoe @Member",
       "aliases": [],
@@ -4660,7 +4671,7 @@
     },
     {
       "name": "timestamp",
-      "description": "Create a Discord timestamp from an ISO date/time with timezone, e.g. ?timestamp 2026-12-25T18:00+00:00.",
+      "description": "Make a time that shows correctly for everyone, wherever they are. Example: ?timestamp 2026-12-25T18:00+00:00",
       "usage": "?timestamp <when>",
       "example": "?timestamp 2026-12-25T18:00+00:00",
       "aliases": [],
@@ -4672,7 +4683,7 @@
     },
     {
       "name": "topalbums",
-      "description": "Top albums: ?topalbums [period] [username]",
+      "description": "See your most played albums: ?topalbums [7day/1month/3month/6month/12month/overall] [username]",
       "usage": "?topalbums [period=7day] [username]",
       "example": "?topalbums 1month",
       "aliases": [
@@ -4686,7 +4697,7 @@
     },
     {
       "name": "topartists",
-      "description": "Top artists: ?topartists [7day/1month/3month/6month/12month/overall] [username]",
+      "description": "See your most played artists: ?topartists [7day/1month/3month/6month/12month/overall] [username]",
       "usage": "?topartists [period=7day] [username]",
       "example": "?topartists 1month",
       "aliases": [
@@ -4700,7 +4711,7 @@
     },
     {
       "name": "toptracks",
-      "description": "Top tracks: ?toptracks [7day/1month/3month/6month/12month/overall] [username]",
+      "description": "See your most played tracks: ?toptracks [7day/1month/3month/6month/12month/overall] [username]",
       "usage": "?toptracks [period=7day] [username]",
       "example": "?toptracks 1month",
       "aliases": [
@@ -4714,7 +4725,7 @@
     },
     {
       "name": "track",
-      "description": "Track details: ?track [artist | track]",
+      "description": "Look up a track: ?track [artist | track]",
       "usage": "?track [query]",
       "example": "?track Rihanna | Stay",
       "aliases": [],
@@ -4726,7 +4737,7 @@
     },
     {
       "name": "trivia",
-      "description": "Answer a trivia question.",
+      "description": "Get a trivia question with the answer hidden. Click to reveal it.",
       "usage": "?trivia",
       "example": null,
       "aliases": [],
@@ -4738,7 +4749,7 @@
     },
     {
       "name": "ui",
-      "description": "View a member’s server profile, roles and avatar.",
+      "description": "See someone's profile, roles and avatar.",
       "usage": "?ui [member]",
       "example": "?ui @Member",
       "aliases": [],
@@ -4750,7 +4761,7 @@
     },
     {
       "name": "unban",
-      "description": "Unban someone.",
+      "description": "Let a banned person join again.",
       "usage": "?unban <user_id>",
       "example": "?unban 123456789012345678",
       "aliases": [],
@@ -4764,7 +4775,7 @@
     },
     {
       "name": "uncaption",
-      "description": "Attach or reply to a GIF, PNG, JPEG or WebP to crop off its caption bar.",
+      "description": "Cut the caption off a meme or GIF. Attach one, or reply to one.",
       "usage": "?uncaption",
       "example": "?uncaption",
       "aliases": [],
@@ -4776,7 +4787,7 @@
     },
     {
       "name": "unlock",
-      "description": "Restore a channel’s saved @everyone Send Messages setting after ?lock.",
+      "description": "Let people talk again after ?lock.",
       "usage": "?unlock [channel]",
       "example": "?unlock #general",
       "aliases": [],
@@ -4800,7 +4811,7 @@
     },
     {
       "name": "unmute",
-      "description": "Remove a member's timeout and notify them.",
+      "description": "End a member's timeout early and let them know.",
       "usage": "?unmute <member> [reason=No reason provided.]",
       "example": "?unmute @Member Served the timeout",
       "aliases": [
@@ -4816,7 +4827,7 @@
     },
     {
       "name": "updates",
-      "description": "Get the most recent updates",
+      "description": "See what's new in Actualic.",
       "usage": "?updates",
       "example": null,
       "aliases": [],
@@ -4828,7 +4839,7 @@
     },
     {
       "name": "uptime",
-      "description": "Show how long the current bot process has been running.",
+      "description": "See how long Actualic has been running since it last restarted.",
       "usage": "?uptime",
       "example": null,
       "aliases": [],
@@ -4840,7 +4851,7 @@
     },
     {
       "name": "userinfo",
-      "description": "View a member’s server profile, badges, roles and avatar.",
+      "description": "See someone's profile, badges, roles and avatar.",
       "usage": "?userinfo [member]",
       "example": "?userinfo @Member",
       "aliases": [
@@ -4854,7 +4865,7 @@
     },
     {
       "name": "uwuify",
-      "description": "Add text or reply to a message.",
+      "description": "Turn text into uwu-speak. Type it, or reply to a message.",
       "usage": "?uwuify [text]",
       "example": "?uwuify this song is great",
       "aliases": [],
@@ -5164,7 +5175,7 @@
     },
     {
       "name": "verifyfm",
-      "description": "Prove you own the account by approving Actualic on Last.fm.",
+      "description": "Prove a Last.fm account is yours by approving Actualic on Last.fm.",
       "usage": "?verifyfm",
       "example": null,
       "aliases": [],
@@ -5346,7 +5357,7 @@
     },
     {
       "name": "volume",
-      "description": "Set playback volume from 0 to 100.",
+      "description": "Set the volume, from 0 to 100.",
       "usage": "?volume [query]",
       "example": "?volume 50",
       "aliases": [],
@@ -5358,7 +5369,7 @@
     },
     {
       "name": "voteskip",
-      "description": "Vote to skip the current track. Server staff: voteskip quorum 25-100 sets the share of listeners needed.",
+      "description": "Vote to skip this song. Staff can set the votes needed: ?voteskip quorum 25-100 (percent).",
       "usage": "?voteskip [setting] [value]",
       "example": "?voteskip quorum 50",
       "aliases": [
@@ -5372,7 +5383,7 @@
     },
     {
       "name": "warn",
-      "description": "Record a warning and DM the reason to the member.",
+      "description": "Give a member a warning and DM them the reason.",
       "usage": "?warn <member> [reason]",
       "example": "?warn @Member Follow the channel rules",
       "aliases": [],
@@ -5386,7 +5397,7 @@
     },
     {
       "name": "weeklyartists",
-      "description": "Weekly artist chart: ?weeklyartists [artist] [| Last.fm username]",
+      "description": "See your top artists this week: ?weeklyartists [artist] [| Last.fm username]",
       "usage": "?weeklyartists [query]",
       "example": "?weeklyartists Rihanna",
       "aliases": [],
@@ -5412,7 +5423,7 @@
     },
     {
       "name": "wk",
-      "description": "Rank opted-in members by indexed plays for an artist in this server.",
+      "description": "See who's played an artist most in this server. Counts members who turned on ?fmindex.",
       "usage": "?wk [query]",
       "example": "?wk Rihanna",
       "aliases": [],
@@ -5424,7 +5435,7 @@
     },
     {
       "name": "wka",
-      "description": "Rank opted-in server listeners by album. Example: ?wka artist | title",
+      "description": "See who's played an album most here. Counts members who turned on ?fmindex. Example: ?wka artist | album",
       "usage": "?wka [query]",
       "example": "?wka Rihanna | ANTI",
       "aliases": [],
@@ -5436,7 +5447,7 @@
     },
     {
       "name": "wkt",
-      "description": "Rank opted-in server listeners by track. Example: ?wkt artist | title",
+      "description": "See who's played a track most here. Counts members who turned on ?fmindex. Example: ?wkt artist | track",
       "usage": "?wkt [query]",
       "example": "?wkt Rihanna | Stay",
       "aliases": [],
@@ -5448,7 +5459,7 @@
     },
     {
       "name": "wl",
-      "description": "Manage the legacy user/role whitelist, respected by opt-in protection modes.",
+      "description": "Server owner: choose trusted members and roles that protection leaves alone.",
       "usage": "?wl <action> <target>",
       "example": "?wl add @TrustedRole",
       "aliases": [],
@@ -5502,7 +5513,7 @@
     },
     {
       "name": "wouldyourather",
-      "description": "Play wouldyourather.",
+      "description": "Get a would-you-rather question and pick a side.",
       "usage": "?wouldyourather",
       "example": null,
       "aliases": [],
@@ -5514,7 +5525,7 @@
     },
     {
       "name": "wrapped",
-      "description": "Get a private Last.fm recap for a week, month, year or all time.",
+      "description": "Get a private recap of your listening: week, month, year or all time.",
       "usage": "?wrapped [period=week]",
       "example": "?wrapped month",
       "aliases": [],
@@ -5526,7 +5537,7 @@
     },
     {
       "name": "zalgo",
-      "description": "Add text or reply to a message.",
+      "description": "Make text look cursed and glitchy. Type it, or reply to a message.",
       "usage": "?zalgo [text]",
       "example": "?zalgo he is coming",
       "aliases": [],

@@ -31,7 +31,7 @@ def http_error(status, text="error"):
 
 class PersonaTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
-        self.bot = NS(community=Community())
+        self.bot = NS(community=Community(), http=NS(edit_my_member=AsyncMock()))
         self.cog = ps.Personas(self.bot)
         self.me = NS(nick="Custom name", guild_permissions=discord.Permissions(change_nickname=True), edit=AsyncMock())
         self.owner = NS(id=1)
@@ -151,7 +151,8 @@ class SeasonalPersonaTests(unittest.IsolatedAsyncioTestCase):
         from datetime import date
 
         self.date = date
-        self.bot = NS(community=Community(), application_id=1547018483940982844, guilds=[])
+        self.bot = NS(community=Community(), application_id=1547018483940982844, guilds=[],
+                      http=NS(edit_my_member=AsyncMock()))
         self.cog = ps.Personas(self.bot)
         self.me = NS(nick=None, guild_permissions=discord.Permissions(change_nickname=True), edit=AsyncMock())
         self.guild = NS(id=10, owner_id=1, me=self.me, get_member=lambda uid: NS(id=uid),
@@ -299,7 +300,8 @@ class AlbumPersonaTests(unittest.IsolatedAsyncioTestCase):
         art = BytesIO()
         Image.new("RGB", (300, 300), (40, 90, 200)).save(art, "PNG")
         service = NS(artwork_colours=NS(download=AsyncMock(return_value=art.getvalue())))
-        bot = NS(community=Community(), application_id=ps.DEVELOPMENT_APP, lastfm_service=service)
+        bot = NS(community=Community(), application_id=ps.DEVELOPMENT_APP, lastfm_service=service,
+                 http=NS(edit_my_member=AsyncMock()))
         cog = ps.Personas(bot)
         me = NS(nick=None, guild_permissions=discord.Permissions(change_nickname=True), edit=AsyncMock())
         guild = NS(id=10, owner_id=1, me=me, get_member=lambda uid: NS(id=uid), fetch_member=AsyncMock())
@@ -324,7 +326,7 @@ class DashboardPersonaTests(unittest.IsolatedAsyncioTestCase):
     """The dashboard's Persona page goes through the same cog code as ?persona."""
 
     def setUp(self):
-        self.bot = NS(community=Community(), application_id=1547018483940982844, guilds=[],
+        self.bot = NS(community=Community(), http=NS(edit_my_member=AsyncMock()), application_id=1547018483940982844, guilds=[],
                       is_ready=lambda: True, feature_state=NS(data={}))
         self.cog = ps.Personas(self.bot)
         self.bot.get_cog = lambda name: self.cog if name == "Personas" else None

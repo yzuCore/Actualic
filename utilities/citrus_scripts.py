@@ -116,6 +116,9 @@ class Citrus(commands.Cog, name="Citrus"):
     def __init__(self, bot, root):
         self.bot, self.root = bot, root
         self.slots = asyncio.Semaphore(2)
+        # One run at a time per server and script: each run loads the stores, changes them and saves them
+        # whole, so two overlapping runs would otherwise lose one run's changes.
+        self.locks = {}
         self.scripts, self.problems, self.registered = {}, [], []
 
     async def cog_load(self):
@@ -175,7 +178,7 @@ class Citrus(commands.Cog, name="Citrus"):
         if self.slots.locked():
             raise BriefUsageError("Two other scripts are running. Try again in a moment.")
         stem, guild, member = script.path.stem, ctx.guild.id, ctx.author.id
-        async with self.slots:
+        async with self.locks.setdefault((guild, stem), asyncio.Lock()), self.slots:
             store, mine = await asyncio.to_thread(load_stores, self.root, guild, stem, member)
             try:
                 result = await asyncio.to_thread(engine.run_command, script.source, script.path.name,
