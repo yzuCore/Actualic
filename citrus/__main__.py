@@ -107,7 +107,8 @@ def main(argv=None):
         text = " ".join(options.words)
         context = {"args": options.words, "text": text, "prefix": "?citrus ",
                    "author": {"id": "1", "name": "you", "display_name": "You", "mention": "@You"},
-                   "server": {"id": "1", "name": "Test server", "member_count": 1},
+                   "server": {"id": "1", "name": "Test server", "member_count": 1,
+                              "owner": {"id": "1", "name": "tester", "display_name": "Tester", "mention": "@Tester"}},
                    "channel": {"id": "1", "name": "general"}}
         result = engine.run_command(source, options.script.name, options.command, context,
                                     store, mine)

@@ -331,6 +331,7 @@ utilities/citrus_scripts.py
 tests/test_citrus.py
 config/requirements-citrus.txt
 citrus/examples/oracle.lua
+citrus/examples/owner.lua
 citrus/examples/streak.lua
 citrus/examples/tally.lua
 citrus/examples/toss.lua

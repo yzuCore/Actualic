@@ -16,6 +16,23 @@ CONTEXT = {"args": [], "text": "", "prefix": "?", "author": {"id": "7", "name": 
            "server": {"id": "1", "name": "S", "member_count": 3}, "channel": {"id": "2", "name": "general"}}
 
 
+class ServerOwnerTests(unittest.TestCase):
+    def run_example(self, guild):
+        from utilities.citrus_scripts import context
+
+        member = SimpleNamespace(id=5, name="sam", display_name="Sam", mention="<@5>")
+        ctx = SimpleNamespace(guild=guild, channel=SimpleNamespace(id=2, name="general"), author=member, clean_prefix="?")
+        source = (Path(engine.__file__).parent / "examples/owner.lua").read_text(encoding="utf-8")
+        return engine.run_command(source, "owner.lua", "owner", context(ctx, "")).replies[0]
+
+    def test_a_script_can_show_who_owns_the_server(self):
+        guild = SimpleNamespace(id=1, name="S", member_count=2, owner_id=77, owner=None)
+        self.assertEqual(self.run_example(guild)["description"], "👑 **S** is owned by <@77>")
+
+    def test_a_missing_owner_is_explained_not_a_crash(self):
+        self.assertIn("can't see who owns", self.run_example(SimpleNamespace(id=1, name="S", member_count=2))["text"])
+
+
 def script(body, name="test"):
     return f'command {{ name = "{name}", run = function(ctx)\n{body}\nend }}'
 
@@ -238,6 +255,48 @@ class CitrusBotTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(sent), 3, "without citrus in front, nothing answers")
         self.assertIn("no Citrus command called nope", sent[2])
         self.assertIn("`.citrus hello`", sent[2])
+
+    async def test_script_replies_keep_the_look_the_script_gave_them(self):
+        import discord
+        from discord.ext import commands
+
+        from core import application_emojis as icons
+        from core.command_ui import ActualicContext
+        from utilities.citrus_scripts import Citrus
+
+        folder = self.root / "scripts"
+        folder.mkdir()
+        (folder / "owner.lua").write_bytes((EXAMPLES / "owner.lua").read_bytes())
+        (folder / "a.lua").write_text(script('ctx:reply_embed { description = "plain" }', "plain")
+                                      + script('ctx:reply_embed { title = "Named", colour = "community" }', "named"), encoding="utf-8")
+        bot = commands.Bot(command_prefix=".", intents=discord.Intents.none())
+        self.addAsyncCleanup(bot.close)
+        bot._connection.user = SimpleNamespace(id=9, mention="<@9>")
+        sent = []
+
+        async def send(ctx, content=None, **kwargs):
+            sent.append((kwargs["embed"].title, kwargs["embed"].description))
+
+        everything = discord.Permissions.all()
+        author = SimpleNamespace(id=7, name="a", display_name="Ann", mention="@Ann", bot=False, guild_permissions=everything)
+        guild = SimpleNamespace(id=1, name="S", member_count=2, owner_id=77, owner=None,
+                                me=SimpleNamespace(id=9, display_name="Actualic", guild_permissions=everything))
+        channel = SimpleNamespace(id=2, name="general", permissions_for=lambda who: everything)
+        with (mock.patch.dict("os.environ", {"ACTUALIC_CITRUS_SCRIPTS": str(folder)}),
+              mock.patch.object(commands.Context, "send", send), mock.patch.object(bot, "dispatch"),
+              mock.patch.object(icons, "icon", lambda name, fallback=None: f"<:{name}:1>")):
+            await bot.add_cog(Citrus(bot, self.root))
+            for name in ("owner", "plain", "named"):
+                message = mock.Mock(content=f".citrus {name}", author=author, guild=guild, _state=bot._connection,
+                                    channel=channel, attachments=[], edited_at=None, created_at=discord.utils.utcnow())
+                await bot.invoke(await bot.get_context(message, cls=ActualicContext))
+        self.assertEqual(sent, [(None, "👑 **S** is owned by <@77>"), (None, "plain"), ("Named", None)])
+
+    def test_only_an_empty_script_embed_gets_a_blank_title(self):
+        from utilities.citrus_scripts import build_embed
+
+        self.assertEqual(build_embed({"image": "http://not-secure"}).title, "​")
+        self.assertIsNone(build_embed({"footer": "hi"}).title)
 
     async def test_saved_scripts_load_without_a_reload_and_deleted_ones_go(self):
         import json

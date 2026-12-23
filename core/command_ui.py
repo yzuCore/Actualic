@@ -304,9 +304,10 @@ class ActualicContext(commands.Context):
         display = kwargs.get("embed")
         if display is not None:
             root = getattr(getattr(self.command, "root_parent", None), "name", None) or name
-            if not cfg:
+            as_written = cfg or root == "citrus"  # Scripts choose their own look.
+            if not as_written:
                 display = kwargs["embed"] = icons.lead(display, root, done=receipt and not recovery_notice)
-            if not cfg and not (
+            if not as_written and not (
                 self.command and (self.command.extras.get("lastfm") or name == "fm")
             ):
                 display = kwargs["embed"] = icons.decorate_embed(display, root)
