@@ -292,6 +292,40 @@ class CitrusBotTests(unittest.IsolatedAsyncioTestCase):
                 await bot.invoke(await bot.get_context(message, cls=ActualicContext))
         self.assertEqual(sent, [(None, "👑 **S** is owned by <@77>"), (None, "plain"), ("Named", None)])
 
+    async def test_scripts_stay_out_of_help_and_the_command_count(self):
+        import discord
+        from discord.ext import commands
+
+        from core.help_ui import HelpView, help_suggestions, search_help
+        from core.presence import command_count
+        from utilities.citrus_scripts import Citrus
+
+        folder = self.root / "scripts"
+        folder.mkdir()
+        bot = commands.Bot(command_prefix=".", intents=discord.Intents.none(), help_command=None)
+        self.addAsyncCleanup(bot.close)
+        ctx = SimpleNamespace(author=SimpleNamespace(id=7), clean_prefix=".")
+        with mock.patch.dict("os.environ", {"ACTUALIC_CITRUS_SCRIPTS": str(folder)}):
+            cog = Citrus(bot, self.root)
+            await bot.add_cog(cog)
+            before = command_count(bot)
+            (folder / "a.lua").write_text(script("", "sparkle"), encoding="utf-8")
+            await cog.reload()
+            self.assertIsNotNone(bot.get_command("citrus sparkle"), "it still runs")
+            self.assertEqual(command_count(bot), before)
+            view = HelpView(ctx, bot)
+            for view.category in ("Utilities", "All commands"):
+                self.assertEqual([c.qualified_name for c in view.commands()], ["citrus", "citrus reload"])
+            self.assertEqual(search_help(ctx, bot, "citrus sparkle").title, "No matches")
+            self.assertEqual(help_suggestions(bot, "sparkle"), [])
+            sent = []
+            listing = SimpleNamespace(author=ctx.author, clean_prefix=".",
+                                      send=mock.AsyncMock(side_effect=lambda **kwargs: sent.append(kwargs["embed"])))
+            with mock.patch.object(bot, "is_owner", mock.AsyncMock(return_value=False)):
+                await cog.citrus.callback(cog, listing)
+            self.assertIn(".citrus sparkle", sent[0].description)
+            await bot.remove_cog("Citrus")
+
     def test_only_an_empty_script_embed_gets_a_blank_title(self):
         from utilities.citrus_scripts import build_embed
 

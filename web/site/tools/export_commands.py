@@ -150,7 +150,7 @@ async def collect():
         if not ui.public_command(command):
             continue
         entry = _entry(command, slash_names)
-        entry["category"] = category_of.get(command.name, "Utilities")
+        entry["category"] = category_of[command.name]  # An error here means it has no section in ?help.
         commands.append(entry)
 
     def count(entries):

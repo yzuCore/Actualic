@@ -3,7 +3,7 @@ from collections import OrderedDict
 import json
 import os
 from random import choice
-from time import monotonic
+from time import monotonic, time
 from urllib.parse import urlsplit
 
 import aiohttp
@@ -28,6 +28,13 @@ def image(embed, value, *, thumbnail=False):
             return
         if url.scheme == "https" and url.netloc in IMAGE_HOSTS:
             (embed.set_thumbnail if thumbnail else embed.set_image)(url=value)
+
+
+def map_image(embed, data):
+    """The map keeps one address for ever, and Discord keeps showing its first copy, so the address changes hourly."""
+    url = (data.get("images") or {}).get("pois")
+    if isinstance(url, str):
+        image(embed, f"{url}{'&' if '?' in url else '?'}v={int(time() // 3600)}")
 
 
 def game_card(title, description=None):
@@ -80,7 +87,7 @@ class DropView(OwnedView):
 
     def embed(self):
         embed = game_card("Fortnite drop", f"Land at **{safe(self.location, 100)}**.")
-        image(embed, (self.data.get("images") or {}).get("pois"))
+        map_image(embed, self.data)
         return embed
 
     @discord.ui.button(label="Reroll", style=discord.ButtonStyle.primary)
@@ -148,7 +155,7 @@ class Fortnite(commands.Cog):
         data = await self.fetch("/v1/map", ttl=900)
         locations = named_locations(data)
         embed = game_card("Battle Royale map", f"{len(locations)} named locations" if locations else None)
-        image(embed, (data.get("images") or {}).get("pois"))
+        map_image(embed, data)
         if not embed.image.url:
             raise BriefUsageError("The current map isn't available right now.")
         await ctx.send(embed=embed)

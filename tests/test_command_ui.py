@@ -91,6 +91,18 @@ class CommandUITests(unittest.IsolatedAsyncioTestCase):
                 self.assertLessEqual(len(embed.fields), 5)
         self.assertEqual(expected, covered)
 
+    async def test_subcommands_are_listed_only_beside_their_own_command(self):
+        view = help_ui.HelpView(context(), botmod.bot)
+        for category, roots in CATEGORIES.items():
+            view.category = category
+            with self.subTest(category=category):
+                strays = [c.qualified_name for c in view.commands() if c.qualified_name.split()[0] not in roots]
+                self.assertEqual(strays, [])
+        view.category = "Music"
+        listed = {c.qualified_name for c in view.commands()}
+        self.assertIn("remove", listed)
+        self.assertNotIn("birthday remove", listed)
+
     async def test_record_pagination_bounds_and_navigation(self):
         ctx = context()
         embed = discord.Embed(title="Cases")

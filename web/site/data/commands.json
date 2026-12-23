@@ -841,7 +841,7 @@
           "slash": false
         }
       ],
-      "category": "Utilities"
+      "category": "Server tools"
     },
     {
       "name": "choose",
@@ -890,7 +890,7 @@
       "owner_only": false,
       "context": "any",
       "slash": false,
-      "category": "Utilities"
+      "category": "Fun"
     },
     {
       "name": "clearqueue",
@@ -3564,7 +3564,7 @@
       "owner_only": false,
       "context": "any",
       "slash": false,
-      "category": "Utilities"
+      "category": "Fun"
     },
     {
       "name": "riddle",
@@ -5545,7 +5545,7 @@
       "owner_only": false,
       "context": "any",
       "slash": false,
-      "category": "Utilities"
+      "category": "Fun"
     }
   ],
   "app_commands": [

@@ -1,15 +1,19 @@
 {
-  "version": "2026.12.23.2",
-  "title": "Server owners in Citrus",
-  "description": "Citrus scripts can now see who owns the server.",
+  "version": "2026.12.23.4",
+  "title": "Tidier help, current map",
+  "description": "Commands in ?help are in the right sections, and the Fortnite map stays up to date.",
   "sections": [
     {
-      "name": "For script makers",
-      "value": "Use ctx.server.owner for the owner's ID, name and mention. The new owner.lua example shows how."
+      "name": "Help",
+      "value": "Birthday, role and voice commands no longer turn up under Music, and other sections are tidied the same way."
     },
     {
-      "name": "Script replies",
-      "value": "The bot no longer adds its own clock emoji to replies from Citrus scripts."
+      "name": "Fortnite map",
+      "value": "?fortnite map and ?fortnite drop show the current map instead of an old saved copy."
+    },
+    {
+      "name": "Citrus",
+      "value": "Script commands no longer show in ?help or count as Actualic's commands. ?citrus still lists them."
     }
   ]
 }
