@@ -1,4 +1,3 @@
-"""Image filters, captions and text effects."""
 import unittest
 from io import BytesIO
 from types import SimpleNamespace
@@ -23,7 +22,6 @@ def png(image):
 
 
 def colourful(width, height, shift=0):
-    """A busy, colourful picture, so no row of it looks like a plain caption bar."""
     image = Image.new("RGB", (width, height))
     image.putdata([((x * 7 + shift) % 256, (y * 5 + x) % 256, (x * y + shift) % 256)
                    for y in range(height) for x in range(width)])
@@ -31,7 +29,6 @@ def colourful(width, height, shift=0):
 
 
 def shut_in_gaps(image):
-    """How many white areas are completely surrounded by black."""
     image = image.convert("L").point(lambda value: 0 if value < 128 else 255)
     ImageDraw.floodfill(image, (0, 0), 0)
     gaps = 0
@@ -149,7 +146,6 @@ class MessageEffectTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(Image.open(render_image(raw.getvalue(), "invert")[0]).size, (480, 320))
 
     def test_caption_letters_stay_open_instead_of_closing_into_circles(self):
-        # A thickened "e" closes at the side, which leaves two shut-in gaps instead of one.
         for text, gaps in (("e", 1), ("a", 1), ("c", 0), ("s", 0), ("8", 2)):
             for width in (320, 480, 900):
                 with self.subTest(text=text, width=width):

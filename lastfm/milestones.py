@@ -1,5 +1,3 @@
-"""Opt-in listening milestones, announced in a channel the server chooses."""
-
 import asyncio
 import json
 import logging
@@ -19,13 +17,13 @@ log = logging.getLogger(__name__)
 
 ARTIST_MARKS = (1000, 2500, 5000, 10000, 25000, 50000, 100000)
 TOTAL_MARKS = (10000, 25000, 50000, 100000, 250000, 500000, 1000000)
-TOTAL = ""  # Artist key for lifetime scrobbles.
+TOTAL = ""
 TOP_ARTISTS = 100
 PER_SWEEP = 150
 CONCURRENCY = 2
 DELIVERY_ATTEMPTS = 4
 DELIVERY_BATCH = 100
-SHOWN = 3  # Milestones in one announcement.
+SHOWN = 3
 
 
 def prepare(db):
@@ -34,7 +32,6 @@ def prepare(db):
     db.execute("""CREATE TABLE IF NOT EXISTS fm_milestone_members (
         member TEXT NOT NULL, guild INTEGER NOT NULL, since INTEGER NOT NULL,
         PRIMARY KEY(member, guild)) WITHOUT ROWID""")
-    # Only the highest mark reached per artist; no play counts or history are kept.
     db.execute("""CREATE TABLE IF NOT EXISTS fm_milestone_marks (
         member TEXT NOT NULL, artist TEXT NOT NULL, mark INTEGER NOT NULL,
         PRIMARY KEY(member, artist)) WITHOUT ROWID""")
@@ -90,7 +87,6 @@ def status(root, member, guild):
 
 
 def due(root, limit=PER_SWEEP):
-    """Members opted in somewhere with a channel set, least recently checked first."""
     def work(db):
         return [row[0] for row in db.execute("""
             SELECT m.member FROM fm_milestone_members m
@@ -140,13 +136,12 @@ def reached(value, marks):
 
 
 def record(root, member, current):
-    """Store the marks just reached. Returns the new ones, or [] on a member's first check."""
     member = str(member)
 
     def work(db):
         db.execute("BEGIN IMMEDIATE")
         if not db.execute("SELECT 1 FROM fm_milestone_members WHERE member=?", (member,)).fetchone():
-            return []  # Opted out while the request was running.
+            return []
         first = not db.execute("SELECT 1 FROM fm_milestone_seen WHERE member=?", (str(member),)).fetchone()
         stored = dict(db.execute("SELECT artist, mark FROM fm_milestone_marks WHERE member=?", (str(member),)))
         new = []
@@ -196,7 +191,6 @@ def guild_data(root, guild):
     def work(db):
         db.execute("DELETE FROM fm_milestone_guilds WHERE guild=?", (guild,))
         db.execute("DELETE FROM fm_milestone_members WHERE guild=?", (guild,))
-        # Marks belong to members, not servers: drop them once no server they joined remains.
         db.execute("DELETE FROM fm_milestone_outbox WHERE guild=?", (guild,))
         for table in ("fm_milestone_marks", "fm_milestone_seen", "fm_milestone_backoff"):
             db.execute(f"DELETE FROM {table} WHERE member NOT IN (SELECT member FROM fm_milestone_members)")
@@ -281,7 +275,6 @@ class ListeningMilestones(commands.Cog):
                 top, profile = await asyncio.gather(
                     self.service.request("user.getTopArtists", user=username, period="overall", limit=TOP_ARTISTS),
                     self.service.request("user.getInfo", user=username))
-                # A relink or unlink while waiting means this data belongs to another account.
                 self.service.require_generation(int(member), epoch)
             except (LastFmError, aiohttp.ClientError, TimeoutError):
                 await asyncio.to_thread(back_off, self.root, member)
@@ -296,7 +289,6 @@ class ListeningMilestones(commands.Cog):
             member = guild.get_member(int(member_id)) if guild else None
             channel = guild.get_channel(channel_id) if guild else None
             delivered = False
-            # Consent and destination can change while an earlier alert is being delivered.
             configured, joined = await asyncio.to_thread(status, self.root, member_id, guild_id)
             if configured == channel_id and joined and member and isinstance(channel, discord.TextChannel):
                 perms = channel.permissions_for(guild.me)

@@ -1,4 +1,3 @@
-"""The bot's own emojis and the plain titles used without them."""
 import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -60,14 +59,14 @@ class ApplicationEmojiTests(unittest.IsolatedAsyncioTestCase):
             panel = discord.Embed(title="Bad word filter", colour=theme.SECURITY)
             styled = icons.decorate_embed(panel, "badwords")
             self.assertEqual(styled.title, "<:security_panic:1> Bad word filter")
-            self.assertEqual(styled.colour.value, theme.SECURITY)  # Security colour kept.
+            self.assertEqual(styled.colour.value, theme.SECURITY)
             saved = discord.Embed(title="Saved", colour=theme.SUCCESS)
             styled = icons.decorate_embed(saved, "starboard")
             self.assertEqual(styled.title, "<:starboard_star:2> Saved")
             general = discord.Embed(title="Greeting saved", colour=theme.SUCCESS)
-            styled = icons.decorate_embed(general, "greeting")  # Community category icon.
+            styled = icons.decorate_embed(general, "greeting")
             self.assertEqual(styled.title, "<:starboard_star:2> Greeting saved")
-            self.assertEqual(styled.colour.value, theme.SUCCESS)  # Category icons don't recolour.
+            self.assertEqual(styled.colour.value, theme.SUCCESS)
             for colour in (theme.ERROR, theme.WARNING):
                 problem = discord.Embed(title="Couldn't save", colour=colour)
                 self.assertIs(icons.decorate_embed(problem, "badwords"), problem)
@@ -75,7 +74,7 @@ class ApplicationEmojiTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(icons.decorate_embed(already, "greeting").title, "<:x:3> Done")
         with patch.object(icons, "_active", {}):
             plain = discord.Embed(title="Bad word filter", colour=theme.SECURITY)
-            self.assertEqual(icons.decorate_embed(plain, "badwords").title, "Bad word filter")  # No stock emoji.
+            self.assertEqual(icons.decorate_embed(plain, "badwords").title, "Bad word filter")
 
     def test_false_zero_and_latency_keep_their_meaning(self):
         from core.command_ui import clipped, safe

@@ -1,5 +1,3 @@
-"""The Unverified and Verified roles: who sees which channels, and swapping one role for the other."""
-
 import asyncio
 import logging
 
@@ -9,23 +7,20 @@ from security.web_verification_store import access_forget, access_rows, access_s
 
 log = logging.getLogger(__name__)
 REASON = "Actualic verification"
-SETTLE_SECONDS = 1.5  # Channels that follow their category pick up its change by themselves.
+SETTLE_SECONDS = 1.5
 VERIFY_CHANNEL_ACCESS = {"view_channel": True, "read_message_history": True, "send_messages": True}
 
 
 def waiting_role(guild, settings):
-    """The server's Unverified role, if it uses one."""
     return guild.get_role(int(settings["unverified"])) if settings.get("unverified") else None
 
 
 async def swap_roles(ops, guild, member, role, settings, reason):
-    """Give the verified role and any extras, then take Unverified away. In that order, so a failure locks nobody out."""
     await member.add_roles(*ops.verification_roles(guild, role, settings), reason=reason)
     await drop_waiting(member, settings, reason)
 
 
 async def drop_waiting(member, settings, reason=REASON):
-    """Take the Unverified role off someone who's verified. Returns whether they had it."""
     waiting = waiting_role(member.guild, settings) if settings.get("unverified") else None
     if waiting is None or waiting not in member.roles:
         return False
@@ -40,9 +35,8 @@ def can_change(guild, channel):
 
 
 def wanted_access(guild, channel, waiting, verified, verify_channel, protected=frozenset()):
-    """What each role should have in one channel: [(role, {permission: value})]."""
     if channel.id == verify_channel:
-        return [(waiting, dict(VERIFY_CHANNEL_ACCESS))]  # Hiding it from Verified is the `lobby` setting.
+        return [(waiting, dict(VERIFY_CHANNEL_ACCESS))]
     out = [(waiting, {"view_channel": False})]
     public = channel.permissions_for(guild.default_role).view_channel
     if public and channel.id not in protected and getattr(channel, "category_id", None) not in protected:
@@ -51,14 +45,9 @@ def wanted_access(guild, channel, waiting, verified, verify_channel, protected=f
 
 
 def plan_access(guild, waiting, verified, verify_channel, protected=frozenset(), leave=frozenset()):
-    """Everything a whole-server setup would change, without changing it.
-
-    A channel is private when @everyone can't see it. Those are never opened to Verified. `leave` holds
-    quarantine's own channels, which check their permissions themselves.
-    """
     categories = [c for c in guild.channels if isinstance(c, discord.CategoryChannel)]
     others = [c for c in guild.channels if not isinstance(c, discord.CategoryChannel)]
-    others.sort(key=lambda channel: channel.id != verify_channel)  # The verify channel opens before anything closes.
+    others.sort(key=lambda channel: channel.id != verify_channel)
     plan = {"changes": [], "hidden": [], "opened": [], "private": [], "blocked": []}
     first = [c for c in others if c.id == verify_channel]
     for channel in first + categories + [c for c in others if c.id != verify_channel]:
@@ -70,7 +59,7 @@ def plan_access(guild, waiting, verified, verify_channel, protected=frozenset(),
             plan["opened" if len(roles) == 2 else "private"].append(channel)
         if not can_change(guild, channel):
             if len(roles) == 2 or channel.id == verify_channel:
-                plan["blocked"].append(channel)  # New members could still see it.
+                plan["blocked"].append(channel)
             continue
         if channel.id != verify_channel and not is_category:
             plan["hidden"].append(channel)
@@ -79,7 +68,6 @@ def plan_access(guild, waiting, verified, verify_channel, protected=frozenset(),
 
 
 async def apply_access(root, guild, changes, progress=None):
-    """Make the planned changes, saving what was there first. Returns the channels Discord refused."""
     failed, was_category = [], False
     for number, (channel, role, wanted) in enumerate(changes):
         is_category = isinstance(channel, discord.CategoryChannel)
@@ -106,7 +94,6 @@ async def apply_access(root, guild, changes, progress=None):
 
 
 async def restore_access(root, guild):
-    """Put back every permission that's still how Actualic left it. Returns (channels restored, channels refused)."""
     rows = await asyncio.to_thread(access_rows, root, guild.id)
     restored, failed, was_category = set(), set(), False
 

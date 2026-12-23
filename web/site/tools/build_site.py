@@ -1,24 +1,3 @@
-"""Build the actualic.net public website into web/site/dist.
-
-The site is plain static HTML, CSS and JavaScript with no third-party
-resources, so it loads under a strict Content-Security-Policy. Pages are
-assembled from:
-
-- web/site/pages/*.html   hand-written page content
-- web/site/data/*.json    the command directory (exported from the bot) and
-                          the production changelog
-- web/site/site.json      links and contact details
-- web/brand/              the shared brand kit
-
-Run from the repository root:
-
-    py -3.14 web/site/tools/build_site.py
-
-Then preview with:
-
-    py -3.14 web/site/tools/serve.py
-"""
-
 import html
 import json
 import re
@@ -44,7 +23,6 @@ ROOT_ICONS = (
     "og-image.png",
 )
 
-# Lucide-style icons drawn for Actualic: 24px grid, 2px round strokes.
 ICONS = {
     "activity": '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
     "alert": '<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/>',
@@ -181,7 +159,7 @@ PAGES = (
         "status",
         "/status",
         "Status · Actualic",
-        "Actualic service status.",
+        "See whether Actualic is online, how fast it responds and how reliable it has been.",
         scripts=("/assets/status.js",),
     ),
     Page(
@@ -215,7 +193,6 @@ PAGES = (
 )
 
 
-# The looks in management/control_centre/eye_preferences.py, with what each one shows.
 EYE_LOOKS = (
     ("actualic", "a green human eye under the stars"),
     ("familiar", "a cat's eye in falling code"),
@@ -259,7 +236,6 @@ def logo(classes="", label="Actualic"):
 
 
 def eye_looks():
-    """Tabs that show each look moving, or still for people who ask for less motion."""
     tabs, panels = [], []
     for number, (name, shows) in enumerate(EYE_LOOKS):
         first = number == 0
@@ -309,14 +285,10 @@ def long_date(value):
     return f"{value.day} {value.strftime('%B %Y')}"
 
 
-# Templates -------------------------------------------------------------------
-
 TOKEN = re.compile(r"\{\{\s*([a-z_-]+)(?::([^}]*))?\s*\}\}")
 
 
 def render_tokens(text, context):
-    """Expand {{ name }}, {{ icon:x }}, {{ logo:classes }} and {{ cmd:name }} in trusted page content."""
-
     def replace(match):
         kind, argument = match.group(1), (match.group(2) or "").strip()
         if kind == "icon":
@@ -488,9 +460,6 @@ def page_hero(eyebrow, title, lede, extra=""):
 </section>"""
 
 
-# Generated pages -------------------------------------------------------------
-
-
 def command_item(entry, *, sub=False):
     words = [entry["name"], *entry["aliases"], entry["description"]]
     for child in entry.get("subcommands", ()):
@@ -639,29 +608,78 @@ def render_status(context):
     heading = "Checking production status…" if feed else "Live status isn't connected yet"
     detail = ("Recent Discord connectivity and uptime checks." if feed else
               f'This site has no live status feed yet. Check the <a href="{support}">support server</a> for updates.')
+    facts = "".join(
+        f'<div><dt>{name}</dt><dd data-status-fact="{key}">–</dd></div>' for key, name in STATUS_FACTS
+    )
+    services = "".join(
+        f'<li data-status-service="{key}" data-state="unknown"><div><h3>{esc(name)}</h3><p>{esc(about)}</p></div>'
+        '<p class="status-services__state"><strong data-status-service-state>Not checked</strong>'
+        "<span data-status-service-uptime></span></p></li>"
+        for key, name, about in STATUS_SERVICES
+    )
     return page_hero(
         "Status",
         "Service status",
-        "Discord connectivity and uptime for the main Actualic bot.",
-    ) + f"""<div class="container container--prose status" data-status data-feed="{esc(feed)}">
-  <div class="status-card" data-state="unknown" data-status-card>
-    <span class="status-card__dot" aria-hidden="true"></span>
-    <div>
-      <h2 class="status-card__title" data-status-title>{heading}</h2>
-      <p class="status-card__detail" data-status-detail>{detail}</p>
+        "How the main Actualic bot and its services are doing, checked every five minutes.",
+    ) + f"""<div class="container status" data-status data-feed="{esc(feed)}">
+  <div>
+    <div class="status-card" data-state="unknown" data-status-card>
+      <span class="status-card__dot" aria-hidden="true"></span>
+      <div>
+        <h2 class="status-card__title" data-status-title>{heading}</h2>
+        <p class="status-card__detail" data-status-detail>{detail}</p>
+      </div>
     </div>
+    <p class="status__updated" data-status-updated hidden></p>
   </div>
-  <p class="status__updated" data-status-updated hidden></p>
-  <section class="status__section" data-status-history hidden aria-labelledby="history-title">
-    <h2 id="history-title">Recent checks</h2>
-    <div class="status-windows" data-status-windows></div>
-  </section>
   <section class="status__section" data-status-notices-section hidden aria-labelledby="notices-title">
     <h2 id="notices-title">Notices</h2>
     <ul class="status-notices" data-status-notices></ul>
   </section>
-  <p class="status__note">Status only covers whether the bot is connected to Discord. A problem in one server, such as missing permissions, won't show here. Run <code>?doctor</code> in your server for a private check.</p>
+  <dl class="status-facts" data-status-facts hidden>{facts}</dl>
+  <section class="status__section" data-status-services hidden aria-labelledby="services-title">
+    <h2 id="services-title">Services</h2>
+    <ul class="status-services">{services}</ul>
+  </section>
+  <section class="status__section" data-status-days hidden aria-labelledby="days-title">
+    <h2 id="days-title">Last 30 days</h2>
+    <div class="status-panel">
+      <ul class="status-legend">
+        <li data-state="up">All checks online</li><li data-state="some">Some checks failed</li>
+        <li data-state="down">All checks failed</li><li data-state="unknown">No checks</li>
+      </ul>
+      <div data-status-days-chart></div>
+    </div>
+  </section>
+  <section class="status__section" data-status-history hidden aria-labelledby="history-title">
+    <h2 id="history-title">Recent checks</h2>
+    <div class="status-windows" data-status-windows></div>
+  </section>
+  <section class="status__section" data-status-speed hidden aria-labelledby="speed-title">
+    <h2 id="speed-title">Response time, last 24 hours</h2>
+    <div class="status-panel" data-status-speed-chart></div>
+  </section>
+  <section class="status__section" data-status-interruptions hidden aria-labelledby="interruptions-title">
+    <h2 id="interruptions-title">Past interruptions</h2>
+    <ul class="status-notices status-notices--past" data-status-interruptions-list></ul>
+  </section>
+  <section class="status__section" aria-labelledby="about-title">
+    <h2 id="about-title">About these checks</h2>
+    <div class="status__note">
+      <p>Actualic is checked every five minutes, so a restart that takes a few seconds may not show. Checks that couldn't be made are left out of the percentages.</p>
+      <p>A problem in one server, such as missing permissions, won't show here. Run <code>?doctor</code> in your server for a private check, or <a href="{support}">ask in the support server</a>.</p>
+    </div>
+  </section>
 </div>"""
+
+
+STATUS_FACTS = (("latency", "Response time"), ("running", "Running for"), ("uptime", "Online, last 30 days"), ("release", "Version"))
+STATUS_SERVICES = (
+    ("bot", "Discord bot", "Commands, music and moderation"),
+    ("dashboard", "Dashboard", "dashboard.actualic.net, in beta"),
+    ("verification", "Website verification", "verify.actualic.net"),
+    ("discord", "Discord", "From Discord's own status page"),
+)
 
 
 GENERATED = {"commands": render_commands, "changelog": render_changelog, "status": render_status}
@@ -685,9 +703,6 @@ def render_page(page, context):
             "",
         ]
     )
-
-
-# Site files ------------------------------------------------------------------
 
 
 def headers_file(config):
@@ -763,13 +778,10 @@ def values(config, commands):
     }
 
 
-# Checks ----------------------------------------------------------------------
-
 ATTRIBUTE = re.compile(r'\s(href|src)="([^"]*)"')
 
 
 def check_output(dist):
-    """Fail the build on broken internal links, inline code or third-party resources."""
     problems = []
     pages = {path.name: path.read_text(encoding="utf-8") for path in dist.glob("*.html")}
     ids = {name: set(re.findall(r'\sid="([^"]+)"', text)) for name, text in pages.items()}

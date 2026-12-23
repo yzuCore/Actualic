@@ -1,4 +1,3 @@
-"""Finding and fixing risky server permissions."""
 import unittest
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock
@@ -243,8 +242,6 @@ class FixTests(unittest.IsolatedAsyncioTestCase):
 
 
 class DepartedMemberTests(FixTests):
-    """Discord keeps a member's channel overrides after they leave, as an ID without any permissions."""
-
     def server(self, *args, **kwargs):
         g, actor, channel = super().server(*args, **kwargs)
         left, deleted = (discord.Object(id=n, type=kind) for n, kind in ((60, discord.User), (61, discord.Role)))

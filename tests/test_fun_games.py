@@ -1,4 +1,3 @@
-"""Daily word, guess the colour, russian roulette and blacktea."""
 import asyncio
 from datetime import date, timedelta
 from types import SimpleNamespace as NS

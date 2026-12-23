@@ -1,5 +1,3 @@
-"""Desktop notifications when a bot needs attention or recovers, so the control centre can sit minimised."""
-
 from __future__ import annotations
 
 import os
@@ -10,11 +8,9 @@ import time
 from management.control_centre.status import LABELS, Mood, classify
 
 TROUBLE = frozenset({Mood.ERROR, Mood.LOST})
-COOLDOWN = 120  # seconds between alerts of one kind for one bot
-QUIET_AFTER_ACTION = 180  # a stop or restart started here isn't news
+COOLDOWN = 120
+QUIET_AFTER_ACTION = 180
 
-# Text reaches PowerShell through environment variables, never the command line, so nothing in a
-# status message can be run as script. The AppUserModelID is Windows PowerShell's own.
 TOAST = r"""
 $ErrorActionPreference = 'Stop'
 [void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
@@ -28,7 +24,6 @@ $toast = [Windows.UI.Notifications.ToastNotification]::new($xml)
 
 
 def desktop(title, body):
-    """Show a notification without waiting for it. False where this system has no way to."""
     env = {**os.environ, "ACTUALIC_ALERT_TITLE": title[:120], "ACTUALIC_ALERT_BODY": body[:240]}
     if sys.platform == "win32":
         command = ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", TOAST]
@@ -53,14 +48,12 @@ class Alerts:
         self.moods = {}
         self.sent = {}
         self.quiet_until = {}
-        self.told = set()  # bots whose trouble was announced; only those get a recovery alert
+        self.told = set()
 
     def expect(self, instance):
-        """An action started here will change this bot's state; don't alert on that."""
         self.quiet_until[instance] = self.clock() + QUIET_AFTER_ACTION
 
     def observe(self, snaps):
-        """Compare with the previous reading and return the alerts sent, as (title, body)."""
         out = []
         now = self.clock()
         for name, snap in snaps.items():

@@ -1,10 +1,3 @@
-"""Uwulock: staff make one member talk in uwu-speak for a while.
-
-The member's text messages are replaced by a webhook post with their name and avatar. Messages with
-attachments, stickers or commands are left alone. A message is only replaced if the server's own
-filters left it standing, so uwulock never brings back something the filters removed.
-"""
-
 import asyncio
 import logging
 import sqlite3
@@ -25,7 +18,6 @@ log = logging.getLogger(__name__)
 DEFAULT = 10 * 60
 LONGEST = 86400
 WEBHOOK = "Actualic uwulock"
-# Long enough for the word, spam and link filters to delete a message first.
 FILTER_WAIT = 1.0
 
 
@@ -64,7 +56,6 @@ def forget_guild(root, guild):
 
 
 def why_not(guild, actor, target):
-    """Why this member of staff can't uwulock someone, or None."""
     if target.bot:
         return "Bots can't be uwulocked."
     if target.id == actor.id:
@@ -110,7 +101,7 @@ class UwuLock(commands.Cog):
                 try:
                     await webhook.delete(reason="Uwulock finished")
                 except discord.HTTPException:
-                    pass  # Harmless if it's left over; staff can remove it.
+                    pass
 
     @tasks.loop(minutes=1)
     async def sweep(self):
@@ -215,7 +206,6 @@ class UwuLock(commands.Cog):
         await asyncio.sleep(self.filter_wait)
         try:
             webhook = await self.webhook_for(channel)
-            # Not found means a filter or the member already removed it, so there's nothing to repost.
             await message.delete()
         except discord.HTTPException:
             return
@@ -226,7 +216,7 @@ class UwuLock(commands.Cog):
         text = uwu(message.content)[:2000]
         try:
             await webhook.send(text, **payload)
-        except discord.NotFound:  # Someone deleted the webhook: make another once.
+        except discord.NotFound:
             self.webhooks.pop(channel.id, None)
             try:
                 await (await self.webhook_for(channel)).send(text, **payload)

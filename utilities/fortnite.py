@@ -31,7 +31,6 @@ def image(embed, value, *, thumbnail=False):
 
 
 def map_image(embed, data):
-    """The map keeps one address for ever, and Discord keeps showing its first copy, so the address changes hourly."""
     url = (data.get("images") or {}).get("pois")
     if isinstance(url, str):
         image(embed, f"{url}{'&' if '?' in url else '?'}v={int(time() // 3600)}")

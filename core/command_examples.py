@@ -1,9 +1,3 @@
-"""A working example for every command that takes options, and plainer wording for some of the options.
-
-Used by help, by error messages and by the website's command list.
-"""
-
-# How the options are written, where discord.py's own wording isn't clear enough.
 SIGNATURES = {
     "antinuke": "[status|off|alerts|quarantine]",
     "appeals review": "<appeal ID> <approve|deny> <reason>",
@@ -64,7 +58,6 @@ SIGNATURES = {
     "warn": "<member> [reason]",
 }
 
-# What to type after the prefix.
 EXAMPLES = {
     "achievement": "achievement Finished the raid",
     "activityretention": "activityretention 90",

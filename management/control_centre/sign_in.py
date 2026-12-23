@@ -1,5 +1,3 @@
-"""The Control Centre's sign-in. The eye wakes as you arrive, looks away while you type a password, and opens when you're in."""
-
 from functools import partial
 
 from textual import on
@@ -17,7 +15,7 @@ from .palette import AMBER, BG, DIM, LINE, LINE_HI, PANEL, PURPLE, RAISED, RED, 
 from .status import Mood
 
 WELCOME_SECONDS = 1.5
-WORDS = {  # mode: (title, what to do, button)
+WORDS = {
     "create": ("OWNER SETUP", "Nobody owns this Control Centre yet. Make the owner's account.\n"
                               "It guards this app. Your files are as safe as this computer.", "Create account"),
     "sign-in": ("SIGN IN", "F2 uses a recovery code. Esc leaves.", "Sign in"),
@@ -29,8 +27,6 @@ WORDS = {  # mode: (title, what to do, button)
 
 
 class SignInScreen(ModalScreen):
-    """Returns (name, role), or None if the operator left. Modal, so none of the app's keys work behind it."""
-
     BINDINGS = [Binding("escape", "back", "Back"), Binding("f2", "swap", "Recovery code"), Binding("ctrl+q", "leave", "Quit")]
     DEFAULT_CSS = f"""
     SignInScreen {{ background: {BG}; align: center middle; }}
@@ -61,7 +57,7 @@ class SignInScreen(ModalScreen):
         self.accounts, self.person, self.busy, self.mode = accounts, None, False, "sign-in"
         self.motion = Animator()
         self.motion.reduced_motion = reduced_motion
-        self.motion.style = EyeStyle((0.58, 0.57, 0.64), 0.0, 1.4)  # starts shut, then wakes
+        self.motion.style = EyeStyle((0.58, 0.57, 0.64), 0.0, 1.4)
         form, background = load_scene()
         self.motion.set_theme(load_theme(), immediately=True)
         self.motion.set_form(form, immediately=True)
@@ -94,7 +90,7 @@ class SignInScreen(ModalScreen):
         self.size_up(self.app.size.width)
         try:
             self.show("create" if self.accounts.empty() else "sign-in")
-        except Refused as refused:  # a damaged file: say so, and let nobody in
+        except Refused as refused:
             self.show("sign-in")
             self.say(str(refused))
 
@@ -133,8 +129,6 @@ class SignInScreen(ModalScreen):
             away = getattr(event.widget, "password", False)
             self.motion.set_mood(Mood.OFFLINE if away else Mood.STARTING)
 
-    # Keys ----------------------------------------------------------------------------------------
-
     def action_swap(self):
         if self.mode in ("sign-in", "code") and not self.busy:
             self.show("code" if self.mode == "sign-in" else "sign-in")
@@ -170,7 +164,6 @@ class SignInScreen(ModalScreen):
             return
         self.busy = True
         self.say("")
-        # Checking a password is slow on purpose, so it's done off the screen's thread.
         remember = self.query_one("#remember", Checkbox).value and self.accounts.can_remember
         self.run_worker(partial(self.check, self.mode, name, secret, remember), thread=True, exit_on_error=False)
 
@@ -211,7 +204,6 @@ class SignInScreen(ModalScreen):
         self.show("codes")
 
     def welcome(self, person=None):
-        """The eye opens wide on its own for a moment, then the Control Centre takes over."""
         self.person = person or self.person
         if self.motion.reduced_motion:
             self.dismiss(self.person)

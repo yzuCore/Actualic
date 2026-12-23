@@ -1,5 +1,3 @@
-"""The control centre's shell, alerts, replay and release diff. Mocked: no bot, VPS or Discord."""
-
 import asyncio
 import io
 import json
@@ -19,8 +17,6 @@ from management.control_centre.status import Mood, Snapshot
 
 
 class Bots:
-    """Two healthy bots and a log; actions record what ran."""
-
     title = "test"
     demo = False
     instances = ("production", "beta")
@@ -153,7 +149,7 @@ class ShellTests(unittest.TestCase):
         shell.execute("maintenance status @beta")
         shell.execute("maintenance off @beta")
         self.assertEqual(bots.ran, [])
-        shell.execute("maintenance on @beta")  # beta needs no typed word
+        shell.execute("maintenance on @beta")
         self.assertEqual(bots.ran, [("Maintenance", "beta")])
         bots.snaps["beta"].maintenance_reason = "work"
         shell.execute("maintenance on @beta")
@@ -299,13 +295,13 @@ class AlertTests(unittest.TestCase):
 
     def test_trouble_recovery_and_cooldown(self):
         self.alerts.observe(self.reading())
-        self.assertEqual(self.sent, [])  # the first reading only sets the baseline
+        self.assertEqual(self.sent, [])
         self.alerts.observe(self.reading(reachable=False))
         self.alerts.observe(self.reading())
         self.now[0] = 30
-        self.alerts.observe(self.reading(reachable=False))  # inside the cooldown, so not announced
+        self.alerts.observe(self.reading(reachable=False))
         self.now[0] = 200
-        self.alerts.observe(self.reading())  # nor its recovery
+        self.alerts.observe(self.reading())
         self.alerts.observe(self.reading(service="failed"))
         self.assertEqual(self.sent, ["Actualic beta: connection lost", "Actualic beta is healthy again",
                                      "Actualic beta: error"])
@@ -315,9 +311,9 @@ class AlertTests(unittest.TestCase):
         self.alerts.expect("beta")
         self.alerts.observe(self.reading(service="inactive", discord=False))
         self.alerts.observe(self.reading(service="failed"))
-        self.alerts.observe(self.reading())  # its trouble wasn't announced, so neither is the recovery
+        self.alerts.observe(self.reading())
         self.assertEqual(self.sent, [])
-        self.now[0] = 1000  # long after the action
+        self.now[0] = 1000
         self.alerts.observe(self.reading(service="failed"))
         self.alerts.observe(self.reading())
         self.assertEqual(self.sent, ["Actualic beta: error", "Actualic beta is healthy again"])
@@ -351,17 +347,17 @@ class ReplayTests(unittest.TestCase):
                            [LogLine("10:00:00", "INFO", "beta", "Connected")])
             recorder.write(None, [LogLine("10:00:01", "ERROR", "beta", "Failed")])
             recorder.write({"beta": Snapshot("beta", reachable=False)}, [])
-            recorder.write(None, [])  # nothing to record
+            recorder.write(None, [])
             self.assertTrue(recorder.path.name.endswith("-vps-console-host-cpu-3.jsonl"))
             with recorder.path.open("a", encoding="utf-8") as stream:
-                stream.write('{"t": 105, "snaps": {"beta"')  # cut off mid-line
+                stream.write('{"t": 105, "snaps": {"beta"')
             now = [0.0]
             replay = ReplayBackend(recorder.path, speed=2, clock=lambda: now[0])
             self.assertEqual(replay.instances, ("beta",))
             self.assertEqual(replay.actions(), [])
             self.assertEqual(replay.snapshots()["beta"].version, "1")
             self.assertEqual([line.text for line in replay.logs()], ["Connected"])
-            now[0] = 0.6  # 1.2 recorded seconds
+            now[0] = 0.6
             self.assertEqual([line.text for line in replay.logs()], ["Failed"])
             self.assertTrue(replay.snapshots()["beta"].reachable)
             self.assertFalse(replay.finished())
@@ -462,7 +458,7 @@ class AppShellTests(unittest.TestCase):
             await pilot.press("colon")
             self.assertTrue(app.shell_panel.has_class("open"))
             self.assertIs(app.focused, app.shell_input)
-            await pilot.press("q", "p", "b")  # typed, not quit or focus changes
+            await pilot.press("q", "p", "b")
             self.assertEqual(app.shell_input.value, "qpb")
             self.assertEqual(app.selected, "production")
             app.shell_input.value = "status"
@@ -607,7 +603,7 @@ class ReleaseDiffTests(unittest.TestCase):
             (upload / "config").mkdir()
             (upload / "management").mkdir()
             shutil.copy(self.root / "management/source-manifest.txt", upload / "management")
-            (upload / "bot.py").write_bytes(b"two\r\n")  # same text, Windows line endings
+            (upload / "bot.py").write_bytes(b"two\r\n")
             self.assertEqual(build("2026.12.12.8", self.root, upload).folder_missing, ["config/release_notes.json"])
             (upload / "config/release_notes.json").write_text('{"version": "old"}', encoding="utf-8")
             (upload / "bot.py").write_bytes(b"three\n")
@@ -634,7 +630,6 @@ class ReleaseDiffTests(unittest.TestCase):
             shell.root = plain
             shell.execute("commits")
             self.assertIn("isn't a git checkout", out.getvalue())
-            # The only checkout beside the working copy is found without any setting; two would be a guess.
             shutil.copytree(self.root, Path(parent) / "repository")
             self.assertEqual(release_diff.repository(plain), Path(parent).resolve() / "repository")
             shutil.copytree(self.root, Path(parent) / "another")

@@ -17,7 +17,6 @@ WARNING = (
 
 
 def warning_text(record):
-    """The channel warning for the configured action. Softban keeps the original text."""
     from core.command_input import duration_label
 
     action = record.get("action", "softban")
@@ -152,7 +151,6 @@ class Honeypot:
                 return
             updated["seconds"] = seconds
         if record.get("armed") and channel:
-            # Members must see the current consequence before it applies.
             text = warning_text(updated)
             try:
                 warning = await channel.fetch_message(record["warning"])
@@ -261,7 +259,6 @@ class Honeypot:
             record = {"guild": guild.id, "user": user_id, "reason": reason}
             await asyncio.to_thread(self.pending.put, key, record)
             if self.settings.data.get(str(guild.id)) != config:
-                # An administrator changed or disarmed the honeypot while the record was saving.
                 await asyncio.to_thread(self.pending.remove, key)
                 return True
             await guild.ban(member, reason=reason, delete_message_seconds=300)
@@ -273,7 +270,6 @@ class Honeypot:
                 key=("honeypot-success", user_id),
             )
         except discord.NotFound:
-            # A departed member or a missing warning must never trigger a new ban.
             pass
         except discord.HTTPException, OSError, asyncio.TimeoutError:
             await self.report_failure(guild, user_id)

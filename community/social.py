@@ -1,9 +1,3 @@
-"""Social notifications from free sources: YouTube's upload feed, Bluesky's public
-API and Twitch (needs TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET).
-
-A new feed starts from what's already posted, so it never floods a channel.
-"""
-
 import asyncio
 import logging
 import os
@@ -23,22 +17,21 @@ from database.configuration import Configuration
 
 log = logging.getLogger(__name__)
 
-# Reddit is parsed but not offered: it blocks anonymous requests from servers.
 PLATFORMS = {"youtube": "YouTube", "bluesky": "Bluesky", "twitch": "Twitch"}
-RETIRED = {"reddit": "Reddit"}  # Older feeds stay listed and removable, but aren't checked.
+RETIRED = {"reddit": "Reddit"}
 ALIASES = {"yt": "youtube", "bsky": "bluesky"}
-MAX_FEEDS = 25  # Per server.
+MAX_FEEDS = 25
 INTERVAL = {"youtube": 300, "bluesky": 300, "reddit": 900, "twitch": 120}
 MAX_BYTES = 2 * 1024 * 1024
 SEEN = 30
-DELIVERY_TRIES = 3  # Checks that retry a post Discord refused before it's dropped.
+DELIVERY_TRIES = 3
 CONCURRENCY = 4
 ATOM = "{http://www.w3.org/2005/Atom}"
 AGENT = "ActualicBot/1.0 (Discord bot; social notifications)"
 
 
 class SourceError(Exception):
-    """The account doesn't exist or the source couldn't be reached."""
+    pass
 
 
 def platform_name(text, *, retired=False):
@@ -81,7 +74,6 @@ def feed_key(guild_id, platform, account):
 
 
 def parse_atom(body, *, youtube):
-    """[(id, title, link)] newest first, from an Atom feed."""
     root = ET.fromstring(body)
     items = []
     for entry in root.findall(f"{ATOM}entry")[:15]:
@@ -139,8 +131,6 @@ class Social(commands.Cog, name="Social"):
                     return _json.loads(body)
                 return body
 
-    # Each returns (display name, [(id, title, link)] newest first).
-
     async def youtube(self, account):
         body = await self.get("https://www.youtube.com/feeds/videos.xml", params={"channel_id": account})
         name, items = parse_atom(body, youtube=True)
@@ -151,7 +141,7 @@ class Social(commands.Cog, name="Social"):
                               params={"actor": account, "limit": "15", "filter": "posts_no_replies"})
         items, name = [], account
         for entry in data.get("feed", []):
-            if entry.get("reason"):  # Reposts.
+            if entry.get("reason"):
                 continue
             post = entry.get("post", {})
             author = post.get("author", {})
@@ -190,7 +180,7 @@ class Social(commands.Cog, name="Social"):
         except SourceError as error:
             if str(error) != "HTTP 401":
                 raise
-            self.twitch_token = (None, 0)  # Revoked or expired early; sign in again.
+            self.twitch_token = (None, 0)
             return await self.twitch_lookup(account)
 
     async def twitch_lookup(self, account):
@@ -220,7 +210,7 @@ class Social(commands.Cog, name="Social"):
                                                             "failures": record.get("failures", 0) + 1})
             return
         seen = list(record.get("seen", []))
-        fresh = [item for item in reversed(items) if item[0] not in seen][-5:]  # Oldest first, at most 5.
+        fresh = [item for item in reversed(items) if item[0] not in seen][-5:]
         await asyncio.to_thread(self.store.patch, key, {
             "checked": time.time(), "failures": 0, "name": name,
             "seen": (seen + [item[0] for item in items if item[0] not in seen])[-SEEN:]})
@@ -232,7 +222,6 @@ class Social(commands.Cog, name="Social"):
         unsent = [item[0] for item in fresh if item[0] not in sent]
         tries = record.get("undelivered", 0) + 1 if unsent else 0
         if unsent and tries <= DELIVERY_TRIES:
-            # Seen was saved first so a restart mid-send can't repeat posts; unsent ones are retried next check.
             current = self.store.data.get(key, {}).get("seen", [])
             await asyncio.to_thread(self.store.patch, key, {
                 "undelivered": tries, "seen": [i for i in current if i not in unsent]})
@@ -240,7 +229,6 @@ class Social(commands.Cog, name="Social"):
             await asyncio.to_thread(self.store.patch, key, {"undelivered": 0})
 
     async def deliver(self, record, name, fresh):
-        """Post new items in order. Returns the IDs that were posted."""
         guild = self.bot.get_guild(record["guild"])
         channel = guild and guild.get_channel(record["channel"])
         if channel is None or not channel.permissions_for(guild.me).send_messages:
@@ -269,7 +257,6 @@ class Social(commands.Cog, name="Social"):
             backoff = min(record.get("failures", 0), 6)
             if now - record.get("checked", 0) >= INTERVAL[record["platform"]] * (2 ** backoff):
                 due.append((key, record))
-        # Spread work: at most 20 feeds a minute, oldest first.
         due.sort(key=lambda pair: pair[1].get("checked", 0))
         await asyncio.gather(*(self.check(key, record) for key, record in due[:20]), return_exceptions=True)
 
@@ -327,7 +314,7 @@ class Social(commands.Cog, name="Social"):
                 raise UsageError(f"Couldn't find that {PLATFORMS[platform]} account, or it isn't reachable right now.") from None
             except (aiohttp.ClientError, asyncio.TimeoutError, ET.ParseError, ValueError):
                 raise UsageError(f"{PLATFORMS[platform]} isn't reachable right now. Try again later.") from None
-        await self.can_manage(ctx)  # The lookup took a while; check again.
+        await self.can_manage(ctx)
         key = feed_key(ctx.guild.id, platform, source)
         await asyncio.to_thread(self.store.put, key, {
             "guild": ctx.guild.id, "channel": target.id, "platform": platform, "source": source, "name": name,

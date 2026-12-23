@@ -15,13 +15,12 @@ from utilities import linked_images
 MAX_INPUT = linked_images.MAX_BYTES
 MAX_PIXELS = 6_000_000
 FORMATS = ["GIF", "PNG", "JPEG", "WEBP"]
-# GIFs keep every frame, so the frames and all their pixels are capped. Big ones are made smaller while they're read.
 MAX_FRAMES = 300
 MAX_TOTAL_PIXELS = 90_000_000
 MAX_KEPT_PIXELS = 24_000_000
 MAX_GIF_SIDE = 480
 MAX_OUTPUT = 8 * 1024 * 1024
-PLAIN = ("uwuify", "reverse", "clap", "zalgo")  # Sent as ordinary text, not in an embed.
+PLAIN = ("uwuify", "reverse", "clap", "zalgo")
 
 
 async def reply_message(ctx):
@@ -36,12 +35,10 @@ async def reply_message(ctx):
         raise BriefUsageError("I couldn’t read that reply. Check that the message still exists.") from None
 
 
-# Links, mentions and custom emojis stop working if a single letter changes.
 UNTOUCHED = re.compile(r"(https?://\S+|<[^<>\s]+>)")
 
 
 def uwu(text):
-    """The text in uwu-speak, with links, mentions and custom emojis left working."""
     parts = UNTOUCHED.split(text)
     for index in range(0, len(parts), 2):
         words = parts[index].translate(str.maketrans("lrLR", "wwWW"))
@@ -50,7 +47,6 @@ def uwu(text):
 
 
 def zalgo(text):
-    """Text with stray accents piled on it, short enough to send."""
     marks = [chr(code) for code in (*range(0x300, 0x315), *range(0x316, 0x333))]
     each = min(4, max(1, (1900 - len(text)) // max(1, len(text))))
     parts = UNTOUCHED.split(text)
@@ -91,7 +87,6 @@ def quote_card(text, source=None):
 
 
 def wrap_caption(text, font, stroke, width):
-    """Lines that fit the width, measured in pixels. A word longer than a line is split."""
     lines, line = [], ""
     for word in text.split():
         while word:
@@ -111,13 +106,12 @@ def wrap_caption(text, font, stroke, width):
 
 
 def caption_bar(caption, width):
-    """A white bar with big, bold black text, as wide as the picture."""
     from PIL import Image, ImageDraw
 
     from lastfm.wrapped_card import font as load_font
 
     for size in range(width // 9, width // 22, -3):
-        font = load_font(size, bold=True)  # A real bold. Thickening a thin font fills in letters such as e and a.
+        font = load_font(size, bold=True)
         lines = wrap_caption(caption, font, 0, width - width // 12)
         if len(lines) <= 4:
             break
@@ -142,7 +136,6 @@ def under_bar(bar, picture):
 
 
 def meme_caption(original, caption):
-    """The image under a caption bar."""
     from PIL import Image
 
     if original.width < 480:
@@ -162,11 +155,10 @@ class ResultTooLarge(Exception):
 
 
 def caption_height(image):
-    """Rows at the top of an RGB image that form a plain caption bar with text, or 0 if there isn't one."""
     from PIL import Image
 
     width = min(image.width, 256)
-    if width != image.width:  # Narrower is faster, and every row is kept, so the edge stays exact.
+    if width != image.width:
         image = image.resize((width, image.height), Image.Resampling.BOX)
     data, stride = image.tobytes(), width * 3
 
@@ -187,15 +179,14 @@ def caption_height(image):
         pixels = row(y)
         if not all(map(near, pixels[:margin] + pixels[-margin:])):
             break
-        # Text rows hold only the bar colour and grey ink; picture rows have colour or texture at the edges.
         if sum(1 for p in pixels if near(p) or max(p) - min(p) <= 48) < 0.92 * width:
             break
         if any(abs(sum(p) - shade) >= 300 for p in pixels):
             ink_rows, last_ink = ink_rows + 1, y
     else:
-        return 0  # Plain all the way down: a drawing or screenshot, not a caption.
+        return 0
     height = y
-    if ink_rows < 2 or height - last_ink < 2:  # Needs text, and a gap between the text and the picture.
+    if ink_rows < 2 or height - last_ink < 2:
         return 0
     if height < max(8, image.height * 0.04) or image.height - height < max(16, image.height * 0.2):
         return 0
@@ -203,7 +194,6 @@ def caption_height(image):
 
 
 def caption_edges(samples):
-    """How many rows to cut from the top and bottom: only what every sampled frame agrees is caption."""
     from PIL import Image
 
     height = samples[0].height
@@ -217,7 +207,6 @@ def caption_edges(samples):
 
 
 def check_size(incoming):
-    """How many frames an opened image has, once it's known to be safe to decode."""
     count, area = getattr(incoming, "n_frames", 1), incoming.width * incoming.height
     if not 0 < area <= MAX_PIXELS or count > MAX_FRAMES or area * count > MAX_TOTAL_PIXELS:
         raise ValueError("Image exceeds the pixel limit")
@@ -225,7 +214,6 @@ def check_size(incoming):
 
 
 def read_frames(incoming, count, top=0, bottom=0, side=None):
-    """Every frame and how long each one shows, cropped, and shrunk when the whole GIF would be too big."""
     from PIL import Image
 
     width, height = incoming.width, incoming.height - top - bottom
@@ -246,7 +234,6 @@ def save_gif(frames, durations, loop, output):
 
 
 def remove_caption(raw):
-    """The image or GIF with its caption bar cropped off, and the file name to send it as."""
     from PIL import Image, ImageOps
 
     if len(raw) > MAX_INPUT:
@@ -291,7 +278,6 @@ def apply_effect(original, effect):
 
 
 def render_image(raw, effect, caption=""):
-    """The finished picture, and the file name to send it as. A GIF keeps moving."""
     from PIL import Image, ImageOps
 
     if len(raw) > MAX_INPUT:
@@ -370,7 +356,7 @@ class MessageEffects(commands.Cog, name="Message effects"):
         if len(caption) > 160 or (effect == "caption" and not caption.strip()):
             raise BriefUsageError("Write a caption of 1–160 characters and attach or reply to an image.")
         file = await self.edited(ctx, render_image, effect, caption)
-        if effect == "caption":  # A meme is the whole message, ready to save or forward.
+        if effect == "caption":
             await ctx.send(file=file, allowed_mentions=discord.AllowedMentions.none())
             return
         embed = card(None, colour=theme.COMMUNITY)
@@ -378,7 +364,6 @@ class MessageEffects(commands.Cog, name="Message effects"):
         await ctx.send(embed=embed, file=file, allowed_mentions=discord.AllowedMentions.none())
 
     async def edited(self, ctx, make, *details):
-        """The file made from the attached or replied-to picture."""
         message = ctx.message if ctx.message.attachments else await reply_message(ctx)
         if self.image_slots.locked():
             raise BriefUsageError("Two other images are being made. Try again in a moment.")

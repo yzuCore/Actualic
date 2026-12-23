@@ -1,4 +1,3 @@
-"""The ?doctor report and background worker health."""
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, patch
 

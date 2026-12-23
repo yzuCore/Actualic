@@ -1,8 +1,3 @@
-"""The eye on its own: a full-screen view for the Control Centre and Studio, and an app that shows nothing else.
-
-It draws the same eye as the screen it was opened from, so a bot going wrong still changes it here.
-"""
-
 import time
 from random import choice
 
@@ -20,15 +15,13 @@ from .palette import BG, DIM, FAINT, PURPLE, TEXT
 from .status import LABELS, Mood
 
 CAPTION_SECONDS = 4
-SHOW_SECONDS = 12  # how long each look stays up in the slideshow
+SHOW_SECONDS = 12
 MOODS = (Mood.ONLINE, Mood.STARTING, Mood.MAINTENANCE, Mood.TESTING, Mood.ERROR, Mood.LOST, Mood.OFFLINE)
 KEYS = (("l", "next look"), ("w", "theme"), ("i", "form"), ("u", "background"), ("space", "blink"),
         ("a", "slideshow"), ("F11", "whole display"), ("esc", "back"))
 
 
 class EyeScreen(ModalScreen):
-    """The eye fills the terminal. Captions fade, and come back when you move the mouse or press a key."""
-
     DEFAULT_CSS = f"""
     EyeScreen {{ background: {BG}; layers: eye words; }}
     EyeScreen Container {{ layer: eye; width: 100%; height: 100%; }}
@@ -50,15 +43,15 @@ class EyeScreen(ModalScreen):
     def __init__(self, motion, resting=None, label=None):
         super().__init__()
         self.motion = motion
-        self.resting = resting  # the smaller view of the same eye, which must not move it too
-        self.label = label  # what the eye is watching, such as "production"
+        self.resting = resting
+        self.label = label
         self.view = EyeView(motion)
         if resting is not None:
             self.view.quality, self.view.auto_quality = resting.quality, resting.auto_quality
         self.said = ""
         self.shown_at = time.monotonic()
         self.slides = None
-        self.before = None  # the eye that was saved, to return to after a slideshow
+        self.before = None
 
     def compose(self):
         yield Container(self.view)
@@ -75,8 +68,6 @@ class EyeScreen(ModalScreen):
         if self.resting is not None and self.resting.timer is not None:
             self.resting.last_key = None
             self.resting.timer.resume()
-
-    # Captions ------------------------------------------------------------------------------------
 
     def say(self, words=""):
         self.said = words
@@ -106,7 +97,7 @@ class EyeScreen(ModalScreen):
         keys.update(row)
 
     def on_mouse_move(self, event):
-        event.stop()  # the screen behind would aim the eye from its own, smaller view
+        event.stop()
         if not self.motion.reduced_motion and (gaze := self.view.gaze_towards(event.screen_x, event.screen_y)):
             self.motion.point(*gaze)
         if time.monotonic() - self.shown_at > CAPTION_SECONDS:
@@ -115,8 +106,6 @@ class EyeScreen(ModalScreen):
 
     def on_click(self):
         self.action_blink()
-
-    # Keys ----------------------------------------------------------------------------------------
 
     def action_leave(self):
         self.stop_slides()
@@ -174,7 +163,6 @@ class EyeScreen(ModalScreen):
         self.wear(choice([name for name in LOOKS if name != self.worn()]))
 
     def stop_slides(self):
-        """End the slideshow and put back the eye that was chosen. Slides are never saved."""
         if self.slides is None:
             return
         self.slides.stop()
@@ -186,8 +174,6 @@ class EyeScreen(ModalScreen):
 
 
 class EyeApp(App):
-    """Actualic Eye by itself. Number keys try each mood, since it isn't watching a bot."""
-
     TITLE = "Actualic Eye"
     ENABLE_COMMAND_PALETTE = False
     CSS = f"Screen {{ background: {BG}; }}"

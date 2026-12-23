@@ -1,11 +1,3 @@
-"""Finds the picture in a message: an attachment, a forwarded one, a linked one, or a GIF from Discord's picker.
-
-GIFs from the picker are links to Tenor, Klipy or Giphy, not files. Tenor and Giphy pages name their real .gif.
-Klipy's pages turn scripts away, but Discord's preview of one already holds the address of its moving .webp.
-Actualic only ever fetches from those sites and from Discord, never from other links: Discord has already made its
-own copy of any other picture it shows.
-"""
-
 import html
 import re
 from urllib.parse import urljoin, urlsplit
@@ -29,7 +21,6 @@ CONTENT = re.compile(r"\bcontent=[\"']([^\"']+)[\"']", re.I)
 
 
 def host(url):
-    """The host of a plain https link, or None for anything unusual."""
     try:
         parts = urlsplit(url or "")
         if parts.scheme != "https" or parts.username or parts.password or parts.port not in (None, 443):
@@ -57,7 +48,6 @@ def is_webp_file(url):
 
 
 def linked(message):
-    """The best link to a picture in a message's previews or text, or None."""
     embeds = getattr(message, "embeds", None) or []
     links = [embed.url for embed in embeds] + LINK.findall(getattr(message, "content", None) or "")
     for embed in embeds:
@@ -67,7 +57,7 @@ def linked(message):
         if found:
             return found
     for embed in embeds:
-        if embed.type != "gifv":  # Its picture is one still frame, which isn't what was posted.
+        if embed.type != "gifv":
             for picture in (embed.image, embed.thumbnail):
                 if is_file(picture.proxy_url):
                     return picture.proxy_url
@@ -75,7 +65,6 @@ def linked(message):
 
 
 def find(message):
-    """(attachment, None), (None, link) or (None, None)."""
     if message is None:
         return None, None
     for item in (message, *(getattr(message, "message_snapshots", None) or ())):
@@ -89,7 +78,6 @@ def find(message):
 
 
 async def fetch(session, url, allowed, limit):
-    """(address, bytes) from an allowed host. Every redirect is checked against the same list."""
     for _ in range(REDIRECTS + 1):
         if not allowed(url):
             break
@@ -109,7 +97,6 @@ async def fetch(session, url, allowed, limit):
 
 
 def gif_on(page):
-    """The .gif that a Tenor or Giphy page gives as its preview."""
     for tag in PREVIEW.findall(page):
         content = CONTENT.search(tag)
         url = html.unescape(content[1]) if content else ""
@@ -133,7 +120,6 @@ async def download(url):
 
 
 async def read(message):
-    """The bytes of the picture in a message."""
     attachment, url = find(message)
     if attachment is not None:
         if attachment.size > MAX_BYTES:

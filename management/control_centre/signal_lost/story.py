@@ -1,8 +1,3 @@
-"""Signal Lost's story: rooms, replies and timing as plain data. No terminal, sound or numpy here.
-
-The screen sends each typed line to Game.send and plays back the Beats it gets: lines to type out,
-sounds, pauses, scene changes and scares. Game.idle lets the station act while nobody types.
-"""
 import random
 import re
 import time
@@ -14,9 +9,9 @@ HOLD_SECONDS = 6.0
 
 @dataclass(frozen=True)
 class Beat:
-    kind: str  # say, sound, loop, hush, wait, scene, scare, end, quit
+    kind: str
     text: str = ""
-    style: str = "sys"  # sys, ru, loud, faint, voice, you
+    style: str = "sys"
     seconds: float = 0.0
 
 
@@ -41,13 +36,7 @@ def scare(name="sting"):
 
 
 class PupilHold:
-    """Times a press on the pupil. Six seconds without letting go or wandering off wakes the signal.
-
-    The eye keeps moving and its pupil narrows while it's held, so once a press has started on the pupil it
-    only needs to stay near where it began, not on the pupil itself.
-    """
-
-    REACH = 3  # cells the pointer may drift from where it pressed
+    REACH = 3
 
     def __init__(self, clock=time.monotonic):
         self.clock = clock
@@ -60,13 +49,11 @@ class PupilHold:
         self.since = self.at = None
 
     def strayed(self, x, y):
-        """Whether the pointer has gone too far from where the press began."""
         if self.since is None or self.at is None:
             return False
         return max(abs(x - self.at[0]), abs(y - self.at[1])) > self.REACH
 
     def progress(self):
-        """0 to 1 while held, None when not."""
         if self.since is None:
             return None
         return min(1.0, (self.clock() - self.since) / HOLD_SECONDS)
@@ -79,9 +66,7 @@ class PupilHold:
 
 
 def signal_lines(rng=random):
-    """What the Control Centre log shows when something answers."""
     places = ["0.0000°N 0.0000°E", "61.7849°N 98.4312°E", "79.1205°N 51.0332°E", "67.3412°N 63.8817°E"]
-    # Ranges kept for documentation (RFC 5737): they look real but never belong to anyone.
     address = f"{rng.choice(('192.0.2', '198.51.100', '203.0.113'))}.{rng.randint(1, 254)}"
     where = rng.choice(places) if rng.random() < 0.5 else address
     return ["[!] signal detected", "[!] source: null", f"[!!!] unidentified connection at {where}",
@@ -147,7 +132,6 @@ WORDS = {
 
 
 def file_name(text):
-    """Accepts 1, journal_1, журнал_1 or map, with or without the extension, and gives the station's own name."""
     name = text.strip().casefold()
     for english, russian in ALIASES.items():
         if name.startswith(english):
@@ -167,7 +151,7 @@ class Game:
         self.rng = random.Random(seed)
         self.clock = clock
         self.place = "station"
-        self.read = []  # journals, in the order they were read
+        self.read = []
         self.memories = []
         self.door_open = False
         self.help_asked = 0
@@ -185,8 +169,6 @@ class Game:
         self.whispered = False
         self.finished = False
 
-    # Start and time -------------------------------------------------------------------------------
-
     def start(self):
         return [scene("connect"), sound("static"), say("открываю канал", "sys", 0.6), wait(0.6),
                 say("> handshake 0x00 0x00 0x00", "faint"), wait(1.2), Beat("loop", "buzz"),
@@ -194,7 +176,6 @@ class Game:
                 Beat("hush"), scene("station"), Beat("loop", "drone_station"), say(">", "faint")]
 
     def idle(self):
-        """Called every few seconds. Returns beats when the silence has gone on long enough."""
         quiet = self.clock() - self.last_input
         if self.place == "station" and quiet > 40 and not self.whispered:
             self.whispered = True
@@ -212,19 +193,15 @@ class Game:
         return []
 
     def beats_done(self):
-        """The screen has played everything; the bells have stopped."""
         self.ringing = False
 
     def echo(self, text):
-        """What the screen shows for what you typed. Deeper in, it starts to get it slightly wrong."""
         if self.place in ("station",) or not text or self.rng.random() > 0.18:
             return text
         letters = list(text)
         spot = self.rng.randrange(len(letters))
         letters[spot] = self.rng.choice("аеоуыяю?")
         return "".join(letters)
-
-    # Input ----------------------------------------------------------------------------------------
 
     def send(self, line):
         self.last_input = self.clock()
@@ -377,7 +354,6 @@ class Game:
         return [scare("sting2"), say("ЭТОГО У ТЕБЯ НЕТ.", "loud")]
 
     def complete(self, line):
-        """Tab: finishes the last word if only one thing fits, or as far as everything that fits agrees."""
         head, _, last = line.rpartition(" ")
         options = [word for word in WORDS.get(self.place, []) if word.startswith(last.casefold())]
         if self.place == "feeding":

@@ -1,10 +1,3 @@
-"""The app's side of the chat: one connection that keeps going while the chat screen is closed.
-
-It starts in the global chat, can switch to a private chat by its code and back, holds the recent messages and
-who's here, counts what arrived unseen, and tells whoever is listening (the chat screen, the notice line) when
-anything changes.
-"""
-
 import asyncio
 from collections import deque
 
@@ -31,11 +24,9 @@ class ChatHub:
                 "colour": mine["colour"]}
 
     def ready(self):
-        """The chat server's address, or "" when there's nowhere to connect."""
         return server_address(profile.load(self.home)["address"])
 
     def start(self):
-        """Connect (again) to the current chat. Returns words for the notice line."""
         self.stop()
         address = self.ready()
         if not address:
@@ -54,7 +45,6 @@ class ChatHub:
         return self.start()
 
     def join_private(self, code):
-        """Join a private chat by its code; ValueError if it can't be one."""
         found = clean_code(code)
         if not found:
             raise ValueError("A private chat code is 8 to 64 letters, numbers, - or _.")
@@ -63,7 +53,6 @@ class ChatHub:
         return self.start()
 
     def new_private(self):
-        """Make a private chat and join it. Returns its code, to share."""
         code = new_code()
         self.join_private(code)
         return code
@@ -116,5 +105,5 @@ class ChatHub:
         for callback in list(self.listeners):
             try:
                 callback(kind, data)
-            except Exception:  # one broken listener mustn't stop the chat
+            except Exception:
                 pass

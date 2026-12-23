@@ -1,5 +1,3 @@
-"""Actualic's status line: idle, with a short line that changes every few minutes."""
-
 import asyncio
 import inspect
 import logging
@@ -17,7 +15,6 @@ MINUTES = 3
 
 
 async def scrobbles(bot):
-    """Today's scrobbles, in UTC, by everyone who turned on the listening index."""
     index = getattr(getattr(bot, "lastfm_service", None), "index", None)
     if index is None:
         return None
@@ -31,7 +28,6 @@ async def scrobbles(bot):
 
 
 def citrus(bot):
-    """Only claimed while Citrus is running scripts on this bot."""
     return "🍊 powered by citrus" if getattr(bot.get_cog("Citrus"), "scripts", None) else None
 
 
@@ -40,7 +36,6 @@ def latency(bot):
 
 
 def command_count(bot):
-    """The same commands the help menu and the website list."""
     return f"🧩 {sum(map(public_command, bot.walk_commands())):,} commands available"
 
 
@@ -66,7 +61,6 @@ class Presence(commands.Cog):
         self.turn = 0
 
     async def show(self):
-        # A line with nothing true to say gives its turn to the next one. The first always has something.
         for _ in LINES:
             text = LINES[self.turn % len(LINES)](self.bot)
             if inspect.isawaitable(text):
@@ -77,12 +71,12 @@ class Presence(commands.Cog):
         try:
             await self.bot.change_presence(status=discord.Status.idle,
                                            activity=discord.CustomActivity(text))
-        except (discord.DiscordException, OSError, AttributeError):  # Reconnecting; the next turn tries again.
+        except (discord.DiscordException, OSError, AttributeError):
             log.info("The status line couldn't be changed just now.")
 
     @commands.Cog.listener()
     async def on_ready(self):
-        await self.show()  # A new Discord session starts without a status.
+        await self.show()
         if not self.rotate.is_running():
             self.rotate.start()
 

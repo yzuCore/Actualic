@@ -73,7 +73,6 @@ async def apply_recorded_action(
             raise UsageError("Actualic couldn't save a record of this, so nothing was done. Try again in a minute.")
         try:
             marker = f" [Actualic:{intent.stem}]" if intent else ""
-            # Discord limits the encoded audit reason; budget by UTF-8 bytes.
             brief = (
                 reason.encode("utf-8")[:145].decode("utf-8", errors="ignore")
                 if marker
@@ -144,7 +143,7 @@ async def ban(ctx, member: str, *, reason: str = "No reason provided."):
             try:
                 member_obj = await ctx.guild.fetch_member(user.id)
             except discord.NotFound:
-                pass  # Banning a user who has already left is supported.
+                pass
         if member_obj:
             if not await check_target(ctx, member_obj):
                 return
@@ -351,8 +350,6 @@ async def unmute(ctx, member: MemberReference, *, reason="No reason provided."):
     if not await check_target(ctx, member):
         return
     try:
-        # Journaled like mute so restarts and uncertain Discord outcomes can be
-        # reconciled; the audit entry's cleared timeout distinguishes a removal.
         await apply_recorded_action(
             ctx,
             member,
@@ -418,7 +415,7 @@ async def unban(ctx, user_id: str):
         try:
             banned_user = await ctx.guild.fetch_ban(discord.Object(id=user_id))
         except discord.NotFound as ban_error:
-            if ban_error.code != 10026:  # Discord's Unknown Ban response.
+            if ban_error.code != 10026:
                 raise
             banned_user = None
 
@@ -529,7 +526,6 @@ async def nuke(ctx):
         new_channel = await channel.clone(reason=f"Nuked by {ctx.author}")
         await new_channel.edit(position=channel.position)
         await channel.delete(reason=f"Nuked by {ctx.author}")
-        # The audit log credits Actualic for this deletion, so anti-nuke counts it for the member instead.
         await ctx.bot.protection.attribute(ctx.guild, ctx.author.id, PROTECTED_ACTIONS[discord.AuditLogAction.channel_delete],
                                        channel.id, channel.name, f"nuke-{channel.id}")
 

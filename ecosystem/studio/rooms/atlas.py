@@ -1,5 +1,3 @@
-"""Atlas: who can see and use each channel in a server, and what changed between two snapshots."""
-
 from functools import partial
 import asyncio
 
@@ -17,7 +15,7 @@ from .base import NO_DATA, Room
 
 TEAL = "#5cc8d6"
 LETTERS = {"view_channel": "V", "send_messages": "S", "connect": "C", "manage_channels": "M"}
-LEVELS = (None, tint(TEAL, 0.10), tint(TEAL, 0.22), tint(TEAL, 0.38))  # none, view, take part, manage
+LEVELS = (None, tint(TEAL, 0.10), tint(TEAL, 0.22), tint(TEAL, 0.38))
 WORDS = {"view_channel": "view", "send_messages": "send", "connect": "connect", "manage_channels": "manage"}
 
 
@@ -70,7 +68,6 @@ class Atlas(Room):
         return [(Text(snapshot["name"]), i) for i, snapshot in enumerate(self.snapshots)]
 
     def default_compare(self):
-        # Select.NULL is the blank value. (Select.BLANK is False, which would pick the first snapshot.)
         return len(self.snapshots) - 2 if len(self.snapshots) > 1 else Select.NULL
 
     def on_mount(self):
@@ -80,8 +77,6 @@ class Atlas(Room):
     def load(self, payload, source):
         self.show_snapshots(payload)
         self.live = False
-
-    # Live ----------------------------------------------------------------------------------------
 
     def connect(self, sources):
         super().connect(sources)
@@ -98,7 +93,6 @@ class Atlas(Room):
                     self.went_live(f"Discord · {name or guild} · {saved[-1]['name']}")
                     return
         if token and not guild and self.source == NO_DATA:
-            # Nothing has been chosen yet, so start with a server the bot is in. g changes it.
             self.run_worker(self.first_server(), exclusive=True, group="discord", exit_on_error=False)
             return
         self.hint = ("press g to read one of the bot's servers" if token else
@@ -140,7 +134,7 @@ class Atlas(Room):
     async def pick_server(self):
         try:
             guilds = await asyncio.to_thread(self.sources.discord_guilds)
-        except Exception as error:  # Discord being unreachable must leave the room usable
+        except Exception as error:
             self.notify(f"Couldn't list the bot's servers: {error}", title="Atlas", severity="error")
             return
         if not guilds:
@@ -158,7 +152,7 @@ class Atlas(Room):
     async def first_server(self):
         try:
             guilds = await asyncio.to_thread(self.sources.discord_guilds)
-        except Exception as error:  # Discord being unreachable must leave the room usable
+        except Exception as error:
             self.hint = f"couldn't read Discord: {error} · g to retry"
             self.announce()
             return
@@ -183,7 +177,7 @@ class Atlas(Room):
         try:
             name, saved, notes = await asyncio.to_thread(self.sources.snapshot_guild, guild)
             self.show_snapshots(saved)
-        except Exception as error:  # a missing permission or a network problem is reported, not raised
+        except Exception as error:
             self.hint = "r to try again · g for another server"
             self.notify(f"Couldn't read the server: {error}", title="Atlas", severity="error")
             return
@@ -206,8 +200,6 @@ class Atlas(Room):
         self.query_one("#compare", Select).value = self.default_compare()
         self.redraw()
 
-    # Data ----------------------------------------------------------------------------------------
-
     def picked(self, ident):
         value = self.query_one(ident, Select).value
         return self.snapshots[value] if type(value) is int else None
@@ -224,8 +216,6 @@ class Atlas(Room):
         members = sorted({name for room in current["channels"] for name in room["members"]} |
                          {name for room in (baseline or {}).get("channels", []) for name in room["members"]})
         return roles, members
-
-    # Drawing -------------------------------------------------------------------------------------
 
     @on(Select.Changed)
     def redraw(self):

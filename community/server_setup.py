@@ -1,5 +1,3 @@
-"""What automatic setup plans and changes in a server. The buttons and commands are in community/onboarding.py."""
-
 import asyncio
 import logging
 import re
@@ -17,12 +15,9 @@ from core.command_ui import card, field, UsageError
 
 log = logging.getLogger(__name__)
 ALERT_CHANNEL = "actualic-alerts"
-# Channels a welcome message must never land in.
 AVOID = re.compile(r"rule|guideline|terms|polic|read-?me|announce|news|update|changelog|info|verify|verification|welcome-?gate", re.I)
-# None of these punish anyone: alerts, removing spam messages, and staff-approved channel restores.
 STARTER = {"antinuke": "alerts", "automod": "delete", "recovery": "approval"}
 REASON = "Actualic automatic setup"
-# Community features the setup can add: label, what it does, and the permissions it needs.
 EXTRAS = {
     "welcome": ("Welcome messages", "Greets new members", ()),
     "levels": ("Levels", "Members earn XP by chatting", ()),
@@ -42,7 +37,6 @@ def glyph(name):
 
 
 def for_reading(guild, channel):
-    """Whether this is a rules, announcement or similar channel, where Actualic only posts if it's told to."""
     special = (getattr(guild, "rules_channel", None), getattr(guild, "public_updates_channel", None))
     news = getattr(channel, "is_news", None)
     return (any(channel is other for other in special if other is not None)
@@ -50,7 +44,6 @@ def for_reading(guild, channel):
 
 
 def welcome_channel(guild):
-    """A public text channel Actualic can post in, avoiding rules and announcement channels."""
     def usable(channel):
         if not isinstance(channel, discord.TextChannel) or for_reading(guild, channel):
             return False
@@ -81,7 +74,6 @@ def private_alert_channel(guild, protection):
 
 
 def word_filter_outcome(words):
-    """What turning the word filter on would do with its saved rules, or None if it would punish members."""
     from security.badwords import TIERS, rules
 
     actions = {rules(words, tier)["action"] for tier in TIERS}
@@ -91,7 +83,6 @@ def word_filter_outcome(words):
 
 
 def scam_outcome(scam):
-    """What turning scam links on would do with its saved settings, or None if it would punish members."""
     if scam.get("punish", "alert") != "alert":
         return None
     return ("On, deleting scam links and alerting staff" if scam.get("mode") == "delete"
@@ -99,7 +90,6 @@ def scam_outcome(scam):
 
 
 def plan(bot, guild):
-    """What automatic setup would change. Pure: reads settings, writes nothing."""
     protection = bot.protection
     cfg = protection.config(guild.id)
     perms = guild.me.guild_permissions
@@ -185,14 +175,12 @@ async def create_alert_channel(guild, owner):
 
 
 async def apply_plan(bot, guild, actor, steps):
-    """Apply the reviewed plan. Each step rechecks the live setting first."""
     protection = bot.protection
     done = {}
     keys = {step.key for step in steps if step.change}
     if "alerts" in keys:
         if private_alert_channel(guild, protection) is None:
             channel = await create_alert_channel(guild, actor)
-            # Creating the channel waited on Discord: recheck ownership before writing settings.
             owner_check(guild, await guild.fetch_member(actor.id))
             await asyncio.to_thread(protection.update, guild.id, alert_channel=channel.id)
             done["alerts"] = f"Created {channel.mention}"
@@ -220,7 +208,6 @@ async def apply_plan(bot, guild, actor, steps):
         if "recovery" in changes:
             done["recovery"] = "Staff approve each restore"
     words = bot.get_cog("BadWords")
-    # Rechecked here: rules saved after the preview may punish, and setup never turns punishment on.
     outcome = words and word_filter_outcome(words.config(guild.id))
     if "badwords" in keys and outcome and not words.config(guild.id).get("enabled"):
         await words.change(guild.id, None, lambda cfg: cfg.update(enabled=True))
@@ -239,7 +226,6 @@ async def apply_plan(bot, guild, actor, steps):
 
 
 def saved_place(guild, cfg, key, suggestions=None):
-    """The channel or category a feature already uses, or None if it has none or it was deleted."""
     if key == "suggestions":
         return guild.get_channel(suggestions or 0)
     if key == "tickets":
@@ -261,7 +247,6 @@ def staff_role_problem(guild, role):
 
 
 async def extra_steps(bot, guild, keys, staff=None):
-    """What adding these community features would change. Writes nothing."""
     cfg = bot.community.config(guild.id)
     perms = guild.me.guild_permissions
     board = None
@@ -294,12 +279,10 @@ async def extra_steps(bot, guild, keys, staff=None):
 
 
 async def still_owner(guild, actor):
-    """Discord calls take time, so ownership is checked again before settings are written."""
     owner_check(guild, await guild.fetch_member(actor.id))
 
 
 async def read_only_channel(guild, name, topic):
-    """Everyone who can see the server's channels can read this one. Only Actualic posts in it."""
     return await guild.create_text_channel(name, topic=topic, reason=REASON, overwrites={
         guild.default_role: discord.PermissionOverwrite(send_messages=False),
         guild.me: discord.PermissionOverwrite(view_channel=True, send_messages=True, embed_links=True,
@@ -307,7 +290,6 @@ async def read_only_channel(guild, name, topic):
 
 
 async def build_extra(bot, guild, actor, key, staff, made):
-    """Set up one feature that has no saved settings. New channels go in `made`, so a failure can remove them."""
     service = bot.community
 
     async def save(**values):
@@ -352,10 +334,8 @@ async def build_extra(bot, guild, actor, key, staff, made):
 
 
 async def apply_extras(bot, guild, actor, keys, staff=None):
-    """Turn on the reviewed features. Returns (what was done, what couldn't be), each by key."""
     done, failed = {}, {}
     for key in keys:
-        # Checked again here: something may have changed since the preview.
         step, = await extra_steps(bot, guild, (key,), staff)
         if not step.change:
             continue
@@ -370,7 +350,6 @@ async def apply_extras(bot, guild, actor, keys, staff=None):
                 await asyncio.to_thread(bot.community.set_module, guild.id, key, True)
             done[key] = text
         except (discord.HTTPException, OSError, sqlite3.Error, UsageError) as error:
-            # A category was made just now, so everything inside it is ours to remove too.
             inside = [room for place in made for room in getattr(place, "channels", ())]
             for channel in dict.fromkeys([*inside, *reversed(made)]):
                 try:
@@ -384,7 +363,6 @@ async def apply_extras(bot, guild, actor, keys, staff=None):
     return done, failed
 
 
-# What members can do, shown once a feature is on. Last.fm and games need no setup.
 GUIDE = (
     ("music", "music_play", "Music", "`{p}play <song>` in a voice channel · `{p}queue` · `{p}skip`"),
     (None, "lastfm_brand", "Last.fm", "`{p}setfm <username>`, then `{p}fm` to share what you're playing"),
@@ -399,7 +377,6 @@ GUIDE = (
 
 
 async def guide_embed(bot, guild, prefix):
-    """A short tour for members, listing only what works in this server now."""
     cfg = bot.community.config(guild.id)
     cog = bot.get_cog("Suggestions")
     board = await asyncio.to_thread(suggestion_channel, cog.root, guild.id) if cog else None
@@ -420,13 +397,11 @@ async def guide_embed(bot, guild, prefix):
 
 
 def unchosen(protection, guild):
-    """Starter settings this server's owner has never set either way."""
     saved = protection.state.data.get(str(guild.id), {})
     return [key for key in STARTER if key not in saved]
 
 
 async def start_protection(bot, guild):
-    """Fill in the starter settings nobody chose. Returns (keys turned on, alert channel)."""
     protection = bot.protection
     perms = guild.me.guild_permissions
     channel = private_alert_channel(guild, protection)
@@ -443,7 +418,6 @@ async def start_protection(bot, guild):
     applied = []
 
     def fill(_):
-        # Checked again here: the owner may have chosen something while the channel was being made.
         still = set(unchosen(protection, guild))
         changes = {key: STARTER[key] for key in wanted if key in still}
         if changes.get("automod") == "delete" and not perms.manage_messages:

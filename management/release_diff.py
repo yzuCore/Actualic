@@ -1,6 +1,3 @@
-"""What a release would change: commits and shipped files since the live version, and whether the
-folder being uploaded matches the commits. Read-only; uses git and the release manifest."""
-
 from __future__ import annotations
 
 import hashlib
@@ -15,7 +12,7 @@ from core.paths import ROOT
 MANIFEST = "management/source-manifest.txt"
 NOTES = "config/release_notes.json"
 TIMEOUT = 20
-LOCAL_SETTING = "config/control-centre.local.json"  # {"repository": "C:/path/to/checkout"}; never committed
+LOCAL_SETTING = "config/control-centre.local.json"
 NOT_A_CHECKOUT = ("This folder isn't a git checkout, so there's nothing to compare with. Put the checkout's folder "
                   f'in {LOCAL_SETTING} as {{"repository": "..."}}, or set ACTUALIC_REPOSITORY.')
 
@@ -39,8 +36,6 @@ def neighbours(root):
 
 
 def repository(root=ROOT):
-    """The git checkout to compare with: this folder, the configured one, or the only Actualic
-    checkout beside this folder (a working copy kept next to its repository)."""
     root = Path(root)
     for candidate in (root, configured(root), os.environ.get("ACTUALIC_REPOSITORY")):
         if candidate and (Path(candidate) / ".git").exists():
@@ -50,7 +45,6 @@ def repository(root=ROOT):
 
 
 def missing_checkout(root=ROOT):
-    """Why there's no checkout, naming the candidates when there are several to choose from."""
     found = neighbours(root)
     if len(found) > 1:
         names = ", ".join(path.name for path in found)
@@ -73,7 +67,6 @@ def shipped(root):
 
 
 def commit_for(version, root=ROOT):
-    """The newest commit whose release notes carry this version, or None."""
     needle = f'"version": "{version}"'
     for commit in git(root, "log", "--format=%H", "-S", needle, "--", NOTES).split():
         try:
@@ -85,13 +78,11 @@ def commit_for(version, root=ROOT):
 
 
 def blob_hash(data):
-    """Git's blob id of the text with CRLF folded, so a Windows checkout compares equal."""
     data = data.replace(b"\r\n", b"\n")
     return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
 
 
 def folder_differences(folder, root=ROOT, names=None):
-    """Shipped files whose content in the upload folder differs from HEAD, or that are missing there."""
     names = names or shipped(root)
     tree = {}
     for row in git(root, "ls-tree", "-r", "HEAD").splitlines():
@@ -106,7 +97,6 @@ def folder_differences(folder, root=ROOT, names=None):
                 missing.append(name)
             continue
         expected = tree.get(name)
-        # Most committed blobs are LF already, so the folded hash equals the blob id with no git call.
         if expected is not None and (folded := blob_hash(path.read_bytes())) != expected:
             unsure[name] = (expected, folded)
     committed = normalised_blobs(root, {blob for blob, _ in unsure.values()})
@@ -115,7 +105,6 @@ def folder_differences(folder, root=ROOT, names=None):
 
 
 def normalised_blobs(root, blobs):
-    """Folded hashes of committed blobs, read through one git cat-file --batch process."""
     if not blobs:
         return {}
     order = sorted(blobs)
@@ -137,7 +126,7 @@ class Diff:
     target: str | None
     base: str | None = None
     commits: list = field(default_factory=list)
-    files: list = field(default_factory=list)  # (status, path) for shipped files
+    files: list = field(default_factory=list)
     other_files: int = 0
     uncommitted: list = field(default_factory=list)
     folder: str | None = None
@@ -150,7 +139,6 @@ class Diff:
 
 def build(live, root=ROOT, folder=None):
     diff = Diff(live=live, target=None, folder=str(folder) if folder else None)
-    # "This release" is what would be uploaded: the folder's notes, or this checkout's.
     for source in (folder, root):
         try:
             notes = json.loads((Path(source) / NOTES).read_text(encoding="utf-8-sig"))
@@ -189,7 +177,6 @@ def build(live, root=ROOT, folder=None):
 
 
 def describe(diff, limit=8):
-    """Short lines for the shell and the DEPLOY confirmation."""
     lines = [f"Live {diff.live or 'unknown'} → this release {diff.target or 'unknown'}"
              + (f" ({diff.notes_title})" if diff.notes_title else "")]
     if diff.problem:

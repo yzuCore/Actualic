@@ -1,5 +1,3 @@
-"""Permission scan, and fixes the member reviews and confirms first."""
-
 import asyncio
 import logging
 
@@ -10,7 +8,6 @@ from core import theme
 from core.application_emojis import icon
 from core.command_ui import OwnedView, PagesView, UsageError, card, clipped, embed_limits, field
 
-# Permissions that let a member damage the server or take it over.
 POWERFUL = (
     "administrator",
     "manage_guild",
@@ -21,7 +18,6 @@ POWERFUL = (
     "kick_members",
     "moderate_members",
 )
-# Channel overrides worth flagging when granted to someone without them server-wide.
 CHANNEL_RISKS = ("manage_roles", "manage_webhooks", "manage_channels", "mention_everyone")
 LABELS = {
     "administrator": "Administrator",
@@ -35,11 +31,10 @@ LABELS = {
     "mention_everyone": "Mention @everyone",
 }
 CHANNEL_LABELS = dict(LABELS, manage_roles="Manage Permissions")
-# Actualic needs these to quarantine, restore and read the audit log.
 NEEDED = ("manage_roles", "manage_channels", "view_audit_log", "manage_webhooks")
 LEVELS = ("high", "medium", "low")
 LIST_LIMIT = 8
-FIX_LIMIT = 25  # One select menu.
+FIX_LIMIT = 25
 log = logging.getLogger(__name__)
 
 
@@ -58,10 +53,6 @@ def finding(level, title, detail, fix):
 
 
 def channel_overrides(guild):
-    """(channel, target, its server-wide permissions, override) for each role and member still in the server.
-
-    Discord keeps overrides for people who left, as a bare ID with no permissions to compare against.
-    """
     for channel in guild.channels:
         for target, overwrite in channel.overwrites.items():
             base = getattr(target, "guild_permissions", getattr(target, "permissions", None))
@@ -70,7 +61,6 @@ def channel_overrides(guild):
 
 
 def scan(guild, protection=None):
-    """Return the scan as plain data, shared by ?permissiondoctor and the dashboard."""
     found = []
     everyone = guild.default_role
     me = guild.me
@@ -199,7 +189,6 @@ def has(permissions, flag):
 
 
 def can_edit_role(guild, actor, role):
-    """Why Actualic or the member can't edit this role's permissions, or None."""
     me = guild.me
     if not has(me.guild_permissions, "manage_roles"):
         return "Actualic needs Manage Roles."
@@ -211,7 +200,6 @@ def can_edit_role(guild, actor, role):
 
 
 def plan(guild, actor, protection=None):
-    """Every change the doctor could make now, and the problems it can't fix itself."""
     everyone, me = guild.default_role, guild.me
     roles = [r for r in guild.roles if r != everyone]
     fixes, manual = [], []
@@ -282,7 +270,6 @@ def plan(guild, actor, protection=None):
 
 
 async def apply(bot, guild, actor_id, chosen, protection=None):
-    """Apply the chosen fixes after rechecking the member and the server. Shared by Discord and the dashboard."""
     try:
         actor = await guild.fetch_member(actor_id)
     except discord.HTTPException:
@@ -293,7 +280,6 @@ async def apply(bot, guild, actor_id, chosen, protection=None):
     reason = f"Permission doctor, confirmed by {actor} ({actor.id})"
 
     def admin():
-        # The member cache follows role changes, so this sees a lost Administrator mid-apply.
         member = guild.get_member(actor_id) or actor
         return member if member.guild_permissions.administrator else None
 
@@ -302,7 +288,6 @@ async def apply(bot, guild, actor_id, chosen, protection=None):
         if current is None:
             failed.append(("Remaining changes", "You no longer have Administrator, so Actualic stopped."))
             break
-        # Re-plan before every change, so each write is justified by the server as it is now.
         fix = {f["id"]: f for f in plan(guild, current, protection)["fixes"]}.get(fid)
         if fix is None:
             gone.append(fid)
@@ -330,7 +315,6 @@ async def apply(bot, guild, actor_id, chosen, protection=None):
                     if channel is None or target is None:
                         continue
                     overwrite = channel.overwrites_for(target)
-                    # Skip a channel whose override staff changed since the plan, such as to a deliberate deny.
                     if (getattr(overwrite, fix["flag"]) is not True
                             or not has(channel.permissions_for(guild.me), "manage_roles")
                             or not has(channel.permissions_for(current), "manage_roles")):
@@ -367,7 +351,6 @@ async def apply(bot, guild, actor_id, chosen, protection=None):
         await asyncio.sleep(0)
     ops = getattr(bot.get_cog("StaffOperations"), "ops", None) if hasattr(bot, "get_cog") else None
     if ops is not None and changed:
-        # actor_id, not the current member: losing Administrator mid-apply must not lose the audit of what changed.
         await ops.optional_record(guild, "audit", actor=actor_id,
                                   details={"setting": "permission doctor", "after": changed[:25]})
     return {"changed": changed, "failed": failed, "gone": len(gone)}
@@ -457,7 +440,6 @@ class ReportView(PagesView):
         self.guild, self.protection = guild, protection
 
     async def edit_page(self, interaction):
-        # Address the existing DM directly instead of using a response to update its embed.
         await interaction.response.defer()
         await interaction.message.edit(
             embed=embed_limits(self.embed()),

@@ -1,4 +1,3 @@
-"""A stand-in Discord server, with members, roles and channels, for tests that need one."""
 import copy
 from unittest.mock import AsyncMock, Mock
 
@@ -172,7 +171,6 @@ class Guild:
 
 
 def off_loop_database():
-    """Fail the test if a database connection opens on the event loop, where it would hold up the bot."""
     import asyncio
     from unittest.mock import patch
 

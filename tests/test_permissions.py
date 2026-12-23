@@ -1,4 +1,3 @@
-"""One permission check for commands, buttons, forms and staff tools."""
 import ast
 import asyncio
 import unittest
@@ -17,7 +16,7 @@ from security.protection_common import administrator
 
 ROOT = Path(__file__).resolve().parent.parent
 FEATURES = ("community", "core", "dashboard", "lastfm", "moderation", "security", "utilities")
-DIAGNOSTICS = {"core/permissions.py", "security/permission_doctor.py"}  # These explain permissions to people.
+DIAGNOSTICS = {"core/permissions.py", "security/permission_doctor.py"}
 
 
 def person(uid=4, **permissions):
@@ -30,7 +29,7 @@ class PermissionTests(unittest.TestCase):
         self.assertTrue(has_permission(person(manage_guild=True), "manage_guild"))
         self.assertFalse(has_permission(person(manage_guild=True), "administrator"))
         self.assertFalse(has_permission(None, "administrator"))
-        self.assertFalse(has_permission(NS(id=4), "administrator"))  # A user in a DM has no server permissions.
+        self.assertFalse(has_permission(NS(id=4), "administrator"))
 
     def test_every_helper_agrees_about_the_same_member(self):
         for member, expected in ((person(uid=1), True), (person(administrator=True), True), (person(), False)):

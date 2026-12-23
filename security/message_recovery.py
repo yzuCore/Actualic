@@ -1,5 +1,3 @@
-"""Author-controlled text snapshots for explicitly enabled recovery channels."""
-
 import asyncio
 import logging
 import io
@@ -73,7 +71,6 @@ class MessageRecovery(commands.Cog):
         self.prune.start()
 
     async def set_backup(self, guild_id, author_id, allowed):
-        """Keep a member out of the server's chat backup, or let them back in. Returns copies deleted there."""
         backup = getattr(self.bot, "get_cog", lambda _: None)("ChatBackup")
         return await backup.opt_out(guild_id, author_id, not allowed) if backup else 0
 
@@ -82,11 +79,6 @@ class MessageRecovery(commands.Cog):
             await asyncio.to_thread(forget, self.root, guild_id, author=author_id)
 
     async def set_auto(self, guild_id, author_id, on):
-        """Turn automatic saving on or off for one member.
-
-        Off erases their copies, here and in chat backup. On leaves an earlier chat backup opt-out alone:
-        agreeing to keep your own copies isn't agreeing to the server keeping some.
-        """
         async with self.guild_guard(guild_id):
             await asyncio.to_thread(consent, self.root, guild_id, author_id, on, int(time()))
         if not on:

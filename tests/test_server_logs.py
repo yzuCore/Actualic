@@ -1,4 +1,3 @@
-"""Server log messages for edits, roles and audit entries."""
 from datetime import timedelta
 from types import SimpleNamespace as NS
 from unittest.mock import patch
@@ -46,7 +45,7 @@ class ServerLogTests(CommunityCase):
         event = NS(guild_id=self.guild.id, channel_id=dest.id + 1, message_id=10, cached_message=None)
         await handle(event)
         dest.send.assert_not_awaited()
-        event.message_id = 11  # Someone else deleted the current copy.
+        event.message_id = 11
         await handle(event)
         dest.send.assert_awaited_once()
 

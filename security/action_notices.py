@@ -1,8 +1,3 @@
-"""A short note in the channel when Actualic mutes or quarantines a member automatically.
-
-Staff can undo it from the note. The button is a dynamic item, so it still works after a restart.
-"""
-
 import logging
 from types import SimpleNamespace
 
@@ -42,7 +37,6 @@ def can_undo(member, action):
     perms = member.guild_permissions
     if member.id == member.guild.owner_id or perms.administrator:
         return True
-    # Releasing a quarantine restores roles, so it needs an administrator, as ?quarantine release does.
     return action == "timeout" and perms.moderate_members
 
 
@@ -239,7 +233,6 @@ def notice_view(action, member_id, room_id=None):
 
 
 async def post(channel, member_id, action, label, *, room_id=None):
-    """Post the note in the channel the member was caught in. Never raises."""
     if channel is None or action not in WORDS:
         return
     guild = channel.guild
@@ -252,4 +245,4 @@ async def post(channel, member_id, action, label, *, room_id=None):
     except discord.HTTPException:
         log.warning("Automatic action note couldn't be posted.")
     finally:
-        view.stop()  # The dynamic item handles clicks; no view needs to stay in memory.
+        view.stop()

@@ -82,7 +82,6 @@ class Recovery:
         self.state = StateFile(root / "recovery_state.json")
         self.evidence = OrderedDict()
         self.running = set()
-        # Channels and roles Actualic deleted itself (closed voice rooms, tickets, ?nuke) are not cases.
         self.own_deletions = OrderedDict()
         self.notice_delay = 3.0
         self.pending_notices = set()
@@ -115,7 +114,6 @@ class Recovery:
         return self.service.config(guild.id)["recovery"]
 
     def always_restore(self, guild, channel_id):
-        """Chat backup's owner setting: restore this channel whoever deleted it."""
         cog = getattr(self.service.bot, "get_cog", lambda _: None)("ChatBackup")
         return bool(cog and cog.always_restore(guild.id, channel_id))
 
@@ -153,8 +151,6 @@ class Recovery:
         data = snapshot(obj)
         if data is None:
             return
-        # Preserve the underlying member access, so a later restore or release
-        # does not turn temporary quarantine restrictions into permanent overrides.
         if "overwrites" in data:
             for uid, case in self.service.quarantine.records(guild.id).items():
                 prior = case["overwrites"].get(str(obj.id))
@@ -194,7 +190,6 @@ class Recovery:
         task.add_done_callback(self.pending_notices.discard)
 
     async def notice_later(self, guild, old_id, message):
-        # The audit entry can arrive after the deletion; it may show Actualic deleted this itself.
         await asyncio.sleep(self.notice_delay)
         record = self.records(guild).get(str(old_id))
         if record and record["state"] == "pending":
@@ -262,7 +257,6 @@ class Recovery:
             actor = await guild.fetch_member(actor_id)
         except discord.HTTPException:
             return False
-        # Exempt staff deletions are left alone unless the owner asked for this channel to always come back.
         always = always and record["snapshot"]["kind"] != "role" and self.always_restore(guild, old_id)
         if not always and (self.service.exempt(guild, actor_id, actor) or self.mode(guild) != "auto"):
             return False
@@ -279,7 +273,6 @@ class Recovery:
         return True
 
     def replacement(self, guild, old_id):
-        # A restored object can itself be deleted again.
         seen = set()
         records = self.records(guild)
         while old_id and old_id not in seen:
@@ -416,8 +409,6 @@ class Recovery:
                     "media": "create_forum",
                 }[kind],
             )
-        # Persist the claim before Discord sees the request. A lost response or restart
-        # must never result in a duplicate privileged role or channel on retry.
         record["state"] = "creating"
         if automatic:
             record["auto_at"] = time.time()
@@ -431,7 +422,6 @@ class Recovery:
             else:
                 manager = self.service.quarantine
                 async with manager.guard:
-                    # Recheck after waiting for the lock: the owner may have changed either setting.
                     still_always = automatic and self.always_restore(guild, old_id)
                     if not still_always and (self.mode(guild) == "off" or (
                         automatic and self.mode(guild) != "auto"
@@ -439,8 +429,6 @@ class Recovery:
                         record["state"] = "pending"
                         await asyncio.to_thread(self.save, guild, old_id, record)
                         return "Recovery settings changed. The case is pending review."
-                    # A simultaneous release takes a copy of its overwrite list. Wait
-                    # for it before adding a channel to that member's saved access.
                     if any(gid == guild.id for gid, _ in manager.releasing):
                         record["state"] = "pending"
                         await asyncio.to_thread(self.save, guild, old_id, record)
@@ -484,7 +472,6 @@ class Recovery:
         try:
             if kind == "role":
                 await obj.edit(position=data["position"], reason=reason)
-                # Privileged permissions and membership are reviewed by administrators.
                 perms = discord.Permissions(data["permissions"])
                 if not (perms.value & discord.Permissions.elevated().value):
                     await obj.edit(permissions=perms, reason=reason)

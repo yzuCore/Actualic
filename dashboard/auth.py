@@ -27,7 +27,6 @@ async def oauth_field(response, name):
 
 
 async def discord_user_id(bot, code, redirect_uri, *, revoke=False):
-    """Exchange an OAuth code for the signed-in user's ID. Shared by the dashboard and verification."""
     if not code:
         raise web.HTTPUnauthorized()
     try:
@@ -46,7 +45,6 @@ async def discord_user_id(bot, code, redirect_uri, *, revoke=False):
                     return int(await oauth_field(user, "id"))
             finally:
                 if revoke:
-                    # Verification never needs the token again, even if the lookup failed.
                     try:
                         async with http.post("https://discord.com/api/v10/oauth2/token/revoke",
                                              data=dict(token=access, token_type_hint="access_token", **credentials)) as gone:

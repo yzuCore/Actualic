@@ -1,12 +1,3 @@
-"""graph: how a bot's memory, processor use and Discord delay have changed, and how each release compares.
-
-    graph                     memory of the chosen bot over the last day
-    graph ping @beta 6        Discord delay on beta over six hours
-
-The control centre saves one reading a minute for each bot while it is open, and keeps them for a week on this
-computer. A gap means it was closed or couldn't reach the bot.
-"""
-
 from __future__ import annotations
 
 import json
@@ -30,8 +21,6 @@ FIGURES = {
 
 
 class Readings:
-    """The shell's graph command. Shell supplies the rest."""
-
     def start_readings(self):
         self.last_reading, self.readings_trimmed = {}, False
 
@@ -44,14 +33,13 @@ class Readings:
                         row = json.loads(line)
                         row["at"], row["bot"]
                     except (ValueError, TypeError, KeyError):
-                        continue  # A line cut short when the computer was switched off.
+                        continue
                     rows.append(row)
         except OSError:
             pass
         return rows
 
     def remember(self, snaps, now=None):
-        """Save at most one reading a minute for each bot. A full disk must never stop the control centre."""
         now = int(now or time.time())
         rows = []
         for snap in snaps:
@@ -109,7 +97,6 @@ class Readings:
 
     @staticmethod
     def bars(rows, figure, start, span):
-        """One bar for each slice of time, from zero to the highest. An empty slice stays empty."""
         slots = [[] for _ in range(WIDTH)]
         for row in rows:
             slots[min(WIDTH - 1, (row["at"] - start) * WIDTH // span)].append(row[figure])

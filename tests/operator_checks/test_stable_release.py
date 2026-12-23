@@ -1,4 +1,3 @@
-"""Choosing what goes into a stable release."""
 import unittest
 from io import BytesIO
 from types import SimpleNamespace as NS

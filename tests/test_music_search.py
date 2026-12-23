@@ -1,4 +1,3 @@
-"""Finding the right track for a music request."""
 import unittest
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock
@@ -40,8 +39,6 @@ class MusicSearchTests(CommunityCase):
         )
 
     async def test_music_search_handles_filtered_empty_and_failed_results(self):
-        # Phase 5: the SoundCloud plugin now drops unsupported (encrypted-only)
-        # results, so searches can return fewer tracks or none at all.
         from community.track_search import select_track
         from core.command_input import ServiceError
 

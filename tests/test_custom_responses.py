@@ -1,4 +1,3 @@
-"""Servers' own wording for command replies."""
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, patch
 

@@ -1,4 +1,3 @@
-"""The /fm now-playing card and its settings."""
 import unittest
 from unittest.mock import AsyncMock, patch
 

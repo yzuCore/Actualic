@@ -1,5 +1,3 @@
-/* Brand kit preview page only. Shared styles live in ../tokens.css, ../base.css, ../logo.css and ../loader.css. */
-
 .pv-skip {
   position: absolute;
   left: var(--ac-space-4);
@@ -15,7 +13,6 @@
   top: var(--ac-space-3);
 }
 
-/* Header */
 .pv-header {
   position: sticky;
   top: 0;
@@ -56,7 +53,6 @@
   font-weight: var(--ac-weight-medium);
 }
 
-/* Buttons */
 .pv-button {
   display: inline-flex;
   align-items: center;
@@ -99,7 +95,6 @@
   display: block;
 }
 
-/* Hero */
 .pv-hero {
   position: relative;
   display: grid;
@@ -197,7 +192,6 @@
   border-top-color: var(--ac-purple-700);
 }
 
-/* Sections */
 .pv-section {
   max-width: var(--ac-container);
   margin: 0 auto;
@@ -248,7 +242,6 @@ kbd {
   border-bottom-width: 2px;
 }
 
-/* Logo modes */
 .pv-usage {
   display: grid;
   grid-template-columns: 1.35fr 1fr;
@@ -313,7 +306,6 @@ kbd {
   font-size: var(--ac-text-xs);
 }
 
-/* Loaders */
 .pv-loaders {
   display: flex;
   flex-wrap: wrap;
@@ -329,7 +321,6 @@ kbd {
   gap: var(--ac-space-8);
 }
 
-/* Colour */
 .pv-swatches {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
@@ -368,7 +359,6 @@ kbd {
   color: var(--ac-text-secondary);
 }
 
-/* Type */
 .pv-type {
   display: grid;
   gap: var(--ac-space-5);
@@ -411,7 +401,6 @@ kbd {
   font-size: var(--ac-text-sm);
 }
 
-/* Shape and motion */
 .pv-shape {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -485,7 +474,6 @@ kbd {
   text-align: right;
 }
 
-/* Assets */
 .pv-assets {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));

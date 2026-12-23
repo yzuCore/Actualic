@@ -1,9 +1,3 @@
-"""Background jobs for the shell: end a line with & to run it, then use jobs, fg and cancel.
-
-Each job has its own shell, so its variables, pipes and chosen bot can't mix with what you type meanwhile.
-Nobody is watching a job, so it follows the same rule as a script: it can't answer a typed confirmation.
-"""
-
 from __future__ import annotations
 
 import threading
@@ -21,8 +15,6 @@ MAX_OUTPUT = 2000
 
 
 class JobHost:
-    """Keeps a job's output until someone looks. The bot it works on is fixed when it starts."""
-
     def __init__(self, host, job):
         self.host, self.job, self.bot = host, job, host.selected()
 
@@ -64,8 +56,6 @@ class Job:
 
 
 class Jobs:
-    """The shell's jobs. Shell supplies the rest."""
-
     def start_jobs(self):
         self.jobs, self.job_count, self.following, self.in_job = [], 0, None, False
 
@@ -105,7 +95,7 @@ class Jobs:
                 try:
                     self.host.write(job.row())
                 except Exception:
-                    pass  # The control centre closed first.
+                    pass
 
     def find_job(self, args):
         if len(args) > 1 or (args and not args[0].lstrip("%").isdigit()):

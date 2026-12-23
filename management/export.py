@@ -37,8 +37,6 @@ def write_source(archive, root):
 
 
 def write_export_metadata(archive, root):
-    # Read the validated file from disk: on Windows, ZipFile.write keeps a
-    # backslash orig_filename, so reading it back from an open archive fails.
     notes = json.loads((root / "config/release_notes.json").read_text(encoding="utf-8-sig"))
     commit = notes.get("source_commit")
     if not commit and (root / ".git").exists():

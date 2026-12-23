@@ -1,4 +1,3 @@
-"""Quarantining members: what is saved, limited and shown."""
 import asyncio
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -95,7 +94,6 @@ class QuarantineTests(ProtectionCase):
         self.assertFalse(room.overwrites_for(self.guild.default_role).view_channel)
         self.assertTrue(room.overwrites_for(self.guild.mod).view_channel)
         self.assertNotIn(self.guild.mod, member.roles)
-        # Reload saved state to exercise recovery across process restarts.
         from security.quarantine_features import QuarantineManager
 
         manager = QuarantineManager(self.bot, self.root, self.service)
@@ -122,7 +120,6 @@ class QuarantineTests(ProtectionCase):
         self.assertIn(room.mention, embed.description)
         self.assertNotIn("1581089988202733718", embed.description)
         self.assertEqual(embed.fields, [])
-        # Staff keep the full reason in the record.
         self.assertIn("audit entry", self.service.quarantine.active(100, 4)["reason"])
 
     async def test_quarantine_refuses_unmanageable_or_uncontainable_members(self):

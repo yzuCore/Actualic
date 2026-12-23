@@ -15,16 +15,9 @@ from community.roles import role_problems, safe_role
 from community.activity_insights import install_insights
 
 log = logging.getLogger(__name__)
-# A reward Actualic cannot grant right now (missing Manage Roles, role hierarchy,
-# or a role that is currently unsafe) waits this long before the next attempt
-# instead of retrying on every message. It stays queued until it can be granted.
 REWARD_BACKOFF_SECONDS = 3600
-# XP roles: bounds for the dashboard and commands. Existing mappings outside
-# these bounds keep working; the limits apply only when one is added.
 MAX_REWARD_LEVEL = 5000
 MAX_REWARDS = 50
-# Backfill grants queued rewards for members already past a level. It needs a
-# separate preview and confirmation, and runs slowly in the background.
 PREVIEW_SECONDS = 300
 BACKFILL_BATCH = 25
 BACKFILL_LIMIT = 1000
@@ -32,20 +25,18 @@ BACKFILL_DELAY = 0.5
 
 
 class RewardAccessError(UsageError):
-    """The actor is no longer allowed to change XP roles."""
+    pass
 
 
 def member_xp(root, guild, member):
     with _connection(root) as db:
         if not db.execute("SELECT 1 FROM sqlite_master WHERE name='activity'").fetchone():
-            return 0  # Levels have never been used here.
+            return 0
         row = db.execute("SELECT xp FROM activity WHERE guild=? AND member=?", (guild, member)).fetchone()
         return row[0] if row else 0
 
 
 class LevelStore:
-    """Reads and writes XP and waiting role rewards. Call it through asyncio.to_thread."""
-
     def __init__(self, root):
         self.root = root
 
@@ -85,9 +76,6 @@ class LevelStore:
 
     def award_points(self, guild_id, user_id, now, cooldown, rewards):
         with _connection(self.root) as db:
-            # Messages inside the cooldown only read. A read needs no write
-            # lock, so it never queues behind another writer; the guarded
-            # upsert below still settles races between concurrent messages.
             last = db.execute(
                 "SELECT last FROM activity WHERE guild=? AND member=?",
                 (guild_id, user_id),
@@ -137,8 +125,6 @@ class LevelStore:
             )
 
     def defer_reward(self, guild_id, user_id, level, until):
-        # The pending query retries rows whose attempt time has passed, so a
-        # future timestamp schedules the next attempt without a schema change.
         with _connection(self.root) as db:
             db.execute(
                 """UPDATE level_reward_attempts SET attempted=?
@@ -147,8 +133,6 @@ class LevelStore:
             )
 
     def retarget_level(self, guild_id, level, role_id):
-        # Earned rewards for this level follow the corrected role and retry on
-        # the member's next message instead of waiting out the backoff.
         with _connection(self.root) as db:
             if role_id:
                 db.execute(
@@ -217,7 +201,6 @@ class LevelStore:
 
 
 def add_level_commands(bot, root, svc):
-    """?rank, ?leaderboard and the activity commands."""
     def enabled(ctx):
         if not ctx.guild or not svc.enabled(ctx.guild.id, "levels"):
             raise UsageError("Levels are turned off in this server. An administrator can turn them on with `?modules levels on`.")
@@ -311,7 +294,6 @@ def add_level_commands(bot, root, svc):
 
 
 def add_reward_commands(bot, svc, rewards_service):
-    """Level messages, the XP wait and role rewards."""
     @bot.command(
         help="Set the minimum time between XP awards per member (15–3600 seconds)."
     )
@@ -404,7 +386,6 @@ def install(bot, root):
     store.create()
 
     async def grant(guild, user, reward_level, reward_id, now):
-        """Try one queued reward. Returns True once it is settled (granted or obsolete)."""
         cfg = svc.config(guild.id)
         role = guild.get_role(reward_id)
         if (
@@ -415,8 +396,6 @@ def install(bot, root):
             me = guild.me
             assignable = me.guild_permissions.manage_roles and role < me.top_role
             if not assignable or not safe_role(guild, role, svc):
-                # Never grant a role while it is unsafe, but keep the
-                # earned reward queued: an owner may correct the role.
                 if assignable:
                     log.warning(
                         "Deferred an unsafe level reward guild=%s level=%s role=%s",
@@ -484,8 +463,6 @@ def install(bot, root):
     bot.award_xp = award
 
     class LevelRewards:
-        """XP roles shared by the Discord commands and the dashboard."""
-
         def __init__(self):
             self.previews = {}
             self.workers = {}
@@ -523,7 +500,6 @@ def install(bot, root):
             return sorted(rows, key=lambda row: row["level"])
 
         def choices(self, guild):
-            """Roles for the picker, most useful first, each with its fix-it notes."""
             rows = []
             for role in reversed(guild.roles):
                 if role.is_default() or role.managed:
@@ -611,7 +587,6 @@ def install(bot, root):
             if self.previews.get(guild.id) is not preview:
                 raise UsageError("This preview is out of date. Run `?levelbackfill` again for a new one.")
             del self.previews[guild.id]
-            # Never grant to anyone who was not in the preview.
             members = [m.id for m in self.eligible(guild, level, role, current & preview["members"])]
             queued = await asyncio.to_thread(store.queue_rewards, guild.id, level, role_id, members)
             self.start(guild)
@@ -636,7 +611,6 @@ def install(bot, root):
                     handled += 1
                     member = guild.get_member(member_id)
                     if member is None or bot.protection.quarantine.active(guild_id, member_id):
-                        # Left queued: it is granted on the member's next message.
                         await asyncio.to_thread(
                             store.defer_reward, guild_id, member_id, level, now + REWARD_BACKOFF_SECONDS
                         )
@@ -648,7 +622,6 @@ def install(bot, root):
     bot.level_rewards = rewards_service
 
     async def role_corrected(before, after):
-        # A role an owner fixed in Discord is retried at once, not after the backoff.
         if after.id in svc.config(after.guild.id).get("rewards", {}).values():
             await asyncio.to_thread(store.release_role, after.guild.id, after.id)
 

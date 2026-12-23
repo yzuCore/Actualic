@@ -1,8 +1,3 @@
-"""?inspirations: the bots whose ideas shaped Actualic, and what it is built on.
-
-Other bots are named only, never with their branding, and only the idea is credited.
-"""
-
 from discord.ext import commands
 
 from core import theme
@@ -13,7 +8,6 @@ AEGIS_EXORION = "[Aegis / Exorion](https://exorion.xyz)"
 
 FOOTER = "Ideas borrowed, nothing copied"
 
-# (area, icon, line, [(idea, inspired by)])
 AREAS = [
     ("Security", "security_panic", "Protection that can put things back.", [
         ("Anti-nuke and raid protection", "Wick, Security Bot and " + AEGIS_EXORION),

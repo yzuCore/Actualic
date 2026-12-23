@@ -1,5 +1,3 @@
-"""The original eye, kept exactly as it was first drawn. eye.py puts a background behind it when asked."""
-
 from __future__ import annotations
 
 import math
@@ -12,7 +10,6 @@ from .eye_text import Frame, blank
 from .eye_themes import SHADERS, ring
 
 GLYPHS = "".join(chr(code) for code in range(32, 127))
-# Ink in each sixth of a Consolas cell (left/right by top/middle/bottom), base 36, one glyph per 6.
 _INK = (
     "000000dede66dc0000hiqp55nkrshbrhlq7bmhvvcdab0000bcj2accb1ibakkaa0055mn440055fd0077000055771ee9a0"
     "gjssa9geembdageidb9g8n99ajmq06h9dk98eapl9abkbf71hhqpbahgip97669a7766abfd28id1700ii0092di717hdd73"
@@ -21,14 +18,9 @@ _INK = (
     "72000089ksbblaomb98an8998lmobb89rka9imph639csmqolank66gcikab9g4jagf7rk68gffkabdcyyaaaamk669annaa"
     "baoml98bnobk9bna6088ij99kbnb7a55klab65kk7755tt9966mm7765kklb9bjic9dfl9cfegegcdfd8kec00ee00"
 )
-# Cells with an edge in them take the best-shaped glyph from CHARSET; flat cells take a density
-# from RAMP. Letters read as words when they repeat, and horizontal strokes band, so both are kept
-# out of the ramp.
 CHARSET = " .,:;'`\"^-_~=+*<>!|/\\()#%&@"
 RAMP = " `'.^:*;+!cxeoa#%&@"
-# How much more overall density counts than shape when picking an edge glyph.
 DENSITY_WEIGHT = 3.0
-# Contrast inside a cell, absolute and relative to its brightest part, that counts as an edge.
 EDGE = (0.14, 0.38)
 
 GLITCH = np.array(list("#%&$/\\|=+<>"))
@@ -47,16 +39,12 @@ SCLERA_LIGHT = {"sentinel": 1.10, "eclipse": 0.94, "oracle": 1.10, "fractured": 
                 "mechanical": 1.04, "void": 0.10, "binary": 1.08, "crimson": 1.04}
 
 
-# Noise and tables ------------------------------------------------------------------------------
-
-
 @lru_cache(maxsize=1)
 def _lattice():
     return np.random.default_rng(20261212).random((256, 256), dtype=np.float32)
 
 
 def _noise(u, v, period=256):
-    """Smooth value noise, repeating every `period` along u so it can wrap around a circle."""
     grid = _lattice()
     iu, iv = np.floor(u), np.floor(v)
     fu, fv = u - iu, v - iv
@@ -83,8 +71,6 @@ def _ss(edge0, edge1, x):
 @lru_cache(maxsize=4)
 def _glyphs(charset):
     every = np.array([[int(_INK[i * 6 + k], 36) / 35 for k in range(6)] for i in range(len(GLYPHS))])
-    # Most glyphs leave the descender strip empty, and the eye ignores that gap, so each sixth is
-    # measured against what a typical glyph puts there.
     ink = every[[GLYPHS.index(c) for c in charset]] / every.mean(0)
     ink /= ink.mean(1).max()
     ink = np.hstack([ink, DENSITY_WEIGHT * ink.mean(1, keepdims=True)]).astype(np.float32)
@@ -103,11 +89,11 @@ def _ramp():
 @dataclass(frozen=True)
 class _Layout:
     shape: tuple
-    X: np.ndarray  # (1, W, S)
-    Y: np.ndarray  # (H, 1, S)
-    grain: np.ndarray  # (H, W, S) fixed random values, for dissolving edges and motes
-    skin: np.ndarray  # (H, W, S) fixed skin texture
-    dither: np.ndarray  # (H, W, 6)
+    X: np.ndarray
+    Y: np.ndarray
+    grain: np.ndarray
+    skin: np.ndarray
+    dither: np.ndarray
 
 
 @lru_cache(maxsize=6)
@@ -131,11 +117,7 @@ def _layout(width, height, aspect, per):
     return _Layout(shape, X, Y, grain, skin.astype(np.float32), dither)
 
 
-# Rendering -------------------------------------------------------------------------------------
-
-
 def render(width, height, look, t=0.0, aspect=2.0, charset=CHARSET):
-    """Draw the eye into a width x height character grid."""
     if width < 12 or height < 6:
         return blank(width, height)
     if look.still:
@@ -145,14 +127,12 @@ def render(width, height, look, t=0.0, aspect=2.0, charset=CHARSET):
     lay = _layout(int(width), int(height), round(float(aspect), 2), per)
     shape = lay.shape
     X, Y = lay.X, lay.Y
-    a = min(0.42 * width, 0.52 * height * aspect)  # half the eye's width
-    b = 0.70 * a  # half its open height
+    a = min(0.42 * width, 0.52 * height * aspect)
+    b = 0.70 * a
     o = float(np.clip(look.openness, 0, 1))
     sq = float(np.clip(look.squint, 0, 1))
     gx, gy = float(np.clip(look.gaze_x, -1, 1)), float(np.clip(look.gaze_y, -1, 1))
 
-    # Lid curves, one value per column of samples. The upper arch peaks towards the inner corner,
-    # the lower lid dips towards the outer one, and the outer corner sits a little higher.
     xn = X / a
     s = np.clip(1 - xn * xn, 0, None)
     su = s ** 0.62 * (1 - 0.14 * xn)
@@ -160,7 +140,7 @@ def render(width, height, look, t=0.0, aspect=2.0, charset=CHARSET):
     yc = -0.06 * b * xn
     upper_open = yc - b * su
     lower_open = yc + 0.80 * b * sl
-    closed = yc + 0.68 * b * sl ** 1.1  # where the lids meet; the lower lid barely moves
+    closed = yc + 0.68 * b * sl ** 1.1
     upper = closed + (upper_open - closed) * o + (0.28 * sq + 0.10 * gy * o) * b * su
     lower = closed + (lower_open - closed) * o - (0.22 * sq - 0.04 * gy) * b * sl
     upper = np.minimum(upper, lower)
@@ -205,10 +185,7 @@ def _eyeball(lum, col, inside, Xf, Yf, up_f, lo_f, a, b, o, gx, gy, look, t, det
     lx, ly, lz = (float(v) for v in LIGHT)
     lam = np.clip(px * lx + py * ly + pz * lz, 0, 1)
 
-    # Gaze turns the ball; the iris is a cap on its surface, so it slides and foreshortens
-    # naturally while the lids and the shape of the eye stay put.
     yaw, pitch = gx * 0.52, gy * 0.40
-    # Plain floats: NumPy scalars would quietly promote every float32 array to float64.
     n = (math.sin(yaw) * math.cos(pitch), math.sin(pitch), math.cos(yaw) * math.cos(pitch))
     norm = math.hypot(n[2], n[0])
     e1 = (n[2] / norm, 0.0, -n[0] / norm)
@@ -222,7 +199,6 @@ def _eyeball(lum, col, inside, Xf, Yf, up_f, lo_f, a, b, o, gx, gy, look, t, det
     r = theta / th_iris
     phi = np.arctan2(px * e2[0] + py * e2[1] + pz * e2[2], px * e1[0] + pz * e1[2])
 
-    # Sclera: lit from the upper left, shadowed by the upper lid, pinker and darker at the corners.
     sl = 0.80 * (0.40 + 0.60 * lam) * (1 - 0.68 * np.abs(xn) ** 2.2)
     sl *= (0.12 + 0.88 * _ss(0, 0.32 * b, du) ** 1.3) * (0.50 + 0.50 * _ss(0, 0.14 * b, dl))
     sl *= 1 - 0.30 * (1 - _ss(1.0, 1.2, r))
@@ -240,7 +216,6 @@ def _eyeball(lum, col, inside, Xf, Yf, up_f, lo_f, a, b, o, gx, gy, look, t, det
         sc = sc * (1 - 0.8 * vein[:, None]) + VEIN * (0.8 * vein[:, None])
         sl *= 1 - 0.35 * vein
 
-    # Pink caruncle in the inner corner.
     near = np.flatnonzero(x < -0.8 * a)
     if near.size:
         xs, ys = x[near], y[near]
@@ -249,7 +224,6 @@ def _eyeball(lum, col, inside, Xf, Yf, up_f, lo_f, a, b, o, gx, gy, look, t, det
         sl[near] = sl[near] * (1 - car) + car * (0.42 + 0.14 * _noise(xs * 3, ys * 3 + 70))
         sc[near] = sc[near] * (1 - car[:, None]) + FLESH * car[:, None]
 
-    # Iris and pupil, worked out only where they can appear.
     old_light = SCLERA_LIGHT.get(look.theme_from, 1.0)
     light = old_light + (SCLERA_LIGHT.get(look.theme, 1.0) - old_light) * look.theme_mix
     pale = 0.28 * ((look.theme_from not in {"original", "void"}) * (1 - look.theme_mix)
@@ -270,11 +244,9 @@ def _eyeball(lum, col, inside, Xf, Yf, up_f, lo_f, a, b, o, gx, gy, look, t, det
         sl[sel] = sl[sel] * (1 - k) + il * k
         sc[sel] = sc[sel] * (1 - k[:, None]) + ic * k[:, None]
 
-    # Wet highlights on the cornea: a soft window and a small second glint. They ride with the
-    # cornea but lag the iris, which is what sells the curvature.
     rproj = R * math.sin(th_iris)
     ccx, ccy = R * n[0] * 0.75, R * n[1] * 0.75
-    hx, hy = ccx - 0.22 * rproj, ccy - 0.27 * rproj  # straddles the pupil's rim
+    hx, hy = ccx - 0.22 * rproj, ccy - 0.27 * rproj
     near = np.flatnonzero((np.abs(x - hx) < 1.6 * rproj) & (np.abs(y - hy) < 1.6 * rproj))
     if near.size and o > 0.2:
         xs, ys, dus = x[near], y[near], du[near]
@@ -289,7 +261,7 @@ def _eyeball(lum, col, inside, Xf, Yf, up_f, lo_f, a, b, o, gx, gy, look, t, det
             spec *= 0.4 + 0.6 * light
         sheen = 0.09 * np.exp(-((xs - hx) ** 2 + (ys - hy) ** 2) / (0.8 * rproj) ** 2) * _ss(0, 0.3 * b, dus)
         base = sl[near]
-        sl[near] = base * (1 - spec) + spec + sheen * _ss(0.03, 0.15, base)  # never lifts the pupil
+        sl[near] = base * (1 - spec) + spec + sheen * _ss(0.03, 0.15, base)
         sc[near] = sc[near] * (1 - spec[:, None]) + WHITE * spec[:, None]
 
     lum[inside] = sl
@@ -320,10 +292,9 @@ def _paint_iris(name, r, phi, du, lam, b, radius, look, tone, t, detail):
 def _iris(r, phi, du, lam, b, radius, look, tone, t, detail):
     rp = float(np.clip(0.30 * look.pupil, 0.13, 0.62))
     turn = phi / (2 * math.pi)
-    edge = rp * (1 + 0.07 * (_noise(turn * 24, 3.0, 24) - 0.5))  # pupil margins are never perfect
-    rc = rp + (1 - rp) * 0.33 + 0.05 * (_noise(turn * 16, 11.0, 16) - 0.5)  # zigzag collarette
+    edge = rp * (1 + 0.07 * (_noise(turn * 24, 3.0, 24) - 0.5))
+    rc = rp + (1 - rp) * 0.33 + 0.05 * (_noise(turn * 16, 11.0, 16) - 0.5)
     wavy = turn + 0.012 * np.sin(r * 8 + phi * 3)
-    # Fibre counts follow the iris's size on screen, so they resolve instead of turning to noise.
     k1, k2, k3 = (int(np.clip(radius * m, lo, hi)) for m, lo, hi in ((2.4, 24, 160), (1.3, 16, 72), (2.6, 32, 150)))
     fine = _noise(wavy * k1, r * 7, k1)
     coarse = 0.6 * _noise(wavy * k2, r * 3.2 + 5, k2) + 0.4 * _noise(wavy * k3, r * 9 + 9, k3)
@@ -337,7 +308,7 @@ def _iris(r, phi, du, lam, b, radius, look, tone, t, detail):
         furrow = np.exp(-(ring ** 2) / 0.03) * _ss(0.62, 0.75, r) * (1 - _ss(0.93, 0.98, r))
         il *= (1 - 0.65 * crypt) * (1 - 0.30 * furrow)
     il += 0.30 * np.exp(-(((r - rc) / 0.03) ** 2))
-    il *= 1 - 0.85 * _ss(0.84, 1.0, r)  # dark limbal ring
+    il *= 1 - 0.85 * _ss(0.84, 1.0, r)
     ruff = (r >= edge) & (r < edge + 0.035)
     il = np.where(ruff, 0.16 + 0.14 * fine, il)
     il *= (0.40 + 0.60 * _ss(0, 0.24 * b, du)) * (0.78 + 0.22 * lam) * (1 + look.glow)
@@ -356,8 +327,6 @@ def _iris(r, phi, du, lam, b, radius, look, tone, t, detail):
         beam = np.exp(-(sweep ** 2) / 0.05) * (r > edge) * 0.5
         il = il + beam * 0.35
         ic = ic * (1 - beam[:, None]) + SCAN * beam[:, None]
-    # The pupil is black, with only a dim crescent of reflected light in its lower half so it
-    # reads as a deep opening rather than a flat disc.
     pupil = r < edge
     inside = r / np.maximum(edge, 1e-3)
     angle = (phi - 0.9 + math.pi) % (2 * math.pi) - math.pi
@@ -368,7 +337,6 @@ def _iris(r, phi, du, lam, b, radius, look, tone, t, detail):
 
 
 def _surround(lum, col, out, Xf, Yf, up_f, lo_f, upo_f, yc_f, a, b, o, lay, look, t, detail):
-    # Only samples inside the fade-out radius get any shading; beyond it are only a few motes.
     reach_all = np.sqrt((Xf / a) ** 2 + ((Yf - yc_f) / (1.45 * b)) ** 2)
     grain_all = lay.grain
     motes = (grain_all > 0.996) & out & (reach_all < 2.3)
@@ -382,22 +350,20 @@ def _surround(lum, col, out, Xf, Yf, up_f, lo_f, upo_f, yc_f, a, b, o, lay, look
     reach = reach_all[out]
     xn = x / a
     s = np.clip(1 - xn * xn, 0, None)
-    along = _ss(1.04, 0.80, np.abs(xn))  # lid features fade out past the corners
+    along = _ss(1.04, 0.80, np.abs(xn))
     top = y < (up + lo) / 2
-    v = up - y  # height above the upper lid edge
-    w = y - lo  # depth below the lower lid edge
+    v = up - y
+    w = y - lo
     grain = grain_all[out]
     texture = lay.skin[out]
 
     colour = np.broadcast_to(SKIN, x.shape + (3,)).copy()
 
-    # Upper lid: a lit margin above the lash line, a faint fold and one clean crease highlight.
-    crease = upo + (up - upo) * 0.6 - 0.30 * b * s ** 0.5 - 0.04 * b  # sinks as the lid closes
+    crease = upo + (up - upo) * 0.6 - 0.30 * b * s ** 0.5 - 0.04 * b
     margin = 0.50 * np.exp(-(((v - 0.95) / 0.70) ** 2)) * along
     fold = 0.06 * np.exp(-np.clip(v - 1.4, 0, None) / (0.12 * b)) * (y > crease) * along
     ridge = 0.20 * np.exp(-(((y - crease + 0.6) / 0.9) ** 2)) * along * s ** 0.4
     upper = margin + fold + ridge
-    # Lower lid: a moist pink rim with a glint, then one soft arc under the eye.
     rim = 0.40 * np.exp(-(((w - 0.4) / 0.4) ** 2)) * along
     glint = 0.30 * np.exp(-(((w - 0.12) / 0.14) ** 2)) * along * (_noise(x * 0.7, 3.0) > 0.55)
     under = 0.07 * np.exp(-(((w - 0.24 * b) / 1.6) ** 2)) * s ** 1.5
@@ -407,7 +373,6 @@ def _surround(lum, col, out, Xf, Yf, up_f, lo_f, upo_f, yc_f, a, b, o, lay, look
     colour[wet] = FLESH
 
     if detail >= 1 and o > 0.12:
-        # Lashes: strands leaving the lid margin and curling outwards, longer in the middle.
         length = b * (0.16 + 0.14 * s)
         tt = np.clip(v / length, 0, 1.5)
         lean = 0.95 * xn
@@ -418,7 +383,6 @@ def _surround(lum, col, out, Xf, Yf, up_f, lo_f, upo_f, yc_f, a, b, o, lay, look
         span = 0.55 + 0.45 * _hash(idx, 3)
         lash = np.exp(-((dist / 0.80) ** 2)) * (tt < span) * (1 - np.clip(tt / span, 0, 1)) ** 0.6
         lash *= (top & (v > 0.35)) * along * min(1.0, o * 3)
-        # Sparser, shorter lashes under the lower lid.
         tl = np.clip(w / (0.05 * b), 0, 1.5)
         kl = (xn - 0.95 * xn * 0.05 * tl) * 20
         il = np.floor(kl)
@@ -429,7 +393,7 @@ def _surround(lum, col, out, Xf, Yf, up_f, lo_f, upo_f, yc_f, a, b, o, lay, look
         colour = colour * (1 - strand[:, None]) + LASH * strand[:, None]
 
     sk = sk * (0.70 + 0.60 * texture)
-    sk *= 1 - _ss(0.78, 1.40, reach + 0.30 * (grain - 0.5))  # a ragged fade into the dark
+    sk *= 1 - _ss(0.78, 1.40, reach + 0.30 * (grain - 0.5))
     lum[out] = np.maximum(lum[out], sk)
     col[out] = colour
 
@@ -439,7 +403,6 @@ def _to_text(lum, col, lay, per, charset):
     region = lum.reshape(height, width, 6, per).mean(-1)
     level = region.mean(-1)
     ramp_chars, cuts = _ramp()
-    # Ordered dither between neighbouring densities hides the steps of a short ramp.
     chars = ramp_chars[np.searchsorted(cuts, level + lay.dither[..., 0] * 1.4 * (level > 0.06))]
 
     peak, low = region.max(-1), region.min(-1)
@@ -447,7 +410,7 @@ def _to_text(lum, col, lay, per, charset):
     if edge.any():
         cells = region[edge]
         top = cells.max(-1, keepdims=True)
-        cells = top * (cells / np.maximum(top, 1e-4)) ** 1.35  # crisper shapes inside the cell
+        cells = top * (cells / np.maximum(top, 1e-4)) ** 1.35
         cells = np.hstack([cells, DENSITY_WEIGHT * cells.mean(1, keepdims=True)])
         glyph_chars, ink, ink_sq = _glyphs(charset)
         chars[edge] = glyph_chars[(ink_sq[None, :] - 2 * cells @ ink.T).argmin(1)]
@@ -460,7 +423,6 @@ def _to_text(lum, col, lay, per, charset):
 
 
 def _glitch(chars, rgb, amount, t, seed):
-    """Tear rows sideways and split their colours, like a damaged signal."""
     rng = np.random.default_rng(int(t * 14) + seed)
     height, width = chars.shape
     for row in np.nonzero(rng.random(height) < amount * 0.3)[0]:

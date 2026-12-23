@@ -1,4 +1,3 @@
-"""Which commands exist, where they may be used, and how they start up."""
 import ast
 import json
 import unittest

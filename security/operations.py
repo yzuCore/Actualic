@@ -1,5 +1,3 @@
-"""Shared configuration, incidents, staff records and appeal workflows."""
-
 import asyncio
 import json
 import logging
@@ -19,7 +17,7 @@ from security.ops_policy import (
 )
 
 LOG = logging.getLogger(__name__)
-SAVED = object()  # Use what the server has saved.
+SAVED = object()
 OWNER_ONLY = {"role": None, "gates": None, "extra": [], "lobby": None, "unverified": None, "server": False}
 RECORDS = {
     "staff": ("staff_read", ("note", "infraction")),
@@ -89,7 +87,6 @@ class Operations:
                     raise UsageError(
                         "Someone who isn't staff can see that channel. Remove their access first."
                     )
-        # Guild role View Channel alone cannot bypass the explicit everyone deny.
         if channel.overwrites_for(guild.default_role).view_channel is not False:
             raise UsageError(
                 "In that channel's permissions, turn **View Channel** off for @everyone first."
@@ -97,7 +94,6 @@ class Operations:
         return channel
 
     def protected_channels(self, guild):
-        """Staff, log, ticket and quarantine channels and categories, by ID. Verification never opens these."""
         protection = self.bot.protection
         cfg = self.bot.community.config(guild.id)
         resources = protection.quarantine.state.data.get(str(guild.id), {})
@@ -153,7 +149,6 @@ class Operations:
                 unverified = self.config(guild).get("verification", {}).get("unverified")
             staff_role = role.id in privileged or str(role.id) in self.config(guild).get("delegation", {}).get("grants", {})
             if unverified:
-                # With an Unverified role, Verified is an ordinary member role, so it may open any public channel.
                 from community.auto_role import role_problem
 
                 problem = role_problem(guild, None, role, access=getattr(self.bot, "fake_permissions", None))
@@ -219,7 +214,6 @@ class Operations:
         return role
 
     def extra_problem(self, guild, actor, role, verification_role=None):
-        """Why an extra verification role can't be given, or None. Used at setup and at every grant."""
         from community.auto_role import role_problem
 
         problem = role_problem(guild, actor, role)
@@ -234,7 +228,6 @@ class Operations:
         return None
 
     def unverified_problem(self, guild, role, cfg):
-        """Why this can't be the Unverified role, or None. Used at setup and for every new member."""
         from community.auto_role import role_problem
 
         problem = role_problem(guild, None, role, access=getattr(self.bot, "fake_permissions", None))
@@ -248,7 +241,6 @@ class Operations:
         return None
 
     def verification_roles(self, guild, role, cfg):
-        """The verification role plus whichever extra roles are still safe to give."""
         roles = [role]
         for rid in cfg.get("extra", []):
             extra = guild.get_role(int(rid))
@@ -270,7 +262,6 @@ class Operations:
         return None
 
     async def sync_lobby(self, guild, before, after):
-        """Hide the verify channel from the verification role; on a change, put back only what Actualic changed."""
         from security.web_verification_store import lobby_save, lobby_take, PRIOR_VALUE
 
         old = (before.get("lobby"), before.get("role"))
@@ -281,7 +272,6 @@ class Operations:
             if all(old):
                 prior = await asyncio.to_thread(lobby_take, self.root, guild.id, int(old[0]), int(old[1]))
                 channel, role = guild.get_channel(int(old[0])), guild.get_role(int(old[1]))
-                # Undo only Actualic's own deny, and only while it's still there.
                 if (prior is not None and prior != "deny" and channel is not None and role is not None
                         and channel.overwrites_for(role).view_channel is False):
                     overwrite = channel.overwrites_for(role)
@@ -316,7 +306,7 @@ class Operations:
                 if changed:
                     raise UsageError("Only the server owner can choose the verified role, and what it opens.")
             if section == "verification" and patch.get("enabled") is False and not any(patch.values()):
-                return  # Turning it off has to work even when a role or channel has gone.
+                return
             channel = policy.get("channel")
             if channel:
                 self.private(guild, guild.get_channel(int(channel)))
@@ -364,7 +354,6 @@ class Operations:
                         raise UsageError("Choose the verified role first, with `?verification setup`.")
                     problem = self.lobby_problem(guild, guild.get_channel(int(patch["lobby"])),
                                                  set(policy.get("gates", [])),
-                                                 # A whole-server setup opens the verify channel to Unverified itself.
                                                  guild.me if policy.get("server") else
                                                  guild.get_role(int(waiting)) if waiting else None)
                     if problem:
@@ -410,8 +399,6 @@ class Operations:
                                 "You can't see the private alert channel, so you can't change this."
                             )
 
-        # Discord objects are validated on the event loop. The commit guard only
-        # touches the policy and snapshots the actor's current Discord permissions.
         async with self.configure_lock:
             if guild.id in self.departed:
                 raise UsageError("Actualic has left this server.")
@@ -430,7 +417,6 @@ class Operations:
                         before.get("enabled") and before.get("unverified")):
                     from security.web_verification_store import joins_seen
 
-                    # Only people who join from now on are held. Everyone already here keeps their access.
                     await asyncio.to_thread(joins_seen, self.root, guild.id, int(time.time()))
                 await self.sync_lobby(guild, before, after)
 

@@ -1,5 +1,3 @@
-"""Saved message copies: what may be kept, for how long, and reading or forgetting them."""
-
 import asyncio
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -18,12 +16,10 @@ GUILD_BYTE_LIMIT = 4 * 1024 * 1024
 FOREVER = -2
 NO_EXPIRY = 2**63 - 1
 PURPOSE = "message-recovery"
-# Marks encrypted text in the content column, which older releases wrote as plain text.
 SEALED = "\x01sealed:"
 
 
 def seal(content):
-    """Encrypted text, or the text as it is when this copy of Actualic has no encryption key."""
     try:
         return SEALED + at_rest.cipher(PURPOSE).encrypt(content.encode()).decode("ascii")
     except at_rest.Unavailable:
@@ -31,7 +27,6 @@ def seal(content):
 
 
 def unseal(content):
-    """The original text, or None when the key that sealed it is missing or has changed."""
     if not content.startswith(SEALED):
         return content
     from cryptography.fernet import InvalidToken
@@ -43,7 +38,6 @@ def unseal(content):
 
 
 def seal_saved(root):
-    """Encrypt copies earlier releases saved as plain text. Returns how many changed."""
     with _connection(root) as db:
         db.execute("BEGIN IMMEDIATE")
         prepare(db)
@@ -56,8 +50,6 @@ def seal_saved(root):
 
 
 async def finish_capture_io(operation, invalidated):
-    # A cancelled waiter cannot stop SQLite's worker thread. Hold the guild guard
-    # through completion so deletes and policy changes cannot overtake the write.
     worker = asyncio.create_task(operation)
     interrupted = False
     while True:
@@ -157,7 +149,6 @@ def scope_policy(root, guild, scope, days):
                 "INSERT OR REPLACE INTO recovery_message_scopes VALUES (?,?,?)",
                 (guild, scope, days),
             )
-        # Only shorten copies captured under the policy being changed.
         if days is not None and days > 0 and scope >= 0:
             db.execute(
                 """UPDATE recovery_messages SET expires=min(expires,observed+?)

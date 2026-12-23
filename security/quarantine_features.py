@@ -11,7 +11,6 @@ from core.command_ui import card, field, safe, OwnedView, UsageError
 
 
 def member_reason(reason):
-    """A short reason for the member; the full one, with audit IDs, stays in the staff record."""
     reason = re.sub(r"\s*\[Actualic:[^\]]*\]", "", reason)
     if "honeypot" in reason.casefold():
         return "You posted in a channel that catches spam accounts."
@@ -165,9 +164,6 @@ class QuarantineManager:
 
     async def apply(self, guild, member_id, reason, *, requester_id=None, still_authorized=None, automatic=None,
                     owner_rule=False):
-        """automatic names an opt-in detection feature (honeypot, scam links) whose own
-        setting chose quarantine; anti-nuke still follows its own setting. owner_rule is for limits only the
-        server owner can set, which also cover exempt and protected members."""
         key = (guild.id, member_id)
         if key in self.running:
             return "Quarantine is already being processed for this member."
@@ -243,7 +239,6 @@ class QuarantineManager:
                     "The quarantine role is unsafe or above the bot. No member roles were changed."
                 )
             def register_resources(resources):
-                # Changes only these keys: a release may be saving member records at the same time.
                 resources = resources or {}
                 resources.update(category_id=category.id, role_id=role.id)
                 resources["category_ids"] = sorted(
@@ -288,7 +283,6 @@ class QuarantineManager:
             if still_authorized is not None and not still_authorized():
                 await self.save_member(guild.id, member_id, None)
                 return "Protection settings changed; no member roles were changed."
-            # One member update removes assignable powers; managed roles are retained.
             retained = [
                 r for r in member.roles if r.managed and r != guild.default_role
             ]
@@ -298,7 +292,6 @@ class QuarantineManager:
             record["status"] = "roles_removed"
             await self.save_member(guild.id, member_id, record)
         try:
-            # Keep an immutable plan so category updates cannot change target selection.
             categories = [c for c in channels if isinstance(c, discord.CategoryChannel)]
             independent = [
                 c
@@ -319,7 +312,6 @@ class QuarantineManager:
                         if isinstance(result, BaseException):
                             raise result
             if hasattr(guild, "fetch_channels"):
-                # Verify using Discord's current overwrites, including channels created mid-run.
                 repaired = False
                 for channel in await guild.fetch_channels():
                     if blocks_access(channel, member):
@@ -411,7 +403,6 @@ class QuarantineManager:
             result = f"Quarantined {member.mention}. Quarantine channel: {room.mention}."
             return result + (" Could not post the notice." if notice_failed else "")
         except discord.HTTPException, OSError, RuntimeError, asyncio.CancelledError:
-            # Never claim complete isolation after an interrupted multi-channel operation.
             record["status"] = "partial"
             await self.save_member(guild.id, member_id, record)
             raise
@@ -448,7 +439,7 @@ class QuarantineManager:
                     )
                     saved = True
                 except OSError:
-                    pass  # The prior releasing snapshot remains available.
+                    pass
             if isinstance(error, (commands.CheckFailure, asyncio.CancelledError)):
                 raise
             if started:
@@ -505,7 +496,6 @@ class QuarantineManager:
             record["release_conflicts"] = sorted(conflicts)
             await self.save_member(guild.id, member_id, record)
 
-        # Snapshot sync state before restoring any category. Restore detached children first.
         restores = []
         for channel_id, prior in record["overwrites"].items():
             if channel_id in completed:
@@ -521,7 +511,6 @@ class QuarantineManager:
         async def restore_one(channel, prior):
             overwrite = channel.overwrites_for(member)
             before = overwrite.pair()
-            # Do not replace unrelated overwrites changed by another administrator.
             for key, attr in (("view", "view_channel"), ("send", "send_messages")):
                 current = getattr(overwrite, attr)
                 if current is False or current == prior[key]:
@@ -604,14 +593,12 @@ class QuarantineManager:
                 roles=list(roles.values()),
                 reason=f"Actualic quarantine release by {actor.id}",
             )
-        # The integration guard clears a quarantined bot's own role; releasing it gives those permissions back.
         for role_id, value in record.get("managed_permissions", {}).items():
             role = guild.get_role(int(role_id))
             if role is not None and role.managed and role < bot_member.top_role:
                 await role.edit(permissions=discord.Permissions(value),
                                 reason=f"Actualic quarantine release by {actor.id}")
 
-        # Keep the original snapshot in a history record for manual recovery/audit.
         archive_id = uuid4().hex
 
         def finish(data):
@@ -640,7 +627,6 @@ class QuarantineManager:
         )
 
     def old_rooms(self, guild):
-        """Quarantine channels nobody is being held in, oldest first."""
         data = self.state.data.get(str(guild.id), {})
         in_use = {record.get("room_id") for record in data.get("members", {}).values()}
         rooms = (guild.get_channel(room) for room in data.get("room_ids", ()) if room not in in_use)
@@ -651,10 +637,8 @@ class QuarantineManager:
         return room.category_id is not None and room.category_id in data.get("archive_ids", ())
 
     async def delete_room(self, guild, room, actor):
-        """Delete one finished quarantine channel. Nothing happens if it's in use again."""
         if room.id not in {old.id for old in self.old_rooms(guild)}:
             return False
-        # Recorded first, so deletion recovery and its alerts treat this as Actualic's own work.
         recovery = getattr(self.settings, "recovery", None)
         if recovery is not None:
             await recovery.own_deletion(guild, room.id)
@@ -669,7 +653,6 @@ class QuarantineManager:
         return True
 
     async def archive_room(self, guild, room, actor):
-        """Move one finished quarantine channel into a staff-only archive category."""
         if room.id not in {old.id for old in self.old_rooms(guild)}:
             return False
         if self.is_archived(room):
@@ -688,7 +671,7 @@ class QuarantineManager:
 
             def remember(data):
                 data = data or {}
-                for key in ("archive_ids", "category_ids"):  # category_ids keeps staff access up to date.
+                for key in ("archive_ids", "category_ids"):
                     data[key] = sorted({*data.get(key, ()), archive.id})
                 return data
 
@@ -799,7 +782,6 @@ class QuarantineManager:
             )
 
     async def restrict_channel(self, channel):
-        """Restrict newly created channels; no atomic server-wide visibility switch exists."""
         if not isinstance(
             channel,
             (

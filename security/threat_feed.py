@@ -1,5 +1,3 @@
-"""Locally cached exact-URL matching against an explicitly enabled public feed."""
-
 from datetime import datetime, timezone
 import ipaddress
 import re

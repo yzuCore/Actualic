@@ -1,4 +1,3 @@
-"""Local releases: swapping files, rolling back and recovering from a crash."""
 from pathlib import Path
 import subprocess
 import sys
@@ -12,7 +11,6 @@ from management import release
 
 class ManifestNameTests(unittest.TestCase):
     def test_top_level_files_are_ones_the_vps_helper_accepts(self):
-        # The VPS helper refuses any other top-level name, which fails the whole update.
         import re
 
         manifest = Path(__file__).resolve().parents[2] / "management/source-manifest.txt"
@@ -21,16 +19,13 @@ class ManifestNameTests(unittest.TestCase):
         self.assertEqual(refused, [])
 
     def test_release_fits_the_vps_helpers_file_limit(self):
-        # The helper skips these before counting, then refuses the update past 400 files.
         manifest = Path(__file__).resolve().parents[2] / "management/source-manifest.txt"
-        # The release always carries this list too, whether or not the list names itself.
         names = {*manifest.read_text(encoding="utf-8-sig").splitlines(), "management/source-manifest.txt"}
         counted = [name for name in names
                    if name and name != "audio/diagnostics.xml" and not name.startswith(("audio/src/", "config/requirements"))]
         self.assertLessEqual(len(counted), 400)
 
     def test_every_bot_module_is_released(self):
-        # A module missing here is left out of the release, and the bot fails to import it on the VPS.
         root = Path(__file__).resolve().parents[2]
         shipped = set((root / "management/source-manifest.txt").read_text(encoding="utf-8-sig").split())
         owner_tools = {"management/release_diff.py", "management/release_record.py", "management/public_export.py"}
@@ -232,7 +227,6 @@ with patch.object(release,'publish',publish), patch.object(release,'run_suite',r
     NEW_MODULE = "database/new_module.py"
 
     def prepare_full_release(self):
-        """An old production copy and a release that adds a module. Returns the staged files and the changes."""
         from hashlib import sha256
 
         for project in (self.dev, self.prod):
@@ -264,7 +258,6 @@ with patch.object(release,'publish',publish), patch.object(release,'run_suite',r
         return stage, changes
 
     def crash_during_release(self, stage, changes):
-        """Runs the release in another process that stops dead just after the new module is copied."""
         import json
 
         child = """

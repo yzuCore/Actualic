@@ -1,9 +1,3 @@
-"""Looks after the bot's own background jobs, and notices when the whole bot has frozen.
-
-discord.py stops a repeating job for good when it meets an error it doesn't expect. The supervisor
-starts it again, waiting longer each time, and reports any job that is down.
-"""
-
 import asyncio
 import logging
 import os
@@ -19,10 +13,9 @@ from core.paths import ROOT
 
 LOG = logging.getLogger("actualic.supervisor")
 CHECK_EVERY = 30
-WAITS = (30, 120, 600, 3600)  # seconds before each new attempt at the same job
-SETTLED = 3600  # a job that has run this long since its last failure starts again from the shortest wait
+WAITS = (30, 120, 600, 3600)
+SETTLED = 3600
 
-# management/monitor.py only writes these messages to the log, and only with plain names and numbers in them.
 JOB_STOPPED = "Background job stopped: %s (%s)"
 JOB_RESTARTED = "Background job started again: %s"
 FROZEN = "Not responding for %s seconds, at %s"
@@ -33,7 +26,6 @@ PLAIN = re.compile(r"[\w./ -]{1,120}")
 
 
 def plain_message(record):
-    """The finished message when it holds only a name from the code, or None."""
     args = record.args if isinstance(record.args, tuple) else (record.args,)
     if record.msg not in MESSAGES or not all(PLAIN.fullmatch(str(arg)) for arg in args):
         return None
@@ -45,7 +37,6 @@ def job_name(loop):
 
 
 def repeating_jobs(bot):
-    """Every repeating job on the bot, its cogs and its feature services."""
     holders = [bot, *getattr(bot, "cogs", {}).values()]
     holders += [value for value in vars(bot).values()
                 if type(value).__module__.partition(".")[0] in {"community", "security", "lastfm", "moderation", "utilities"}]
@@ -61,11 +52,10 @@ class Supervisor:
     def __init__(self, bot, *, clock=monotonic):
         self.bot, self.clock = bot, clock
         self.checked = None
-        self.attempts = {}  # job name: (times started again, when it last stopped, when to try next)
+        self.attempts = {}
         self.down = {}
 
     def check(self):
-        """Start again any job that failed. Cheap enough to call on every heartbeat."""
         now = self.clock()
         if self.checked is not None and now - self.checked < CHECK_EVERY:
             return
@@ -94,7 +84,6 @@ class Supervisor:
         self.start_workers()
 
     def start_workers(self):
-        """The Last.fm import isn't a repeating job, but it stops in the same way."""
         service = getattr(self.bot, "lastfm_service", None)
         worker = getattr(service, "sync_worker", None)
         if worker is not None and worker.done() and not worker.cancelled():
@@ -102,12 +91,10 @@ class Supervisor:
             service.start_sync_worker()
 
     def report(self):
-        """For the status file: names from the code and counts, nothing else."""
         return {"down": dict(self.down), "restarts": sum(count for count, *_ in self.attempts.values())}
 
 
 def where(thread, root=ROOT):
-    """The line of Actualic's own code a thread is on, such as community/music.py line 12 in sweep."""
     frame, nearest = sys._current_frames().get(thread), "an unknown place"
     while frame is not None:
         path = Path(frame.f_code.co_filename)
@@ -120,11 +107,6 @@ def where(thread, root=ROOT):
 
 
 class Watchdog:
-    """A thread that asks the event loop to answer. It sees a freeze that nothing on the loop could.
-
-    Missed answers are counted, not timed, so a server that was paused and resumed isn't called frozen.
-    """
-
     def __init__(self, loop, *, every=5, notice=3, give_up=36, stop_process=None):
         self.loop, self.every, self.notice, self.give_up = loop, every, notice, give_up
         self.stop_process = stop_process
@@ -149,7 +131,7 @@ class Watchdog:
             try:
                 self.step()
             except RuntimeError:
-                return  # The loop has closed: the bot is stopping.
+                return
 
     def step(self):
         if self.answered.is_set():
@@ -167,12 +149,10 @@ class Watchdog:
 
 
 def under_systemd():
-    """Only there is something waiting to start the bot again."""
     return bool(os.getenv("INVOCATION_ID")) and os.name != "nt"
 
 
 async def finish(step, seconds=5):
-    """Run one closing step. One that fails or hangs must not keep the rest from running."""
     try:
         async with asyncio.timeout(seconds):
             await step

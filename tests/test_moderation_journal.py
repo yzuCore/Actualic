@@ -1,4 +1,3 @@
-"""The journal that keeps moderation actions safe across failures and restarts."""
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -118,7 +117,6 @@ class ModerationJournalTests(unittest.IsolatedAsyncioTestCase):
             )
             ctx.guild.kick.assert_awaited_once()
             (pending,) = (root / "pending_moderation").glob("*.json")
-            # Recreate the journal after a commit as if cleanup had been interrupted.
             serialized = pending.read_bytes()
             dm.recover_actions(root)
             pending.write_bytes(serialized)
@@ -164,7 +162,6 @@ class ModerationJournalTests(unittest.IsolatedAsyncioTestCase):
                 with self.assertRaisesRegex(botmod.UsageError, "couldn’t confirm the timeout removal"):
                     await botmod.unmute.callback(ctx, target)
             (intent,) = (root / "pending_moderation").glob("*.intent")
-            # A restart replays only confirmed records, never an unconfirmed removal.
             dm.recover_actions(root)
             self.assertEqual(dm.cases.read(root, ctx.guild.id, target.id), [])
 
@@ -188,7 +185,6 @@ class ModerationJournalTests(unittest.IsolatedAsyncioTestCase):
                 audit_logs=audit,
                 fetch_member=AsyncMock(return_value=NS(guild_permissions=NS(administrator=True))),
             )
-            # A new timeout, or an update without a timeout change, cannot confirm a removal.
             for candidate in (entry(NS(timed_out_until=None), timed), entry(NS(nick="a"), NS(nick="b"))):
                 current[:] = [candidate]
                 with self.assertRaisesRegex(botmod.UsageError, "for something else"):
@@ -217,7 +213,6 @@ class ModerationJournalTests(unittest.IsolatedAsyncioTestCase):
             root = Path(folder)
             pending = root / "pending_moderation"
             pending.mkdir()
-            # Three records that can never be replayed sort ahead of a valid one.
             stuck = [pending / f"{index:032x}.json" for index in range(3)]
             for path in stuck:
                 path.write_text('{"id": "mismatch"}', encoding="utf-8")
@@ -230,7 +225,6 @@ class ModerationJournalTests(unittest.IsolatedAsyncioTestCase):
             for _ in range(2):
                 self.assertTrue(dm.recover_actions(root, limit=2))
             self.assertEqual(len(dm.cases.read(root, 1, 2)), 1)
-            # Failing records stay queued rather than being dropped.
             self.assertTrue(all(path.exists() for path in stuck))
             self.assertEqual(len(list(pending.glob("*.json"))), 3)
 

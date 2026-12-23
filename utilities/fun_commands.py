@@ -1,5 +1,3 @@
-"""Silly social commands: shipping, petting, hugging, roasting, quote pictures and the shared vape."""
-
 import asyncio
 import hashlib
 import random
@@ -16,7 +14,7 @@ from core.modules import Module
 from database.storage import _connection
 from utilities.message_effects import reply_message
 
-VAPE_HOLD = 30  # Seconds the holder has before anyone can steal it.
+VAPE_HOLD = 30
 FLAVOURS = ("blue razz", "strawberry ice", "watermelon", "mango", "cola", "mint", "banana milk", "grape",
             "toilet water", "wet dog", "printer ink", "grandma's carpet", "unseasoned chicken", "the void")
 ACTIONS = {
@@ -90,7 +88,6 @@ def forget_guild(root, guild):
 
 
 def percent(*parts):
-    """A score from 0 to 100 that's always the same for the same things."""
     return int.from_bytes(hashlib.sha256("|".join(map(str, parts)).encode()).digest()[:4]) % 101
 
 
@@ -119,7 +116,6 @@ def vape_state(root, guild):
 
 
 def take_vape(root, guild, member, present, now):
-    """The previous holder, or an error if it can't be stolen yet. `present` says whether someone's still here."""
     vape_state(root, guild)
 
     def work(db):
@@ -135,7 +131,6 @@ def take_vape(root, guild, member, present, now):
 
 
 def puff(root, guild, member):
-    """(flavour, this member's puffs, the server's puffs), or None if they don't have the vape."""
     def work(db):
         row = db.execute("SELECT holder,flavour FROM vapes WHERE guild=?", (guild,)).fetchone()
         if not row or row[0] != member:
@@ -169,7 +164,6 @@ class FunCommands(commands.Cog, name="Fun extras"):
         self.slots = asyncio.Semaphore(2)
 
     async def picture(self, make, members, *args):
-        """Download avatars and draw away from the main loop, two pictures at a time."""
         if self.slots.locked():
             raise BriefUsageError("Two other pictures are being made. Try again in a moment.")
         async with self.slots:

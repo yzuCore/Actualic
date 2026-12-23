@@ -1,4 +1,3 @@
-// Command directory: search, category filters and prefix rewriting. The full list is in the page without it.
 (() => {
   "use strict";
 
@@ -16,7 +15,6 @@
   const total = commands.length;
   let category = "all";
 
-  // Matches the bot's own help rewriting (core/command_ui.py, with_prefix).
   const PREFIX_EXAMPLE = /(?<![\w?/:=&])\?(?=[a-z][a-z0-9_-]*(?:[\s`.,;:!()[\]|/]|$))/g;
   for (const element of prefixed) element.dataset.original = element.textContent;
 
@@ -96,7 +94,6 @@
   choose(params.get("category") || "all");
   apply();
 
-  // Open the subcommand list that holds a linked command, then bring it into view.
   const reveal = () => {
     const target = window.location.hash && document.getElementById(decodeURIComponent(window.location.hash.slice(1)));
     if (!target || !target.matches(".cmd")) return;

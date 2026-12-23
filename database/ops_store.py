@@ -1,5 +1,3 @@
-"""Transactional, guild-scoped storage for staff operations."""
-
 import asyncio
 import json
 import logging
@@ -24,13 +22,12 @@ SCHEMA = (
 )
 
 
-# Keep text, destinations, identities, role grants and automation rules out of snapshots.
 HISTORY_FIELDS = {
     "scam": {"enabled", "mode", "punish", "punish_seconds"},
     "staff": {"enabled", "infraction_days"},
     "incidents": {"enabled"},
     "appeals": {"enabled"},
-    "verification": {"enabled", "min_days", "method", "review"},  # Role, extra and lobby are IDs, kept out of history.
+    "verification": {"enabled", "min_days", "method", "review"},
 }
 
 
@@ -112,8 +109,6 @@ class OpsStore:
             try:
                 return await asyncio.shield(work)
             except asyncio.CancelledError:
-                # Keep the lock until the thread commits and the cache catches up,
-                # even if the caller is cancelled again during shutdown.
                 while not work.done():
                     try:
                         await asyncio.shield(work)

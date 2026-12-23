@@ -1,11 +1,3 @@
-"""The chat server: one open global room that everyone joins, plus private chats reached by a code.
-
-A private chat is made the first time someone joins with a new code, and it vanishes, history and all, when the
-last person leaves. The server only keeps a fingerprint of each code, never the code itself. Messages live in
-memory only. Every line is capped and checked, someone who talks too fast is asked to slow down, and one
-address can't hold more than a few connections.
-"""
-
 import asyncio
 from collections import Counter, deque
 import hashlib
@@ -23,12 +15,11 @@ MAX_GLOBAL = 200
 MAX_PRIVATE = 50
 MAX_ROOMS = 500
 MAX_PER_ADDRESS = 4
-BURST, WINDOW = 5, 5.0  # at most five messages in any five seconds
+BURST, WINDOW = 5, 5.0
 SEND_SECONDS = 5
 
 
 def new_code():
-    """A code for a new private chat: long enough that nobody stumbles into it."""
     return secrets.token_urlsafe(12)
 
 
@@ -65,7 +56,7 @@ class Room:
 
     async def broadcast(self, message, skip=None):
         gone = [m for m in list(self.members) if m is not skip and not await self.send(m, message)]
-        for member in gone:  # too slow or vanished: let them go rather than hold everyone up
+        for member in gone:
             await self.leave(member)
 
     async def leave(self, member):
@@ -82,7 +73,6 @@ class Room:
         return False
 
     async def talk(self, member, reader):
-        """Everything one person says until they go."""
         while member in self.members:
             line = await reader.readline()
             if not line:
@@ -106,8 +96,6 @@ class Room:
 
 
 class Lobby:
-    """Every room on this server. `rooms` is keyed by GLOBAL or by a private code's fingerprint."""
-
     def __init__(self, clock=time.time):
         self.clock = clock
         self.rooms = {GLOBAL: Room("Global", MAX_GLOBAL, clock)}
@@ -169,7 +157,7 @@ class Lobby:
             if member is not None:
                 await room.leave(member)
             if name not in (None, GLOBAL) and room is not None and not room.members:
-                self.rooms.pop(name, None)  # an empty private chat is forgotten, history and all
+                self.rooms.pop(name, None)
             self.addresses[address] -= 1
             if self.addresses[address] <= 0:
                 del self.addresses[address]
@@ -177,7 +165,6 @@ class Lobby:
 
 
 async def serve(lobby, host="127.0.0.1", port=8770, ssl=None, ready=None):
-    """Run the chat until cancelled. `ready(server)` is called once it's listening."""
     server = await asyncio.start_server(lobby.handle, host, port, limit=MAX_LINE, ssl=ssl)
     if ready:
         ready(server)

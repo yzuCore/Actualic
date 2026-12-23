@@ -1,5 +1,4 @@
 @echo off
-rem Opens one of Actualic's apps: open-app.bat "Name" module [options]. The files in apps\ call this.
 setlocal
 cd /d "%~dp0.."
 set "NAME=%~1"

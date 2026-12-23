@@ -1,11 +1,9 @@
-"""Keeps the tests easy to read: a description for each file, clear names and short tests."""
 import ast
 from pathlib import Path
 import re
 import unittest
 
 TESTS = Path(__file__).resolve().parent
-# Work in progress elsewhere, so it is left as it is.
 LEFT_ALONE = {"test_emoji_and_autorole.py"}
 
 
@@ -24,10 +22,6 @@ def tests_in(tree):
 
 
 class ReadableTestRules(unittest.TestCase):
-    def test_every_test_file_says_what_it_covers(self):
-        missing = [path.name for path, tree in test_files() if not ast.get_docstring(tree)]
-        self.assertEqual(missing, [], "Add a one-line description at the top of these files.")
-
     def test_every_test_name_says_what_it_proves(self):
         vague = [f"{path.name}: {test.name}" for path, tree in test_files() for test in tests_in(tree)
                  if len(test.name.split("_")) < 5 or not re.fullmatch(r"test_[a-z0-9_]{1,80}", test.name)]

@@ -1,14 +1,3 @@
-"""Channel history backup, reposted through a webhook after a deleted channel is restored.
-
-A server backs up chosen channels, or every text channel except the ones it exempts. Server-wide backup
-never covers age-restricted channels, tickets or quarantine rooms. Nothing is kept until the server owner turns
-it on, and members are told first.
-
-Copies are encrypted at rest (core.at_rest). Before reposting, the destination must be no more visible
-than the original channel was when it was deleted, and each post's messages are reloaded so opt-outs
-and profile erasure made during a long repost are respected.
-"""
-
 import asyncio
 import json
 import logging
@@ -71,7 +60,6 @@ TEXT_TYPES = (discord.MessageType.default, discord.MessageType.reply)
 
 
 def audience(channel):
-    """Capture both role visibility and effective member visibility."""
     guild = channel.guild
     if not guild.chunked:
         return None
@@ -79,7 +67,6 @@ def audience(channel):
         "roles": sorted(role.id for role in guild.roles if channel.permissions_for(role).view_channel),
         "viewers": sorted(member.id for member in guild.members if not member.bot
                           and channel.permissions_for(member).view_channel),
-        # Kept apart so a member hidden by name stays hidden even after leaving and rejoining.
         "denied": sorted(target.id for target, overwrite in channel.overwrites.items()
                          if not isinstance(target, discord.Role) and overwrite.view_channel is False),
         "nsfw": bool(getattr(channel, "nsfw", False)),
@@ -87,10 +74,6 @@ def audience(channel):
 
 
 def newcomer(channel, member_id, since):
-    """A member who joined after the original was deleted and sees the destination only through roles.
-
-    Roles are compared separately, so these members don't make the audience wider.
-    """
     member = channel.guild.get_member(member_id)
     joined = getattr(member, "joined_at", None)
     if since is None or joined is None or joined.timestamp() <= since:
@@ -100,10 +83,6 @@ def newcomer(channel, member_id, since):
 
 
 def wider(channel, original, since=None):
-    """Why reposting into channel could show messages to more people than the original, or None.
-
-    `since` is when the original was deleted.
-    """
     if not original or "viewers" not in original:
         return ("This backup was saved before Actualic recorded who could see the channel, so it can't check "
                 "that the history would stay private. It won't be reposted.")
@@ -121,14 +100,11 @@ def wider(channel, original, since=None):
 
 
 class MemberId:
-    """Just enough of a member for the owner check, when only an ID is known."""
-
     def __init__(self, uid):
         self.id = uid
 
 
 def snapshot(message):
-    """The row kept for a message, or None when there is nothing worth keeping."""
     text = message.content or ""
     if message.attachments:
         count = len(message.attachments)
@@ -141,13 +117,11 @@ def snapshot(message):
 
 
 def webhook_name(name):
-    # Discord refuses webhook names containing these words.
     cleaned = re.sub(r"(?i)discord|clyde", "", name or "").strip()
     return (cleaned or "Member")[:80]
 
 
 def posts(rows):
-    """Group consecutive messages by one author into posts within Discord's 2,000-character limit."""
     grouped = []
     for message, author, name, avatar, content, created in rows:
         if not content.strip():
@@ -171,14 +145,13 @@ class ChatBackup(commands.Cog):
         self.bot = bot
         self.root = root
         self.enabled = set()
-        self.servers = {}  # guild: 0 when turned off, otherwise when server-wide backup starts.
+        self.servers = {}
         self.exempt = set()
-        self.writing = asyncio.Lock()  # One write at a time, so edits and deletions never overtake a save.
+        self.writing = asyncio.Lock()
         self.pending, self.pending_names = {}, {}
         self.restoring = set()
         self.auto_tasks = set()
         self.autorestore = set()
-        # Deleted backed-up channels, so recovery can still ask about them after the delete event.
         self.lost = set()
         self.post_delay = POST_DELAY
         self.cipher = None
@@ -187,7 +160,6 @@ class ChatBackup(commands.Cog):
         return bool(self.servers.get(guild_id))
 
     def covered(self, channel):
-        """Whether new messages in this channel are kept."""
         guild = channel.guild
         starts = self.servers.get(guild.id)
         if not starts:
@@ -213,7 +185,6 @@ class ChatBackup(commands.Cog):
         try:
             self.cipher = at_rest.cipher(PURPOSE)
         except at_rest.Unavailable:
-            # Without encryption nothing is recorded; turning backup on explains why.
             log.warning("Chat backup is paused: no encryption key is configured.")
         if self.cipher is not None:
             moved = await asyncio.to_thread(migrate_plain, self.root, self.cipher)
@@ -237,7 +208,6 @@ class ChatBackup(commands.Cog):
         return guild_id in self.autorestore and (key in self.enabled or key in self.lost)
 
     async def change_autorestore(self, guild, actor, on):
-        """Shared by the command and the dashboard."""
         require_server_owner(guild, actor)
         await asyncio.to_thread(set_autorestore, self.root, guild.id, on)
         (self.autorestore.add if on else self.autorestore.discard)(guild.id)
@@ -274,7 +244,6 @@ class ChatBackup(commands.Cog):
         return True
 
     async def change_server(self, guild, actor, on, prefix="?"):
-        """Back up every channel, or stop and delete all copies. Shared by the command and the dashboard."""
         require_server_owner(guild, actor)
         if on:
             self.need_cipher()
@@ -298,7 +267,6 @@ class ChatBackup(commands.Cog):
         return "Chat backup is off, and every saved copy from this server is deleted."
 
     async def change_exempt(self, guild, channel, on, prefix):
-        """Leave a channel out of server-wide backup, or bring it back."""
         key = (guild.id, channel.id)
         if on:
             if key not in self.exempt:
@@ -322,7 +290,6 @@ class ChatBackup(commands.Cog):
                 else f"#{channel.name} is already left out."), changed
 
     async def change_channel(self, guild, actor, channel, on, prefix="?"):
-        """Shared by the command and the dashboard; returns (reply text, changed)."""
         require_server_owner(guild, actor)
         if self.server_on(guild.id):
             return await self.change_exempt(guild, channel, on, prefix)
@@ -335,7 +302,6 @@ class ChatBackup(commands.Cog):
             changed = await asyncio.to_thread(enable, self.root, guild.id, channel.id, channel.name, int(time()))
             if not changed:
                 return f"#{channel.name} is already backed up.", False
-            # Members are told before anything is recorded; no notice, no backup.
             try:
                 await channel.send(self.notice(prefix), allowed_mentions=discord.AllowedMentions.none())
             except discord.HTTPException:
@@ -351,7 +317,6 @@ class ChatBackup(commands.Cog):
                 else f"#{channel.name} wasn't backed up."), found
 
     async def overview(self, guild):
-        """What the dashboard shows: every text channel Actualic can see, with backup state."""
         channels, _, _ = await asyncio.to_thread(status, self.root, guild.id, 0)
         counts = {c: n for c, _, lost, _, n, _ in channels if lost is None}
         return {
@@ -366,7 +331,6 @@ class ChatBackup(commands.Cog):
         }
 
     async def plan_restore(self, guild, old_id, channel=None):
-        """Checks shared by every repost path. Returns (channel, backup info, rows still to post)."""
         found, rows = await asyncio.to_thread(history, self.root, guild.id, old_id, self.need_cipher())
         if not found or found["lost_at"] is None:
             raise UsageError("That deleted channel has no backup.")
@@ -390,7 +354,6 @@ class ChatBackup(commands.Cog):
         return channel, found, rows
 
     async def dashboard_restore(self, guild, uid, old_id):
-        """Start a repost from the dashboard; it runs in the background like the automatic one."""
         require_server_owner(guild, MemberId(uid))
         channel, found, rows = await self.plan_restore(guild, old_id)
         protection = getattr(self.bot, "protection", None)
@@ -421,7 +384,6 @@ class ChatBackup(commands.Cog):
                      f"Keeps the newest {MESSAGE_LIMIT} text messages in each channel for up to {KEEP_DAYS} days, "
                      "so they can be put back if it's deleted.")
         author = ctx.author
-        # The full inventory names channels a member may not be able to see, including deleted ones.
         staff = has_permission(author, "administrator")
 
         def visible(channel_id):
@@ -494,7 +456,6 @@ class ChatBackup(commands.Cog):
         await ctx.send(await self.change_autorestore(ctx.guild, ctx.author, mode.casefold() == "on"))
 
     async def opt_out(self, guild_id, author_id, out):
-        """A member's choice for this server. Turning off saved messages opts out here too; turning them on never opts in."""
         async with self.writing:
             if out:
                 for key in [key for key, row in self.pending.items() if key[0] == guild_id and row[3] == author_id]:
@@ -575,10 +536,6 @@ class ChatBackup(commands.Cog):
             await ctx.send(f"✅ Reposted {len(rows)} messages in {channel.mention}.")
 
     def find_replacement(self, guild, old_id, found):
-        """The channel that replaced a deleted one: from deletion recovery, or one recreated with the same name.
-
-        Either way, plan_restore still checks it's no more visible than the original.
-        """
         recovery = getattr(getattr(self.bot, "protection", None), "recovery", None)
         replacement = recovery.replacement(guild, old_id) if recovery else old_id
         channel = guild.get_channel(replacement) if replacement != old_id else None
@@ -590,7 +547,6 @@ class ChatBackup(commands.Cog):
         return matches[0] if len(matches) == 1 else None
 
     async def run_restore(self, guild, old_id, channel, rows, found, actor_id=None):
-        """Repost the remaining copies; returns (posts sent, posts planned). Progress is saved per post."""
         if guild.id in self.restoring:
             raise UsageError("A restore is already running in this server. Wait for it to finish.")
         self.restoring.add(guild.id)
@@ -619,11 +575,9 @@ class ChatBackup(commands.Cog):
         return progress["sent"], len(batch)
 
     def still_allowed(self, guild, actor_id, channel, found):
-        """Rechecked before every post: the destination, its audience and the admin who started it."""
         live = guild.get_channel(channel.id)
         if live is None or wider(live, found["audience"], found["lost_at"]):
             return False
-        # Automatic restores have no member; deletion recovery already authorised them.
         if actor_id is None:
             return True
         member = guild.get_member(actor_id)
@@ -660,7 +614,6 @@ class ChatBackup(commands.Cog):
             raise UsageError("Actualic couldn't check or clean up earlier restore webhooks. Check Manage Webhooks and try again.") from None
 
     async def repost(self, guild, old_id, actor_id, channel, batch, found, progress):
-        """Returns True if every post was handled, False if a recheck stopped it."""
         if not self.still_allowed(guild, actor_id, channel, found):
             return False
         await self.remove_leftover_webhooks(guild, channel)
@@ -680,7 +633,6 @@ class ChatBackup(commands.Cog):
             for post in batch:
                 if not self.still_allowed(guild, actor_id, channel, found):
                     return False
-                # Reload so an opt-out, profile erasure or backup removal since the start is respected.
                 rows = await asyncio.to_thread(current, self.root, guild.id, old_id, post["ids"], self.cipher)
                 if rows is None:
                     return False
@@ -717,7 +669,7 @@ class ChatBackup(commands.Cog):
             try:
                 await webhook.delete(reason="Chat backup restore finished")
             except discord.HTTPException:
-                pass  # A leftover webhook is harmless and staff can remove it.
+                pass
 
     @commands.Cog.listener()
     async def on_message(self, message):
@@ -731,7 +683,6 @@ class ChatBackup(commands.Cog):
         if self.server_on(message.guild.id):
             self.pending_names[row[:2]] = message.channel.name
         async with self.writing:
-            # Everything that arrived during the last write goes in this one, so a busy server stays cheap.
             rows, names = list(self.pending.values()), self.pending_names
             self.pending, self.pending_names = {}, {}
             if not rows:
@@ -748,7 +699,7 @@ class ChatBackup(commands.Cog):
         if self.cipher is not None and self.holds(payload) and "content" in payload.data:
             async with self.writing:
                 key, text = (payload.guild_id, payload.channel_id, payload.message_id), str(payload.data["content"])[:2000]
-                if key in self.pending:  # Not saved yet, so the save that's waiting takes the new text.
+                if key in self.pending:
                     if text.strip():
                         self.pending[key] = (*self.pending[key][:6], text, self.pending[key][7])
                     else:
@@ -784,7 +735,7 @@ class ChatBackup(commands.Cog):
             try:
                 seen = audience(channel)
             except (AttributeError, TypeError):
-                seen = None  # Unknown audience: the backup can't be reposted, which is the safe outcome.
+                seen = None
             async with self.writing:
                 await asyncio.to_thread(channel_lost, self.root, channel.guild.id, channel.id, int(time()), seen)
 

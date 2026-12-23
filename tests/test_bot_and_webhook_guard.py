@@ -1,4 +1,3 @@
-"""New bots, webhooks and integrations."""
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, Mock
 
@@ -64,7 +63,6 @@ class BotAndWebhookGuardTests(ProtectionCase):
         apply.assert_awaited_once()
         self.assertEqual(apply.await_args.args[1], 7)
         self.assertEqual(apply.await_args.kwargs["automatic"], "integration_guard")
-        # The bot's own role can't be removed, so its permissions are cleared instead.
         self.assertEqual(managed.permissions.value, 0)
         description = self.service.alert.await_args.args[2]
         self.assertIn("isn't set to quarantine", description)

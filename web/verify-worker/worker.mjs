@@ -1,5 +1,3 @@
-// verify.actualic.net → the bot's verification pages. Deliberately forwards no visitor IP
-// (unlike the dashboard Worker) and logs nothing.
 const assets = new Set(["/verify.css", "/brand/tokens.css", "/brand/assets/actualic-mark-256.png", "/favicon.ico"]);
 const page = /^\/v\/[A-Za-z0-9_-]{20,64}$/;
 
@@ -21,7 +19,6 @@ export default {
       return new Response("Too large", {status: 413});
     }
     try {
-      // The private connection to the bot is HTTP only; Cloudflare's tunnel encrypts it.
       return await env.DASHBOARD.fetch(new Request(`http://${url.host}${path}${url.search}`, {
         method: request.method, headers, body: post ? request.body : null, redirect: "manual",
       }));

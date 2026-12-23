@@ -1,16 +1,3 @@
-"""Introduce Actualic when it joins a server or is mentioned, and offer a safe automatic setup.
-
-Joining a server only posts a welcome message. No channel is made and no setting changes until the owner
-runs automatic setup or turns something on themselves.
-
-Automatic setup only fills gaps: anything a server already configured is left as it
-was. Everything it turns on reports to staff and doesn't punish anyone. Automatic quarantine
-stays a separate, explicit confirmation from the server owner.
-
-The owner can also pick a kind of server, which adds community features such as levels and voice
-rooms, along with any channels they need. The preview lists each one before anything is made.
-"""
-
 import logging
 from time import monotonic
 
@@ -100,8 +87,6 @@ def info_embed(bot, guild, *, joined=False):
 
 
 class SetupButton(discord.ui.DynamicItem[discord.ui.Button], template=r"actualic:autosetup"):
-    """Works on old welcome messages too, including after a restart."""
-
     def __init__(self):
         super().__init__(discord.ui.Button(
             label="Set up Actualic", style=discord.ButtonStyle.success,
@@ -116,17 +101,12 @@ class SetupButton(discord.ui.DynamicItem[discord.ui.Button], template=r"actualic
 
 
 def info_view(bot):
-    # Sent views are stopped straight away (see send_info): the dynamic button
-    # handles clicks without keeping a view in memory for every message.
     view = discord.ui.View(timeout=None)
     view.add_item(SetupButton())
     view.add_item(discord.ui.Button(label="Website", url=WEBSITE))
     view.add_item(discord.ui.Button(label="Support server", url=SUPPORT))
     view.add_item(discord.ui.Button(label="GitHub", url=SOURCE))
     return view
-
-
-# --- Automatic setup -------------------------------------------------------------------
 
 
 def setup_embed(guild, steps, *, prefix, done=None):
@@ -165,16 +145,8 @@ def setup_embed(guild, steps, *, prefix, done=None):
     return embed
 
 
-# --- Community features ----------------------------------------------------------------
-
-
-# --- Starter protections ---------------------------------------------------------------
-
-
 class StarterButton(discord.ui.DynamicItem[discord.ui.Button],
                     template=r"actualic:starter:(?P<choice>on|off):(?P<guild>[0-9]+)"):
-    """The owner's answer to a starter notice. New notices aren't sent, but the ones already out still work."""
-
     def __init__(self, choice, guild_id):
         self.choice, self.guild_id = choice, guild_id
         super().__init__(discord.ui.Button(
@@ -194,7 +166,6 @@ class StarterButton(discord.ui.DynamicItem[discord.ui.Button],
             return
         await interaction.response.defer()
         if self.choice == "off":
-            # Saved as the owner's own choice, so nothing fills these in later.
             await bot.protection.change(guild.id, lambda _: {
                 **{key: "off" for key in unchosen(bot.protection, guild)}, "starter": "declined"})
             text = "Kept off. You can turn protections on any time with `security` or the dashboard."
@@ -207,7 +178,7 @@ class StarterButton(discord.ui.DynamicItem[discord.ui.Button],
             embed=card(None, text, colour=theme.SUCCESS), view=None)
 
 
-APPLYING = set()  # Servers being set up right now, so two open panels can't both create channels.
+APPLYING = set()
 
 
 class AutoSetupView(OwnedView):
@@ -220,7 +191,6 @@ class AutoSetupView(OwnedView):
         self.arrange()
 
     def arrange(self):
-        """Match the menus and buttons to what's chosen."""
         self.apply.disabled = not any(step.change for step in self.steps)
         for option in self.kind.options:
             option.default = bool(self.extras) and set(PRESETS[option.value][2]) == set(self.extras)
@@ -243,7 +213,7 @@ class AutoSetupView(OwnedView):
         bot, guild = self.ctx.bot, interaction.guild
         steps = plan(bot, guild) + await extra_steps(bot, guild, self.extras, staff)
         if self.busy:
-            return  # Apply was pressed meanwhile, with the preview that was showing.
+            return
         self.steps = steps
         self.arrange()
         await interaction.edit_original_response(
@@ -274,7 +244,6 @@ class AutoSetupView(OwnedView):
             return
         self.busy = True
         APPLYING.add(guild.id)
-        # Kept as they were shown: these are the changes the owner agreed to.
         steps, staff = self.steps, self.staff
         try:
             await interaction.response.defer()
@@ -345,8 +314,6 @@ class AutoSetupView(OwnedView):
 
 
 class InteractionContext:
-    """The parts of a command context the setup views use, built from a button press."""
-
     def __init__(self, interaction):
         self.bot = interaction.client
         self.guild = interaction.guild

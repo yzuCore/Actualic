@@ -1,9 +1,3 @@
-"""Voice rooms: temporary voice channels that members create by joining a hub channel.
-
-Room owners never receive Discord permissions on their room. Every change is made by the
-bot after checking, again at the moment of the change, that the member owns the room.
-"""
-
 import asyncio
 import logging
 import re
@@ -25,10 +19,10 @@ ROOMS = "voice_rooms"
 DEFAULT_TEMPLATE = "{user}'s room"
 ROOM_CAP = 50
 CREATE_COOLDOWN = 10.0
-RENAMES = (2, 600.0)  # Discord allows two channel renames per ten minutes.
+RENAMES = (2, 600.0)
 EMPTY_GRACE = 1.5
-CLEANUP_RETRIES = (60, 600)  # seconds to wait before trying again to delete an empty room
-ACTION_WINDOW = (6, 20.0)  # Room changes per member per 20 seconds.
+CLEANUP_RETRIES = (60, 600)
+ACTION_WINDOW = (6, 20.0)
 MAX_ACTIVE_CONTROLS = 4096
 LINK = re.compile(r"(?:https?://|discord(?:app)?\.(?:gg|com/invite)|@everyone|@here)", re.I)
 REQUIRED = ("view_channel", "connect", "manage_channels", "manage_roles", "move_members")
@@ -36,8 +30,6 @@ BOT_ALLOW = discord.PermissionOverwrite(
     view_channel=True, connect=True, manage_channels=True, move_members=True
 )
 
-# action: (label, application emoji, style, row). Labels always show, so a missing custom
-# emoji leaves a readable button rather than a standard Discord emoji.
 PANEL = {
     "lock": ("Lock", "mod_lock", discord.ButtonStyle.secondary, 0),
     "unlock": ("Unlock", "mod_unlock", discord.ButtonStyle.secondary, 0),
@@ -80,7 +72,6 @@ def missing_permissions(guild, place):
 
 
 def gate_targets(room, category):
-    """Every role whose overwrite can grant access to the room, plus @everyone."""
     roles = {room.guild.default_role}
     for overwrites in (room.overwrites, getattr(category, "overwrites", {}) or {}):
         roles.update(target for target in overwrites if isinstance(target, discord.Role))
@@ -102,8 +93,6 @@ class RenameLimiter:
 
 
 class VoiceRooms(commands.Cog):
-    """Temporary voice rooms."""
-
     def __init__(self, bot):
         self.bot = bot
         self.logger = logging.getLogger(__name__)
@@ -113,8 +102,6 @@ class VoiceRooms(commands.Cog):
         self.room_locks = {}
         self.cleanups = {}
         self.presses = {}
-
-    # Shared state -----------------------------------------------------------------
 
     @property
     def service(self):
@@ -142,13 +129,9 @@ class VoiceRooms(commands.Cog):
             self.renames.history.pop(channel_id, None)
 
     async def cog_load(self):
-        # One registration serves every panel: buttons carry fixed custom IDs.
         self.bot.add_view(PanelView(self))
 
-    # Authority (used by commands and the panel alike) ------------------------------
-
     def current_room(self, member):
-        """The tracked room the member is in, or a clear reason they can't act."""
         guild = member.guild
         if not self.service.enabled(guild.id, MODULE) or not self.config(guild.id):
             raise BriefUsageError("Voice rooms are turned off in this server.")
@@ -180,8 +163,6 @@ class VoiceRooms(commands.Cog):
         if action in {"disconnect", "transfer"} and target not in room.members:
             raise BriefUsageError("That member isn't in your room.")
 
-    # Actions ------------------------------------------------------------------------
-
     def throttle(self, member):
         now = monotonic()
         key = (member.guild.id, member.id)
@@ -198,11 +179,9 @@ class VoiceRooms(commands.Cog):
         self.presses[key] = recent + [now]
 
     async def run(self, member, action, value=None):
-        """Re-check authority under the room lock, then apply the action. Returns a reply."""
         room = self.authorise(member, action)
         self.throttle(member)
         async with self.room_lock(room.id):
-            # The wait for the lock (or a modal/select) may have changed everything.
             member = room.guild.get_member(member.id) or member
             room = self.authorise(member, action)
             if room.guild.get_channel(room.id) is None:
@@ -290,7 +269,6 @@ class VoiceRooms(commands.Cog):
         if old is not None and old.id != new_owner.id:
             overwrite = room.overwrites_for(old)
             if overwrite.view_channel and overwrite.connect:
-                # Keep the former owner's access only as an ordinary member would have it.
                 await room.set_permissions(old, overwrite=None, reason="Voice room owner changed")
 
     async def do_info(self, room, member, _):
@@ -305,8 +283,6 @@ class VoiceRooms(commands.Cog):
             "hidden" if everyone.view_channel is False else "visible",
         ))))
         return embed
-
-    # Room lifecycle -----------------------------------------------------------------
 
     @commands.Cog.listener()
     async def on_voice_state_update(self, member, before, after):
@@ -346,8 +322,6 @@ class VoiceRooms(commands.Cog):
                 await member.move_to(existing, reason="Back to their voice room")
                 return existing
             self.created[key] = now
-            # No overwrites on create: Discord syncs the category's own permissions, which
-            # avoids copying any the bot isn't allowed to grant.
             room = await guild.create_voice_channel(
                 room_name(cfg.get("template"), member), category=category,
                 reason=f"Voice room for member {member.id}",
@@ -355,7 +329,6 @@ class VoiceRooms(commands.Cog):
             try:
                 await self.remember(guild.id, room.id, member.id)
             except (OSError, RuntimeError):
-                # An untracked room would never be tidied up.
                 await room.delete(reason="Voice room could not be saved")
                 raise
             try:
@@ -377,14 +350,12 @@ class VoiceRooms(commands.Cog):
             self.cleanups[channel.id] = asyncio.create_task(self.cleanup(channel.guild, channel.id))
 
     async def cleanup(self, guild, channel_id, grace=EMPTY_GRACE):
-        """Delete an empty room, trying a few more times if Discord won't let it go."""
         for wait in (grace, *CLEANUP_RETRIES):
             await asyncio.sleep(wait)
             if await self.remove_if_empty(guild, channel_id):
                 return
 
     async def remove_if_empty(self, guild, channel_id):
-        """Returns False only when the room is still there and should be tried again."""
         async with self.room_lock(channel_id):
             channel = guild.get_channel(channel_id)
             if channel_id not in self.rooms(guild.id):
@@ -405,7 +376,6 @@ class VoiceRooms(commands.Cog):
             return True
 
     async def reconcile(self, guild):
-        """After a restart: forget rooms that vanished and remove ones left empty."""
         if guild.unavailable:
             return
         for channel_id in list(self.rooms(guild.id)):
@@ -443,8 +413,6 @@ class VoiceRooms(commands.Cog):
         self.guild_locks.pop(guild.id, None)
         self.created = {k: v for k, v in self.created.items() if k[0] != guild.id}
         self.presses = {k: v for k, v in self.presses.items() if k[0] != guild.id}
-
-    # Commands -----------------------------------------------------------------------
 
     async def reply(self, ctx, result):
         if isinstance(result, discord.Embed):
@@ -489,7 +457,6 @@ class VoiceRooms(commands.Cog):
         await ctx.send(icons.prefix("reply_success", f"Voice rooms are set up: join {hub.mention} to create a room. The module is {state}."))
 
     async def publish(self, guild, panel, category):
-        """Post the controls, make or move the hub, and save both. Returns the hub."""
         async with self.guild_lock(guild.id):
             cfg = dict(self.config(guild.id))
             hub = guild.get_channel(cfg.get("hub") or 0)
@@ -641,8 +608,6 @@ def panel_embed():
 
 
 class PanelView(discord.ui.View):
-    """Persistent controls. Each press is checked against the presser's current room."""
-
     def __init__(self, cog):
         super().__init__(timeout=None)
         self.cog = cog

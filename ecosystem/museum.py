@@ -1,10 +1,3 @@
-"""The Museum's engine: old versions of the bot, read from folders, ZIP files and Git tags.
-
-Nothing here runs, imports or unpacks an old version. Files are read in memory, only known source types
-are listed, databases and settings files are only counted, and anything in the source that looks like a
-token, password, email address or webhook is blanked before it is shown.
-"""
-
 import ast
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -35,16 +28,13 @@ SECRETS = (
     re.compile(r"\b[\w-]{23,30}\.[\w-]{6,7}\.[\w-]{27,}\b"),
     re.compile(r"\b[\w.+-]+@[\w-]+\.[\w.-]*\w\b"),
     re.compile(r"(?<=://)[^/\s:@\"']+:[^/\s@\"']+(?=@)"),
-    # A named secret given a literal value, such as TOKEN = "…" or "password": "…".
     re.compile(r"(?i)(?<![a-z])(?:\w*(?:token|secret|passw(?:or)?d|api_?key|apikey)\w*)[\"']?\s*[:=]\s*[\"']"
                r"(?P<value>[^\"'\s]{6,})(?=[\"'])"),
-    # Any other long run of letters and digits in quotes.
     re.compile(r"[\"'](?P<value>(?=[\w-]*\d)(?=[\w-]*[A-Za-z])[\w-]{28,})(?=[\"'])"),
 )
 
 
 def redact(text):
-    """Blank out anything that looks like a credential or an email address."""
     def blank(match):
         if "value" not in match.re.groupindex:
             return HIDDEN
@@ -54,9 +44,6 @@ def redact(text):
     for pattern in SECRETS:
         text = pattern.sub(blank, text)
     return text
-
-
-# Commands ----------------------------------------------------------------------------------------
 
 
 COMMANDS = {"command", "group", "hybrid_command", "hybrid_group"}
@@ -95,16 +82,10 @@ def _commands(digest, source):
 
 
 def commands_in(data):
-    """Names of the commands a Python file defines, found by reading it."""
     return _commands(hashlib.sha256(data).hexdigest(), data.decode("utf-8-sig", errors="replace"))
 
 
-# Places old versions are kept --------------------------------------------------------------------
-
-
 class ZipShelf:
-    """A ZIP file, or a function that makes one's bytes. Members are read in memory, never unpacked."""
-
     def __init__(self, source):
         self.source = source
 
@@ -120,7 +101,6 @@ class ZipShelf:
                     for info in infos if not info.is_dir()]
 
     def read(self, names):
-        """Each file's bytes, stopping at the size limits whatever the archive claims."""
         found, total = {}, 0
         with self.open() as archive:
             wanted = {info.filename.replace("\\", "/"): info for info in archive.infolist()}
@@ -165,23 +145,20 @@ class FolderShelf:
         return found
 
 
-# Versions ----------------------------------------------------------------------------------------
-
-
 @dataclass
 class Version:
     title: str
-    place: str  # where it was found, in words
+    place: str
     when: date
     main: str
-    files: dict  # shown name -> line count
+    files: dict
     commands: frozenset
-    private: int  # files kept out of sight
+    private: int
     partial: bool
     digest: str
     shelf: object = None
     prefix: str = ""
-    also: list = field(default_factory=list)  # other places holding the same source
+    also: list = field(default_factory=list)
 
     @property
     def lines(self):
@@ -192,7 +169,6 @@ class Version:
         return sum(name.endswith(".py") for name in self.files)
 
     def text(self, name):
-        """One source file's text with credentials blanked."""
         if name not in self.files:
             raise ValueError("That file isn't on show.")
         data = self.shelf.read([self.prefix + name]).get(self.prefix + name)
@@ -209,7 +185,6 @@ def shown(name):
 
 
 def read_version(shelf, place, title=None):
-    """Describe the version of the bot on a shelf, or None when there isn't one."""
     entries = shelf.entries()
     mains = [name for name, _, _ in entries
              if PurePosixPath(name).name in MAINS and not set(PurePosixPath(name).parts[:-1]) & SKIP]
@@ -241,7 +216,6 @@ def read_version(shelf, place, title=None):
         except (ValueError, AttributeError, KeyError):
             pass
     start = contents.get(mains[0], b"").decode("utf-8-sig", errors="replace") if mains else ""
-    # A save of only some files still has a bot.py, but the packages it imports are missing.
     missing = any(re.search(rf"^\s*(?:from|import) {name}\b", start, re.M)
                   and not any(item.startswith((f"{name}/", f"{name}.py")) for item in files) for name in PACKAGES)
     dated = {name: when for name, _, when in inside}
@@ -259,7 +233,6 @@ def git(root, *args):
 
 
 def tagged(root):
-    """(tag, shelf) for each version tag in this checkout."""
     try:
         tags = git(root, "tag", "--list", "v[0-9]*").decode().split()
     except (OSError, subprocess.SubprocessError):
@@ -268,7 +241,6 @@ def tagged(root):
 
 
 def shelves(root):
-    """Everywhere near this checkout that might hold an old version: (place, shelf, title)."""
     found = [(f"Git tag {tag}", shelf, tag[1:]) for tag, shelf in tagged(root)]
     near = Path(root).resolve().parent
     try:
@@ -277,7 +249,6 @@ def shelves(root):
         return found
     folders = [item for item in around if item.is_dir() and not item.is_symlink()]
     for folder in folders:
-        # Git checkouts are the present, not history; their releases are in the tags above.
         if not (folder / ".git").exists() and any((folder / main).is_file() for main in MAINS):
             found.append((folder.name, FolderShelf(folder), None))
     zips = [item for item in around if item.suffix.lower() == ".zip"]
@@ -289,7 +260,6 @@ def shelves(root):
 
 
 def collect(places, report=None):
-    """Read every place, merge identical copies and sort oldest first. Returns (versions, unreadable)."""
     versions, unreadable = {}, []
     for number, (place, shelf, title) in enumerate(places, 1):
         if report:
@@ -314,13 +284,11 @@ def version_key(title):
 
 
 def previous(versions, version):
-    """The last complete version before this one."""
     earlier = versions[:versions.index(version)]
     return next((item for item in reversed(earlier) if not item.partial), None)
 
 
 def compare(old, new):
-    """Commands and files that arrived or left between two versions."""
     return {
         "added": sorted(new.commands - old.commands), "removed": sorted(old.commands - new.commands),
         "files_added": sorted(new.files.keys() - old.files.keys()),

@@ -1,5 +1,3 @@
-"""Offline interactive games with bounded, message-scoped sessions."""
-
 import asyncio
 import random
 

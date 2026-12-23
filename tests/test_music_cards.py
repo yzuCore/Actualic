@@ -1,4 +1,3 @@
-"""Now-playing and queue cards."""
 import unittest
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, patch

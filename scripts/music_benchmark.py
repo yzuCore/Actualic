@@ -27,7 +27,7 @@ from core.command_input import ServiceError  # noqa: E402
 from core.command_ui import UsageError  # noqa: E402
 from lastfm.lastfm_client import LastFmClient  # noqa: E402
 
-CLOSE = 5  # seconds
+CLOSE = 5
 AT_ONCE = 4
 OUTCOMES = {
     "right": "Plays the artist's own upload",
@@ -40,8 +40,6 @@ OUTCOMES = {
 
 
 class Server:
-    """The one part of the Lavalink client that search uses."""
-
     def __init__(self, session, port, password):
         self.session, self.port, self.password = session, port, password
 

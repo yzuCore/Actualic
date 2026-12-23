@@ -1,5 +1,3 @@
-"""The Citrus orange: a lit, turning ASCII orange with a leaf, a face and moods. Needs numpy and rich."""
-
 import math
 
 import numpy as np
@@ -15,8 +13,6 @@ MOOD_SECONDS = {"happy": 1.6, "oops": 2.6, "wink": 1.0, "busy": 999.0}
 
 
 class Orange:
-    """Keeps the orange's mood. draw() returns one rich Text per row."""
-
     def __init__(self, reduced_motion=False):
         self.reduced_motion = reduced_motion
         self.mood, self.since = "idle", 0.0
@@ -42,7 +38,6 @@ def draw(width, height, t, mood="idle", age=0.0, aspect=2.0, still=False):
     x = (cols - width / 2 + 0.5) * (2 / height) / aspect
     y = (height / 2 - rows - 0.5) * (2 / height)
 
-    # How the body moves: a bob when idle, a springy squish when happy, a shake when something went wrong.
     sx = sy = 1.0
     dx = dy = 0.0
     if not still:
@@ -52,7 +47,7 @@ def draw(width, height, t, mood="idle", age=0.0, aspect=2.0, still=False):
             sx, sy = 1 + spring, 1 - spring
         elif mood == "oops":
             dx = 0.035 * math.sin(age * 45) * math.exp(-age * 3)
-    bx, by = (x - dx) / sx, (y - dy) / (sy * 0.95)  # a little wider than tall, like a real orange
+    bx, by = (x - dx) / sx, (y - dy) / (sy * 0.95)
     r2 = bx ** 2 + by ** 2
     body = r2 <= RADIUS ** 2
 

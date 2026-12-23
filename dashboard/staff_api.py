@@ -1,5 +1,3 @@
-"""Authenticated staff endpoints. The main dashboard owns sessions and CSRF."""
-
 import asyncio
 from datetime import datetime, timezone
 import os

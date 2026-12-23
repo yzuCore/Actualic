@@ -1,4 +1,3 @@
-"""Jokes, wiki, dice, polls and member profiles."""
 import unittest
 from datetime import datetime, timezone
 from types import SimpleNamespace as NS

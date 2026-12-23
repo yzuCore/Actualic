@@ -1,5 +1,3 @@
-"""?discover: artists similar to what someone plays, minus ones they already know."""
-
 import asyncio
 from urllib.parse import quote
 
@@ -9,9 +7,9 @@ from core.command_ui import card, safe
 from lastfm.lastfm_client import LastFmError
 from lastfm.profile_cards import optional_data
 
-SEEDS = 6  # Top artists used as starting points; each costs one artist.getSimilar request.
+SEEDS = 6
 SIMILAR = 30
-KNOWN = 1000  # Library artists checked, in one request.
+KNOWN = 1000
 SHOWN = 10
 PERIODS = {"week": "7day", "month": "1month", "year": "12month", "all": "overall", "": "6month"}
 
@@ -24,7 +22,6 @@ def artist_names(body, key="topartists"):
 
 
 def rank(seeds, similar, known):
-    """Score unfamiliar artists by how strongly they match the seeds. Returns [(name, [seed, ...])]."""
     known = {name.casefold() for name in known} | {name.casefold() for name in seeds}
     scores, reasons, spelling = {}, {}, {}
     for weight, (seed, rows) in zip(range(len(seeds), 0, -1), zip(seeds, similar)):

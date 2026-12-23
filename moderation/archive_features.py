@@ -104,8 +104,6 @@ class ArchiveManager:
                 position=channel.position,
                 reason="Preserve original channel placement",
             )
-            # Explicit overwrites remove old role/member allows. Equal category overwrites
-            # make the archived channel synced without relying on stale old settings.
             archived = await channel.edit(
                 category=category,
                 overwrites=overwrites,

@@ -1,4 +1,3 @@
-"""Anonymous confessions and who can trace them."""
 import tempfile
 import time
 import unittest
@@ -52,7 +51,6 @@ class ConfessionTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("off", off.response.send_message.await_args.args[0])
 
     async def test_first_confession_works_on_a_freshly_started_machine(self):
-        # time.monotonic() can be under the cooldown length right after boot, as on CI runners.
         with unittest.mock.patch.object(c.time, "monotonic", return_value=12.0):
             first = self.interaction(1)
             await self.cog.submit(first, "hello")

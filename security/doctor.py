@@ -1,5 +1,3 @@
-"""Read-only setup checks. Discord configuration is never changed here."""
-
 import asyncio
 import os
 from contextlib import closing

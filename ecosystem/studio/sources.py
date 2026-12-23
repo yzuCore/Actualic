@@ -1,11 +1,3 @@
-"""Where Studio's live data comes from: its settings, the bot's database, Last.fm, Lavalink and Discord.
-
-Everything here only reads. Nothing writes to the bot's database, a Discord server or the music node.
-Keys come from the bot's .env file and are only ever sent to the service they belong to. Studio never
-shows them. On an operator's PC, the database and music node are read on the server instead (server.py). Studio's own files (settings, the Last.fm cache and Atlas snapshots) live in runtime/studio,
-which Git ignores.
-"""
-
 from datetime import datetime
 import json
 import os
@@ -24,7 +16,7 @@ from .server import BOTS, Server, connection
 AGENT = "ActualicStudio/1.0 (+https://github.com/yzuCore/Actualic)"
 KEYS = ("DISCORD_TOKEN", "LASTFM_API_KEY", "LAVALINK_PASSWORD", "ACTUALIC_LAVALINK_PORT")
 SETTINGS = ("lastfm_user", "database", "env_file", "lavalink", "guild", "bot")
-THIS_PC = "this pc"  # the bot setting that ignores the server
+THIS_PC = "this pc"
 LASTFM = "https://ws.audioscrobbler.com/2.0/"
 DISCORD = "https://discord.com/api/v10"
 LASTFM_USER = re.compile(r"[A-Za-z][A-Za-z0-9_-]{1,14}")
@@ -32,8 +24,6 @@ MAX_PLAYS = 100_000
 
 
 class RemoteError(Exception):
-    """A service answered with an error, or couldn't be reached. The message is safe to show."""
-
     def __init__(self, message, status=None):
         super().__init__(message)
         self.status = status
@@ -61,7 +51,6 @@ def http_json(url, headers=None, timeout=8):
         raise RemoteError("the answer wasn't JSON") from None
 
 
-# Discord permissions, as bits, for the names Atlas understands.
 BITS = {"administrator": 1 << 3, "manage_channels": 1 << 4, "view_channel": 1 << 10,
         "send_messages": 1 << 11, "connect": 1 << 20}
 FLAGS = ("view_channel", "send_messages", "connect", "manage_channels")
@@ -78,11 +67,6 @@ def unique(name, taken, fallback):
 
 
 def discord_plan(guild_name, roles, channels, members, when):
-    """Turn Discord's roles, channels and members into one Atlas snapshot.
-
-    Atlas holds up to 50 roles and 200 channels: the @everyone role and roles named in channel
-    overwrites come first, then the highest roles. Returns the snapshot and notes on anything left out.
-    """
     notes = []
     everyone = next((role for role in roles if role.get("name") == "@everyone"), None)
     named = {str(o["id"]) for ch in channels for o in ch.get("permission_overwrites", []) if o.get("type") == 0}
@@ -141,8 +125,6 @@ def discord_plan(guild_name, roles, channels, members, when):
 
 
 class Sources:
-    """Studio's settings and the live sources they point to."""
-
     def __init__(self, root, home=None, environ=None, fetch=None, server=None):
         environ = os.environ if environ is None else environ
         self.root = Path(root)
@@ -153,15 +135,13 @@ class Sources:
         options = None if server else connection(self.root)
         self.server = server or (Server(options) if options else None)
 
-    # Settings --------------------------------------------------------------------------------------
-
     def read_settings(self):
         try:
             data = json.loads((self.home / "settings.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return {}
         if not isinstance(data, dict):
-            return {}  # Valid JSON of the wrong shape (a list, a number) is treated like a missing file.
+            return {}
         return {key: value for key, value in data.items() if key in SETTINGS and isinstance(value, str) and value}
 
     def save(self, **changes):
@@ -182,7 +162,6 @@ class Sources:
         return Path(self.settings.get("env_file") or self.root / "config" / ".env").expanduser()
 
     def secrets(self):
-        """The few keys Studio uses. The process environment wins over the file, as for the bot."""
         values = {}
         path = self.env_file()
         if path.is_file():
@@ -193,22 +172,18 @@ class Sources:
         return values
 
     def bot(self):
-        """Which bot on the server to read, or None to read what's on this PC."""
         chosen = self.settings.get("bot", "production").casefold()
         return None if self.server is None or chosen == THIS_PC else chosen if chosen in BOTS else "production"
 
     def events(self):
-        """Daily totals by category, and how many servers they cover."""
         rows, servers = self.server.read(self.bot(), "events") if self.bot() else bot_events(self.database())
         return rows, servers
 
     def rules(self):
-        """(server id, automation rules) pairs, busiest first."""
         found = self.server.read(self.bot(), "rules") if self.bot() else bot_rules(self.database())
         return [(guild, rules) for guild, rules in found]
 
     def database(self):
-        """The bot's database on this PC, or None when it isn't there."""
         path = self.database_hint()
         return path if path.is_file() else None
 
@@ -225,11 +200,9 @@ class Sources:
         return f"http://127.0.0.1:{port if port.isdecimal() else '2333'}"
 
     def lavalink_place(self):
-        """Where the music node is, in words."""
         return f"{self.bot()} server" if self.bot() else self.lavalink_url().split("://")[-1]
 
     def connections(self):
-        """What each source can reach right now, for the start screen and settings: (name, ok, detail)."""
         keys = self.secrets()
         database = self.database()
         user = self.settings.get("lastfm_user")
@@ -248,8 +221,6 @@ class Sources:
              + ("" if keys.get("DISCORD_TOKEN") else " · no bot token in .env")),
         ]
 
-    # Last.fm ---------------------------------------------------------------------------------------
-
     def lastfm_cache(self, user):
         return self.home / f"lastfm-{user.casefold()}.sqlite3"
 
@@ -263,7 +234,6 @@ class Sources:
             return None
 
     def lastfm_sync(self, user, progress=None, pause=0.2):
-        """Fetch new plays since the last sync into the local cache, and return every cached play."""
         if not LASTFM_USER.fullmatch(user or ""):
             raise ValueError("Last.fm usernames are 2–15 letters, digits, - or _.")
         key = self.secrets().get("LASTFM_API_KEY")
@@ -271,10 +241,8 @@ class Sources:
             raise LookupError("There's no LASTFM_API_KEY in the bot's .env file.")
         self.home.mkdir(parents=True, exist_ok=True)
         store = self.lastfm_cache(user)
-        finished = store.with_suffix(".complete")  # written once the whole history has been fetched
+        finished = store.with_suffix(".complete")
         existing = self.cached_plays(user) or []
-        # Until the first full sync finishes, fetch from the start again: plays already kept are skipped,
-        # so an interrupted first sync can't leave a gap in the older history.
         since = existing[-1][0] + 1 if existing and finished.exists() else None
         room = MAX_PLAYS - (len(existing) if since else 0)
         page, pages, batch, total = 1, 1, [], len(existing)
@@ -299,7 +267,7 @@ class Sources:
             total += len(rows)
             if progress:
                 progress(page, pages, total)
-            if len(batch) >= 5_000:  # save as we go, so a long first sync isn't lost if it stops
+            if len(batch) >= 5_000:
                 archive_store(store, batch)
                 batch = []
             if page >= pages or not tracks:
@@ -310,10 +278,7 @@ class Sources:
         finished.touch()
         return rows
 
-    # Lavalink --------------------------------------------------------------------------------------
-
     def lavalink(self):
-        """Info and stats from the node. Returns a Frequencies report and the raw stats for charts."""
         if self.bot():
             found = self.server.read(self.bot(), "node")
             return {"info": found.get("info"), "stats": found.get("stats"), "queue": []}, found.get("stats")
@@ -326,8 +291,6 @@ class Sources:
         if not isinstance(info, dict) or not isinstance(stats, dict):
             raise RemoteError("the node's answer wasn't what Lavalink sends")
         return {"info": info, "stats": stats, "queue": []}, stats
-
-    # Discord ---------------------------------------------------------------------------------------
 
     def discord(self, path):
         token = self.secrets().get("DISCORD_TOKEN")
@@ -343,7 +306,6 @@ class Sources:
         return self.home / f"atlas-{int(guild)}.json"
 
     def saved_snapshots(self, guild):
-        """The snapshots saved for a server, oldest first, and its name."""
         try:
             data = json.loads(self.atlas_file(guild).read_text(encoding="utf-8"))
         except (OSError, ValueError, TypeError):
@@ -351,7 +313,6 @@ class Sources:
         return data.get("name"), data.get("snapshots", [])
 
     def snapshot_guild(self, guild, now=None):
-        """Read one server's roles and channels from Discord and save them as a new snapshot."""
         guild = str(int(guild))
         info = self.discord(f"/guilds/{guild}")
         roles = self.discord(f"/guilds/{guild}/roles")
@@ -363,7 +324,7 @@ class Sources:
             try:
                 members.append(self.discord(f"/guilds/{guild}/members/{uid}"))
             except RemoteError:
-                continue  # someone who has left: their overwrite no longer applies to anyone
+                continue
         snapshot, notes = discord_plan(info.get("name"), roles, channels, members,
                                        now or datetime.now().astimezone())
         _, kept = self.saved_snapshots(guild)

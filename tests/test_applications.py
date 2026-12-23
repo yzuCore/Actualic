@@ -1,4 +1,3 @@
-"""Staff applications and their review."""
 import unittest
 
 from core.command_ui import BriefUsageError

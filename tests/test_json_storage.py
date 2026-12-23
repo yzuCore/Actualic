@@ -1,4 +1,3 @@
-"""Saving and loading JSON records without losing data."""
 import tempfile
 import unittest
 from pathlib import Path

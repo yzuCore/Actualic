@@ -1,13 +1,3 @@
-"""Run a chat server: the global chat plus private chats by code.
-
-    py -m management.control_centre.chat serve                    this PC only (127.0.0.1)
-    py -m management.control_centre.chat serve --lan              everyone on your network
-    py -m management.control_centre.chat serve --host 0.0.0.0 --port 8770 --cert c.pem --keyfile k.pem
-
-A PC uses a server other than the global one when ACTUALIC_CHAT_SERVER is set to its address. Messages live in
-memory only.
-"""
-
 import argparse
 import asyncio
 import socket
@@ -21,7 +11,7 @@ from .server import Lobby, serve
 def lan_address():
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
-            probe.connect(("192.0.2.1", 9))  # no packet is sent; this only picks the outgoing interface
+            probe.connect(("192.0.2.1", 9))
             return probe.getsockname()[0]
     except OSError:
         return "this PC's address"

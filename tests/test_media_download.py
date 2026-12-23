@@ -1,6 +1,3 @@
-"""Media downloads through Cobalt. A synthetic local server stands in for Cobalt,
-so no test contacts TikTok, Instagram or any real Cobalt instance."""
-
 import asyncio
 import os
 import unittest
@@ -55,7 +52,7 @@ class LinkTests(unittest.TestCase):
             self.assertIsNone(md.configured())
         with patch.dict(os.environ, {"ACTUALIC_COBALT_URL": "http://cobalt.example.test", "ACTUALIC_COBALT_KEY": KEY}), \
                 self.assertLogs(md.log, "WARNING"):
-            self.assertIsNone(md.configured())  # Plain http only on loopback.
+            self.assertIsNone(md.configured())
         with patch.dict(os.environ, {"ACTUALIC_COBALT_URL": "https://cobalt.example.test", "ACTUALIC_COBALT_KEY": "short"}), \
                 self.assertLogs(md.log, "WARNING"):
             self.assertIsNone(md.configured())

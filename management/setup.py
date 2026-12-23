@@ -1,5 +1,3 @@
-"""Create a first-run configuration without printing or replacing credentials."""
-
 import base64
 from getpass import GetPassWarning, getpass
 import os

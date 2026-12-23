@@ -1,4 +1,3 @@
-"""Help that people get when they use a command wrongly."""
 import tempfile
 import unittest
 from pathlib import Path
@@ -193,7 +192,6 @@ class FinalUIRegressionTests(unittest.IsolatedAsyncioTestCase):
 
 
     async def test_no_help_page_can_ping_anyone(self):
-        """Help uses Discord's text blocks, where a typed @everyone becomes a real mention."""
         from core.help_catalogue import CATEGORIES
         from core.help_ui import HelpLayout
 
@@ -209,7 +207,6 @@ class FinalUIRegressionTests(unittest.IsolatedAsyncioTestCase):
                 with self.subTest(category=category, page=page + 1):
                     self.assertNotRegex(text, r"@(everyone|here)|<@[!&]?\d")
                 seen.append(text)
-        # The lock command still explains itself; only the mention is defused.
         self.assertIn("everyone talking in a channel", "".join(seen))
 
     def test_help_accepts_a_slash_command_name_with_a_custom_prefix(self):

@@ -1,6 +1,3 @@
-"""XP roles: the shared levels service behind levelreward, levelrewards,
-levelbackfill and the dashboard's XP roles panel. Synthetic fixtures only."""
-
 import json
 import tempfile
 import unittest
@@ -20,7 +17,6 @@ from tests.support import Guild, Role
 
 
 class XpRoleTests(unittest.IsolatedAsyncioTestCase):
-    # Reuse the levels fixture without collecting CommunityTests a second time.
     setUp = CommunityCase.setUp
     level_fixture = CommunityCase.level_fixture
     pending_rewards = CommunityCase.pending_rewards
@@ -63,14 +59,12 @@ class XpRoleTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(type(guild.me), "guild_permissions", NS(manage_roles=False)):
             self.assertIn("Give Actualic the Manage Roles permission.", role_problems(guild, role, self.svc))
         self.assertNotIn("2", self.svc.config(guild.id)["rewards"])
-        # A staff role is refused even though it has no permissions.
         staff = Role(70, 5, name="Helpers")
         staff.guild = guild
         self.bot.protection.config = lambda gid: dict(exempt_roles=[], staff_roles=[70])
         problems = role_problems(guild, staff, self.svc)
         self.assertTrue(problems and "staff" in problems[0])
         self.assertFalse(safe_role(guild, staff, self.svc))
-        # Range and ownership are enforced by the same service.
         with self.assertRaisesRegex(UsageError, "level from 1"):
             await service.set(guild, guild.owner_id, 0, role)
         with self.assertRaises(levels.RewardAccessError):
@@ -83,8 +77,6 @@ class XpRoleTests(unittest.IsolatedAsyncioTestCase):
             await self.bot.award_xp(message)
         user.add_roles.assert_not_awaited()
         self.assertEqual(self.pending_rewards(), [(1, 200 + levels.REWARD_BACKOFF_SECONDS)])
-        # The owner fixes the role in Discord: the role update releases the
-        # backoff, so the next message grants it without an hour's wait.
         role.permissions = discord.Permissions.none()
         for listener in self.bot.extra_events["on_guild_role_update"]:
             await listener(role, role)
@@ -113,18 +105,17 @@ class XpRoleTests(unittest.IsolatedAsyncioTestCase):
         other = guild.members[1]
         other.add_roles = AsyncMock()
         with _connection(self.root) as db:
-            db.execute("INSERT INTO activity VALUES (?,?,?,100)", (guild.id, other.id, 40))  # Level 0.
+            db.execute("INSERT INTO activity VALUES (?,?,?,100)", (guild.id, other.id, 40))
         with self.assertRaisesRegex(UsageError, "no XP role"):
             await service.preview(guild, guild.owner_id, 7)
         preview = await service.preview(guild, guild.owner_id, 1)
         self.assertEqual((preview["count"], preview["sample"]), (1, [user.display_name]))
-        user.add_roles.assert_not_awaited()  # A preview changes nothing.
+        user.add_roles.assert_not_awaited()
         self.assertEqual(self.pending_rewards(), [])
         with self.assertRaisesRegex(UsageError, "for a new"):
             await service.confirm(guild, guild.owner_id, "wrong")
         with self.assertRaises(levels.RewardAccessError):
             await service.confirm(guild, 5, preview["token"])
-        # A member who reaches the level after the preview is not included.
         with _connection(self.root) as db:
             db.execute("UPDATE activity SET xp=500 WHERE member=?", (other.id,))
         with patch.object(levels, "BACKFILL_DELAY", 0):
@@ -135,7 +126,7 @@ class XpRoleTests(unittest.IsolatedAsyncioTestCase):
         other.add_roles.assert_not_awaited()
         self.assertEqual(self.pending_rewards(), [])
         with self.assertRaisesRegex(UsageError, "for a new"):
-            await service.confirm(guild, guild.owner_id, preview["token"])  # Single use.
+            await service.confirm(guild, guild.owner_id, preview["token"])
 
     async def test_backfill_preview_is_cancelled_by_a_mapping_change(self):
         guild, _, role, _, service = self.fixture(xp=250)

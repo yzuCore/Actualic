@@ -1,5 +1,3 @@
-"""Public music stats built on Actualic's existing Last.fm client."""
-
 import asyncio
 from collections import Counter
 
@@ -36,14 +34,12 @@ from lastfm.history_commands import register_history
 
 
 async def own_names(service, user_id):
-    """What someone played lately, from their own index. Nothing unless they've joined it."""
     if getattr(service, "index", None) is None:
         return [], []
     return await asyncio.to_thread(service.index.recent_names, user_id)
 
 
 def register_artist(register, service):
-    """One artist's card."""
     async def suggest(interaction, current):
         return matching_choices((await own_names(service, interaction.user.id))[0], current)
 
@@ -116,7 +112,6 @@ def register_artist(register, service):
 
 
 def register_album(register, service):
-    """One album's card."""
     async def suggest(interaction, current):
         albums = (await own_names(service, interaction.user.id))[1]
         return matching_choices([f"{artist} | {album}" for artist, album in albums], current)
@@ -231,7 +226,6 @@ def register_album(register, service):
 
 
 def register_report(register, service):
-    """The listening report."""
     @register(
         "fmreport",
         "Show your Last.fm scrobbles for day, week, month, year or lifetime.",
@@ -249,7 +243,6 @@ def register_report(register, service):
         now = datetime.now(timezone.utc)
         period = period.casefold()
         start = report_start(now, period)
-        # Lifetime top lists come from Last.fm's own charts, so one page covers its trends.
         rows, total = await period_scrobbles(
             service, username, start, now, pages=PERIOD_PAGES if start else 1
         )
@@ -372,7 +365,6 @@ def register_report(register, service):
 
 
 def register_compare(register, service):
-    """Compare two members' listening."""
     @register("fmcompare", "Compare music taste with a public Last.fm username or an opted-in Discord member.")
     async def fmcompare(ctx, username: str, period: str = "month"):
         from lastfm.lastfm_features import PERIODS
@@ -475,7 +467,6 @@ def register_compare(register, service):
 
 
 def register_collage(register, service):
-    """The album cover collage."""
     @register(
         "fmcollage",
         "Make an album or artist artwork grid. Example: ?fmcollage album month 3 art",

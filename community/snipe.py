@@ -1,5 +1,3 @@
-"""Snipe: shows the last deleted message in a channel. Off until a server turns it on."""
-
 import asyncio
 
 import discord
@@ -48,7 +46,6 @@ class Snipes:
                 self.clear(guild_id, None)
 
     async def start(self, guild_id):
-        """Turn snipe on. A server using it for the first time starts with moderators only."""
         if self.disabled.get(str(guild_id), True) and "snipe_access" not in self.bot.community.config(guild_id):
             await asyncio.to_thread(self.bot.community.change, guild_id, snipe_access="mods")
         await self.write_policy(guild_id, False)
@@ -71,7 +68,6 @@ class Snipes:
                 self.messages.pop(channel_id, None)
 
     def remember(self, message):
-        """Keep the newest deleted message in each channel, in memory only."""
         if message.author.bot or message.guild is None or self.blocked(message.guild.id, message.channel.id):
             return
         if not self.sweep.is_running():
@@ -110,13 +106,12 @@ class Snipes:
         embed.set_author(
             name=str(snipe_data["author"]), icon_url=snipe_data["author"].display_avatar.url
         )
-        embed.set_footer(text="Deleted")  # Discord puts the time beside it.
+        embed.set_footer(text="Deleted")
         await ctx.send(embed=embed)
 
 
 def install(bot, root):
     snipes = bot.snipes = Snipes(bot, root)
-    # Privacy settings, the dashboard and profile deletion reach snipe through these.
     bot.write_snipe_policy = snipes.write_policy
     bot.start_snipe = snipes.start
     bot.snipe_enabled = snipes.enabled

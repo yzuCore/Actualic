@@ -1,4 +1,3 @@
-"""The welcome message and setup for a new server."""
 import sqlite3
 import tempfile
 import unittest
@@ -114,7 +113,7 @@ class PlanTests(unittest.IsolatedAsyncioTestCase):
         steps = {s.key: s for s in plan(bot, guild)}
         self.assertIsNone(steps["alerts"].change)
         self.assertIn("Manage Channels", steps["alerts"].note)
-        self.assertNotIn("badwords", steps)  # Nowhere to send alerts yet.
+        self.assertNotIn("badwords", steps)
         self.assertEqual(steps["music"].change, "On")
 
     async def test_apply_creates_a_private_channel_and_only_alerts(self):
@@ -174,7 +173,7 @@ class PlanTests(unittest.IsolatedAsyncioTestCase):
         guild.create_text_channel = AsyncMock(return_value=created)
         guild.default_role = object()
         guild.fetch_member = AsyncMock(return_value=Mock(id=5))
-        guild.owner_id = 6  # Ownership moved while the channel was being created.
+        guild.owner_id = 6
         with self.assertRaises(UsageError):
             await apply_plan(bot, guild, Mock(id=5), plan(bot, guild))
         self.assertIsNone(cfg["alert_channel"])
@@ -184,14 +183,12 @@ class PlanTests(unittest.IsolatedAsyncioTestCase):
         bot, guild, cfg = bot_with({"alert_channel": 9})
         guild.get_channel = lambda cid: Mock(spec=discord.TextChannel, id=9, mention="#a") if cid == 9 else None
         steps = plan(bot, guild)
-        cfg["antinuke"] = "quarantine"  # The owner changed it elsewhere meanwhile.
+        cfg["antinuke"] = "quarantine"
         await apply_plan(bot, guild, NS(id=5), steps)
         self.assertEqual(cfg["antinuke"], "quarantine")
 
 
 class FeatureCase(unittest.IsolatedAsyncioTestCase):
-    """Community features added by the kind of server, with real saved settings."""
-
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -209,7 +206,6 @@ class FeatureCase(unittest.IsolatedAsyncioTestCase):
         self.owner = self.guild.members[99]
 
     def send_panels(self):
-        """Every new channel can be posted in, and each message gets its own ID."""
         make = self.guild.channel
 
         def channel(*args, **kwargs):
@@ -236,7 +232,6 @@ class FeatureTests(FeatureCase):
         self.assertEqual([p["staff"] for p in cfg["panels"].values()], [self.guild.mod.id])
         after = await onboarding.extra_steps(self.bot, self.guild, tuple(onboarding.EXTRAS), self.guild.mod)
         self.assertEqual({step.status for step in after}, {"Already on"})
-        # Running it again makes nothing new.
         count = len(self.guild.channels)
         self.assertEqual(await self.apply(tuple(onboarding.EXTRAS), self.guild.mod), ({}, {}))
         self.assertEqual(len(self.guild.channels), count)
@@ -296,7 +291,6 @@ class FeatureTests(FeatureCase):
     def test_every_command_in_the_member_guide_exists(self):
         import re
 
-        # Features load when the bot starts, so this looks for each command where it's written.
         base = Path(onboarding.__file__).parents[1]
         files = [base / "bot.py", *(f for folder in ("community", "lastfm", "utilities") for f in (base / folder).glob("*.py"))]
         source = "\n".join(f.read_text(encoding="utf-8") for f in files)
@@ -306,8 +300,6 @@ class FeatureTests(FeatureCase):
 
 
 class SetupPanelTests(FeatureCase):
-    """The panel an owner clicks through."""
-
     def click(self):
         return NS(guild=self.guild, channel=self.guild.channels[0], user=self.owner, response=AsyncMock(),
                   followup=AsyncMock(), edit_original_response=AsyncMock())
@@ -365,7 +357,7 @@ class MentionTests(unittest.IsolatedAsyncioTestCase):
         first = self.message("<@42>")
         await self.cog.on_message(first)
         embed = first.reply.await_args.kwargs["embed"]
-        self.assertIn("`!`", embed.description)  # Custom prefixes are respected.
+        self.assertIn("`!`", embed.description)
         self.assertIn("actualic.net", "".join(f.value for f in embed.fields))
         second = self.message("<@!42>")
         await self.cog.on_message(second)

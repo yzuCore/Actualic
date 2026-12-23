@@ -1,6 +1,3 @@
-"""Scam-link store, matching, review queue, feed snapshots and Doctor.
-All URLs are synthetic (.test and .invalid); no test opens a network connection."""
-
 import os
 import socket
 import tempfile
@@ -76,7 +73,7 @@ class StoreTests(unittest.TestCase):
         self.store.block(1, "url", BAD, actor=5, now=NOW)
         self.assertEqual(self.match(1, f"free nitro {BAD}.")["kind"], "url")
         self.assertIsNone(self.match(1, "https://login.scam.example.test/other"))
-        self.assertIsNone(self.match(2, BAD))  # Guild isolation.
+        self.assertIsNone(self.match(2, BAD))
 
     def test_domains_match_only_when_configured_and_never_shared_services(self):
         self.store.block(1, "domain", "scam.example.test", actor=5, now=NOW)
@@ -86,7 +83,7 @@ class StoreTests(unittest.TestCase):
         for shared in ("discord.com", "github.io", "co.uk", "*.github.io"):
             with self.assertRaisesRegex(ValueError, "shared service"):
                 self.store.block(1, "domain", shared, actor=5)
-        self.store.block(1, "domain", "someone.github.io", actor=5, now=NOW)  # One site is fine.
+        self.store.block(1, "domain", "someone.github.io", actor=5, now=NOW)
         self.assertIsNone(self.match(1, "https://other.github.io/"))
         with self.assertRaises(ValueError):
             self.store.block(1, "domain", "test", actor=5)
@@ -101,7 +98,7 @@ class StoreTests(unittest.TestCase):
         later = NOW + sl.REVIEWED_DAYS * 86400 + 1
         self.assertIsNone(self.match(1, "https://x.scam.example.test/", now=later))
         self.assertEqual(self.store.summary(1, later)["expired"], 1)
-        self.store.block(1, "domain", "scam.example.test", actor=6, now=later)  # Confirmed again.
+        self.store.block(1, "domain", "scam.example.test", actor=6, now=later)
         self.assertIsNotNone(self.match(1, "https://x.scam.example.test/", now=later + 1))
 
     def test_scam_link_lookups_use_database_indexes(self):
@@ -118,14 +115,14 @@ class StoreTests(unittest.TestCase):
         urls = frozenset(f"https://p{i}.example.invalid/" for i in range(12))
         self.store.replace_feed("feed:openphish", urls, NOW)
         self.store.record_failure("feed:openphish", NOW + 600)
-        state, kept = sl.ScamLinkStore(self.root).feed_snapshot("feed:openphish")  # As after a restart.
+        state, kept = sl.ScamLinkStore(self.root).feed_snapshot("feed:openphish")
         self.assertEqual(kept, urls)
         self.assertEqual(state, (NOW, NOW + 600, 1, 12))
         self.store.replace_feed("feed:openphish", frozenset(list(urls)[:10]), NOW + 900)
         self.assertEqual(len(self.store.feed_snapshot("feed:openphish")[1]), 10)
-        self.assertIsNone(self.match(1, next(iter(urls))))  # Feed rows never match as reviewed links.
+        self.assertIsNone(self.match(1, next(iter(urls))))
         blocked, allowed = self.store.listing(1)
-        self.assertEqual((blocked, allowed), ([], []))  # Feed data is never listed to servers.
+        self.assertEqual((blocked, allowed), ([], []))
 
     def test_reports_need_a_moderator_decision(self):
         first = self.store.report(1, "https://gift.scam.example.test/claim?utm=x", reporter=7, now=NOW)
@@ -187,7 +184,7 @@ class ScanTests(unittest.IsolatedAsyncioTestCase):
         message = self.message(f"claim {BAD}")
         with patch.dict(os.environ, {"ACTUALIC_OPENPHISH": ""}):
             self.assertFalse(await self.cog.scan(message))
-        message.delete.assert_not_awaited()  # Delete mode applies to the feed only.
+        message.delete.assert_not_awaited()
         self.assertEqual(self.ops.incident.await_args.args[1], "Reviewed scam link")
         self.assertEqual(self.ops.incident.await_args.kwargs["context"]["source"], "reviewed url")
         self.assertIn("flagged by your moderators (url)", self.destination.send.await_args.kwargs["embed"].description)
@@ -210,7 +207,7 @@ class ScanTests(unittest.IsolatedAsyncioTestCase):
             self.store.allow(8, "domain", "scam.example.test", actor=5)
             self.assertFalse(await self.cog.scan(self.message(BAD)))
             self.store.disallow(8, "domain", "scam.example.test")
-            self.assertTrue(await self.cog.scan(self.message(BAD, 12)))  # Existing delete mode.
+            self.assertTrue(await self.cog.scan(self.message(BAD, 12)))
         self.assertEqual(self.ops.incident.await_args.args[1], "Phishing feed match")
 
 
@@ -226,7 +223,7 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
         cog = StaffCommands(NS(ops=ops, links=store))
 
         async def revoke(uid):
-            allowed["value"] = False  # Permission removed while Discord was answering.
+            allowed["value"] = False
             return NS(id=uid)
 
         guild = NS(id=8, fetch_member=AsyncMock(side_effect=revoke))

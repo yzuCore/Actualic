@@ -1,4 +1,3 @@
-"""Giveaways: entering, drawing, rerolling and restarts."""
 import datetime as dt
 import tempfile
 import time
@@ -89,7 +88,7 @@ class GiveawayTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await g.Giveaways(self.bot, root=self.root).level(10, 1), 0)
 
     async def test_the_draw_skips_members_who_left_and_announces_winners(self):
-        self.add(entrants=[1, 2, 404], winners=5)  # 404 left the server.
+        self.add(entrants=[1, 2, 404], winners=5)
         winners = await self.cog.finish("1500000000000000500")
         self.assertEqual(sorted(winners), [1, 2])
         record = self.cog.store.data["1500000000000000500"]
@@ -99,7 +98,7 @@ class GiveawayTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Nitro", text)
         pinged = {user.id for user in self.channel.send.await_args.kwargs["allowed_mentions"].users}
         self.assertEqual(pinged, {1, 2})
-        self.assertIsNone(await self.cog.finish("1500000000000000500"))  # Never drawn twice.
+        self.assertIsNone(await self.cog.finish("1500000000000000500"))
 
     async def test_only_winners_are_pinged_even_if_the_prize_names_someone(self):
         self.add(entrants=[1], prize="Nitro from <@4>")
@@ -123,7 +122,7 @@ class GiveawayTests(unittest.IsolatedAsyncioTestCase):
         key = "1500000000000000500"
         await self.cog.finish(key)
         self.assertEqual(self.cog.store.data[key]["announce"]["tries"], 1)
-        await self.cog.retry_announcement(key)  # Not due yet.
+        await self.cog.retry_announcement(key)
         self.assertEqual(self.channel.send.await_count, 1)
         self.cog.store.data[key]["announce"]["next"] = 0
         self.channel.send.side_effect = None
@@ -163,7 +162,7 @@ class GiveawayTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_due_giveaways_are_drawn_by_the_timer_after_a_restart(self):
         self.add(entrants=[3])
-        restarted = g.Giveaways(self.bot, root=self.root)  # Same store, new process.
+        restarted = g.Giveaways(self.bot, root=self.root)
         restarted.level = AsyncMock(return_value=0)
         await restarted.expire.coro(restarted)
         self.assertTrue(restarted.store.data["1500000000000000500"]["ended"])
@@ -195,7 +194,7 @@ class GiveawayTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(set(picked)), 2)
 
     def test_giveaway_is_registered_with_its_aliases(self):
-        import bot as actualic  # noqa: F401  (imports the help categories)
+        import bot as actualic  # noqa: F401
         from core.help_catalogue import CATEGORIES
 
         self.assertIn("giveaway", CATEGORIES["Community"])

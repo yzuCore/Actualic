@@ -1,5 +1,3 @@
-"""Renaming channels in bulk, with a preview before anything changes."""
-
 import re
 
 import discord

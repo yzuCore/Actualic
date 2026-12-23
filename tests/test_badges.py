@@ -1,4 +1,3 @@
-"""Profile badges."""
 from core.badges import badge_labels, change_badges
 from tests.fixtures import TempFolderCase
 

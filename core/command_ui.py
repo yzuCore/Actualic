@@ -12,15 +12,14 @@ from core.help_catalogue import DESCRIPTIONS, add_to_category as add_to_category
 
 
 class UsageError(commands.BadArgument):
-    """An intentionally public explanation written by a command author."""
+    pass
 
 
 class BriefUsageError(UsageError):
-    """The message already contains the guidance needed to recover."""
+    pass
 
 
 def with_prefix(prefix, text):
-    """Update command examples in trusted help text."""
     if not isinstance(prefix, str):
         prefix = "?"
     return re.sub(
@@ -50,10 +49,6 @@ MENTION = re.compile(r"@(?=everyone|here)|(?<=<)@(?=[!&0-9])")
 
 
 def no_pings(text):
-    """The same words, with every mention broken by an invisible character so it can't notify anyone.
-
-    Discord's text blocks (Components V2) treat mentions as real, unlike embeds.
-    """
     return MENTION.sub("@\u200b", text)
 
 
@@ -141,18 +136,12 @@ def embed_text(embed):
     return clipped("\n\n".join(part for part in parts if part), 2000)
 
 
-# How a plain-text reply starts when it confirms something: done, sent by DM, or left the voice channel.
 CONFIRMATIONS = ("✅ ", "📬 ", "👋 ", "❤️ ")
 
 
 class ActualicContext(commands.Context):
     @property
     def clean_prefix(self):
-        """The prefix to show in replies.
-
-        Discord.py says "/" for slash commands, but most commands have no slash version. Replies name the server's own
-        prefix wherever Actualic can read messages, and keep "/" where it can't, such as servers it hasn't joined.
-        """
         interaction = getattr(self, "interaction", None)
         if interaction is None:
             return super().clean_prefix
@@ -163,7 +152,6 @@ class ActualicContext(commands.Context):
         return community.guild_prefix(self.guild.id if self.guild else None)
 
     async def send(self, content=None, *, classic=None, **kwargs):
-        """classic is a plain version of the embed, for servers whose custom text fills in {result}."""
         can_embed = True
         if getattr(self, "interaction", None) is not None:
             can_embed = self.interaction.app_permissions.embed_links
@@ -171,7 +159,6 @@ class ActualicContext(commands.Context):
             can_embed = self.channel.permissions_for(self.guild.me).embed_links
         plain = content is not None and not any(kwargs.get(key) for key in ("embed", "embeds", "file", "files"))
         if plain and can_embed and str(content).startswith(CONFIRMATIONS):
-            # A finished action looks the same everywhere, however its command wrote it.
             colour = SUCCESS if str(content).startswith("✅") else PRIMARY
             kwargs["embed"], content, plain = discord.Embed(description=clipped(content, 4096), colour=colour), None, False
         if plain:
@@ -199,8 +186,6 @@ class ActualicContext(commands.Context):
             embed = discord.Embed.from_dict(deepcopy(kwargs["embed"].to_dict()))
             if embed.colour is None:
                 embed.colour = PRIMARY
-            # An untitled embed stays untitled: the reply already says what happened. Discord needs a field to
-            # have a name, so an unnamed one gets an invisible character.
             for index, item in enumerate(embed.fields):
                 if not item.name:
                     embed.set_field_at(
@@ -295,16 +280,15 @@ class ActualicContext(commands.Context):
                 if removable:
                     embed.remove_field(index)
             if receipt and embed.description:
-                embed.title = None  # "Banned @member." already says it.
+                embed.title = None
             embed.remove_footer()
             embed.timestamp = None
             if recovery_notice:
                 embed.colour = WARNING
-        # Apply decoration after response templates have read the original fields.
         display = kwargs.get("embed")
         if display is not None:
             root = getattr(getattr(self.command, "root_parent", None), "name", None) or name
-            as_written = cfg or root == "citrus"  # Scripts choose their own look.
+            as_written = cfg or root == "citrus"
             if not as_written:
                 display = kwargs["embed"] = icons.lead(display, root, done=receipt and not recovery_notice)
             if not as_written and not (
@@ -570,8 +554,6 @@ async def send_pages(ctx, pages):
 
 
 def record_pages(ctx, embed):
-    """Keep record pages below Discord's field and aggregate text limits."""
-
     def new_page():
         page = discord.Embed.from_dict(deepcopy(embed.to_dict()))
         page.clear_fields()
@@ -616,15 +598,14 @@ async def send_record_pages(ctx, embed):
     return await send_pages(ctx, record_pages(ctx, embed))
 
 
-EXPIRED_GRACE = 1.5  # Seconds a menu that closed itself gets to answer first.
+EXPIRED_GRACE = 1.5
 
 
 def component_handled(store, interaction):
-    """Whether discord.py has a live menu (or persistent item) for this click."""
     data = interaction.data or {}
     custom_id, kind = data.get("custom_id"), data.get("component_type")
     if not custom_id or kind is None:
-        return True  # Not a click we can judge: leave it alone.
+        return True
     views = getattr(store, "_views", None)
     if views is None:
         return True
@@ -638,8 +619,6 @@ def component_handled(store, interaction):
 
 
 async def explain_expired_panel(interaction, *, grace=EXPIRED_GRACE):
-    """Reply to clicks on menus that stopped (a timeout or a restart) instead of Discord's
-    "didn't respond" error. Waits briefly so a menu that is still answering wins."""
     import asyncio
 
     if interaction.type is not discord.InteractionType.component:

@@ -1,5 +1,3 @@
-"""Guild-owned configuration for optional community features."""
-
 import asyncio
 import re
 
@@ -54,7 +52,6 @@ def receipt_fields(value):
 
 
 def single_emoji(value):
-    # Unicode pictographs, joined sequences, country flags, keycaps and Discord emoji.
     symbol = r"[\U0001F300-\U0001FAFF\u2190-\u27BF\u2B00-\u2BFF©®™‼⁉〰〽㊗㊙]\ufe0f?[\U0001F3FB-\U0001F3FF]?"
     return len(value) <= 100 and re.fullmatch(
         rf"<a?:\w{{2,32}}:\d{{15,20}}>|[\U0001F1E6-\U0001F1FF]{{2}}|[#*0-9]\ufe0f?\u20e3|{symbol}(?:\u200d{symbol})*",
@@ -156,7 +153,6 @@ class Community:
         return self.config(guild_id).get("modules", {}).get(module, module == "prefix")
 
     def module_status(self, guild_id):
-        """Return only displayable module flags for this server."""
         return {key: self.enabled(guild_id, key) for key in MODULES}
 
     def guild_prefix(self, guild_id):

@@ -1,4 +1,3 @@
-"""Signal Lost's pictures, drawn from characters. Rows of (text, rich style) runs; no terminal code here."""
 import math
 import random
 
@@ -83,7 +82,7 @@ def _corridor(g, t, rng, motion):
     for y in range(int(cy - door_h / 2), int(cy + door_h)):
         for x in range(int(cx - door_w), int(cx + door_w) + 1):
             g.put(x, y, "░", "#222222" if not dark else "#0b0b0b")
-    if motion and t % 11 < 0.3:  # someone stands in the doorway for a moment
+    if motion and t % 11 < 0.3:
         for y in range(int(cy - door_h / 2) + 1, int(cy + door_h)):
             g.put(int(cx), y, " ", "#000000")
         g.put(int(cx) - 1, int(cy) + 1, " ", "#000000")
@@ -91,7 +90,6 @@ def _corridor(g, t, rng, motion):
 
 
 def watcher_eyes(seed, count, width, height):
-    """Where the Watcher's eyes sit: (x, y, phase, wrong-way). The same for the same seed."""
     rng = random.Random(seed)
     eyes = []
     for k in range(count):
@@ -116,7 +114,7 @@ def _feeding(g, t, rng, motion, level, chewing):
         g.put(x - 1, y, "(", SCLERA)
         g.put(x + 1, y, ")", SCLERA)
         g.put(x, y, "─" if shut else "●", SCLERA if shut else f"#000000 on {SCLERA}")
-        if wrong and not shut:  # one looks somewhere else, always
+        if wrong and not shut:
             g.put(x, y, "◖", f"#000000 on {SCLERA}")
     open_by = (math.sin(t * 7) + 1) / 2 if chewing and motion else 0.25 + 0.1 * math.sin(t * 0.8 * motion)
     mw = max(6, int(g.width * 0.36))
@@ -157,7 +155,6 @@ def _scare(g, rng):
 
 
 def draw(scene, width, height, t, *, motion=True, scare=False, level=0, chewing=False, since_bell=99.0, frame=0):
-    """One frame of a scene. Without motion the picture holds still and never flashes."""
     width, height = max(1, int(width)), max(1, int(height))
     rng = random.Random(frame)
     t = t if motion else 0.0

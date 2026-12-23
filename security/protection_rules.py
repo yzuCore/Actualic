@@ -1,5 +1,3 @@
-"""What anti-nuke watches for, how strict each preset is, and the words used in its alerts."""
-
 import sqlite3
 
 import discord
@@ -54,7 +52,7 @@ DEFAULTS = {
     "antinuke": "off",
     "preset": "custom",
     "automod": "off",
-    "spam_timeout": 0,  # Seconds. Only used while automod is "delete", which older releases understand.
+    "spam_timeout": 0,
     "recovery": "off",
     "alert_channel": None,
     "threshold": 3,
@@ -106,7 +104,6 @@ def gained_permissions(entry):
 
 
 def overwrite_grants(entry):
-    """Sensitive permissions a channel overwrite newly allows. Overwrites can't grant Administrator."""
     if entry.action not in (discord.AuditLogAction.overwrite_create, discord.AuditLogAction.overwrite_update):
         return []
     before = getattr(entry.before, "allow", None)

@@ -1,8 +1,4 @@
-"""Reusable cosmetic role checks for XP and self-service panels."""
-
-
 def restricted_roles(guild, svc):
-    """Roles Actualic must never hand out as a cosmetic reward."""
     protection = svc.bot.protection
     cfg = protection.config(guild.id)
     restricted = protection.exemption_ids(guild.id, "roles") | set(cfg["staff_roles"])
@@ -30,10 +26,8 @@ def restricted_roles(guild, svc):
 
 
 def role_problems(guild, role, svc):
-    """Explain, in fix-it terms, why Actualic cannot grant this role. Empty means safe."""
     if not role:
         return ["This role no longer exists. Choose another role."]
-    # Same order as the original check: restricted roles are refused first.
     if role.id in restricted_roles(guild, svc):
         return ["This role is used for staff, protection exemptions, quarantine, verification, tickets or DJ access. Choose a cosmetic role."]
     if role.guild.id != guild.id:

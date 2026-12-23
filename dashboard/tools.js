@@ -145,7 +145,7 @@ function addTools() {
         img.src = url.href;
         if (name === "thumbnail") box.prepend(img);
         else box.append(img);
-      } catch (_) { /* Optional URL. */ }
+      } catch (_) {  }
     }
     if (field("button").value) {
       const button = document.createElement("button");
@@ -404,8 +404,6 @@ function addTools() {
       : "A server manager can reopen contributions with " + result.prefix + "mixtape open.";
   }
 
-  // XP roles (Levels page). The server validates every change with the same
-  // checks as the levelreward and levelbackfill commands.
   let xpData = null, xpToken = "", xpRemoving = "";
   function xpRoleHelp() {
     const role = xpData?.roles.find(item => item.id === el("xp-role").value);
@@ -514,12 +512,10 @@ function addTools() {
     paintPlayer(); drawQueue();
     section.hidden = true;
   });
-  // Personas page. Every change goes through the same code as the ?persona command.
   let personaData = null, personaPick = "", personaForm = "";
   const personaArt = (key, kind, version) => base() + "personaart&name=" + encodeURIComponent(key)
     + "&kind=" + kind + (version ? "&v=" + encodeURIComponent(version) : "");
   const personaDate = (iso) => new Date(iso + "T00:00:00Z").toLocaleDateString(undefined, {day: "numeric", month: "long", timeZone: "UTC"});
-  // Same wording as wait_text() in community/personas.py.
   function personaWait(seconds) {
     if (seconds < 60) return seconds + (seconds === 1 ? " second" : " seconds");
     const minutes = Math.ceil(seconds / 60);
@@ -536,7 +532,6 @@ function addTools() {
     if (!d) return;
     const pick = d.personas.find(p => p.key === personaPick) || d.personas[0];
     const own = d.custom;
-    // Custom has only the pictures its owner uploaded; the version stops the browser showing an old one.
     const art = (p, kind) => p.key === "custom" ? (own?.[kind] ? personaArt("custom", kind, own.version) : "")
       : drawn(p) && (kind === "banner" || p.key !== "nowplaying") ? personaArt(p.key, kind, p.key === "nowplaying" ? d.album : "") : "";
     const drawn = (p) => p.key !== "default" && (p.key !== "nowplaying" || (d.current === "nowplaying" && d.album));
@@ -577,7 +572,6 @@ function addTools() {
     const apply = el("persona-apply");
     apply.disabled = using || (custom && !own);
     apply.textContent = using ? "In use" : "Use this look";
-    // The heading takes the style's colours. Discord's fonts aren't on this page, so the font is only named.
     const style = custom ? own?.style : pick.style, title = el("persona-name");
     title.classList.toggle("persona-styled", !!style);
     if (style) {
@@ -589,7 +583,6 @@ function addTools() {
     }
     el("persona-form").hidden = !custom;
     el("persona-delete").disabled = !own || d.current === "custom";
-    // Fill the form when its saved look changes, never over what someone is typing.
     const version = String(own?.version || "none");
     if (custom && personaForm !== version) {
       personaForm = version;
@@ -670,7 +663,6 @@ function addTools() {
       el(id).replaceChildren();
     el("persona-banner").hidden = true;
   });
-  // Chat backup page. Changes go through the same code as ?chatbackup.
   let backupData = null;
   const messages = (n) => n + (n === 1 ? " message" : " messages");
   function backupRow(label, detail, action) {
@@ -749,7 +741,6 @@ function addTools() {
     for (const id of ["backup-channels", "backup-deleted", "backup-state"]) el(id).replaceChildren();
     el("backup-search").value = "";
   });
-  // Permission doctor: read-only, the same scan as ?permissiondoctor.
   async function permissionDoctor() {
     if (page !== "Permission doctor" || !el("workspace").dataset.guild) return;
     const gid = el("server").value, version = revision;

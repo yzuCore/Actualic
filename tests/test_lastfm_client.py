@@ -1,4 +1,3 @@
-"""Talking to Last.fm: signatures, caching, errors and saved sessions."""
 import hashlib
 import os
 import tempfile
@@ -23,7 +22,6 @@ ROOT = Path(__file__).resolve().parent
 
 class SessionStoreLookupTests(unittest.TestCase):
     def test_get_reads_only_the_requesting_users_record(self):
-        # Regression: get() loaded every stored session to read one.
         with tempfile.TemporaryDirectory(dir=ROOT.parent) as tmp:
             store = SessionStore(Path(tmp) / ".lastfm_sessions.json", FakeProtector())
             store.save(1, "Tester", "key-one")
@@ -150,7 +148,6 @@ class LastFmHttpErrorTests(unittest.IsolatedAsyncioTestCase):
         )
         request = AsyncMock()
         request.__aenter__.return_value = response
-        # LastFmClient keeps one pooled session, so ClientSession() returns it directly.
         session = AsyncMock()
         session.closed = False
         session.get = Mock(return_value=request)
@@ -178,7 +175,6 @@ class LastFmHttpErrorTests(unittest.IsolatedAsyncioTestCase):
                     self.assertIn("same Last.fm application", str(caught.exception))
 
     async def test_requests_reuse_one_session_until_closed(self):
-        # Regression: every Last.fm call opened a new connection pool and TLS session.
         first, second = self.response({"ok": 1}, 200), self.response({"ok": 2}, 200)
         with patch(
             "lastfm.lastfm_client.aiohttp.ClientSession", side_effect=[first, second]

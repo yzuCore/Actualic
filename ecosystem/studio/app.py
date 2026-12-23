@@ -1,5 +1,3 @@
-"""Actualic Studio: one terminal app with a room for each tool, on live data or samples."""
-
 from pathlib import Path
 
 from rich.text import Text
@@ -21,7 +19,7 @@ DIALOGS = (AskScreen, ChoiceScreen, EyeScreen, FindScreen, HelpScreen, SettingsS
 
 class Studio(App):
     TITLE = "Actualic Studio"
-    ENABLE_COMMAND_PALETTE = False  # Textual's own one changes themes, which would undo the room colours; f finds things
+    ENABLE_COMMAND_PALETTE = False
     CSS = f"""
     Screen {{ background: {BG}; color: {TEXT}; }}
     #body {{ height: 1fr; }}
@@ -66,7 +64,7 @@ class Studio(App):
         self.set_interval(2, self.query_one(Rail).refresh_status)
         self.set_interval(2, lambda: self.room is self.home and self.home.refresh_text())
         for table in self.query(DataTable):
-            table.cursor_foreground_priority = "renderable"  # coloured cells stay coloured when selected
+            table.cursor_foreground_priority = "renderable"
         self.ready = True
         self.switch(self.room.key)
         if self.sources is not None:
@@ -94,7 +92,6 @@ class Studio(App):
         self.chrome()
 
     def chrome(self):
-        """Redraw the top line, key bar and room list after a room's data or source changes."""
         self.query_one(Masthead).refresh()
         self.query_one(KeyBar).refresh()
         self.query_one(Rail).refresh_status()
@@ -107,7 +104,6 @@ class Studio(App):
         self.room.focus_first()
 
     async def on_key(self, event: events.Key):
-        # The key bar always shows the current room's keys, so they work from the room list too.
         focused = self.focused
         if focused is not None and self.room in focused.ancestors_with_self:
             return
@@ -120,8 +116,6 @@ class Studio(App):
                 return
 
     def action_room(self, number):
-        # Number keys keep focus on the room list, so you can hop between rooms; Enter or Tab goes in.
-        # With the list hidden on a narrow terminal, focus moves into the room instead.
         keys = ("home", *ORDER)
         if number < len(keys) and keys[number] in self.rooms:
             self.switch(keys[number])

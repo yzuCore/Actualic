@@ -1,4 +1,3 @@
-"""Music discovery and listening milestones."""
 import tempfile
 import unittest
 from pathlib import Path
@@ -123,7 +122,7 @@ class MilestoneTests(unittest.IsolatedAsyncioTestCase):
         def members(table):
             with _connection(self.root) as db:
                 return {row[0] for row in db.execute(f"SELECT member FROM {table}")}
-        self.assertEqual(members("fm_milestone_marks"), {"5"})  # Still opted in through server 11.
+        self.assertEqual(members("fm_milestone_marks"), {"5"})
         self.assertEqual(members("fm_milestone_seen"), {"5"})
 
     async def test_failed_alert_is_retried_after_restart_and_optout_removes_it(self):

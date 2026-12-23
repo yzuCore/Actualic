@@ -1,4 +1,3 @@
-"""Dashboard tools: live player, timeline, studio and staff changes."""
 import unittest
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock

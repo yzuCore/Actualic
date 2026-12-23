@@ -1,5 +1,3 @@
-"""Commands that read someone's listening history: milestones, first and last listens, and discoveries."""
-
 import asyncio
 import re
 from datetime import datetime, timezone
@@ -23,10 +21,6 @@ def register_history(register, service):
         return f"No matching listens are in your index yet. Use `{ctx.clean_prefix}fmindex sync` to check for new listens."
 
     async def lastfm_milestone(ctx, first):
-        """Find scrobble #N straight from Last.fm: no index or finished import needed.
-
-        Last.fm lists newest first, so #N of T is page T-N+1 at one scrobble per page.
-        Every lookup uses the same end time so Previous and Next stay consistent."""
         from lastfm.account_views import objects, text_value
 
         user = ctx.author.id

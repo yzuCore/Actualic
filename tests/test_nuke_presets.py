@@ -1,4 +1,3 @@
-"""Protection presets, their thresholds and incident reports."""
 import asyncio
 import sqlite3
 import tempfile
@@ -37,17 +36,14 @@ class NukePresetTests(unittest.IsolatedAsyncioTestCase):
     async def test_nuke_counts_for_the_member_who_ran_it(self):
         self.service.quarantine.apply = AsyncMock(return_value="Quarantined.")
         label = ACTIONS[discord.AuditLogAction.channel_delete]
-        # Off by default: nothing is counted.
         self.assertIsNone(await self.service.attribute(self.guild, 4, label, 700, "gen", "nuke-700"))
         self.service.update(self.guild.id, antinuke="quarantine", **preset_changes("harsh"))
         report = await self.service.attribute(self.guild, 4, label, 701, "gen", "nuke-701")
         self.assertIsNotNone(report)
         self.assertEqual(self.service.quarantine.apply.await_args.args[1], 4)
         self.assertIn("audit entry nuke-701", self.service.quarantine.apply.await_args.args[2])
-        # Discord's own entry for the same deletion names Actualic, which stays exempt.
         await self.service.audit(self.entry(9, "channel_delete", actor=self.guild.me.id))
         self.assertEqual(self.service.quarantine.apply.await_count, 1)
-        # The owner and exempt members can still use ?nuke.
         self.assertIsNone(await self.service.attribute(self.guild, self.guild.owner_id, label, 702, "gen", "nuke-702"))
         self.service.update(self.guild.id, exempt_users=[5])
         self.assertIsNone(await self.service.attribute(self.guild, 5, label, 703, "gen", "nuke-703"))

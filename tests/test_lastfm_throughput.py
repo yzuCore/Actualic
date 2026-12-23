@@ -1,5 +1,3 @@
-"""Larger Last.fm pages, safe fallbacks, fair turns, progress and storage mode."""
-
 import asyncio
 import os
 import sqlite3
@@ -31,8 +29,6 @@ def scrobbles(count, artist="Sigur Rós", track="Hoppípolla"):
 
 
 class History:
-    """A Last.fm double that honours limit, page and the from/to window."""
-
     def __init__(self, tracks, *, report=lambda size: size, fail=None):
         self.tracks, self.report, self.fail, self.calls = tracks, report, fail, []
 
@@ -79,13 +75,11 @@ class ThroughputTests(unittest.IsolatedAsyncioTestCase):
         self.service.request.side_effect = history.__call__
         await self.index.participation(7, True)
         await self.index.sync(7, pages=1)
-        # One 1,000-row page is ten of the original 100-row positions.
         state = self.index.checkpoints.status(7)
         self.assertEqual((state["history_page"], state["history_size"]), (11, 1000))
         self.assertEqual(history.calls[0]["limit"], 1000)
         self.assertEqual(await self.import_all() + 0, 2500)
         self.assertEqual(self.index.totals("Sigur Rós", "", "artist")[0][2], 2500)
-        # Two passes (download, then verify) of three pages, instead of 50 at 100 rows.
         self.assertLessEqual(len(history.calls), 8)
         self.assertEqual({call["limit"] for call in history.calls}, {1000})
 
@@ -112,7 +106,6 @@ class ThroughputTests(unittest.IsolatedAsyncioTestCase):
         generation = self.index.read_participant(7)[4]
         self.index.checkpoints.begin("7", generation, NOW)
         with _connection(self.root) as db:
-            # As an older build leaves it: halfway through, 100 rows per page.
             db.execute("UPDATE fm_sync SET history_page=37,history_size=100 WHERE member='7'")
             db.execute("INSERT INTO fm_scan_pages VALUES('7','history',1,'x',1)")
         history = History(scrobbles(4000))
@@ -123,7 +116,7 @@ class ThroughputTests(unittest.IsolatedAsyncioTestCase):
     def test_positions_convert_exactly_between_page_sizes(self):
         self.assertEqual(request_page(1, 1000), 1)
         self.assertEqual(request_page(21, 1000), 3)
-        self.assertEqual(request_page(21, 100), 21)  # An older build resumes at row 2,000.
+        self.assertEqual(request_page(21, 100), 21)
         self.assertEqual(request_page(5, 200), 3)
         with self.assertRaises(LastFmError):
             request_page(12, 1000)
@@ -168,7 +161,6 @@ class ThroughputTests(unittest.IsolatedAsyncioTestCase):
         await self.index.participation(8, True)
         await self.index.sync(7, pages=1)
         await self.index.sync(8, pages=1)
-        # Both are due again at once; the member who waited longest goes first.
         due = self.index.checkpoints.due(NOW, 4)
         self.assertEqual(due[:2], [7, 8])
         with patch("lastfm.listening.time.time", return_value=NOW + 5):
@@ -194,7 +186,6 @@ class ThroughputTests(unittest.IsolatedAsyncioTestCase):
     async def test_old_rows_gain_original_defaults(self):
         with _connection(self.root) as db:
             prepare(db)
-            # The insert an older build makes still works and reads as 100-row pages.
             db.execute("INSERT INTO fm_participants(member,username,generation) VALUES('9','old','g')")
             db.execute("INSERT INTO fm_sync(member,generation,history_end,history_page,recent_through) VALUES('9','g',5,3,5)")
             row = db.execute("SELECT history_size,recent_size,history_total FROM fm_sync WHERE member='9'").fetchone()

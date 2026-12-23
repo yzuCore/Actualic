@@ -1,17 +1,3 @@
-"""Sends scripts from the executor to a running Actualic, which loads them by itself within seconds.
-
-The link is described by bot.json in the folder the executor runs from:
-
-    {"name": "Actualic", "folder": "C:/actualic/citrus-scripts"}
-
-for a bot on this computer, or, for one on a server you reach with an SSH key,
-
-    {"name": "Actualic", "host": "me@example.com", "options": ["-i", "C:/keys/id"],
-     "owner": "actualic", "folder": "/srv/actualic/citrus-scripts"}
-
-owner is the account the bot runs as, when it isn't the one you sign in with. No passwords are kept here.
-"""
-
 import hashlib
 import json
 import os
@@ -22,8 +8,8 @@ import subprocess
 import time
 
 CONFIG = "bot.json"
-LOADED = ".loaded.json"  # What the bot says it has loaded, written by utilities/citrus_scripts.py.
-WAIT = 12  # Seconds to wait for the bot to notice.
+LOADED = ".loaded.json"
+WAIT = 12
 FILE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,59}\.lua")
 SEND = ('umask 077; cd "$1" || exit 3; cat > ".$2.new" && mv -f ".$2.new" "$2" || exit 4; i=0; '
         'while [ $i -lt "$4" ] && ! grep -qF "$3" .loaded.json 2>/dev/null; do sleep 0.5; i=$((i+1)); done; '
@@ -34,7 +20,7 @@ REMOVE = ('cd "$1" || exit 3; rm -f -- "$2" || exit 4; i=0; '
 
 
 class LinkError(Exception):
-    """Something about reaching the bot, in words for the person using the executor."""
+    pass
 
 
 class Link:
@@ -44,7 +30,6 @@ class Link:
 
     @classmethod
     def load(cls, path=CONFIG):
-        """The link in bot.json, or None when there isn't one."""
         path = Path(path)
         if not path.exists():
             return None
@@ -63,7 +48,6 @@ class Link:
                    kept.get("owner"))
 
     def send(self, name, text):
-        """Put a script on the bot and wait until it's loaded. Returns its command names."""
         self._check(name)
         data = text.encode("utf-8")
         digest = hashlib.sha256(data).hexdigest()
@@ -76,7 +60,6 @@ class Link:
         return loaded.get("commands", [])
 
     def remove(self, name):
-        """Take a script off the bot. The copy on this computer stays."""
         self._check(name)
         if name in self._change(REMOVE, name, f'"{name}": {{', b""):
             raise LinkError(f"It's deleted from {self.name}, but its commands are still loaded.")

@@ -1,11 +1,3 @@
-"""Try Citrus scripts on your computer, without Discord.
-
-    py -m citrus                                  open the executor (needs textual and numpy)
-    py -m citrus open scripts/coinflip.lua        open the executor with this script
-    py -m citrus check scripts/coinflip.lua
-    py -m citrus run scripts/coinflip.lua coinflip
-    py -m citrus run scripts/counter.lua count add 5
-"""
 import argparse
 import json
 from pathlib import Path
@@ -37,7 +29,6 @@ def fail(words):
 
 
 def read_text(path, what):
-    """A file's text, or a ValueError that says plainly what's wrong with it."""
     try:
         return path.read_text(encoding="utf-8")
     except FileNotFoundError:
@@ -53,7 +44,6 @@ def read_text(path, what):
 
 
 def read_stores(path):
-    """The stores kept by --store: {"store": {...}, "user_store": {...}}. A missing file means none yet."""
     if path is None or not path.exists():
         return {}, {}
     try:

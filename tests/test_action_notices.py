@@ -1,4 +1,3 @@
-"""Notices posted when the bot acts on someone."""
 import re
 import tempfile
 import unittest

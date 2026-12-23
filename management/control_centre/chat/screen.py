@@ -1,9 +1,3 @@
-"""The chat screen: messages with each person's picture, who's here, and a line to type on.
-
-It opens in the global chat. Typed commands switch to a private chat and back: /private makes one, /join CODE
-joins one, /global returns, /code shows the current private chat's code again.
-"""
-
 from datetime import datetime
 import time
 
@@ -22,7 +16,7 @@ from .protocol import GLOBAL, MAX_TEXT
 COLOURS = {"purple": PURPLE, "amber": AMBER, "green": GREEN, "cyan": CYAN, "red": RED, "text": TEXT}
 STATES = {"connected": (GREEN, "●"), "connecting": (AMBER, "◌"), "offline": (RED, "○"), "refused": (RED, "×"),
           "off": (FAINT, "○")}
-GROUP_SECONDS = 180  # messages from one person this close together share a picture
+GROUP_SECONDS = 180
 HELP = ("/private  make a private chat and get its code to share\n"
         "/join CODE  join a private chat\n"
         "/global  back to the global chat\n"
@@ -34,7 +28,6 @@ def colour(name):
 
 
 def message_block(message, follows=False):
-    """One message: the picture and name, or just the text when it follows the same person's last one."""
     body = Text(message["text"], style=TEXT)
     grid = Table.grid(padding=(0, 1))
     grid.add_column(width=8, no_wrap=True)
@@ -123,7 +116,7 @@ class ChatScreen(Screen):
         follows = (self.last is not None and self.last["name"] == message["name"]
                    and message["at"] - self.last["at"] < GROUP_SECONDS)
         if not follows and self.log_view.lines:
-            self.log_view.write(Text(""))  # a gap before each new speaker, so pictures don't run together
+            self.log_view.write(Text(""))
         self.log_view.write(message_block(message, follows))
         self.last = message
 
@@ -156,7 +149,7 @@ class ChatScreen(Screen):
             self.redraw()
         elif kind == "message":
             if self.last is None and len(self.hub.messages) == 1:
-                self.redraw()  # replaces "No messages yet", keeping a private chat's code at the top
+                self.redraw()
             else:
                 self.add(data)
         elif kind in ("joined", "left"):
@@ -177,7 +170,6 @@ class ChatScreen(Screen):
         self.last = None
 
     def command(self, text):
-        """A /command typed in the chat. Returns whether it was one."""
         word, _, rest = text.partition(" ")
         word = word.lower()
         if word == "/private":
@@ -212,7 +204,7 @@ class ChatScreen(Screen):
         try:
             self.app.copy_to_clipboard(code)
             return True
-        except Exception:  # not every terminal lets an app set the clipboard
+        except Exception:
             return False
 
     @staticmethod

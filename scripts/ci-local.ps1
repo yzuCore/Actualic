@@ -1,18 +1,8 @@
-# Runs GitHub's "Regression tests" checks on this computer before you push.
-#
-# The regression job on GitHub installs only config/requirements.txt and requirements-music.txt, so the
-# console packages (textual, numpy) are missing there. This script hides them the same way, which catches
-# tests that pass here only because those packages happen to be installed.
-#
-#   scripts\ci-local.ps1           every check
-#   scripts\ci-local.ps1 -Quick    the tests only
-
 param([switch]$Quick)
 
 $ErrorActionPreference = "Stop"
 Set-Location (Join-Path $PSScriptRoot "..")
 $python = if (Test-Path ".venv\Scripts\python.exe") { ".venv\Scripts\python.exe" } else { "py" }
-# The type matters: without it PowerShell turns a single argument into text and passes it one letter at a time.
 [string[]]$prefix = if ($python -eq "py") { "-3.14" } else { @() }
 $failed = @()
 

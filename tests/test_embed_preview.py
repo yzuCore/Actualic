@@ -1,5 +1,3 @@
-"""Embed previews: terminal rendering, Discord limit checks and module previews. No Discord connection."""
-
 import io
 import unittest
 from argparse import Namespace

@@ -1,9 +1,3 @@
-"""Encryption at rest for stored member content.
-
-Keys are derived from the bot's private session key file (the one Last.fm sign-ins use), so no new
-secret has to be managed. Each purpose gets its own derived key.
-"""
-
 import base64
 import os
 import stat
@@ -33,7 +27,6 @@ def _key_bytes():
 
 @lru_cache(maxsize=8)
 def cipher(purpose):
-    """A Fernet cipher for one purpose. Raises Unavailable when no usable key is configured."""
     from cryptography.fernet import Fernet
     from cryptography.hazmat.primitives import hashes
     from cryptography.hazmat.primitives.kdf.hkdf import HKDF

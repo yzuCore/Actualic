@@ -1,4 +1,3 @@
-"""Alerts when a channel permission gives someone too much power."""
 import tempfile
 import unittest
 from pathlib import Path

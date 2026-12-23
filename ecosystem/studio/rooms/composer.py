@@ -1,5 +1,3 @@
-"""Composer: build automation rules with a form and rehearse them against a made-up event."""
-
 from functools import partial
 import asyncio
 
@@ -33,7 +31,6 @@ def describe(rule):
 
 
 def checks(rule, trigger, content, days):
-    """Each check a rule makes, in order, as (label, passed). Checks after a failure aren't reached."""
     names = dict((v, k.lower()) for k, v in TRIGGERS)
     steps = [(names[rule["trigger"]], rule["trigger"] == trigger),
              (f"account {rule['min_days']}+ days" if rule["min_days"] else "any account", days >= rule["min_days"])]
@@ -45,7 +42,6 @@ def checks(rule, trigger, content, days):
 
 
 def reason(rule, trigger, content, days):
-    """Why a rule fires or doesn't, in words, mirroring the shared matcher."""
     if rule["trigger"] != trigger:
         return f"waits for {dict((v, k.lower()) for k, v in TRIGGERS)[rule['trigger']]} events"
     if days < rule["min_days"]:
@@ -115,9 +111,9 @@ class Composer(DatabaseRoom):
         self.matches = composer(self.payload)["matches"]
         self.export_path = export
         self.selected = 0
-        self.written = None  # the JSON text Composer last put in the editor itself
+        self.written = None
         self.problem = None
-        self.servers = []  # (server id, rules) found in the bot's database
+        self.servers = []
 
     @staticmethod
     def clean(data):
@@ -170,12 +166,10 @@ class Composer(DatabaseRoom):
         self.live = False
         self.redraw(form=True, event=True, json_text=True)
 
-    # Live ----------------------------------------------------------------------------------------
-
     async def read_database(self):
         try:
             self.servers = await asyncio.to_thread(self.sources.rules)
-        except Exception as error:  # a locked or unexpected database is a state to show, not a crash
+        except Exception as error:
             self.unread(error)
             return
         self.reachable = True
@@ -226,11 +220,7 @@ class Composer(DatabaseRoom):
         return [(describe(rule), f"automation rule {i + 1}", partial(show, i))
                 for i, rule in enumerate(self.payload["rules"])]
 
-    # Drawing -------------------------------------------------------------------------------------
-
     def redraw(self, form=False, event=False, json_text=False):
-        # Widgets changed here report back through the same events as typing does. The handlers
-        # below ignore any change that only repeats what is already stored, so nothing echoes.
         rules = self.payload["rules"]
         self.selected = max(0, min(self.selected, len(rules) - 1))
         listing = self.query_one("#rules", OptionList)
@@ -271,7 +261,6 @@ class Composer(DatabaseRoom):
 
     @staticmethod
     def as_shown(rule, name):
-        """A rule field as its form control shows it."""
         value = rule.get(name)
         if name in ("trigger", "action"):
             return value
@@ -320,10 +309,7 @@ class Composer(DatabaseRoom):
             status.append(f"  {count} of 12 rules · rehearsal only, nothing is sent", style=DIM)
         self.query_one("#composer-status", Static).update(status)
 
-    # Editing -------------------------------------------------------------------------------------
-
     def apply(self, candidate, json_text=True, form=False):
-        """Validate a whole workflow with the shared checks. Keep the last valid one if it fails."""
         try:
             checked = composer(candidate)
         except (ValueError, RecursionError) as error:

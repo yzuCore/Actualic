@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 
-/** Renew signed CDN URLs on a monotonic clock without changing a playing track's timeline. */
 final class RefreshingPlaylist {
   private static final long INTERVAL_NANOS = TimeUnit.MINUTES.toNanos(10);
 

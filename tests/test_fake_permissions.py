@@ -1,4 +1,3 @@
-"""Fake permissions: who they help, what they never allow, and what happens at a limit."""
 import asyncio
 from datetime import timedelta
 from types import SimpleNamespace as NS
@@ -172,7 +171,6 @@ class LimitTests(FakePermissionCase):
             self.use(ban, "900")
 
     def test_taking_several_roles_from_one_person_is_stopped(self):
-        # Reported from a real server: five roles taken off one member counted as one action.
         bot = commands.Bot(command_prefix="?", intents=discord.Intents.none(), help_command=None)
         install_role(bot, self.root)
         group = bot.get_command("role")
@@ -216,7 +214,6 @@ class LimitTests(FakePermissionCase):
             asyncio.run(self.cog.on_audit_log_entry_create(entry))
 
     def test_roles_removed_in_discord_itself_reach_the_limit(self):
-        # Reported from a real server: the roles came off in Discord's own menus, so nothing was counted.
         kind = discord.AuditLogAction.member_role_update
         for n in range(4):
             self.log(kind, number=n, before=(1, 2), roles=[NS(id=1)])

@@ -1,9 +1,3 @@
-"""The colours the Control Centre, its shell and Studio share. Plain values, so the shell needs no Textual.
-
-DIM and FAINT are for text, and stay readable on every panel: at least 4.5:1, the WCAG AA minimum.
-RULE is for lines, empty bars and dots, which nobody has to read.
-"""
-
 BG = "#0b0a0f"
 PANEL = "#100e16"
 RAISED = "#16131f"

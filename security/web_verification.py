@@ -1,12 +1,3 @@
-"""Verification through verify.actualic.net: Turnstile, Discord sign-in, then the role or a staff review.
-
-A server can also have an Unverified role: new members hold it, every channel but the verify channel is
-hidden from it, and verifying swaps it for the verified role.
-
-Privacy rules: no IP addresses, IP hashes, device fingerprints or cross-server identifiers are
-read or stored. Links live in memory only. A review keeps which rules matched, never raw data.
-"""
-
 import asyncio
 import hashlib
 import logging
@@ -50,7 +41,7 @@ log = logging.getLogger(__name__)
 
 TICKET_SECONDS = 600
 TICKET_LIMIT = 5000
-LINKS_PER_MEMBER = 3  # In ten minutes.
+LINKS_PER_MEMBER = 3
 RULES = {
     "young": "Account younger than the server's minimum age",
     "spammer": "Discord marks the account as a likely spammer",
@@ -63,14 +54,12 @@ REVIEW_PREFIX = "actualic:vreview:"
 
 
 def configured():
-    """Web verification needs its public origin, edge key and Turnstile keys."""
     return all(os.getenv(name) for name in (
         "ACTUALIC_VERIFY_ORIGIN", "ACTUALIC_VERIFY_EDGE_KEY", "ACTUALIC_TURNSTILE_SITE_KEY",
         "ACTUALIC_TURNSTILE_SECRET", "ACTUALIC_DASHBOARD_SECRET"))
 
 
 def uses_website(settings):
-    """Members verify on the website wherever it's set up, unless the server has chosen the command."""
     return configured() and settings.get("method", "web") == "web"
 
 
@@ -79,8 +68,6 @@ def digest(token):
 
 
 class Tickets:
-    """Single-use links, kept in memory by hash. A restart simply cancels open links."""
-
     def __init__(self):
         self.items = OrderedDict()
         self.issued = OrderedDict()
@@ -100,7 +87,6 @@ class Tickets:
             raise UsageError("You've asked for several links. Use the newest one, or wait ten minutes.")
         if len(self.items) >= TICKET_LIMIT:
             raise UsageError("Verification is busy. Try again in a minute.")
-        # A new link replaces any older one for the same member and server.
         for key in [k for k, v in self.items.items() if (v["guild"], v["member"]) == (guild_id, member_id)]:
             del self.items[key]
         token = secrets.token_urlsafe(32)
@@ -120,7 +106,6 @@ class Tickets:
         return ticket
 
     def advance(self, token, before, after):
-        """Move a ticket on only from the expected state. No await between check and set, so it's atomic."""
         ticket = self.get(token, before)
         if ticket is None:
             return None
@@ -133,10 +118,6 @@ def age_days(member):
 
 
 def check_age(member, settings):
-    """The first check. Returns a line for the member, or refuses with the day they can come back.
-
-    Accounts that are too new carry on when the server lets its staff decide about them instead.
-    """
     need, age = settings.get("min_days", 0), age_days(member)
     old = "less than a day" if age < 1 else "1 day" if age == 1 else f"{age:,} days"
     if age >= need:
@@ -150,7 +131,6 @@ def check_age(member, settings):
 
 
 def signals(member, min_days, burst):
-    """Only signals Discord already gives every bot. No tracking."""
     age = (discord.utils.utcnow() - member.created_at).days
     return {
         "young": age < min_days,
@@ -167,7 +147,7 @@ class WebVerification(commands.Cog):
         self.tickets = Tickets()
         self.locks = {}
         self.setting_up = set()
-        self.caught_up = False  # Until then, a new join mustn't hide the ones Actualic missed.
+        self.caught_up = False
 
     @property
     def ops_cog(self):
@@ -184,7 +164,6 @@ class WebVerification(commands.Cog):
         return guild.owner or await guild.fetch_member(guild.owner_id)
 
     async def checked_role(self, guild, member):
-        """Fresh checks shared by completion and staff approval. Returns the role."""
         cfg = self.settings(guild)
         if not cfg.get("enabled") or not cfg.get("role"):
             raise UsageError("Verification is off in this server.")
@@ -199,7 +178,6 @@ class WebVerification(commands.Cog):
         return role
 
     def start(self, guild, member):
-        """A link for this member, after the same checks the button and ?verify make."""
         if not self.web_enabled(guild):
             raise UsageError("Website verification is off in this server.")
         if member.bot:
@@ -208,7 +186,6 @@ class WebVerification(commands.Cog):
         return f"{origin}/v/{self.tickets.create(guild.id, member.id)}"
 
     async def finish(self, guild_id, member_id):
-        """Called after Turnstile and Discord sign-in. Returns ("verified"|"review"|"declined", message)."""
         guild = self.bot.get_guild(guild_id)
         if guild is None or guild.unavailable:
             raise UsageError("That server isn't available right now. Try again later.")
@@ -272,10 +249,6 @@ class WebVerification(commands.Cog):
             log.warning("Verification review card failed.")
 
     async def decide(self, guild, staff_id, member_id, approve, created=None):
-        """Shared by the review buttons and the dashboard. Rechecks the moderator first.
-
-        `created` is the review revision the moderator saw; a newer review of the same member isn't decided by it.
-        """
         try:
             staff = await guild.fetch_member(staff_id)
         except discord.NotFound:
@@ -331,7 +304,6 @@ class WebVerification(commands.Cog):
             if not uses_website(cfg):
                 await self.by_age(interaction, role, cfg)
                 return
-            # Last, so a refused click doesn't use up one of the member's links.
             link = self.start(guild, interaction.user)
         except UsageError as error:
             await interaction.response.send_message(
@@ -345,7 +317,6 @@ class WebVerification(commands.Cog):
             view=view, ephemeral=True)
 
     async def by_age(self, interaction, role, cfg):
-        """Verify from the button where members are only checked by account age."""
         await interaction.response.defer(ephemeral=True)
         try:
             await swap_roles(self.ops_cog.ops, interaction.guild, interaction.user, role, cfg,
@@ -367,7 +338,6 @@ class WebVerification(commands.Cog):
             return
         await interaction.response.defer(ephemeral=True)
         try:
-            # Cards posted before revisions existed carry no revision, so they decide whatever is pending.
             message = await self.decide(interaction.guild, interaction.user.id, int(member), decision == "approve",
                                         int(created) if created else None)
         except UsageError as error:
@@ -389,7 +359,6 @@ class WebVerification(commands.Cog):
             raise UsageError("Your role isn't allowed to change verification. Ask an administrator.")
 
     async def post_panel(self, guild, actor, channel):
-        """Post the server's verify message and remember where it is, so later changes reach it."""
         if not self.settings(guild).get("enabled"):
             raise UsageError("Turn verification on first, from `?verification`.")
         self.require_staff(guild, actor)
@@ -402,12 +371,10 @@ class WebVerification(commands.Cog):
             await self.ops_cog.ops.configure(guild, actor, "verification",
                                              {"posted": {"channel": channel.id, "message": sent.id}})
         except UsageError:
-            # Verification can't work as it's set up, so don't leave a button that refuses everyone.
             await sent.delete()
             raise
 
     async def publish(self, guild, actor, channel):
-        """Post it, then hide that channel from verified members when the owner is the one posting."""
         await self.post_panel(guild, actor, channel)
         note = f"Posted in {channel.mention}."
         if self.settings(guild).get("lobby"):
@@ -421,7 +388,6 @@ class WebVerification(commands.Cog):
         return note + " Verified members won't see that channel any more."
 
     async def refresh_message(self, guild):
-        """Update the posted message after a change. Returns what to tell the person who changed it."""
         place = self.settings(guild).get("posted")
         channel = guild.get_channel(int(place["channel"])) if place else None
         if channel is None:
@@ -435,18 +401,12 @@ class WebVerification(commands.Cog):
             return f"Saved, but Actualic couldn't update the message in {channel.mention}. Try posting it again."
         return f"Saved, and updated in {channel.mention}."
 
-    # The Unverified role: whole-server setup, new members and new channels.
-
     def access_plan(self, guild, waiting, verified, verify_channel):
         quarantine = self.bot.protection.quarantine.state.data.get(str(guild.id), {})
         return plan_access(guild, waiting, verified, verify_channel, self.ops_cog.ops.protected_channels(guild),
                            set(quarantine.get("category_ids", [])) | set(quarantine.get("room_ids", [])))
 
     async def set_up_server(self, guild, actor, *, waiting=None, verified=None, channel=None, days=7, progress=None):
-        """Lock the server behind verification. Missing roles and the verify channel are created.
-
-        Returns {waiting, verified, channel, plan, failed, notes}. Safe to run again: it only changes what's different.
-        """
         if actor.id != guild.owner_id:
             raise UsageError("Only the server owner can set this up.")
         if guild.id in self.setting_up:
@@ -480,7 +440,7 @@ class WebVerification(commands.Cog):
                                 create_private_threads=False),
                             guild.me: discord.PermissionOverwrite(view_channel=True, send_messages=True, embed_links=True,
                                                                   read_message_history=True)}))
-                actor = await guild.fetch_member(actor.id)  # Creating them took time.
+                actor = await guild.fetch_member(actor.id)
                 cfg = self.settings(guild)
                 notes = []
                 patch = {"unverified": str(waiting.id), "role": str(verified.id), "min_days": days, "server": True,
@@ -491,7 +451,7 @@ class WebVerification(commands.Cog):
                 except UsageError as error:
                     if self.settings(guild).get("role") != str(verified.id) or not self.settings(guild).get("server"):
                         raise
-                    notes.append(str(error))  # Saved; only hiding the verify channel failed.
+                    notes.append(str(error))
             except Exception:
                 for item in made:
                     try:
@@ -516,26 +476,23 @@ class WebVerification(commands.Cog):
             self.setting_up.discard(guild.id)
 
     async def undo_server(self, guild, actor):
-        """Put channel permissions back and turn verification off. Roles stay, and nobody loses or gains one."""
         if actor.id != guild.owner_id:
             raise UsageError("Only the server owner can undo this.")
         if guild.id in self.setting_up:
             raise UsageError("This server is being set up. Wait for it to finish.")
         self.setting_up.add(guild.id)
         try:
-            # Off first, so new members and channels aren't locked while the permissions go back.
             try:
                 await self.ops_cog.ops.configure(guild, actor, "verification",
                                                  {"enabled": False, "server": False, "lobby": None})
             except UsageError:
                 if self.settings(guild).get("enabled"):
-                    raise  # Otherwise it's off, and only the verify channel's own permission is left.
+                    raise
             return await restore_access(self.root, guild)
         finally:
             self.setting_up.discard(guild.id)
 
     def holding(self, guild):
-        """(Unverified role, settings) when this server gives it to new members, or (None, settings)."""
         if self.ops_cog is None or getattr(self.ops_cog, "ops", None) is None:
             return None, {}
         cfg = self.settings(guild)
@@ -546,9 +503,7 @@ class WebVerification(commands.Cog):
         return role, cfg
 
     async def hold(self, member):
-        """Give a new member the Unverified role until they verify."""
         role, cfg = self.holding(member.guild)
-        # Giving a role would skip Discord's rules screening, so wait until they've agreed. Members can't post before then.
         if role is None or member.bot or member.pending:
             return
         if not {role.id, int(cfg["role"])} & {r.id for r in member.roles}:
@@ -584,7 +539,6 @@ class WebVerification(commands.Cog):
         await self.catch_up()
 
     async def catch_up(self):
-        """Hold anyone who joined while Actualic was offline."""
         for guild in list(self.bot.guilds):
             role, _ = self.holding(guild)
             if role is None:
@@ -603,7 +557,6 @@ class WebVerification(commands.Cog):
 
     @commands.Cog.listener()
     async def on_guild_channel_create(self, channel):
-        """Hide new channels from Unverified too. One made in a hidden category already is."""
         guild = channel.guild
         role, cfg = self.holding(guild)
         if role is None or not cfg.get("server") or guild.id in self.setting_up:

@@ -1,5 +1,3 @@
-"""Fixed local operations shared by the Rich console and Windows launchers."""
-
 from contextlib import closing
 from datetime import datetime, timezone
 import json
@@ -54,7 +52,6 @@ def start():
     try:
         started = audio_node.start()
     except (RuntimeError, OSError) as error:
-        # Music is optional. Other modules can operate while the node is offline.
         return f"{_launch_bot()} Music unavailable ({type(error).__name__}). Check Java, port 2334 and LAVALINK_PASSWORD."
     try:
         return _launch_bot()
@@ -105,7 +102,6 @@ def stop():
             return "Stopped."
         except psutil.TimeoutExpired:
             pass
-    # Check the current executable arguments again before terminating a stalled startup.
     if bot_process() == p:
         p.terminate()
     p.wait(5)

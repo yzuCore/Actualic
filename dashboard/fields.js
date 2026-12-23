@@ -1,7 +1,5 @@
 "use strict";
 
-// Each row follows the registered Discord command's argument order. Channel and
-// role options use Discord IDs so names containing spaces resolve unambiguously.
 const fields = {
   "badwords mode": [["Word filter", ["on", "off"]]],
   "badwords logging": [["Private alert channel", "channel"]],

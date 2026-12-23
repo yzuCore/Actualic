@@ -1,5 +1,3 @@
-"""The executor's link to a running bot: bot.json, sending, taking off and plain explanations."""
-
 import asyncio
 import hashlib
 import json

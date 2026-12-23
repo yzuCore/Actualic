@@ -1,5 +1,3 @@
-// Brand kit preview page only: theme toggle, live contrast readouts and the loading-screen demo.
-// Loaded in <head> without defer so a saved light theme applies before first paint.
 (() => {
   "use strict";
 
@@ -8,7 +6,6 @@
   try {
     if (localStorage.getItem(KEY) === "light") root.dataset.theme = "light";
   } catch {
-    // Storage can be unavailable; the dark default still applies.
   }
 
   const channel = (value) => {
@@ -79,7 +76,6 @@
       try {
         localStorage.setItem(KEY, root.dataset.theme || "dark");
       } catch {
-        // Not saved; the choice still applies to this visit.
       }
       render();
     });
@@ -107,12 +103,12 @@
 
     open.addEventListener("click", () => {
       logo.classList.remove("ac-logo--loop");
-      void logo.offsetWidth; // start from the icon entrance
+      void logo.offsetWidth;
       logo.classList.add("ac-logo--loop");
       splash.classList.remove("is-done");
       status.textContent = "Loading Actualic…";
       document.addEventListener("keydown", onKey);
-      timer = setTimeout(close, 5200); // one full extend-and-retract cycle
+      timer = setTimeout(close, 5200);
     });
     splash.addEventListener("click", close);
   };

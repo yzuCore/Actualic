@@ -1,8 +1,3 @@
-"""Features must not do things nobody asked for, including to each other.
-
-Turning on image checks once posted a notice in a rules channel, which made the sticky message there move.
-These tests run features together, as they are in a real server.
-"""
 import ast
 import asyncio
 from types import SimpleNamespace as NS
@@ -16,8 +11,6 @@ from moderation import sticky as sticky_module
 from security import image_safety
 from tests.fixtures import PROJECT, CommunityCase
 
-# Every function that can make a channel or role, and who starts it. Adding one here is a decision:
-# it must begin with a person asking for it, never with a join, a restart or a timer.
 MAKERS = {
     "community/panels.py Panel.open_ticket": "a member presses Open ticket",
     "community/server_setup.py create_private_channel": "the owner confirms automatic setup",
@@ -37,7 +30,6 @@ MAKING = {"create_text_channel", "create_voice_channel", "create_category", "cre
 
 
 def callers(names):
-    """Where shipped code calls any of these, as "file Class.function"."""
     found = set()
     for folder in ("community", "core", "lastfm", "moderation", "security", "utilities"):
         for path in (PROJECT / folder).rglob("*.py"):
@@ -64,8 +56,6 @@ class NothingStartsByItselfTests(CommunityCase):
 
 
 class ImageNoticeTests(CommunityCase):
-    """Image checks and a sticky message in the same server."""
-
     def setUp(self):
         super().setUp()
         self.sticky = sticky_module.install(self.bot)
@@ -95,7 +85,6 @@ class ImageNoticeTests(CommunityCase):
 
     def sender(self, channel):
         async def send(*args, **kwargs):
-            """Discord tells Actualic about its own messages, so the sticky hears about this one."""
             self.sent.append(channel.name)
             channel.last_message_id += 100
             await self.posted(NS(id=channel.last_message_id, channel=channel, author=self.bot.user))
@@ -137,8 +126,6 @@ class ImageNoticeTests(CommunityCase):
 
 
 class ChoosingChannelsTests(CommunityCase):
-    """Messages Actualic starts itself go where people chat, or nowhere."""
-
     def test_welcomes_and_announcements_skip_channels_meant_for_reading(self):
         guild = self.guild
         guild.rules_channel = guild.public_updates_channel = None

@@ -1,5 +1,3 @@
-"""Local, reviewed full-release cutover. No configuration or live data travels in the bundle."""
-
 from datetime import datetime, timezone
 import json
 from time import time
@@ -9,7 +7,6 @@ from management import release
 
 
 def verify_registration(root, *, bot_id, prefix, slash, started):
-    """Verify the running bot's identity and inventory from its fresh heartbeat."""
     path = release.source_path(root, "runtime/status.json")
     heartbeat = json.loads(path.read_text(encoding="utf-8"))
     if (
@@ -29,11 +26,6 @@ def verify_registration(root, *, bot_id, prefix, slash, started):
 
 
 def cutover(stage, changes, *, preflight, verify, show):
-    """Deploy exact source hashes after the caller's offline and live gates.
-
-    preflight must raise if any gate fails and returns whether audio is required.
-    verify checks the newly started target identity and all required services.
-    """
     prod = release.PRODUCTION
     if not release.available() or prod.resolve() != prod or not changes:
         raise RuntimeError(
@@ -43,7 +35,6 @@ def cutover(stage, changes, *, preflight, verify, show):
     with release.release_lock(path.parent):
         if path.exists():
             raise RuntimeError("Recover the interrupted release before continuing.")
-        # All paths and contents are checked before backup or service mutations.
         for name, (before, after) in changes.items():
             if not release.release_path(name, full=True):
                 raise RuntimeError(f"Full release includes a protected file: {name}.")

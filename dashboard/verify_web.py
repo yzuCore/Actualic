@@ -1,8 +1,3 @@
-"""verify.actualic.net: link → Turnstile → Discord sign-in → role or review.
-
-No IP address is read, forwarded to Turnstile or stored. Rate limits use the link and a global cap.
-"""
-
 import asyncio
 import hmac
 import secrets
@@ -25,7 +20,6 @@ GLOBAL_PER_MINUTE = 300
 CSP = ("default-src 'self'; script-src 'self' https://challenges.cloudflare.com; "
        "frame-src https://challenges.cloudflare.com; connect-src 'self'; img-src 'self'; style-src 'self'; "
        "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self' https://discord.com")
-# With "no-referrer", browsers send "Origin: null" with the form, and check() has to refuse that.
 REFERRER = "same-origin"
 PAGE = """<!DOCTYPE html>
 <html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -66,7 +60,6 @@ class VerifyWeb:
         return cog
 
     def budget(self):
-        # A global cap, since per-visitor limits would need IP addresses.
         start, count = self.window
         now = monotonic()
         if now - start >= 60:
@@ -123,7 +116,6 @@ class VerifyWeb:
         return response
 
     async def turnstile(self, response, cdata):
-        # No remoteip: Turnstile still works, and Actualic never handles the visitor's address.
         async with self.gate:
             try:
                 async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10)) as http:
@@ -168,7 +160,6 @@ class VerifyWeb:
         except UsageError as error:
             outcome, text = "error", str(error)
         except discord.HTTPException:
-            # Usually Actualic's role sits below the verification role, or Discord is briefly unavailable.
             outcome, text = "error", ("Actualic couldn't give you the role. Let the server's staff know, "
                                       "then select Verify again.")
         titles = {"verified": "You're verified", "review": "Waiting for a moderator",

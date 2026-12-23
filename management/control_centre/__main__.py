@@ -1,9 +1,3 @@
-"""python -m management.control_centre [--vps | --demo | --replay FILE | --eye] [--shell [-c COMMANDS]]
-
-Falls back to a plain, static summary when Textual is missing, the terminal can't run a full-screen
-interface, or --plain is given. --shell gives the line-based shell instead, for SSH and scripts.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -21,7 +15,7 @@ def plain(backend):
     snaps = backend.snapshots()
     first = backend.instances[0]
     mood = classify(snaps[first])
-    try:  # the picture needs numpy; the summary below must not
+    try:
         from management.control_centre import eye
         from management.control_centre.animator import AMBER, STYLES
     except ImportError:
@@ -62,7 +56,6 @@ def interactive():
 
 
 def available():
-    """True when the animated interface can run here; the consoles keep their menus otherwise."""
     return interactive() and all(importlib.util.find_spec(name) for name in ("textual", "numpy"))
 
 
@@ -71,7 +64,6 @@ def reduced_motion_enabled(requested=False):
 
 
 def launch(backend, reduced_motion=False, quality=None, record=False):
-    """Runs the control centre and returns "classic" if the operator asked for the old menu."""
     from management.control_centre.accounts import needed
     from management.control_centre.app import ControlCentre
 
@@ -80,14 +72,13 @@ def launch(backend, reduced_motion=False, quality=None, record=False):
 
 
 def guarded(backend):
-    """The backend for a plain terminal: signed in, view-only for a script, or None if the sign-in failed."""
     from management.control_centre.accounts import ViewOnly, needed, terminal_sign_in
 
     accounts = needed(backend)
     if accounts is None:
         return backend
     if not interactive():
-        return ViewOnly(backend)  # nobody is there to sign in
+        return ViewOnly(backend)
     person = terminal_sign_in(accounts)
     return None if person is None else backend if person[1] == "owner" else ViewOnly(backend)
 
@@ -177,7 +168,6 @@ def main(argv=None):
 
 
 def classic(backend):
-    """The menus the consoles had before the control centre."""
     if hasattr(backend, "vps"):
         sys.argv = [sys.argv[0]]
         backend.vps.main()

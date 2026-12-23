@@ -1,5 +1,3 @@
-"""Member profiles (Passport) and what people choose to share on them."""
-
 import asyncio
 
 from discord.ext import commands

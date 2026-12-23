@@ -1,5 +1,3 @@
-"""The Actualic control centre: a Textual front end shared by the management and VPS consoles."""
-
 from __future__ import annotations
 
 import os
@@ -50,16 +48,7 @@ from management.control_centre.widgets import (
 )
 
 
-# Panels ------------------------------------------------------------------------------------------
-
-
-# Shell -------------------------------------------------------------------------------------------
-
-
 class AppHost:
-    """The shell's view of the control centre. Commands run on a worker thread, so every change to
-    the screen goes back through call_from_thread."""
-
     def __init__(self, app):
         self.app = app
 
@@ -72,7 +61,6 @@ class AppHost:
         self.app.call_from_thread(self.app.choose_theme, name)
 
     def eye_scene(self, form=None, background=None):
-        """The eye's (form, background), after changing either."""
         if form or background:
             self.app.call_from_thread(self.app.choose_scene, form, background)
         return self.app.motion.next_form, self.app.motion.background
@@ -91,7 +79,7 @@ class AppHost:
                 else "This PC wasn't remembered. The next start asks for your password anyway.")
 
     def refresh(self):
-        pass  # the control centre polls on its own
+        pass
 
     def snapshot(self, name):
         return self.app.display_snapshot(name)
@@ -112,7 +100,6 @@ class AppHost:
         return self.app.call_from_thread(self.app.request_action, action, instance)
 
     def script_action(self, action, instance):
-        """Run one action for a script and wait for it. True if it worked."""
         if self.app.working:
             self.write(Text("Another action is still running.", style=AMBER_HEX))
             return False
@@ -136,7 +123,6 @@ class AppHost:
         self.app.call_from_thread(self.app.close_shell)
 
     def open_page(self, page):
-        """Open the chat or the settings page from the shell."""
         self.app.call_from_thread(self.app.close_shell)
         self.app.call_from_thread(getattr(self.app, f"action_{page}"))
         return f"Opening {page}."
@@ -152,9 +138,6 @@ def profile_notify():
     from .chat import profile
 
     return profile.load()["notify"]
-
-
-# App ---------------------------------------------------------------------------------------------
 
 
 class ControlCentre(App):
@@ -200,7 +183,7 @@ class ControlCentre(App):
 
     def __init__(self, backend, reduced_motion=False, quality=None, record=False, accounts=None):
         super().__init__()
-        self.accounts = accounts  # who may sign in; None where no sign-in is needed
+        self.accounts = accounts
         self.person = None
         self.backend = backend
         self.ops = backend.actions()
@@ -208,8 +191,8 @@ class ControlCentre(App):
         self.pupil_hold = PupilHold()
         self.signal_via = None
         self.signal_waiting = False
-        self.motion.style = EyeStyle(STYLES[Mood.OFFLINE].iris, 0.0, 1.4)  # starts shut, then wakes
-        saved = load_app_settings()  # what the settings page saved; flags given at start win
+        self.motion.style = EyeStyle(STYLES[Mood.OFFLINE].iris, 0.0, 1.4)
+        saved = load_app_settings()
         self.strange_sounds = saved["strange_sounds"]
         self.motion.reduced_motion = reduced_motion or saved["reduced_motion"]
         if quality is None and saved["quality"] != "auto":
@@ -229,10 +212,10 @@ class ControlCentre(App):
         elif os.environ.get("SSH_CONNECTION"):
             self.eye_view.quality = "medium"
         self.selected = backend.instances[0]
-        self.follow = backend.demo  # the demo tour moves the eye to whatever changed
+        self.follow = backend.demo
         self.snaps = {}
         self.github_states = {}
-        self.checks_flash = {}  # instance -> monotonic time the amber flash ends
+        self.checks_flash = {}
         self.local_tests = {}
         self.cards = {name: Card(name) for name in backend.instances}
         self.working = False
@@ -270,7 +253,6 @@ class ControlCentre(App):
             with Vertical(id="side"):
                 with Vertical(id="cards"):
                     yield from self.cards.values()
-                # min_width defaults to 78, which wraps wider than the panel and cuts the middle off each line.
                 yield self.log_view
         yield self.shell_panel
         yield self.notice_view
@@ -293,7 +275,7 @@ class ControlCentre(App):
     def _recall(self):
         try:
             return self.accounts.recall()
-        except Exception:  # a broken remembered file only means signing in as usual
+        except Exception:
             return None
 
     def signed_in(self, person, remembered=False):
@@ -314,7 +296,6 @@ class ControlCentre(App):
                     else f"Signed in as {person[0]}. You can look at everything, but not change it.")
 
     def begin(self):
-        """Start watching. Nothing is read from a bot, and no action key works, before this."""
         for action in self.ops:
             self.bind(action.key, f"run('{action.key}')", description=action.label, show=False)
         if self.backend.demo:
@@ -345,10 +326,7 @@ class ControlCentre(App):
             self.poll_github()
         self.poll()
 
-    # Polling ------------------------------------------------------------------------------------
-
     def poll(self, refresh=False):
-        # Cancelling a Textual worker does not stop its running thread.
         if self.polling:
             self.poll_again |= refresh
             return
@@ -468,7 +446,7 @@ class ControlCentre(App):
 
     def _blink(self):
         now = time.monotonic()
-        if any(ends > now - 1 for ends in self.checks_flash.values()):  # one more redraw settles it back
+        if any(ends > now - 1 for ends in self.checks_flash.values()):
             self._refresh_panels()
 
     def _clock(self):
@@ -504,8 +482,6 @@ class ControlCentre(App):
     def animation_quality_changed(self, quality):
         self.notice(f"Animation quality lowered to {quality} to keep the console responsive.")
 
-    # Eye direction ------------------------------------------------------------------------------
-
     def _towards(self, x, y):
         return self.eye_view.gaze_towards(x, y)
 
@@ -521,8 +497,6 @@ class ControlCentre(App):
         gaze = self._towards(log.x + log.width / 2, log.y + log.height / 2)
         if gaze:
             self.motion.look_at(*gaze)
-
-    # Layout -------------------------------------------------------------------------------------
 
     def on_resize(self, event: events.Resize):
         self._layout_classes(event.size.width, event.size.height)
@@ -548,8 +522,6 @@ class ControlCentre(App):
             text.append(f"{key} ", style=f"bold {PURPLE}")
             text.append(f"{label}  ", style=DIM)
         return text
-
-    # Actions ------------------------------------------------------------------------------------
 
     def select_instance(self, name, manual=False):
         if manual:
@@ -590,7 +562,7 @@ class ControlCentre(App):
             self.signal_detected("pupil")
 
     def _on_pupil(self, x, y):
-        return self.eye_view.pupil_at(x, y, reach=2)  # a hand is less exact than a pixel
+        return self.eye_view.pupil_at(x, y, reach=2)
 
     def signal_detected(self, via="shell"):
         if self.signal_waiting or len(self.screen_stack) > 1:
@@ -603,7 +575,7 @@ class ControlCentre(App):
             if delay:
                 self.set_timer(delay, show)
             else:
-                show()  # Textual's timers can't take a zero delay.
+                show()
         self.set_timer(3.3, self._ask_signal)
 
     def _ask_signal(self):
@@ -623,7 +595,7 @@ class ControlCentre(App):
             return
         from .signal_lost.sound import Player
 
-        quiet = None if self.strange_sounds else Player(muted=True)  # None: the screen makes its usual player
+        quiet = None if self.strange_sounds else Player(muted=True)
         self.push_screen(SignalLostScreen(reduced_motion=self.motion.reduced_motion, on_leave=self._signal_left,
                                           player=quiet))
 
@@ -636,14 +608,12 @@ class ControlCentre(App):
     def action_help(self):
         self.push_screen(HelpScreen())
 
-    # Chat and settings ----------------------------------------------------------------------------
-
     def action_chat(self):
         from .chat.screen import ChatScreen
 
         if isinstance(self.screen, ChatScreen):
             return
-        if self.chat_hub.client is None:  # says so itself when the global chat isn't online
+        if self.chat_hub.client is None:
             self.chat_hub.start()
         self.push_screen(ChatScreen(self.chat_hub), lambda _: self._keys_refresh())
 
@@ -692,7 +662,7 @@ class ControlCentre(App):
     def _keys_refresh(self):
         try:
             self.query_one("#keys", Static).update(self._keys_text())
-        except Exception:  # not mounted yet, or a screen without the keys line
+        except Exception:
             pass
 
     def action_motion(self):
@@ -785,7 +755,6 @@ class ControlCentre(App):
         self.request_action(action, self.selected)
 
     def request_action(self, action, instance):
-        """Keys and the shell both start actions here, so the typed word and the one-at-a-time rule hold."""
         if self.working:
             self.notice("Another action is still running.")
             return "Another action is still running; try again when it finishes."
@@ -829,7 +798,6 @@ class ControlCentre(App):
             self._launch(action, instance)
 
     def _in_terminal(self, action, instance):
-        """Hands the terminal to an existing interactive prompt, then comes back."""
         message = f"{action.label} finished."
         pause = action.pause
         try:
@@ -849,7 +817,6 @@ class ControlCentre(App):
                     message = action_failure(action, error)
                     print(message)
                 finally:
-                    # Let Textual leave the context normally so it restores the terminal.
                     if pause:
                         try:
                             input("\nPress Enter to return to the control centre > ")
@@ -885,8 +852,6 @@ class ControlCentre(App):
             self.shell_write(Text(message, style=DIM))
         self._refresh_panels()
         self.poll(refresh=True)
-
-    # Shell --------------------------------------------------------------------------------------
 
     def action_open_shell(self):
         self.shell_panel.add_class("open")

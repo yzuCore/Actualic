@@ -1,4 +1,3 @@
-"""Using /fm as a personal app, and who can see the reply."""
 import unittest
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, patch
@@ -72,7 +71,6 @@ class UserInstallTests(unittest.IsolatedAsyncioTestCase):
 
 class FmReplyTests(unittest.IsolatedAsyncioTestCase):
     def test_default_channel_deny_overrides_effective_allow_for_fm(self):
-        # Restored from production 2026.12.05.2 (lost in 2026.12.06.1).
         guild = NS(default_role=object())
         channel = NS(overwrites_for=lambda role: discord.PermissionOverwrite(use_external_apps=False))
         interaction = NS(guild_id=1, channel=channel, permissions=discord.Permissions(use_external_apps=True))

@@ -1,5 +1,3 @@
-"""Persistent checkpoints for bounded Last.fm history imports."""
-
 import hashlib
 import json
 import time
@@ -9,12 +7,9 @@ from lastfm.lastfm_client import LastFmError
 
 REVIEW_INTERVAL = 7 * 86400
 REVIEW_WINDOW = 30 * 86400
-# Cursor pages are always counted in 100-scrobble units, the original page size, so
-# older builds resume at the right offset after a rollback. A lane fetches larger
-# pages (Last.fm honours up to 1000, tested live) and advances several units at once.
 UNIT = 100
-PAGE_SIZES = (1000, 200, 100)  # Tried in order after 0, 1-2 and 3+ consecutive failures.
-DOWNGRADE_AFTER = 3  # Failures before an unfinished large-page lane restarts smaller.
+PAGE_SIZES = (1000, 200, 100)
+DOWNGRADE_AFTER = 3
 LANE_COLUMNS = {"history": "history", "recent": "recent"}
 
 
@@ -23,7 +18,6 @@ def preferred_size(failures):
 
 
 def lane_position(checkpoint, lane):
-    """Return (unit page, page size) for a lane."""
     if lane == "review":
         return checkpoint["review"][2], checkpoint.get("review_size", UNIT)
     return checkpoint[f"{lane}_page"], checkpoint.get(f"{lane}_size", UNIT)
@@ -58,7 +52,6 @@ def prepare_cursors(db):
         member TEXT PRIMARY KEY, due INTEGER NOT NULL,
         first_stamp INTEGER NOT NULL DEFAULT 0, last_stamp INTEGER NOT NULL DEFAULT 0,
         page INTEGER NOT NULL DEFAULT 1)""")
-    # Added columns default to the original behaviour, so older builds can still read rows.
     for lane in ("history", "recent"):
         add_column(db, "fm_sync", f"{lane}_size", f"INTEGER NOT NULL DEFAULT {UNIT}")
         add_column(db, "fm_sync", f"{lane}_total", "INTEGER NOT NULL DEFAULT 0")
@@ -66,7 +59,6 @@ def prepare_cursors(db):
     add_column(db, "fm_review", "size", f"INTEGER NOT NULL DEFAULT {UNIT}")
     add_column(db, "fm_review", "total", "INTEGER NOT NULL DEFAULT 0")
     add_column(db, "fm_review", "started", "INTEGER NOT NULL DEFAULT 0")
-    # Original capitalisation for this member's indexed names, removed with the index.
     db.execute("""CREATE TABLE IF NOT EXISTS fm_names(
         member TEXT NOT NULL, kind TEXT NOT NULL, key TEXT NOT NULL, display TEXT NOT NULL,
         PRIMARY KEY(member,kind,key)) WITHOUT ROWID""")
@@ -103,7 +95,6 @@ class SyncCheckpoints:
                 "SELECT 1 FROM fm_reconciled WHERE member=? AND generation=?",
                 (user, generation),
             ).fetchone():
-                # Previous page-offset imports were not reconciled. Rebuild derived counts once.
                 db.execute("DELETE FROM fm_listens WHERE member=?", (user,))
                 db.execute("DELETE FROM fm_sync WHERE member=?", (user,))
                 db.execute(
@@ -154,7 +145,6 @@ class SyncCheckpoints:
         ).fetchone()
 
     def plan_lanes(self, db, user, row, now):
-        """Pick each lane's page size before it starts, and fall back after repeated failures."""
         wanted = preferred_size(row["failures"])
         review = db.execute("SELECT page,size FROM fm_review WHERE member=?", (user,)).fetchone()
         lanes = [(lane, row[f"{lane}_page"], row[f"{lane}_size"]) for lane in ("history", "recent")]
@@ -165,7 +155,6 @@ class SyncCheckpoints:
                 continue
             fresh = self.lane_fresh(db, user, lane, page)
             if not fresh and size > UNIT and row["failures"] >= DOWNGRADE_AFTER:
-                # Restart rather than mix page sizes inside one verified pass.
                 clear_scan(db, user, lane)
                 fresh = True
             if fresh:
@@ -181,9 +170,6 @@ class SyncCheckpoints:
                     )
 
     def resize_lane(self, checkpoint, lane, size, now):
-        """Adopt the page size Last.fm reported for a lane's first page.
-
-        Returns the new checkpoint, or None when the lane has already started."""
         user, generation = checkpoint["member"], checkpoint["generation"]
         with _connection(self.root) as db:
             db.execute("BEGIN IMMEDIATE")
@@ -258,7 +244,6 @@ class SyncCheckpoints:
                 next_page = page + step if has_more else 1
                 published = 0
             elif prior != (fingerprint, int(has_more)):
-                # A changed window is discarded, never merged with the old result.
                 clear_scan(db, user, lane)
                 next_page = 1
                 published = 0
@@ -322,8 +307,6 @@ class SyncCheckpoints:
             )
             db.execute(
                 "UPDATE fm_sync SET retry_at=0,failures=0,next_run=? WHERE member=?",
-                # Unfinished imports are due again at once; the worker serves the
-                # longest-waiting member first, so busy imports take turns fairly.
                 (now if partial else now + 900, user),
             )
             return self.read(db, user, generation), published
@@ -407,7 +390,6 @@ class SyncCheckpoints:
 
     @staticmethod
     def lane_progress(db, user, state, lane):
-        """Downloaded, verified and remaining work for one import lane."""
         page, size = lane_position(state, lane)
         total = state.get(f"{lane}_total", 0)
         started = state.get(f"{lane}_started", 0)

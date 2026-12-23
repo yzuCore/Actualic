@@ -1,9 +1,3 @@
-"""The look a server owner makes for Actualic in their own server: name, name style, bio, picture and banner.
-
-Pictures are decoded within fixed limits, cropped to Discord's sizes and saved again, so nothing hidden in an
-uploaded file is kept. They stay in the database because a seasonal look has to be able to switch back.
-"""
-
 import json
 import re
 import time
@@ -19,7 +13,6 @@ MAX_BYTES = 8 * 1024 * 1024
 MAX_PIXELS = 40_000_000
 SIZES = {"avatar": (512, 512), "banner": (1360, 480)}
 FIELDS = ("nick", "bio", "avatar", "banner", "style")
-# Discord's own numbers and names for name styles. They aren't in its documentation; checked on beta in December 2026.
 FONTS = {11: "gg sans", 3: "Sakura", 4: "Jellybean", 6: "Modern", 7: "Medieval", 8: "8Bit", 10: "Vampyre",
          12: "Tempo", 13: "Monkey Bars", 14: "Mainframe", 15: "Headbang", 16: "Journal"}
 EFFECTS = {1: "Solid", 2: "Gradient", 3: "Neon", 4: "Toon", 5: "Pop"}
@@ -42,21 +35,18 @@ def _read(db, guild):
 
 
 def load(root, guild):
-    """The saved look, or None when there is nothing in it."""
     with _connection(root) as db:
         prepare(db)
         return _read(db, guild)
 
 
 def change(root, guild, fields):
-    """Save some parts of the look and leave the rest. Returns the whole look, or None if it's now empty."""
     if not set(fields) <= set(FIELDS):
         raise ValueError("Unknown persona field")
     with _connection(root) as db:
         db.execute("BEGIN IMMEDIATE")
         prepare(db)
         look = _read(db, guild) or dict.fromkeys(FIELDS)
-        # Always moves on, so an edit can be told apart from the version in use.
         updated = max(int(time.time() * 1000), look.get("updated", 0) + 1)
         look.update(fields)
         look["style"] = json.dumps(look["style"]) if look["style"] else None
@@ -72,7 +62,6 @@ def forget_guild(root, guild):
 
 
 def clean_text(text, limit, label, *, lines=False):
-    """Tidy owner-written text; empty means Actualic's usual one."""
     kept = "".join(c for c in (text or "") if c == "\n" or unicodedata.category(c) not in ("Cc", "Cs"))
     kept = "\n".join(" ".join(line.split()) for line in kept.split("\n")).strip()
     if not lines:
@@ -83,7 +72,6 @@ def clean_text(text, limit, label, *, lines=False):
 
 
 def clean_style(font, effect, colours):
-    """A name style from what the owner typed or picked. No effect means Discord's plain name."""
     if not effect:
         return None
     try:
@@ -101,7 +89,6 @@ def clean_style(font, effect, colours):
 
 
 def style_text(style):
-    """A style in words: Sakura · Gradient · #FFB3D4 to #C9A7FF."""
     return f"{FONTS[style['font']]} · {EFFECTS[style['effect']]} · {' to '.join(f'#{c:06X}' for c in style['colours'])}"
 
 
@@ -110,7 +97,6 @@ def picture_type(data):
 
 
 def fit(raw, kind):
-    """Crop an uploaded picture to Discord's size and save it as a new PNG or JPEG. Animated ones keep one frame."""
     from PIL import Image, ImageOps, UnidentifiedImageError
 
     what = "picture" if kind == "avatar" else "banner"

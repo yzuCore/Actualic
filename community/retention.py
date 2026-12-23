@@ -1,5 +1,3 @@
-"""Guild-scoped retention for activity. Zero preserves existing records."""
-
 import asyncio
 import time
 import logging

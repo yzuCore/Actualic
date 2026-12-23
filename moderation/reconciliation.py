@@ -1,5 +1,3 @@
-"""Review interrupted moderation with an exact Discord audit-log match."""
-
 import asyncio
 from datetime import datetime, timezone
 from heapq import nlargest
@@ -46,8 +44,6 @@ def matches(entry, record, bot_id):
 
 
 def timeout_matches(entry, action):
-    # A timeout sets timed_out_until; a removal clears one that was set. Other
-    # member updates carry no timeout change and confirm neither.
     if action not in {"mute", "unmute"}:
         return True
     after = getattr(entry.after, "timed_out_until", _MISSING)

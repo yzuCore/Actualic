@@ -1,4 +1,3 @@
-"""Buttons, pages and menus that commands send."""
 import unittest
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, patch
@@ -59,11 +58,11 @@ class ExpiredPanelTests(unittest.IsolatedAsyncioTestCase):
             item = self.interaction(custom_id)
             self.assertFalse(await ui.explain_expired_panel(item, grace=0))
             item.response.send_message.assert_not_awaited()
-        stale = self.interaction("live", message_id=6)  # The menu's message isn't tracked any more.
+        stale = self.interaction("live", message_id=6)
         self.assertTrue(await ui.explain_expired_panel(stale, grace=0))
         self.assertIn("has expired", stale.response.send_message.await_args.args[0])
         self.assertTrue(stale.response.send_message.await_args.kwargs["ephemeral"])
-        answered = self.interaction("gone", done=True)  # A menu answered during the grace period.
+        answered = self.interaction("gone", done=True)
         self.assertFalse(await ui.explain_expired_panel(answered, grace=0))
         answered.response.send_message.assert_not_awaited()
         command = self.interaction("gone")

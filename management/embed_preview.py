@@ -1,9 +1,3 @@
-"""Draw Discord embeds in a terminal and check them against Discord's limits.
-
-Used by `actualic module preview` and `module check`. No dependencies beyond discord.py; colour is
-plain ANSI so it works in Windows Terminal, PowerShell and SSH sessions alike.
-"""
-
 from __future__ import annotations
 
 import re
@@ -25,14 +19,12 @@ MENTIONS = (
 
 
 def readable(text):
-    """Discord markup as a person sees it: emojis by name, mentions and timestamps spelled out."""
     for pattern, replace in MENTIONS:
         text = pattern.sub(replace, text)
     return text
 
 
 def problems(embed):
-    """Every Discord limit this embed breaks, as short sentences. Empty when it would send."""
     found = []
 
     def check(label, value, limit=None):
@@ -69,7 +61,6 @@ class Style:
 
 
 def markdown(text, style):
-    """Bold for **text**; other markup is left as written, which is how it reads anyway."""
     return re.sub(r"\*\*(.+?)\*\*", lambda m: style(m[1], "1"), text)
 
 
@@ -81,7 +72,6 @@ def wrap(text, width):
 
 
 def columns(fields, width, style):
-    """Up to three inline fields side by side, as Discord shows them on a wide screen."""
     gap = 3
     each = max(12, (width - gap * (len(fields) - 1)) // len(fields))
     blocks = [[style(line, "1") for line in wrap(readable(f.name), each)] +
@@ -99,7 +89,6 @@ def columns(fields, width, style):
 
 
 def render(embed, width=72, colour=False):
-    """The embed as terminal lines with a coloured bar down the left, like Discord draws it."""
     style = Style(colour)
     inner = max(24, width - 3)
     body = []

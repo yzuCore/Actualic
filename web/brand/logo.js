@@ -1,11 +1,3 @@
-// Actualic signature logo helper. Load with <script src="…/logo.js" defer>.
-//
-// - Pauses animated logos while they are off-screen or the tab is hidden, so a
-//   looping logo never runs where nobody can see it.
-// - A button with data-ac-logo-replay and aria-controls="<logo id>" replays a
-//   one-shot (.ac-logo--once) logo.
-//
-// The logo itself is pure CSS (logo.css) and works without this script.
 (() => {
   "use strict";
 
@@ -37,7 +29,7 @@
 
   const replay = (logo) => {
     logo.classList.remove("ac-logo--once");
-    void logo.offsetWidth; // restart the CSS animations
+    void logo.offsetWidth;
     logo.classList.add("ac-logo--once");
   };
 

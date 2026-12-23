@@ -1,4 +1,3 @@
-"""Many requests using the database at the same moment, as on a busy server."""
 import asyncio
 import sqlite3
 import threading
@@ -20,14 +19,13 @@ WORKERS = 12
 
 
 def together(work, count=WORKERS):
-    """Run work(0), work(1)… at the same moment and return the errors they raised."""
     barrier, errors = threading.Barrier(count), []
 
     def run(number):
         barrier.wait()
         try:
             work(number)
-        except Exception as error:  # noqa: BLE001 - every failure is reported by the test
+        except Exception as error:  # noqa: BLE001
             errors.append(f"{type(error).__name__}: {error}")
 
     with ThreadPoolExecutor(count) as pool:
@@ -36,8 +34,6 @@ def together(work, count=WORKERS):
 
 
 class FirstUseTests(TempFolderCase):
-    """Tables are made on first use, which several requests can reach together."""
-
     def check(self, prepare, rounds=8):
         for _ in range(rounds):
             with tempfile.TemporaryDirectory() as folder:
@@ -130,7 +126,7 @@ class BusyServerTests(TempFolderCase):
             turn = 0
             while not stop.is_set():
                 turn += 1
-                with _connection(self.root) as db:  # Both records always change together.
+                with _connection(self.root) as db:
                     db.execute("UPDATE state SET value=? WHERE collection='user_data.json'", (str(turn),))
 
         writer = threading.Thread(target=write)
@@ -152,7 +148,6 @@ class BusyServerTests(TempFolderCase):
         held = threading.Event()
 
         def hold():
-            # Another writer keeps the database for a third of a second, so every save below has to wait.
             with _connection(self.root) as db:
                 if not db.in_transaction:
                     db.execute("BEGIN IMMEDIATE")

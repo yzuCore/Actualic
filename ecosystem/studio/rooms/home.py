@@ -1,5 +1,3 @@
-"""The start screen: the eye and a map of the rooms."""
-
 from rich.text import Text
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
@@ -40,7 +38,6 @@ class Home(Room):
         self.motion = Animator(seed=11)
         self.motion.reduced_motion = reduced_motion
         self.motion.set_mood(Mood.ONLINE)
-        # The same eye you picked in the Control Centre.
         form, background = load_scene()
         self.motion.set_theme(load_theme(), immediately=True)
         self.motion.set_form(form, immediately=True)
@@ -53,7 +50,6 @@ class Home(Room):
                 yield Static(self.welcome(), id="welcome-text")
 
     def welcome(self, compact=False):
-        """The introduction and room list. Compact puts each room on one line for small terminals."""
         text = Text()
         text.append("Actualic Studio\n", style=f"bold {TEXT}")
         text.append(self.about + "\n\n", style=DIM)
@@ -82,7 +78,6 @@ class Home(Room):
     def action_full_eye(self):
         from management.control_centre.eye_screen import EyeScreen
 
-        # Opened after this key press is over, or the same h would close it again.
         self.app.call_later(self.app.push_screen, EyeScreen(self.motion, resting=self.query_one(Eye)))
 
     def action_eye(self, kind):
@@ -94,7 +89,6 @@ class Home(Room):
         self.notify(f"Eye {kind}: {name.title()}", timeout=2)
 
     def known(self):
-        """What the rooms have learnt about their sources since starting."""
         found = {}
         for room in self.rooms:
             if room.key == "frequencies" and room.reachable is not None:
@@ -108,7 +102,6 @@ class Home(Room):
         return found
 
     def refresh_text(self):
-        # The timer can fire while the room's widgets are still being built or already torn down.
         for text in self.query("#welcome-text").results(Static):
             text.update(self.welcome(compact=self.has_class("narrow")))
 

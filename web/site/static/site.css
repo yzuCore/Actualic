@@ -1,5 +1,3 @@
-/* actualic.net. Requires the brand kit: tokens.css, base.css, logo.css and loader.css. */
-
 :root {
   --site-gutter: clamp(1.25rem, 4vw, 2rem);
   --site-section: clamp(4.5rem, 9vw, 7.5rem);
@@ -74,8 +72,6 @@ main {
   transform: none;
 }
 
-/* Type helpers ----------------------------------------------------------- */
-
 .eyebrow {
   display: inline-flex;
   align-items: center;
@@ -113,8 +109,6 @@ main code {
   color: var(--ac-text);
   white-space: nowrap;
 }
-
-/* Buttons, pills and chips --------------------------------------------- */
 
 .button {
   display: inline-flex;
@@ -293,8 +287,6 @@ main code {
   color: var(--ac-link-hover);
 }
 
-/* Header ----------------------------------------------------------------- */
-
 .nav {
   position: sticky;
   top: 0;
@@ -441,7 +433,6 @@ main code {
     border-top: 1px solid var(--ac-border);
   }
 
-  /* Without scripting the menu stays visible as a wrapped row. */
   html:not(.js) .nav__inner {
     flex-wrap: wrap;
     padding-block: var(--ac-space-2);
@@ -458,8 +449,6 @@ main code {
     transform: translateY(-6px);
   }
 }
-
-/* Hero ------------------------------------------------------------------- */
 
 .hero {
   position: relative;
@@ -560,8 +549,6 @@ main code {
   color: inherit;
 }
 
-/* Shared section layout ------------------------------------------------ */
-
 .section-head {
   max-width: 44rem;
   margin-bottom: clamp(2rem, 4vw, 3rem);
@@ -607,8 +594,6 @@ main code {
   color: var(--ac-purple-700);
 }
 
-/* Reveal on scroll: content is only hidden when scripting is available,
-   and never in print, where nothing scrolls into view. */
 @media screen and (prefers-reduced-motion: no-preference) {
   .js [data-reveal] {
     opacity: 0;
@@ -621,8 +606,6 @@ main code {
     transform: none;
   }
 }
-
-/* Dashboard showcase ---------------------------------------------------- */
 
 .showcase {
   padding-bottom: var(--site-section);
@@ -973,8 +956,6 @@ main code {
   }
 }
 
-/* Reasons ---------------------------------------------------------------- */
-
 .reasons,
 .protect,
 .bento,
@@ -1039,8 +1020,6 @@ main code {
     padding: var(--ac-space-6);
   }
 }
-
-/* Apps -------------------------------------------------------------------- */
 
 .screen,
 .screen img {
@@ -1247,7 +1226,6 @@ main code {
   animation: site-fade-in var(--ac-dur-base) var(--ac-ease-out);
 }
 
-/* Without scripting every look is listed. */
 html:not(.js) .looks__panel[hidden] {
   display: block;
 }
@@ -1277,8 +1255,6 @@ html:not(.js) .looks__tabs {
     text-align: center;
   }
 }
-
-/* Spotlights ------------------------------------------------------------- */
 
 .spotlight {
   padding: var(--site-section) 0;
@@ -1390,8 +1366,6 @@ html:not(.js) .looks__tabs {
   font-style: normal;
 }
 
-/* Protection modes ---------------------------------------------------- */
-
 .protect {
   border-top: 1px solid var(--ac-border);
   background: radial-gradient(50% 60% at 100% 0%, rgb(122 39 236 / 0.08), transparent 70%);
@@ -1441,7 +1415,6 @@ html:not(.js) .looks__tabs {
   animation: site-fade-in var(--ac-dur-base) var(--ac-ease-out);
 }
 
-/* Without scripting every mode is listed. */
 html:not(.js) .modes__panel[hidden] {
   display: block;
   border-top: 1px solid var(--ac-border);
@@ -1546,8 +1519,6 @@ html:not(.js) .modes__tabs {
     grid-template-columns: 1fr;
   }
 }
-
-/* Player ----------------------------------------------------------------- */
 
 .player {
   display: grid;
@@ -1673,8 +1644,6 @@ html:not(.js) .modes__tabs {
   }
 }
 
-/* Bento ------------------------------------------------------------------ */
-
 .bento {
   border-top: 1px solid var(--ac-border);
 }
@@ -1753,8 +1722,6 @@ html:not(.js) .modes__tabs {
   }
 }
 
-/* Command finder --------------------------------------------------------- */
-
 .finder {
   padding: var(--ac-space-12) 0;
   border-block: 1px solid var(--ac-border);
@@ -1789,8 +1756,6 @@ html:not(.js) .modes__tabs {
 .finder__form .field__control {
   flex: 1;
 }
-
-/* Form fields ------------------------------------------------------------ */
 
 .field {
   display: grid;
@@ -1837,8 +1802,6 @@ html:not(.js) .modes__tabs {
 .field__control input::placeholder {
   color: var(--ac-text-muted);
 }
-
-/* Accordion -------------------------------------------------------------- */
 
 .accordion {
   display: grid;
@@ -1906,8 +1869,6 @@ html:not(.js) .modes__tabs {
   }
 }
 
-/* Call to action --------------------------------------------------------- */
-
 .cta {
   position: relative;
   overflow: hidden;
@@ -1945,8 +1906,6 @@ html:not(.js) .modes__tabs {
   font-size: var(--ac-text-lg);
 }
 
-/* Inner pages ------------------------------------------------------------ */
-
 .page-hero {
   position: relative;
   overflow: hidden;
@@ -1970,8 +1929,6 @@ html:not(.js) .modes__tabs {
   background: var(--ac-bg);
 }
 
-/* Scrolls sideways when the chips don't fit. The fade on the right shows
-   there is more, and the end padding lets the last chip scroll clear of it. */
 .jump__inner {
   display: flex;
   gap: var(--ac-space-2);
@@ -2096,8 +2053,6 @@ html:not(.js) .modes__tabs {
     gap: var(--ac-space-4);
   }
 }
-
-/* Commands --------------------------------------------------------------- */
 
 .commands {
   padding-bottom: var(--site-section);
@@ -2312,8 +2267,6 @@ html:not(.js) [data-command-filters] {
   margin-top: var(--ac-space-3);
 }
 
-/* An opened command takes the whole row, so its subcommands sit side by side
-   instead of stretching the card next to it. */
 @media (min-width: 880px) {
   .cmd-list > .cmd:has(> .cmd__subs[open]) {
     grid-column: 1 / -1;
@@ -2384,8 +2337,6 @@ html:not(.js) [data-command-filters] {
   }
 }
 
-/* FAQ -------------------------------------------------------------------- */
-
 .faq {
   display: grid;
   gap: var(--ac-space-12);
@@ -2400,8 +2351,6 @@ html:not(.js) [data-command-filters] {
 .accordion__item {
   scroll-margin-top: calc(var(--ac-nav-height) + 1rem);
 }
-
-/* Support ---------------------------------------------------------------- */
 
 .support {
   display: grid;
@@ -2620,12 +2569,14 @@ html:not(.js) [data-command-filters] {
   }
 }
 
-/* Status ----------------------------------------------------------------- */
-
 .status {
   display: grid;
   gap: var(--ac-space-8);
   padding-bottom: var(--site-section);
+}
+
+.status > * {
+  min-width: 0;
 }
 
 .status-card {
@@ -2657,6 +2608,11 @@ html:not(.js) [data-command-filters] {
   box-shadow: 0 0 0 5px rgb(237 66 69 / 0.2);
 }
 
+.status-card[data-state="degraded"] .status-card__dot {
+  background: var(--ac-warning);
+  box-shadow: 0 0 0 5px rgb(240 178 50 / 0.2);
+}
+
 .status-card__title {
   font-size: var(--ac-text-xl);
 }
@@ -2672,6 +2628,239 @@ html:not(.js) [data-command-filters] {
   font-size: var(--ac-text-sm);
 }
 
+.status__updated {
+  margin-top: var(--ac-space-3);
+}
+
+.status__note {
+  display: grid;
+  gap: var(--ac-space-2);
+  max-width: 42rem;
+}
+
+.status-facts {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--ac-space-4);
+  margin: 0;
+}
+
+.status-facts[hidden] {
+  display: none;
+}
+
+.status-facts > div {
+  padding: var(--ac-space-4) var(--ac-space-5);
+  border: 1px solid var(--ac-border);
+  border-radius: var(--ac-radius-lg);
+  background: var(--ac-surface);
+}
+
+.status-facts dt {
+  color: var(--ac-text-muted);
+  font-size: var(--ac-text-sm);
+}
+
+.status-facts dd {
+  margin: var(--ac-space-1) 0 0;
+  color: var(--ac-text);
+  font-size: var(--ac-text-lg);
+  font-weight: var(--ac-weight-semibold);
+}
+
+.status-services {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--ac-border);
+  border-radius: var(--ac-radius-lg);
+  background: var(--ac-surface);
+  list-style: none;
+}
+
+.status-services li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ac-space-4);
+  padding: var(--ac-space-4) var(--ac-space-5);
+}
+
+.status-services li + li {
+  border-top: 1px solid var(--ac-border);
+}
+
+.status-services h3 {
+  font-family: var(--ac-font-sans);
+  font-size: var(--ac-text-base);
+  letter-spacing: 0;
+}
+
+.status-services p {
+  color: var(--ac-text-muted);
+  font-size: var(--ac-text-sm);
+}
+
+.status-services .status-services__state {
+  flex: none;
+  text-align: right;
+}
+
+.status-services__state strong {
+  display: block;
+  color: var(--ac-text-secondary);
+}
+
+.status-services__state strong::before {
+  display: inline-block;
+  width: 0.6em;
+  height: 0.6em;
+  margin-right: 0.5em;
+  border-radius: 50%;
+  background: var(--ac-text-muted);
+  content: "";
+}
+
+.status-services [data-state="up"] strong {
+  color: var(--ac-success-text);
+}
+
+.status-services [data-state="degraded"] strong {
+  color: var(--ac-warning-text);
+}
+
+.status-services [data-state="down"] strong {
+  color: var(--ac-danger-text);
+}
+
+.status-services [data-state="up"] strong::before,
+.status-services [data-state="degraded"] strong::before,
+.status-services [data-state="down"] strong::before {
+  background: currentcolor;
+}
+
+.status-panel {
+  padding: var(--ac-space-5);
+  border: 1px solid var(--ac-border);
+  border-radius: var(--ac-radius-lg);
+  background: var(--ac-surface);
+}
+
+.status-chart__readout {
+  min-height: 1.6em;
+  color: var(--ac-text-secondary);
+  font-size: var(--ac-text-sm);
+}
+
+.status-chart__bars {
+  display: flex;
+  height: 4.5rem;
+  margin-top: var(--ac-space-3);
+  border-bottom: 1px solid var(--ac-border-strong);
+  touch-action: pan-y;
+}
+
+.status-chart__bars:focus-visible {
+  outline: 2px solid var(--ac-violet-400);
+  outline-offset: 4px;
+}
+
+.status-chart__bar {
+  display: flex;
+  flex: 1;
+  align-items: flex-end;
+  justify-content: center;
+  padding-inline: 1px;
+}
+
+.status-chart__bar span {
+  width: 100%;
+  max-width: 1.5rem;
+  border-radius: var(--ac-radius-xs) var(--ac-radius-xs) 0 0;
+  background: var(--ac-border-strong);
+}
+
+.status-chart__bar[data-state="up"] span,
+.status-legend [data-state="up"]::before {
+  background: var(--ac-success);
+}
+
+.status-chart__bar[data-state="some"] span,
+.status-legend [data-state="some"]::before {
+  background: var(--ac-warning);
+}
+
+.status-chart__bar[data-state="down"] span,
+.status-legend [data-state="down"]::before {
+  background: var(--ac-danger);
+}
+
+.status-chart__bar[data-state="speed"] span {
+  background: var(--ac-violet-400);
+}
+
+.status-chart__bar[data-chosen] {
+  background: var(--ac-surface-hover);
+}
+
+.status-chart__bar[data-chosen] span {
+  filter: brightness(1.15);
+}
+
+.status-chart__axis,
+.status-legend {
+  display: flex;
+  color: var(--ac-text-muted);
+  font-size: var(--ac-text-sm);
+}
+
+.status-chart__axis {
+  justify-content: space-between;
+  margin-top: var(--ac-space-2);
+}
+
+.status-legend {
+  flex-wrap: wrap;
+  gap: var(--ac-space-2) var(--ac-space-4);
+  margin: 0 0 var(--ac-space-4);
+  padding: 0;
+  list-style: none;
+}
+
+.status-legend li::before {
+  display: inline-block;
+  width: 0.7em;
+  height: 0.7em;
+  margin-right: 0.45em;
+  border-radius: 2px;
+  background: var(--ac-border-strong);
+  content: "";
+}
+
+.status-chart__table {
+  margin-top: var(--ac-space-3);
+  font-size: var(--ac-text-sm);
+}
+
+.status-chart__table summary {
+  width: fit-content;
+  color: var(--ac-text-secondary);
+  cursor: pointer;
+}
+
+.status-chart__table table {
+  width: 100%;
+  margin-top: var(--ac-space-3);
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.status-chart__table th,
+.status-chart__table td {
+  padding: var(--ac-space-2) 0;
+  border-top: 1px solid var(--ac-border);
+  text-align: left;
+}
+
 .status__section h2 {
   margin-bottom: var(--ac-space-4);
   font-size: var(--ac-text-xl);
@@ -2679,6 +2868,7 @@ html:not(.js) [data-command-filters] {
 
 .status-windows {
   display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
   gap: var(--ac-space-4);
 }
 
@@ -2715,7 +2905,7 @@ html:not(.js) [data-command-filters] {
 }
 
 .status-window__bars li[data-state="down"] {
-  background: var(--ac-danger);
+  background: var(--ac-warning);
 }
 
 .status-window__summary {
@@ -2738,7 +2928,15 @@ html:not(.js) [data-command-filters] {
   background: var(--ac-surface);
 }
 
-/* Changelog -------------------------------------------------------------- */
+.status-notices--past li {
+  border-left-color: var(--ac-border-strong);
+}
+
+@media (max-width: 699px) {
+  .status-facts {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
 
 .releases {
   position: relative;
@@ -2793,8 +2991,6 @@ html:not(.js) [data-command-filters] {
   }
 }
 
-/* Legal pages ------------------------------------------------------------ */
-
 .legal__updated {
   margin-top: var(--ac-space-4);
   color: var(--ac-text-muted);
@@ -2808,7 +3004,6 @@ html:not(.js) [data-command-filters] {
   color: var(--ac-text-secondary);
 }
 
-/* Grid items may shrink, so wide tables scroll inside their frame. */
 .legal > * {
   min-width: 0;
 }
@@ -2906,7 +3101,6 @@ html:not(.js) [data-command-filters] {
   border-bottom: 0;
 }
 
-/* On phones each row becomes a small card with its own labels. */
 @media (max-width: 599px) {
   .data-table thead {
     position: absolute;
@@ -2955,8 +3149,6 @@ html:not(.js) [data-command-filters] {
   }
 }
 
-/* 404 -------------------------------------------------------------------- */
-
 .not-found {
   position: relative;
   overflow: hidden;
@@ -2982,8 +3174,6 @@ html:not(.js) [data-command-filters] {
 .not-found .lede {
   margin-top: var(--ac-space-4);
 }
-
-/* Footer ----------------------------------------------------------------- */
 
 .footer {
   border-top: 1px solid var(--ac-border);
@@ -3083,7 +3273,6 @@ html:not(.js) [data-command-filters] {
   }
 }
 
-/* Light theme: keep the light wordmark on white, as the brand kit asks. */
 :root[data-theme="light"] .nav,
 :root[data-theme="light"] .hero,
 :root[data-theme="light"] .cta,

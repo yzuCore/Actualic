@@ -1,9 +1,3 @@
-"""Signal Lost's sounds, made from numbers at first use, and a small player that can layer them.
-
-Nothing is downloaded. The files are written once to a cache folder. On Windows they play through
-winmm's MCI, which can play several at once; elsewhere through paplay, aplay or afplay if present.
-Without any of those the game is silent.
-"""
 import math
 import os
 import shutil
@@ -33,12 +27,11 @@ def _noise(seconds, seed):
 
 
 def _lowpass(signal, amount):
-    """A one-pole filter; amount near 1 keeps only the low end."""
     np = _np()
     out = np.empty_like(signal)
     level = 0.0
     keep = 1 - amount
-    for i, value in enumerate(signal):  # short sounds only, so a plain loop is fine
+    for i, value in enumerate(signal):
         level += keep * (value - level)
         out[i] = level
     return out
@@ -66,7 +59,6 @@ def _stereo(left, right=None):
 
 
 def drone(seed, base, seconds=24.0, grit=0.25):
-    """Low detuned tones that beat against each other, with a breath of filtered noise."""
     np = _np()
     t = _time(seconds)
     rng = np.random.default_rng(seed)
@@ -83,7 +75,6 @@ def drone(seed, base, seconds=24.0, grit=0.25):
 
 
 def buzz(seconds=9.0):
-    """A shortwave buzzer: rough bursts of a low square wave, the same over and over, never explained."""
     np = _np()
     t = _time(seconds)
     square = np.sign(np.sin(math.tau * 118 * t)) * 0.6 + np.sign(np.sin(math.tau * 236.5 * t)) * 0.2
@@ -95,7 +86,6 @@ def buzz(seconds=9.0):
 
 
 def bell(seed=0, seconds=6.0, distance=0.0, strike=1.0):
-    """A cracked, slightly out-of-tune bell: inharmonic partials, each fading at its own speed."""
     np = _np()
     t = _time(seconds)
     rng = np.random.default_rng(seed)
@@ -112,7 +102,6 @@ def bell(seed=0, seconds=6.0, distance=0.0, strike=1.0):
 
 
 def sting(seed=0, seconds=1.6):
-    """The loud one: a burst of noise and a screech that falls apart. Played rarely, on purpose."""
     np = _np()
     t = _time(seconds)
     noise = _noise(seconds, seed)
@@ -125,7 +114,6 @@ def sting(seed=0, seconds=1.6):
 
 
 def voice(seed=0, seconds=4.5, pitch=82.0):
-    """The Watcher: a throat-like buzz pushed through shifting vowel shapes, bending out of tune."""
     np = _np()
     t = _time(seconds)
     rng = np.random.default_rng(seed)
@@ -140,14 +128,13 @@ def voice(seed=0, seconds=4.5, pitch=82.0):
         out = out + glottal * carrier * width
     gate = 0.35 + 0.65 * (np.sin(math.tau * syllables * t) > -0.2)
     out = _smooth(out * gate, 3)
-    backwards = out[::-1] * 0.35  # the end of the sentence leaks in before it's said
+    backwards = out[::-1] * 0.35
     mix = out + np.concatenate([backwards[len(out) // 3:], np.zeros(len(out) // 3)])[: len(out)]
     env = _envelope(len(t), 0.05, 0.6)
     return _stereo(mix * env * 0.36, np.roll(mix, 160) * env * 0.36)
 
 
 def chew(seed=0, seconds=3.0):
-    """Wet clicks at uneven gaps over a low groan."""
     np = _np()
     t = _time(seconds)
     rng = np.random.default_rng(seed)
@@ -163,7 +150,6 @@ def chew(seed=0, seconds=3.0):
 
 
 def steps(seed=0, count=4, pan=0.0):
-    """Footsteps on concrete. pan -1 is fully left, 1 fully right."""
     np = _np()
     rng = np.random.default_rng(seed)
     seconds = count * 0.55 + 0.4
@@ -178,7 +164,6 @@ def steps(seed=0, count=4, pan=0.0):
 
 
 def whisper(seed=0, seconds=2.4, pan=0.0):
-    """Breath shaped into syllables, from one side."""
     np = _np()
     t = _time(seconds)
     hiss = _noise(seconds, seed) - _smooth(_noise(seconds, seed), 6)
@@ -244,7 +229,6 @@ SOUNDS = {
 
 
 def make(name):
-    """Write a sound to the cache if it isn't there yet, and return its path."""
     path = CACHE / f"{name}.wav"
     if path.exists():
         return path
@@ -262,11 +246,9 @@ def make(name):
 
 
 class Player:
-    """Plays and layers sounds. Every failure is swallowed: the game never stops for audio."""
-
     def __init__(self, muted=False):
         self.muted = muted
-        self.loops = {}  # alias -> name, replayed when they end
+        self.loops = {}
         self.count = 0
         self.processes = {}
         self.mci = None
@@ -322,7 +304,6 @@ class Player:
         return process is not None and process.poll() is None
 
     def loop(self, name, alias):
-        """Keep a sound going under everything else. Call tick() now and then to restart it."""
         if self.loops.get(alias) == name and self.playing(alias):
             return
         self.loops[alias] = name
@@ -355,7 +336,6 @@ class Player:
         self.processes.clear()
 
     def prepare(self, names=None):
-        """Make every sound up front, so the first scare isn't late."""
         if not self.available:
             return
         for name in names or SOUNDS:

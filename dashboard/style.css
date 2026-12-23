@@ -1,6 +1,3 @@
-/* Actualic dashboard
-   Built on the shared brand kit (web/brand): tokens.css supplies colour, type, spacing and
-   motion, including the light theme. The activity "pulse" chart stays the one bold element. */
 :root {
   --ink: var(--ac-bg);
   --panel: var(--ac-surface);
@@ -62,7 +59,6 @@ p { margin: 0 0 10px; }
 .skip-link:focus { transform: none; }
 main:focus { outline: none; }
 
-/* Controls */
 button, a.primary {
   font: inherit; font-weight: 600; cursor: pointer; text-decoration: none;
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
@@ -114,7 +110,6 @@ html:not(.js) [data-theme-toggle] { display: none; }
 .pill--accent { border-color: transparent; background: var(--ac-accent-soft); color: var(--ac-violet-300); }
 :root[data-theme="light"] .pill--accent { color: var(--ac-purple-800); }
 
-/* Top bar */
 .topbar {
   position: sticky; top: 0; z-index: var(--ac-z-nav); display: flex; align-items: center; gap: 14px;
   min-height: var(--bar-height); padding: 10px clamp(16px, 3vw, 36px);
@@ -123,7 +118,6 @@ html:not(.js) [data-theme-toggle] { display: none; }
 }
 :root[data-theme="light"] .topbar { background: rgb(255 255 255 / 0.92); }
 .topbar__brand { display: inline-flex; border-radius: var(--radius-sm); }
-/* Size the logo with --ac-logo-width only. Setting a height as well stretches the artwork. */
 .topbar__logo { --ac-logo-width: 7.25rem; }
 .topbar__title {
   display: inline-flex; align-items: center; gap: 8px; padding-left: 14px;
@@ -134,7 +128,6 @@ html:not(.js) [data-theme-toggle] { display: none; }
 
 main { flex: 1; width: 100%; max-width: 1440px; margin: 0 auto; padding: 22px clamp(14px, 3vw, 36px) 56px; }
 
-/* Status line: it follows you down the page, because the button you pressed may be far below the top. */
 .notice-bar { position: sticky; top: calc(var(--bar-height) + 10px); z-index: calc(var(--ac-z-nav) - 1); display: flex; align-items: center; margin-bottom: 18px; }
 .notice-bar .notice:not(:empty) { flex: 1; margin: 0; padding-right: 54px; box-shadow: var(--ac-shadow-md); }
 .notice-bar .notice[data-kind="done"] { border-color: color-mix(in srgb, var(--ac-success) 45%, transparent); background: color-mix(in srgb, var(--ac-success) 9%, var(--panel)); color: var(--live); }
@@ -149,7 +142,6 @@ main { flex: 1; width: 100%; max-width: 1440px; margin: 0 auto; padding: 22px cl
 .notice:not(:empty)::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
 #retry { margin-bottom: 18px; }
 
-/* Sign-in */
 .signin {
   display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: stretch;
   max-width: 1040px; margin: clamp(18px, 6vh, 72px) auto; overflow: hidden;
@@ -159,7 +151,6 @@ main { flex: 1; width: 100%; max-width: 1440px; margin: 0 auto; padding: 22px cl
 .signin-copy { padding: clamp(26px, 5vw, 56px); }
 .signin__logo { --ac-logo-width: 13rem; margin-bottom: 24px; }
 .signin h1 { font-size: clamp(2rem, 4.2vw, 3.2rem); margin-bottom: 18px; max-width: 15ch; text-wrap: balance; }
-/* The sign-in card already explains what to do; hide the duplicate status line. */
 .notice-bar:has(~ #signin:not([hidden])) { display: none; }
 .signin p { color: var(--muted); max-width: 46ch; font-size: 1rem; }
 .signin a.primary { margin-top: 12px; min-height: 46px; padding: 10px 22px; font-size: 1rem; }
@@ -185,7 +176,6 @@ main { flex: 1; width: 100%; max-width: 1440px; margin: 0 auto; padding: 22px cl
 .signin-pulse i:nth-child(13) { height: 79%; animation-delay: .48s; } .signin-pulse i:nth-child(14) { height: 94%; animation-delay: .52s; }
 @keyframes rise { from { transform: scaleY(.08); opacity: 0; } }
 
-/* Server header */
 .guild-bar {
   display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 18px 28px;
   padding: 6px 0 22px; margin-bottom: 22px; border-bottom: 1px solid var(--line);
@@ -199,7 +189,6 @@ main { flex: 1; width: 100%; max-width: 1440px; margin: 0 auto; padding: 22px cl
 .guild-controls { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
 .guild-controls label { margin: 0; min-width: 220px; }
 
-/* Shell */
 #usual { display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 26px; align-items: start; }
 .panel, #recent-cases {
   background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-lg);
@@ -208,12 +197,9 @@ main { flex: 1; width: 100%; max-width: 1440px; margin: 0 auto; padding: 22px cl
 .pages { min-width: 0; display: grid; gap: 18px; }
 #tool-panels { display: grid; gap: 18px; margin: 0; }
 
-/* Sidebar navigation */
 .sidebar {
   position: sticky; top: calc(var(--bar-height) + 12px);
   max-height: calc(100vh - var(--bar-height) - 24px); overflow-y: auto; scrollbar-width: thin;
-  /* No overscroll containment: at the top of the page part of the sidebar is below the window,
-     so the wheel must carry on to the page once the list ends. */
   padding: 2px 4px 2px 2px; margin: -2px -4px -2px -2px;
 }
 .sidebar .search { margin-top: 0; }
@@ -237,7 +223,6 @@ main { flex: 1; width: 100%; max-width: 1440px; margin: 0 auto; padding: 22px cl
 }
 #nav .nav-icon { width: 18px; height: 18px; color: var(--brand); flex: none; }
 
-/* Overview */
 #glance h2 { margin-bottom: 10px; }
 .glance { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr)); gap: 10px; }
 .glance button {
@@ -278,7 +263,6 @@ details.inline > summary { color: var(--muted); font-size: 0.875rem; }
 #recent-cases > summary { font: 650 1.3rem/1.2 var(--ac-font-display); letter-spacing: var(--ac-tracking-tight); }
 #recent-cases[open] > summary { margin-bottom: 6px; }
 
-/* Tables */
 .table-scroll { overflow-x: auto; min-width: 0; }
 .table-scroll:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 table { border-collapse: collapse; width: 100%; text-align: left; font-size: 0.875rem; }
@@ -289,7 +273,6 @@ tbody tr:hover { background: var(--hover); }
 #cases td:first-child { font-variant-numeric: tabular-nums; color: var(--brand); white-space: nowrap; }
 #cases td:nth-child(4) { white-space: nowrap; color: var(--muted); }
 
-/* Settings pages */
 #configuration > h2 { font-size: clamp(1.5rem, 3vw, 2rem); font-weight: 700; letter-spacing: var(--ac-tracking-display); margin-bottom: 16px; }
 .config-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 18px; align-items: start; }
 .config-grid:has(> .current[hidden]) { grid-template-columns: minmax(0, 46rem); }
@@ -312,7 +295,6 @@ tbody tr:hover { background: var(--hover); }
 #guide:empty { display: none; }
 #form > button { margin-top: 6px; }
 
-/* Tools */
 .filters { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 0 14px; }
 .inline-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
 .inline-form label { flex: 1 1 240px; margin: 0; }
@@ -330,7 +312,6 @@ tbody tr:hover { background: var(--hover); }
 
 .studio-layout { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
 .preview-column { position: sticky; top: calc(var(--bar-height) + 16px); align-self: start; }
-/* The preview imitates Discord's own message colours in both themes. */
 #studio-preview {
   background: #2b2d31; color: #dbdee1; border-radius: 6px; border-left: 4px solid var(--ac-violet-400);
   padding: 14px 16px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.9rem;
@@ -358,7 +339,6 @@ tbody tr:hover { background: var(--hover); }
 #passport-matches:not(:empty) { margin-top: 12px; }
 #sandbox-result:not(:empty) { display: block; margin-top: 14px; padding: 12px 14px; border-radius: var(--radius); background: var(--raised); border: 1px solid var(--line); white-space: pre-wrap; }
 
-/* Staff & safety (built by staff.js) */
 #staff-panel { margin-bottom: 22px; }
 #staff-panel > nav { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
 #staff-panel > nav button { min-height: 34px; padding: 5px 14px; font-weight: 500; }
@@ -369,7 +349,6 @@ tbody tr:hover { background: var(--hover); }
 #staff-panel small, pre { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
 pre { background: var(--sunken); padding: 12px; border-radius: var(--radius-sm); }
 
-/* Footer */
 .site-footer {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px;
   padding: 20px clamp(16px, 3vw, 36px); border-top: 1px solid var(--line);
@@ -380,7 +359,6 @@ pre { background: var(--sunken); padding: 12px; border-radius: var(--radius-sm);
 .site-footer a:hover { color: var(--text); text-decoration: underline; }
 .site-footer p { margin: 0; }
 
-/* Responsive */
 @media (max-width: 980px) {
   .config-grid, .studio-layout { grid-template-columns: minmax(0, 1fr); }
   .preview-column { position: static; }
@@ -397,7 +375,6 @@ pre { background: var(--sunken); padding: 12px; border-radius: var(--radius-sm);
   #usual { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .notice-bar { top: 8px; }
   .pages h2, #staff-panel { scroll-margin-top: 72px; }
-  /* The menu opens in place and stays in reach at the top of the screen. */
   .sidebar { position: sticky; top: 0; z-index: calc(var(--ac-z-nav) - 2); max-height: 100vh; margin: 0 -14px; padding: 8px 14px; background: var(--ink); }
   #nav-toggle { display: flex; width: 100%; min-height: 46px; border-radius: var(--radius); background: var(--panel); }
   #nav-toggle .nav-chevron { margin-left: auto; transition: transform var(--ac-dur-fast) var(--ac-ease-out); }
@@ -412,7 +389,6 @@ pre { background: var(--sunken); padding: 12px; border-radius: var(--radius-sm);
   .stat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .stat-grid div { padding: 10px; font-size: 0.75rem; }
   .stat-grid strong { font-size: 1.25rem; }
-  /* Moderation records become stacked cards on phones. */
   #recent-cases thead { display: none; }
   #recent-cases table, #recent-cases tbody { display: block; }
   #recent-cases tr { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 10px; padding: 12px 0; border-bottom: 1px solid var(--line); }
@@ -425,7 +401,6 @@ pre { background: var(--sunken); padding: 12px; border-radius: var(--radius-sm);
 @media (max-width: 420px) {
   .topbar__title { display: none; }
 }
-/* Windows contrast themes drop backgrounds and shadows, so mark what's selected with a border. */
 @media (forced-colors: active) {
   #nav button[aria-current="page"], #staff-panel > nav button[aria-current="true"], #toggles button[aria-pressed="true"] { border: 2px solid Highlight; }
   .glance [data-on="yes"] strong::before { background: CanvasText; }
@@ -435,7 +410,6 @@ pre { background: var(--sunken); padding: 12px; border-radius: var(--radius-sm);
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 
-/* Personas */
 .persona-preview { position: relative; margin: 6px 0 20px; border: 1px solid var(--line); border-radius: var(--radius-lg); overflow: hidden; background: var(--raised); }
 .persona-banner { aspect-ratio: 17 / 6; background: linear-gradient(135deg, var(--persona, var(--brand)), var(--sunken)); }
 .persona-banner img { display: block; width: 100%; height: 100%; object-fit: cover; }
@@ -459,7 +433,6 @@ pre { background: var(--sunken); padding: 12px; border-radius: var(--radius-sm);
 
 @media (max-width: 600px) { .persona-avatar { width: 80px; height: 80px; margin: -40px 0 0 16px; border-width: 4px; } .persona-details { padding: 6px 16px 16px; } }
 
-/* Chat backup */
 .backup-list { list-style: none; margin: 8px 0 20px; padding: 0; border: 1px solid var(--line); border-radius: var(--radius); }
 .backup-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-top: 1px solid var(--line); }
 .backup-list li:first-child { border-top: 0; }
@@ -467,7 +440,6 @@ pre { background: var(--sunken); padding: 12px; border-radius: var(--radius-sm);
 .backup-list li strong { color: var(--text); }
 #backup-search { width: 100%; max-width: 320px; margin-top: 4px; }
 
-/* Permission doctor */
 .doctor-list { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 10px; }
 .doctor-list li { padding: 12px 14px; border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: var(--radius); }
 .doctor-list li p { margin: 6px 0 0; overflow-wrap: anywhere; }

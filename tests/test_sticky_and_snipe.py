@@ -1,4 +1,3 @@
-"""Sticky messages and the snipe cache."""
 import asyncio
 from datetime import timedelta
 from types import SimpleNamespace as NS
@@ -44,7 +43,7 @@ class StickyMoveTests(CommunityCase):
     async def settled(self):
         while self.sticky.tasks:
             await asyncio.gather(*self.sticky.tasks)
-            await asyncio.sleep(0)  # Finished tasks leave the set on the next turn. Without this it can loop for ever.
+            await asyncio.sleep(0)
 
     async def test_a_burst_moves_it_once_and_posts_before_deleting(self):
         for number in (20, 21, 22):
@@ -59,7 +58,7 @@ class StickyMoveTests(CommunityCase):
         await self.settled()
         await self.posted(NS(id=101, channel=self.channel, author=self.bot.user))
         self.assertFalse(self.sticky.tasks)
-        self.sticky.records[50]["message_id"] = 10  # The message can arrive before the save finishes.
+        self.sticky.records[50]["message_id"] = 10
         await self.posted(NS(id=101, channel=self.channel, author=self.bot.user))
         self.sticky.records[50]["message_id"] = 101
         await self.settled()
@@ -171,5 +170,5 @@ class StickyAndSnipeTests(TempFolderCase):
             patch.object(botmod.bot.snipes, "write_policy", new_callable=AsyncMock),
         ):
             await botmod.bot.snipes.start(1)
-            await botmod.bot.snipes.start(2)  # Already on, so everyone keeps the access they had.
+            await botmod.bot.snipes.start(2)
         self.assertEqual(saved, {1: {"snipe_access": "mods"}})

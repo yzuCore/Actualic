@@ -110,7 +110,6 @@ class JoinMonitor:
         self.bursts = OrderedDict()
 
     def burst_recent(self, guild_id, seconds=600):
-        """Whether a rapid-join alert fired here recently. Web verification uses it as a review signal."""
         stamp = self.bursts.get(guild_id)
         return stamp is not None and monotonic() - stamp <= seconds
 

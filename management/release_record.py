@@ -1,10 +1,3 @@
-"""Record a production release after it goes live: merge its commit into main, tag it, and optionally
-bring an upload folder (such as the Dropbox copy) up to that release.
-
-A dry run unless confirmed. Never force-pushes, never deletes files from the folder, and refuses when main
-holds release files the commit doesn't, so production-only fixes are never overwritten.
-"""
-
 from __future__ import annotations
 
 import json
@@ -105,7 +98,6 @@ def checked_out(root, branch="main"):
 
 
 def merge_and_tag(result, root, remote="origin", push=False):
-    """Do the merge and tag in a temporary worktree, so the current checkout isn't touched."""
     who = identity(root)
     if not push and checked_out(root):
         raise RuntimeError("main is checked out here, so it can't be moved underneath you. Add --push, or switch branch.")
@@ -139,8 +131,6 @@ def merge_and_tag(result, root, remote="origin", push=False):
 
 
 def fill_folder(root, commit, folder, backups, dry=False):
-    """Write the release's files into the folder, zipping every file it replaces first. Deletes nothing.
-    With dry=True, returns the files that would be added and replaced without writing anything."""
     folder, backups = Path(folder), Path(backups)
     if not folder.is_dir():
         raise RuntimeError(f"The folder doesn't exist: {folder}")

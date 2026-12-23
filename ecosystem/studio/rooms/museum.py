@@ -1,5 +1,3 @@
-"""Museum: walk through every old version of Actualic, from Corgi onwards, without running any of it."""
-
 from functools import partial
 import asyncio
 
@@ -66,7 +64,7 @@ class Museum(Room):
         super().__init__()
         self.versions = list(versions)
         self.current = self.versions[-1] if self.versions else None
-        self.against = None  # a version chosen with c, instead of the one before
+        self.against = None
         self.query_text = ""
         self.unreadable = []
 
@@ -93,15 +91,12 @@ class Museum(Room):
         table.add_columns("Cmds", "Lines")
         self.redraw()
 
-    # Finding versions ------------------------------------------------------------------------------
-
     def connect(self, sources):
         super().connect(sources)
         if self.shown and not self.live:
             self.first_show()
 
     def first_show(self):
-        # Reading every old version takes a few seconds, so it waits until someone visits.
         if self.sources is not None:
             self.run_worker(self.look(self.sources), exclusive=True, group="museum", exit_on_error=False)
 
@@ -158,8 +153,6 @@ class Museum(Room):
             self.query_one("#versions", DataTable).focus()
         return [(item.title, f"old version, {item.when.isoformat()}", partial(show, item))
                 for item in reversed(self.versions)]
-
-    # Drawing ---------------------------------------------------------------------------------------
 
     def say(self, message):
         self.query_one("#museum-summary", Static).update(Text(message, style=DIM))
@@ -273,8 +266,6 @@ class Museum(Room):
                 text.append("Only part of this version was saved, so some of these may not really be gone.",
                             style=AMBER_HEX)
         self.query_one("#museum-changes", Static).update(text)
-
-    # Keys ------------------------------------------------------------------------------------------
 
     def action_search(self):
         self.query_one("#museum-search", Input).focus()

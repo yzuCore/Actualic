@@ -1,20 +1,3 @@
-"""Build Actualic's web brand assets from the supplied logo files.
-
-The supplied files are flat images: the gradient wordmark on black, the
-wordmark for light backgrounds on white, and the star-and-"a" mark on black.
-This script removes those backgrounds without redrawing anything, splits each
-wordmark into its star-and-"a" icon and seven letter shapes for the animated
-logo, renders favicons, app icons and the link preview, and regenerates
-logo.css from the animation timings below.
-
-Run from the repository root:
-
-    py -3.14 web/brand/tools/build_brand.py
-
-Requires Pillow and NumPy. Replace the files in web/brand/source (keeping
-their names) and run it again when higher-resolution artwork is available.
-"""
-
 import json
 from collections import deque
 from pathlib import Path
@@ -25,24 +8,19 @@ BRAND = Path(__file__).resolve().parents[1]
 SOURCE = BRAND / "source"
 ASSETS = BRAND / "assets"
 
-# theme -> (supplied file, the flat background it was supplied on)
 WORDMARKS = {
     "dark": ("actualic-wordmark-on-dark.png", "black"),
     "light": ("actualic-wordmark-on-light.png", "white"),
 }
 MARK = "actualic-mark-on-dark.png"
-LETTERS = 7  # "ctualic" after the star-and-"a" icon
+LETTERS = 7
 
-# Logo animation timings in milliseconds. tokens.css documents the same values.
 ENTER, REVEAL, HOLD, RETRACT, REST = 400, 900, 1800, 900, 600
-LETTER = 300  # each letter's slide inside the reveal and retract windows
+LETTER = 300
 CYCLE = REVEAL + HOLD + RETRACT + REST
 
-TILE = (9, 8, 12, 255)  # --ac-black, behind app icons
-GLOW = (126, 37, 235)  # electric purple from the wordmark
-
-
-# Background removal -------------------------------------------------------
+TILE = (9, 8, 12, 255)
+GLOW = (126, 37, 235)
 
 
 def _max_filter(values, radius):
@@ -58,7 +36,6 @@ def _max_filter(values, radius):
 
 
 def _components(mask):
-    """Label 8-connected regions. Returns labels and (area, x0, x1, y0, y1) per label."""
     import numpy as np
 
     height, width = mask.shape
@@ -85,7 +62,6 @@ def _components(mask):
 
 
 def _grow(seeds, region, limit=None):
-    """Spread seed labels (>0) through region pixels, nearest seed first, at most limit steps."""
     import numpy as np
 
     height, width = seeds.shape
@@ -104,13 +80,6 @@ def _grow(seeds, region, limit=None):
 
 
 def remove_background(path, background):
-    """Return RGBA pixels with the flat background removed.
-
-    Alpha follows each pixel's distance from the background relative to the
-    strongest logo pixel nearby, so interiors keep their exact colours at full
-    opacity and anti-aliased edges stay soft. Compression ringing beside strong
-    edges and isolated specks, which are not part of the logo, are dropped.
-    """
     import numpy as np
 
     rgb = np.asarray(Image.open(path).convert("RGB")).astype(np.float64)
@@ -119,10 +88,6 @@ def remove_background(path, background):
     low = np.maximum(3.0, 0.08 * peak)
     level, reference = ink, peak
     if background == "white":
-        # The light wordmark fades to near-white at the star and first "a", where
-        # compression blocks are as strong as the ink. Estimate alpha there from
-        # lightly smoothed ink against the immediate neighbourhood so those pale
-        # shapes stay evenly opaque.
         padded = np.pad(ink, 1, mode="edge")
         height, width = ink.shape
         smooth = sum(padded[dy : dy + height, dx : dx + width] for dy in range(3) for dx in range(3)) / 9
@@ -136,10 +101,8 @@ def remove_background(path, background):
     keep = np.zeros(len(boxes), bool)
     for label in range(1, len(boxes)):
         strongest = ink[labels == label].max()
-        # Logo shapes are large or strongly inked; ringing is small or barely inked.
         keep[label] = strongest >= 40 or (boxes[label][0] >= 40 and strongest >= 12)
     seeds = np.where(keep[labels], 1, 0).astype(np.int32)
-    # Anti-aliased edges are at most two pixels wide; anything further out is ringing.
     alpha = np.where(_grow(seeds, alpha > 0, limit=2) > 0, alpha, 0)
 
     safe = np.where(alpha > 0, alpha, 1)[..., None]
@@ -150,11 +113,6 @@ def remove_background(path, background):
 
 
 def split_layers(rgba):
-    """Split a wordmark into [icon, letter 1 ... letter 7] RGBA layers.
-
-    Every visible pixel belongs to exactly one layer, so stacking the layers
-    reproduces the wordmark exactly.
-    """
     import numpy as np
 
     alpha = rgba[..., 3]
@@ -165,7 +123,6 @@ def split_layers(rgba):
     groups, spans = [], []
     for x0, label in shapes:
         x1 = boxes[label][2]
-        # Only letters merge (the dot and stem of "i"); the icon stands alone.
         if len(groups) > 1 and min(x1, spans[-1][1]) - max(x0, spans[-1][0]) > 0.5 * (x1 - x0):
             groups[-1].append(label)
             spans[-1] = (min(spans[-1][0], x0), max(spans[-1][1], x1))
@@ -232,11 +189,7 @@ def build_wordmark(theme):
     }
 
 
-# Mark, icons and link preview ---------------------------------------------
-
-
 def build_mark():
-    """The standalone mark on a transparent square canvas, 1024 px."""
     import numpy as np
 
     rgb = np.asarray(Image.open(SOURCE / MARK).convert("RGB")).astype(np.float64)
@@ -245,7 +198,7 @@ def build_mark():
     alpha = np.clip((ink - 3) / (colour.max() - 3), 0, 1)
     alpha[alpha < 0.02] = 0
     x0, x1, y0, y1 = _bounds(alpha > 0)
-    side = round((max(x1 - x0, y1 - y0) + 1) * 1.04)  # 2% clear space on each side
+    side = round((max(x1 - x0, y1 - y0) + 1) * 1.04)
     pixels = np.zeros((side, side, 4), np.uint8)
     pixels[..., :3] = colour.astype(np.uint8)
     top, left = (side - (y1 - y0 + 1)) // 2, (side - (x1 - x0 + 1)) // 2
@@ -259,7 +212,6 @@ def build_mark():
 
 
 def tile(mark, size, *, scale, radius):
-    """The mark centred on a dark tile. radius is a fraction of the size; 0 is square."""
     big = size * 4
     canvas = Image.new("RGBA", (big, big), (0, 0, 0, 0))
     ImageDraw.Draw(canvas).rounded_rectangle((0, 0, big - 1, big - 1), radius=int(radius * big), fill=TILE)
@@ -278,7 +230,6 @@ def build_icons(mark):
 
 
 def build_preview_image():
-    """1200x630 link preview: the dark wordmark over a soft purple glow."""
     import numpy as np
 
     width, height = 1200, 630
@@ -297,21 +248,16 @@ def build_preview_image():
     canvas.convert("RGB").save(ASSETS / "og-image.png", optimize=True)
 
 
-# Generated stylesheet -----------------------------------------------------
-
-
 def _pct(value):
     text = f"{value:.4f}".rstrip("0").rstrip(".")
     return f"{text or '0'}%"
 
 
 def _cycle_pct(ms):
-    """A time in the loop cycle as a keyframe percentage."""
     return ms / CYCLE * 100
 
 
 def _frames(*pairs):
-    """Join keyframe offsets that share a block, dropping duplicates."""
     seen = []
     for offset in pairs:
         if offset not in seen:
@@ -320,15 +266,10 @@ def _frames(*pairs):
 
 
 def logo_css(layouts):
-    """Return logo.css for the measured wordmark layouts. Pure: no image work."""
     rows = 1 + LETTERS
     step_in = (REVEAL - LETTER) / (LETTERS - 1)
     step_out = (RETRACT - LETTER) / (LETTERS - 1)
     lines = [
-        "/* Generated by web/brand/tools/build_brand.py. Edit the script, not this file. */",
-        "/* Actualic signature logo: the wordmark extends out of the star-and-a icon",
-        "   letter by letter and retracts back into it, last letter first. */",
-        "",
         ".ac-logo {",
         "  position: relative;",
         "  display: inline-block;",
@@ -371,7 +312,6 @@ def logo_css(layouts):
             lines.append(f"{selector} {{ {body} }}")
 
         lines.append("")
-        lines.append(f"/* {theme} wordmark: {width} x {height} px */")
         rule("", f"aspect-ratio: {width} / {height};")
         rule(
             " :is(.ac-logo__icon, .ac-logo__glyph)",
@@ -393,7 +333,6 @@ def logo_css(layouts):
     ease_in = "var(--ac-ease-in, cubic-bezier(0.64, 0, 0.78, 0))"
     lines += [
         "",
-        "/* Entrance: the icon settles in, then the letters follow. */",
         "@keyframes ac-logo-enter {",
         "  from { opacity: 0; transform: scale(0.82); }",
         "  to { opacity: 1; transform: none; }",
@@ -420,8 +359,6 @@ def logo_css(layouts):
 
     lines += [
         "",
-        f"/* Loop: reveal {REVEAL}ms, hold {HOLD}ms, retract {RETRACT}ms (last letter first),",
-        f"   rest on the icon {REST}ms. The icon entrance plays once. */",
     ]
     for index in range(1, rows):
         start_in = (index - 1) * step_in
@@ -439,7 +376,6 @@ def logo_css(layouts):
 
     lines += [
         "",
-        "/* Soft brand glow for hero placements. */",
         ".ac-logo--glow {",
         "  filter: drop-shadow(0 0 1.75rem rgb(126 37 235 / 0.32));",
         "}",
@@ -448,13 +384,11 @@ def logo_css(layouts):
         "  filter: drop-shadow(0 0 1.25rem rgb(122 39 236 / 0.12));",
         "}",
         "",
-        "/* logo.js pauses animations while the logo is off-screen or the tab is hidden. */",
         ".ac-logo.is-paused .ac-logo__icon,",
         ".ac-logo.is-paused .ac-logo__glyph {",
         "  animation-play-state: paused;",
         "}",
         "",
-        "/* Reduced motion: the complete wordmark, without animation. */",
         "@media (prefers-reduced-motion: reduce) {",
         "  .ac-logo .ac-logo__icon,",
         "  .ac-logo .ac-logo__glyph {",

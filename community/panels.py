@@ -1,5 +1,3 @@
-"""Persistent ticket and self-service role controls, bound to published message IDs."""
-
 import asyncio
 import io
 import re
@@ -17,7 +15,6 @@ from core.permissions import has_permission
 def ticket_visibility(
     guild, overwrites, record, action, quarantined, restore_member=None
 ):
-    """Keep all non-visibility permissions and restore only suspended grants."""
     result = {
         target: discord.PermissionOverwrite.from_pair(*overwrite.pair())
         for target, overwrite in overwrites.items()
@@ -66,7 +63,6 @@ def ticket_visibility(
 
 
 def restore_ticket_access(guild, overwrites, record, members, quarantined):
-    """Validate the entire reviewed batch before returning any grants."""
     suspended = set(record.get("suspended_view", ()))
     selected = {str(member.id): member for member in members}
     if not 1 <= len(selected) <= 10:
@@ -104,12 +100,11 @@ def role_locks(service):
     return service.role_locks
 
 
-TICKET_TYPES = (2, 10)  # how many types a panel can offer
+TICKET_TYPES = (2, 10)
 TYPE_LENGTH = 40
 
 
 def ticket_slug(choice):
-    """A channel-name prefix for a ticket type: "Bug report" -> "bug-report"."""
     slug = re.sub(r"[^a-z0-9]+", "-", (choice or "").casefold()).strip("-")[:24].strip("-")
     return slug or "ticket"
 
@@ -255,7 +250,6 @@ class Panel(discord.ui.View):
                     "Ticket setup needs a staff review.", ephemeral=True
                 )
                 return
-            # The panel's types may have changed since this menu was drawn.
             offered = cfg.get("types") or []
             if (choice is None) != (not offered) or (choice is not None and choice not in offered):
                 await interaction.followup.send(
@@ -341,7 +335,6 @@ class Panel(discord.ui.View):
 
 
 def add_restoring(bot, svc):
-    """Bring saved panels back after a restart."""
     async def restore_guild(guild):
         for mid, cfg in svc.config(guild.id).get("panels", {}).items():
             roles = [
@@ -361,7 +354,6 @@ def add_restoring(bot, svc):
 
 
 async def publish_ticket_panel(svc, guild_id, send, category, staff, text):
-    """Post a ticket panel with `send` and save it, so its button works."""
     embed = card(icons.prefix("ticket_open", "Open a support ticket"), text, colour=theme.COMMUNITY)
 
     embed.remove_footer()
@@ -372,7 +364,6 @@ async def publish_ticket_panel(svc, guild_id, send, category, staff, text):
 
 
 def add_tickets(bot, svc, persist):
-    """Ticket panels, ticket types and the commands used inside a ticket."""
     @bot.command(
         help="Publish a ticket panel here: ?ticketpanel CATEGORY STAFF_ROLE Your panel text"
     )
@@ -590,7 +581,6 @@ def add_tickets(bot, svc, persist):
                         and overwrites[target].view_channel is False
                     )
                     record["suspended_view"] = sorted(suspended)
-                    # Keep the restoration snapshot even if Discord or the final save fails.
                     await svc.change_entries(
                         ctx.guild.id, "tickets", set_values={key: dict(record)}
                     )
@@ -624,7 +614,6 @@ def add_tickets(bot, svc, persist):
                         raise UsageError(
                             "The ticket couldn't be saved, and its permissions may have changed. Ask an administrator to check who can see this channel."
                         ) from None
-                # A failed close stays staff-only. Retrying close can save the current state.
                 raise UsageError(
                     "The ticket couldn't be saved. Try again in a minute."
                 ) from None
@@ -661,7 +650,6 @@ def add_tickets(bot, svc, persist):
 
 
 def add_role_panels(bot, svc, persist):
-    """Role panels, with buttons or reactions."""
     @bot.command(
         help="Publish cosmetic role controls: ?rolepanel button|dropdown @Role [@Role ...], or ?rolepanel reaction EMOJI @Role"
     )

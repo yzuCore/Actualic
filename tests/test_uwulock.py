@@ -1,4 +1,3 @@
-"""Uwulock: who can be locked, what gets replaced, and what's left alone."""
 from time import time
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, Mock

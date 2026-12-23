@@ -1,4 +1,3 @@
-"""The desktop versions of the offline apps."""
 import asyncio
 from importlib.util import find_spec
 import json

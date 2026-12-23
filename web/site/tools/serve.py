@@ -1,12 +1,3 @@
-"""Preview the built site locally the way Cloudflare serves it.
-
-Serves web/site/dist on 127.0.0.1 with clean URLs (/features -> features.html),
-404.html for missing pages, and the headers from dist/_headers, including the
-Content-Security-Policy. For local testing only.
-
-    py -3.14 web/site/tools/serve.py [port]
-"""
-
 import sys
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -50,7 +41,7 @@ class Handler(SimpleHTTPRequestHandler):
         if target.is_file() and target.suffix != ".html":
             return relative
         if target.suffix == ".html":
-            return None  # Cloudflare redirects /page.html to /page; keep previews honest.
+            return None
         if (DIST / f"{relative}.html").is_file():
             return f"{relative}.html"
         return None

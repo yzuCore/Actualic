@@ -1,5 +1,3 @@
-"""Building blocks every Studio room shares: chrome, cards, the eye and dialogs."""
-
 import time
 
 from rich.text import Text
@@ -19,8 +17,6 @@ GLOBAL_KEYS = (("f", "find"), ("s", "settings"), ("?", "help"), ("q", "quit"))
 
 
 class Masthead(Widget):
-    """The Control Centre's top line: wordmark, room, where its data comes from, and the clock."""
-
     DEFAULT_CSS = f"Masthead {{ height: 1; background: {BG}; }}"
 
     def render(self):
@@ -54,8 +50,6 @@ class Masthead(Widget):
 
 
 class KeyBar(Widget):
-    """Key hints in the Control Centre style: a bold coloured key and a dim label."""
-
     DEFAULT_CSS = f"KeyBar {{ height: 1; background: {BG}; padding: 0 1; }}"
 
     def render(self):
@@ -63,13 +57,12 @@ class KeyBar(Widget):
         text = Text()
         keys = [*room.HINTS, *((("o", "open file"),) if room.accepts else ()), *GLOBAL_KEYS]
         room_for = max(0, self.size.width - 2) or 10_000
-        # On a narrow terminal, drop whole hints rather than cut one in half: the least needed go first.
         for spare in ("o", "s", "u", "i", "f", "?"):
             if sum(len(k) + len(l) + 4 for k, l in keys) <= room_for:
                 break
             keys = [pair for pair in keys if pair[0] != spare]
         while len(keys) > 1 and sum(len(k) + len(l) + 4 for k, l in keys) > room_for:
-            keys.pop(-2)  # keep "q quit" last
+            keys.pop(-2)
         for key, label in keys:
             text.append(f"{key} ", style=f"bold {room.accent}")
             text.append(f"{label}   ", style=DIM)
@@ -77,8 +70,6 @@ class KeyBar(Widget):
 
 
 class Rail(OptionList):
-    """The room list: each room's colour, name, what it's for, and how it's doing right now."""
-
     WIDTH = 32
     DEFAULT_CSS = f"""
     Rail {{ width: {WIDTH}; height: 1fr; background: {BG}; border: none; border-right: solid {LINE};
@@ -120,8 +111,6 @@ class Rail(OptionList):
 
 
 class Box(Vertical):
-    """A titled card that holds widgets, with its border lit while focus is inside."""
-
     DEFAULT_CSS = f"""
     Box {{ border: round {LINE}; background: {PANEL}; padding: 0 1; height: 1fr;
            border-title-color: $primary; border-title-style: bold; border-subtitle-color: {DIM}; }}
@@ -134,8 +123,6 @@ class Box(Vertical):
 
 
 class Panel(Static):
-    """A titled card that shows rendered text."""
-
     DEFAULT_CSS = f"""
     Panel {{ border: round {LINE}; background: {PANEL}; padding: 0 1; height: auto;
              border-title-color: $primary; border-title-style: bold; border-subtitle-color: {DIM}; }}
@@ -147,8 +134,6 @@ class Panel(Static):
 
 
 class Stat(Static):
-    """One headline figure with a label underneath, and a trend line when there is history."""
-
     DEFAULT_CSS = f"""
     Stat {{ border: round {LINE}; background: {PANEL}; padding: 0 1; height: 4; width: 1fr; min-width: 14; }}
     """
@@ -159,8 +144,6 @@ class Stat(Static):
         self.parts = ("", "", "", None)
 
     def show(self, figure, label, suffix="", trend=None):
-        """`suffix` sits dimmed beside the figure, such as "/ 348" after a count. `trend` is a list of
-        numbers drawn as a sparkline at the right of the card when there is room."""
         self.parts = (str(figure), label, suffix, list(trend) if trend else None)
         self.redraw()
 
@@ -184,8 +167,6 @@ class Stat(Static):
 
 
 class Eye(EyeView):
-    """The Control Centre eye, resting while its room is hidden instead of drawing at zero size."""
-
     def tick(self):
         if self.size.width < 4 or self.size.height < 2 or not self.is_on_screen:
             return
@@ -227,8 +208,6 @@ class HelpScreen(ModalScreen):
 
 
 class AskScreen(ModalScreen):
-    """Ask for one line of text. Returns it, or None when cancelled."""
-
     DEFAULT_CSS = f"""
     AskScreen {{ align: center middle; background: {BG} 70%; }}
     #ask {{ width: 72; height: auto; border: round $primary; background: {PANEL}; padding: 1 2; }}
@@ -257,15 +236,11 @@ class AskScreen(ModalScreen):
 
 
 class PathScreen(AskScreen):
-    """Ask for a file path. Returns the path, or None when cancelled."""
-
     def __init__(self, title, note, placeholder="path/to/file.json"):
         super().__init__(title, note, placeholder)
 
 
 class SourceScreen(ModalScreen):
-    """Read one file. Nothing in it can be edited or run."""
-
     DEFAULT_CSS = f"""
     SourceScreen {{ align: center middle; background: {BG} 70%; }}
     #source {{ width: 92%; height: 90%; border: round $primary; background: {BG}; padding: 0 1;
@@ -286,8 +261,6 @@ class SourceScreen(ModalScreen):
 
 
 class ChoiceScreen(ModalScreen):
-    """Pick one item from a list. Returns its id, or None when cancelled."""
-
     DEFAULT_CSS = f"""
     ChoiceScreen {{ align: center middle; background: {BG} 70%; }}
     #choose {{ width: 64; height: auto; max-height: 80%; border: round $primary; background: {PANEL};
@@ -316,8 +289,6 @@ class ChoiceScreen(ModalScreen):
 
 
 class FindScreen(ModalScreen):
-    """Search every room at once. Returns (room key, function that shows the result), or None."""
-
     LIMIT = 60
     DEFAULT_CSS = f"""
     FindScreen {{ align: center top; background: {BG} 70%; }}
@@ -353,12 +324,10 @@ class FindScreen(ModalScreen):
         return places + [(room, *entry) for room in self.rooms for entry in room.find()]
 
     def still_loading(self):
-        """Blueprint reads the source in the background, so its results can arrive after this opens."""
         if self.total != sum(len(room.find()) for room in self.rooms):
             self.search(self.query_one(Input).value)
 
     def search(self, words):
-        """Matches that start with what was typed come first, then those that contain every word."""
         everything = self.everything()
         self.total = len(everything) - len(self.rooms)
         words = [word for word in (part.lstrip("?#") for part in words.casefold().split()) if word]
@@ -414,8 +383,6 @@ class FindScreen(ModalScreen):
 
 
 def connection_lines(sources, known=None, width=44):
-    """A dot, a name and a detail for each live source. `known` replaces entries with what a room has
-    found out since, such as a node that doesn't answer."""
     text = Text()
     for i, (name, ok, detail) in enumerate(sources.connections()):
         ok, detail = (known or {}).get(name, (ok, detail))
@@ -429,8 +396,6 @@ def connection_lines(sources, known=None, width=44):
 
 
 class SettingsScreen(ModalScreen):
-    """Where Studio finds live data. Saving returns the new values; Esc keeps the old ones."""
-
     FIELDS = (("bot", "Bot to read", "production; or beta, or this pc"),
               ("lastfm_user", "Last.fm user", "your Last.fm username, for Archive"),
               ("database", "Bot database", "runtime/actualic.sqlite3 in this checkout"),

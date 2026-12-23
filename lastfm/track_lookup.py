@@ -1,5 +1,3 @@
-"""Read recent tracks and play counts from the shared Last.fm client."""
-
 import asyncio
 
 import aiohttp

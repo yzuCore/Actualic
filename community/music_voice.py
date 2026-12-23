@@ -24,8 +24,6 @@ class Voice(discord.VoiceProtocol):
             )
             await asyncio.wait_for(self.connected.wait(), timeout)
         except (Exception, asyncio.CancelledError):
-            # discord.py only automatically cleans up timeouts. Other failures
-            # must release the protocol too or every future join looks connected.
             await self.disconnect(force=True)
             raise
 
@@ -73,7 +71,6 @@ class Voice(discord.VoiceProtocol):
         try:
             await self.client.audio.player_manager.destroy(self.channel.guild.id)
         except (ClientError, RequestError, aiohttp.ClientError, TimeoutError):
-            # The local player is already gone. A stale node must not undo Discord disconnect.
             getLogger("community.music").warning("Disconnected from Discord; Lavalink cleanup unavailable")
 
     async def disconnect(self, *, force=False):
@@ -98,7 +95,6 @@ def search_player_type(lavalink):
             )
             await super()._voice_state_update(data)
             if moved:
-                # Lavalink.py 5.11.1 only forwards this event when the session ID changes.
                 self._voice_state["channelId"] = str(channel)
                 await self._dispatch_voice_update()
 
@@ -116,11 +112,6 @@ def search_player_type(lavalink):
             return await super().play_track(track, *args, **kwargs)
 
         async def change_node(self, node):
-            """Carry on after the music server restarts.
-
-            Lavalink.py restores players one after another and stops at the first error, so one
-            that can't be restored must not raise. A player that has left voice isn't restored.
-            """
             if self.client.player_manager.get(self.guild_id) is not self:
                 return
             waiting, self._next = self._next, None
@@ -145,8 +136,6 @@ def search_player_type(lavalink):
             if isinstance(event, lavalink.events.TrackExceptionEvent) and event.track:
                 event.track.extra["playback_exception"] = True
             if isinstance(event, lavalink.events.TrackStartEvent):
-                # play() resets the position but Lavalink.py retains the previous
-                # track's clock until the next periodic player update.
                 self._last_update = int(time.monotonic() * 1000)
             failed_load = (
                 isinstance(event, lavalink.events.TrackEndEvent)
@@ -159,7 +148,6 @@ def search_player_type(lavalink):
             if (
                 failed_load or isinstance(event, lavalink.events.TrackStuckEvent)
             ) and event.track:
-                # A failed recording must not re-enter the queue through loop mode.
                 self.current = None
                 alternatives = [
                     track

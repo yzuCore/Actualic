@@ -1,5 +1,3 @@
-"""Tiered server word filter and private administration panel."""
-
 import asyncio
 import logging
 import re
@@ -590,7 +588,6 @@ class BadWords(commands.Cog):
         await ctx.send("✅ Protection alerts now go to that private channel.")
 
     async def tell_off(self, channel, member):
-        """Warn action: tell the member in the channel, without repeating the word. Removes itself."""
         if not channel.permissions_for(channel.guild.me).send_messages:
             return
         try:

@@ -1,5 +1,3 @@
-"""The Control Centre chat: the protocol, pictures, global and private chats, the profile, and the screens."""
-
 import asyncio
 import importlib.util
 import json
@@ -183,7 +181,7 @@ class RoomTests(RoomCase):
         self.assertFalse(any(kind == "message" for kind, _ in ann_heard))
         welcome = next(data for kind, data in bea_heard if kind == "welcome")
         self.assertEqual((welcome["room"], welcome["private"]), ("Private chat", True))
-        self.assertNotIn(CODE, self.lobby.rooms)  # only a fingerprint of the code is kept
+        self.assertNotIn(CODE, self.lobby.rooms)
         self.assertEqual(len(self.lobby.rooms), 2)
         bea.stop()
         cat.stop()

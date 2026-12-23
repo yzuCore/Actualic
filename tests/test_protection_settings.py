@@ -1,4 +1,3 @@
-"""Protection settings, exemptions and who may change them."""
 import tempfile
 import unittest
 from pathlib import Path

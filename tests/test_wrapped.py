@@ -1,5 +1,3 @@
-"""Actualic Wrapped: recap accuracy, discoveries, artwork cards and the page selector."""
-
 import asyncio
 import tempfile
 import unittest
@@ -18,7 +16,7 @@ from lastfm.listening import prepare
 from lastfm.wrapped import PERIODS, WrappedView, period_label, recap, register_wrapped
 
 DAY = 86400
-START = int(datetime(2026, 3, 1, tzinfo=timezone.utc).timestamp())  # A Sunday.
+START = int(datetime(2026, 3, 1, tzinfo=timezone.utc).timestamp())
 END = START + 7 * DAY
 
 
@@ -38,10 +36,10 @@ class WrappedTests(unittest.IsolatedAsyncioTestCase):
             db.execute("INSERT INTO fm_participants VALUES('3','listener',?,?,0,'epoch')", (END, END))
             db.execute("INSERT INTO fm_reconciled VALUES('3','epoch')")
             db.executemany("INSERT INTO fm_listens VALUES(?,?,?,?,?,?)", [
-                ("3", START - 40 * DAY, "aurora", "runaway", "all my demons", 4),  # Before the week.
-                ("3", START + 3600 * 9, "aurora", "runaway", "all my demons", 2),  # Sunday 09:00.
+                ("3", START - 40 * DAY, "aurora", "runaway", "all my demons", 4),
+                ("3", START + 3600 * 9, "aurora", "runaway", "all my demons", 2),
                 ("3", START + DAY + 3600 * 21, "aurora", "cure for me", "the gods we can touch", 1),
-                ("3", START + 2 * DAY, "sigur rós", "hoppípolla", "takk...", 3),  # New this week.
+                ("3", START + 2 * DAY, "sigur rós", "hoppípolla", "takk...", 3),
                 ("3", START + 2 * DAY + 60, "sigur rós", "glósóli", "takk...", 1),
                 ("4", START + DAY, "someone else", "song", "", 50),
             ])
@@ -57,11 +55,10 @@ class WrappedTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(data["top"]["artists"], [("Sigur Rós", 4), ("AURORA", 3)])
         self.assertEqual(data["top"]["tracks"][0], ("Sigur Rós", "Hoppípolla", 3))
         self.assertEqual(data["top"]["albums"][0], ("Sigur Rós", "Takk...", 4))
-        # Stored names without a saved capitalisation fall back to the indexed form.
         self.assertIn(("AURORA", "runaway", 2), data["top"]["tracks"])
         self.assertEqual(sum(data["weekdays"]), 7)
         self.assertEqual(sum(data["hours"]), 7)
-        self.assertEqual(data["weekdays"][6], 2)  # Sunday, with Monday first.
+        self.assertEqual(data["weekdays"][6], 2)
         self.assertEqual((data["hours"][9], data["hours"][21]), (2, 1))
         self.assertEqual([label for label, _ in data["timeline"]][:2], ["Sun", "Mon"])
         self.assertEqual(sum(plays for _, plays in data["timeline"]), 7)
@@ -96,7 +93,6 @@ class WrappedTests(unittest.IsolatedAsyncioTestCase):
             with Image.open(image) as picture:
                 self.assertEqual(picture.format, "PNG")
                 self.assertEqual(picture.width, 1200)
-        # Very dark accents are lifted so bars stay visible on the dark card.
         red, green, blue = wrapped_card.readable_accent(0x050505)
         self.assertGreaterEqual((max(red, green, blue) + min(red, green, blue)) / 510, 0.44)
         self.assertEqual(wrapped_card.readable_accent(0xFFD263), (0xFF, 0xD2, 0x63))
@@ -138,7 +134,7 @@ class WrappedTests(unittest.IsolatedAsyncioTestCase):
         sent = author.send.await_args.kwargs
         self.assertEqual(sent["embed"].image.url, "attachment://wrapped-overview.png")
         self.assertEqual(sent["files"][0].filename, "wrapped-overview.png")
-        self.assertEqual(sent["embed"].colour.value, 0x1478C8)  # From the top album's artwork.
+        self.assertEqual(sent["embed"].colour.value, 0x1478C8)
         self.assertEqual(ctx.send.await_args.args[0], "📬 Sent your Wrapped recap by DM.")
         view = sent["view"]
         self.assertEqual([o.value for o in view.picker.options],
@@ -170,7 +166,6 @@ class WrappedTests(unittest.IsolatedAsyncioTestCase):
         interaction = await press("discoveries")
         self.assertIn("**1** new artists · **3** new tracks",
                       interaction.response.edit_message.await_args.kwargs["embed"].description)
-        # After opting out (or relinking), the old recap stops instead of showing data.
         service.index.read_participant.return_value = None
         interaction = await press("tracks")
         interaction.response.edit_message.assert_not_awaited()

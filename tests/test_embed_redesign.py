@@ -1,5 +1,3 @@
-"""Layouts of the redesigned command cards: headline first, within Discord's limits."""
-
 from datetime import datetime, timezone
 from types import SimpleNamespace as NS
 from pathlib import Path

@@ -1,5 +1,3 @@
-"""Motion for the eye: gaze, blinking, glances and per-mood effects. Pure Python, no terminal code."""
-
 from __future__ import annotations
 
 import math
@@ -34,7 +32,6 @@ STYLES = {
 }
 
 
-# What the "auto" background shows for each state.
 SCENES = {Mood.OFFLINE: "none", Mood.ONLINE: "stars", Mood.STARTING: "warp", Mood.MAINTENANCE: "embers",
           Mood.TESTING: "rain", Mood.ERROR: "storm", Mood.LOST: "ripples"}
 FADE_SECONDS = 0.6
@@ -50,8 +47,6 @@ def _mix(a, b, k):
 
 
 class Animator:
-    """Call update() every frame, then look() for the frame's parameters."""
-
     def __init__(self, seed=None):
         self.rng = random.Random(seed)
         self.mood = Mood.OFFLINE
@@ -69,23 +64,21 @@ class Animator:
         self.next_blink = 2.5
         self.blink_at = -9.0
         self.double_blink = False
-        self.glance = None  # (target, until)
+        self.glance = None
         self.glitch_until = -9.0
         self.next_glitch = 1.0
         self.flicker = 1.0
         self.next_flicker = 0.5
         self.surprise = 0.0
-        self.squeeze = 0.0  # 0 to 1; a tight pupil that relaxes slowly
+        self.squeeze = 0.0
         self.changed_at = 0.0
         self.theme = self.theme_from = "original"
         self.theme_started = -1.0
         self.form = self.next_form = "human"
-        self.background = "none"  # what was chosen, which may be "auto"
-        self.scene = "none"  # what's on screen
+        self.background = "none"
+        self.scene = "none"
         self.backdrop = 1.0
         self.pulsed_at = -9.0
-
-    # Inputs -------------------------------------------------------------------------------------
 
     def set_mood(self, mood, accent=None):
         if mood != self.mood:
@@ -93,18 +86,17 @@ class Animator:
             self.changed_at = self.t
             self.next_glitch = self.t + 0.2
             if not self.reduced_motion:
-                self.blink_at = self.t  # a blink hides the change of colour
+                self.blink_at = self.t
                 self.pulsed_at = self.t
         self.accent = accent
 
     def point(self, gx, gy):
         if self.t - self.pointer_at > 3.0:
-            self.surprise = 1.0  # the pupil widens when someone comes back
+            self.surprise = 1.0
         self.pointer = (max(-1.0, min(1.0, gx)), max(-1.0, min(1.0, gy)))
         self.pointer_at = self.t
 
     def look_at(self, gx, gy, seconds=1.4):
-        """Glance somewhere (the live log panel, say) and then return."""
         if not self.reduced_motion:
             self.glance = ((gx, gy), self.t + seconds)
 
@@ -132,7 +124,6 @@ class Animator:
             self.theme_started = self.t
 
     def set_form(self, name, *, immediately=False):
-        """Change shape. The eye blinks, and opens as something else."""
         if name not in FORMS:
             raise ValueError("Unknown eye form.")
         self.next_form = name
@@ -164,14 +155,12 @@ class Animator:
         if self.form != self.next_form and self._blink(self.t) > 0.9:
             self.form = self.next_form
         elif self.form != self.next_form and self.t - self.blink_at > 0.3:
-            self.form = self.next_form  # A slow frame skipped the shut moment.
+            self.form = self.next_form
 
     def theme_progress(self):
         if self.reduced_motion or self.theme == self.theme_from:
             return 1.0
         return min(1.0, (self.t - self.theme_started) / 0.72)
-
-    # Simulation ---------------------------------------------------------------------------------
 
     def update(self, dt):
         dt = max(0.0, min(dt, 0.25))
@@ -189,7 +178,6 @@ class Animator:
         self.surprise = max(0.0, self.surprise - dt * 0.9)
         self.squeeze = max(0.0, self.squeeze - dt * 0.12)
         target = self._target(t)
-        # A stiff, slightly underdamped spring gives quick saccades that settle without wobbling.
         stiffness, damping = (60.0, 13.0) if not self.reduced_motion else (14.0, 8.0)
         steps = max(1, math.ceil(dt * 30))
         step = dt / steps
@@ -214,7 +202,6 @@ class Animator:
             return (0.0, 0.0)
         if t >= self.next_saccade:
             if self.mood == Mood.TESTING:
-                # Reading: short hops left to right, then a sweep back.
                 x = self.idle_target[0] + 0.18
                 self.idle_target = (-0.5 if x > 0.55 else x, 0.1)
                 self.next_saccade = t + self.rng.uniform(0.25, 0.5)
@@ -226,7 +213,7 @@ class Animator:
                 self.next_saccade = t + self.rng.uniform(1.0, 3.6)
         jitter = 0.0
         if self.mood == Mood.ERROR:
-            jitter = 0.02 * math.sin(t * 37)  # a faint tremor
+            jitter = 0.02 * math.sin(t * 37)
         return (self.idle_target[0] + jitter, self.idle_target[1])
 
     def _blink_schedule(self, t):
@@ -236,7 +223,6 @@ class Animator:
             self.next_blink = t + self.rng.uniform(3.0, 7.0)
 
     def _blink(self, t):
-        """0 when open, 1 when shut. A fast close and slower open, as real lids move."""
         since = t - self.blink_at
         if self.double_blink and 0.30 <= since < 0.62:
             since -= 0.32
@@ -260,8 +246,6 @@ class Animator:
             self.glitch_until = t + self.rng.uniform(0.12, 0.35)
             self.next_glitch = t + self.rng.uniform(1.5, 4.5)
 
-    # Output -------------------------------------------------------------------------------------
-
     def look(self):
         t = self.t
         s = self.style
@@ -270,7 +254,7 @@ class Animator:
         glow = 0.0
         scan = None
         if mood == Mood.OFFLINE and not self.reduced_motion:
-            openness += 0.05 * math.sin(t * 0.8)  # slow, sleepy breathing
+            openness += 0.05 * math.sin(t * 0.8)
         if mood == Mood.MAINTENANCE and not self.reduced_motion:
             glow = 0.22 * (0.5 + 0.5 * math.sin(t * 1.6))
         if mood == Mood.STARTING and not self.reduced_motion:
@@ -308,12 +292,10 @@ class Animator:
         )
 
     def pulse(self):
-        """0 to 1 while a ring of light spreads out after something changed, otherwise None."""
         since = (self.t - self.pulsed_at) / PULSE_SECONDS
         return since if 0 <= since < 1 and not self.reduced_motion else None
 
     def animating(self):
-        """True while something on screen moves on its own, so idle frames can be skipped."""
         if self.reduced_motion:
             return False
         if self.backdrop < 1 or self.form != self.next_form or self.pulse() is not None:
@@ -325,5 +307,4 @@ class Animator:
         return self.t < self.glitch_until or self.squeeze > 0
 
     def drifting(self):
-        """True while only the scene, or the form's own slow movement, is on the go. That needs fewer frames."""
         return not self.reduced_motion and (self.scene != "none" or self.form in ("orb", "insect", "planet", "hologram", "classic"))

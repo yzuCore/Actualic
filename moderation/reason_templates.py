@@ -1,5 +1,3 @@
-"""Saved moderation reasons: ?warn @member +spam posted 30 invites."""
-
 import re
 
 import discord
@@ -22,7 +20,6 @@ def templates(bot, guild_id):
 
 
 def expand_reason(bot, guild, reason):
-    """Swap a leading +name for its saved text and keep anything written after it."""
     if guild is None or not isinstance(reason, str):
         return reason
     guild_id = guild.id
@@ -53,8 +50,6 @@ class ReasonTemplates(commands.Cog):
         example = f"`{p}warn @member +{next(iter(sorted(saved)), 'spam')} posted 30 invites`"
         text = f"Use one like this: {example}" if saved else "No saved reasons yet."
         embed = card(prefix("mod_warn", heading, limit=256), text, colour=colour)
-        # One field per reason, so LIMIT must stay within Discord's 25 fields, and 25 of these
-        # previews within its 6,000 characters per embed.
         for name, text in sorted(saved.items()):
             field(embed, f"+{name}", safe(text, 150), inline=False)
         embed.set_footer(text=f"{p}reasons add <name> <text> · {p}reasons remove <name>")
@@ -117,8 +112,6 @@ def previews():
     ]
 
 
-# Saved reasons live in the server's community settings, which go when Actualic leaves the
-# server, and hold no member data, so the module needs no forget hooks.
 MODULE = Module(
     name="saved-reasons",
     title="Saved moderation reasons",

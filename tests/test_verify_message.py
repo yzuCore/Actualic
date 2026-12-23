@@ -1,5 +1,3 @@
-"""The verify message: the website as the usual way in, changing the words, posting it and keeping it up to date."""
-
 import os
 import tempfile
 import unittest
@@ -61,8 +59,6 @@ class WebsiteFirstTests(unittest.TestCase):
 
 
 class ServerWithVerification(unittest.IsolatedAsyncioTestCase):
-    """A server with verification on, and a channel to post in."""
-
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)

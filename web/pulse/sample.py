@@ -1,9 +1,20 @@
 from pathlib import Path
 import json
 import os
+import re
 import subprocess
+import threading
 import time
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
+
+DAY = 86400
+AGENT = "Actualic-Pulse/1.0 (production status publisher)"
+SERVICES = {
+    "dashboard": ("https://dashboard.actualic.net/", 399),
+    "verification": ("https://verify.actualic.net/", 499),
+}
+DISCORD_STATUS = "https://discordstatus.com/api/v2/status.json"
 
 
 def read_json(path, default):
@@ -27,12 +38,16 @@ def service_sample(state, pid, heartbeat, now):
     return ("up", latency if type(latency) is int and 0 <= latency <= 10_000 else None) if ready else ("down", None)
 
 
-def sample_windows(previous, slot, current):
+def kept(previous, slot, kind=bool, seconds=30 * DAY):
     if not isinstance(previous, dict):
-        previous = {}
-    samples = {int(key): value for key, value in previous.items()
-               if key.isascii() and key.isdecimal() and len(key) <= 12
-               and type(value) is bool and slot - 30*86400 < int(key) <= slot}
+        return {}
+    return {int(key): value for key, value in previous.items()
+            if key.isascii() and key.isdecimal() and len(key) <= 12
+            and type(value) is kind and slot - seconds < int(key) <= slot}
+
+
+def sample_windows(previous, slot, current):
+    samples = kept(previous, slot)
     if current != "unknown":
         samples[slot] = current == "up"
     windows = []
@@ -49,6 +64,102 @@ def sample_windows(previous, slot, current):
     return samples, windows
 
 
+def daily(samples, slot):
+    days = [[0, 0] for _ in range(30)]
+    for key, value in samples.items():
+        index = 29 - (slot // DAY - key // DAY)
+        if 0 <= index < 30:
+            days[index][0] += value
+            days[index][1] += 1
+    return days
+
+
+def interruptions(samples, limit=5):
+    runs, start = [], None
+    for key in sorted(samples):
+        if not samples[key]:
+            start = key if start is None else start
+        elif start is not None:
+            runs.append({"start": start, "end": key})
+            start = None
+    if start is not None:
+        runs.append({"start": start, "end": None})
+    return runs[::-1][:limit]
+
+
+def hourly_latency(latencies, slot):
+    start = slot + 300 - DAY
+    hours = [[] for _ in range(24)]
+    for key, value in latencies.items():
+        if start <= key <= slot:
+            hours[(key - start) // 3600].append(value)
+    return [round(sum(values) / len(values)) if values else None for values in hours]
+
+
+def answer(url, highest, timeout=5):
+    try:
+        with urlopen(Request(url, headers={"User-Agent": AGENT}), timeout=timeout) as response:
+            code = response.status
+    except HTTPError as error:
+        code = error.code
+    except (OSError, ValueError):
+        return "down"
+    return "up" if code <= highest else "down" if code >= 500 else "unknown"
+
+
+def discord_state(timeout=5):
+    try:
+        with urlopen(Request(DISCORD_STATUS, headers={"User-Agent": AGENT}), timeout=timeout) as response:
+            indicator = json.loads(response.read(20_000))["status"]["indicator"]
+        return {"none": "up", "minor": "degraded", "major": "degraded", "critical": "down"}[indicator]
+    except (OSError, ValueError, KeyError, TypeError):
+        return "unknown"
+
+
+def check_services(checks, seconds=7):
+    results = dict.fromkeys(checks, "unknown")
+
+    def run(name, check):
+        results[name] = check()
+
+    threads = [threading.Thread(target=run, args=item, daemon=True) for item in checks.items()]
+    for thread in threads:
+        thread.start()
+    end = time.monotonic() + seconds
+    for thread in threads:
+        thread.join(max(0, end - time.monotonic()))
+    return dict(results)
+
+
+def without_local_faults(states):
+    if any(state in {"up", "degraded"} for state in states.values()):
+        return states
+    return dict.fromkeys(states, "unknown")
+
+
+def service_history(previous, slot, states):
+    previous = previous if isinstance(previous, dict) else {}
+    history, report = {}, []
+    for name, state in states.items():
+        samples = kept(previous.get(name), slot)
+        if state != "unknown":
+            samples[slot] = state != "down"
+        history[name] = samples
+        report.append({"id": name, "state": state, "up": sum(samples.values()), "total": len(samples)})
+    return history, report
+
+
+def running_details(heartbeat, current, notes, now):
+    live = current == "up"
+    created = heartbeat.get("created") if live else None
+    version = notes.get("version") if isinstance(notes, dict) else None
+    return {
+        "started": int(created) if type(created) in {int, float} and 0 < created <= now else None,
+        "maintenance": live and heartbeat.get("maintenance") is True,
+        "release": version if isinstance(version, str) and re.fullmatch(r"\d{4}(\.\d{1,3}){3}", version) else None,
+    }
+
+
 def write(file, data):
     staged = file.with_suffix(".new")
     staged.write_text(json.dumps(data, separators=(",", ":")), encoding="utf8")
@@ -60,6 +171,8 @@ def main():
     base = Path(os.environ["STATE_DIRECTORY"])
     service = os.environ.get("ACTUALIC_PULSE_SERVICE", "actualic-prod.service")
     heartbeat_path = Path(os.environ.get("ACTUALIC_PULSE_HEARTBEAT", "/srv/actualic-production/runtime/status.json"))
+    notes_path = Path(os.environ.get("ACTUALIC_PULSE_RELEASE",
+                                     "/srv/actualic-production/config/release_notes.json"))
     now = int(time.time())
     slot = now // 300 * 300
     try:
@@ -70,23 +183,35 @@ def main():
     except (OSError, subprocess.SubprocessError, ValueError, KeyError):
         state, pid = "", 0
     heartbeat = read_json(heartbeat_path, {})
-    current, latency = service_sample(state, pid, heartbeat, now)
+    current, latency = service_sample(state, pid, heartbeat, time.time())
     path = base / "samples.json"
     samples, windows = sample_windows(read_json(path, {}), slot, current)
     write(path, samples)
+    latencies = kept(read_json(base / "latency.json", {}), slot, int, DAY)
+    if latency is not None:
+        latencies[slot] = latency
+    write(base / "latency.json", latencies)
+    checks = {name: lambda url=url, highest=highest: answer(url, highest)
+              for name, (url, highest) in SERVICES.items()}
+    states = without_local_faults(check_services({**checks, "discord": discord_state}))
+    history, services = service_history(read_json(base / "services.json", {}), slot, states)
+    write(base / "services.json", history)
     notices = read_json(base / "notices.json", [])
     if not isinstance(notices, list):
         notices = []
     notices = [notice[:240] for notice in notices if isinstance(notice, str)][:10]
     snapshot = {"updated": now, "current": current, "latency": latency,
-                "windows": windows, "notices": notices}
+                "windows": windows, "notices": notices,
+                "detail": {**running_details(heartbeat, current, read_json(notes_path, {}), now),
+                           "days": daily(samples, slot), "speed": hourly_latency(latencies, slot),
+                           "interruptions": interruptions(samples), "services": services}}
     write(base / "pulse.json", snapshot)
     token = (Path(os.environ["CREDENTIALS_DIRECTORY"]) / "publish-token").read_text().strip()
     request = Request(
         "https://actualic-pulse-prod.actualic-pulse-cloud.workers.dev/publish",
         data=(base / "pulse.json").read_bytes(), method="PUT",
         headers={"Authorization": "Bearer " + token, "Content-Type": "application/json",
-                 "User-Agent": "Actualic-Pulse/1.0 (production status publisher)"},
+                 "User-Agent": AGENT},
     )
     try:
         with urlopen(request, timeout=12) as response:

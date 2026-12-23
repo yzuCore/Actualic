@@ -1,5 +1,3 @@
-"""Built-in feature cogs, in startup order."""
-
 from functools import partial
 from importlib import import_module
 
@@ -18,7 +16,6 @@ def make_cog(path, name, args, ctx):
 
 
 def hook(path, name):
-    """A function in a module that's only imported when it's called."""
     return lambda *args: getattr(import_module(path), name)(*args)
 
 
@@ -51,8 +48,6 @@ async def staff_operations(ctx):
     await start_staff_operations(ctx.bot, ctx.runtime, offline=ctx.offline)
 
 
-# optional=True is for leisure features the bot can run without. Anything that protects a server, keeps a
-# promise about stored data or other features rely on must stop startup instead, so a bad release rolls back.
 BUILTIN = (
     Module(name="staff-operations", title="Staff operations", configurable=False, setup=staff_operations,
            files=("security/ops_cog.py", "security/staff_commands.py")),

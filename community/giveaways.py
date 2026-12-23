@@ -1,9 +1,3 @@
-"""Giveaways with an Enter button, optional requirements and a draw that survives restarts.
-
-Entries are saved per giveaway message. Staff need Manage Server, fetched fresh
-from Discord before any change.
-"""
-
 import asyncio
 import logging
 import re
@@ -25,15 +19,14 @@ log = logging.getLogger(__name__)
 ENTER_ID = "actualic:giveaway:enter"
 MIN_SECONDS, MAX_SECONDS = 60, 30 * 86400
 MAX_WINNERS = 20
-MAX_ACTIVE = 50  # Running giveaways per server.
+MAX_ACTIVE = 50
 MAX_ENTRIES = 20000
-KEEP_ENDED = 7 * 86400  # Ended giveaways can be rerolled for a week.
-ANNOUNCE_TRIES = 5  # Attempts in all at a winner announcement Discord refused, a minute or more apart.
+KEEP_ENDED = 7 * 86400
+ANNOUNCE_TRIES = 5
 REQUIREMENTS = ("role", "level", "age", "stay")
 
 
 def message_id(text):
-    """A message ID or link; the last number is the message."""
     numbers = re.findall(r"[0-9]{15,20}", text or "")
     if not numbers:
         raise UsageError("Use the giveaway's message ID or link.")
@@ -54,7 +47,6 @@ def requirement_text(record):
 
 
 def unmet(record, member, level):
-    """Why a member can't enter, or None. `level` is their current level."""
     now = time.time()
     if record.get("role") and not any(role.id == record["role"] for role in member.roles):
         return f"You need the <@&{record['role']}> role."
@@ -69,7 +61,6 @@ def unmet(record, member, level):
 
 
 def draw(entrants, count, exclude=()):
-    """Secure random winners, avoiding earlier winners while enough others remain."""
     pool = [member for member in entrants if member not in set(exclude)] or list(entrants)
     return secrets.SystemRandom().sample(pool, min(count, len(pool)))
 
@@ -79,8 +70,6 @@ def can_manage(member, channel):
 
 
 class GiveawayView(discord.ui.View):
-    """One persistent view serves every giveaway message."""
-
     def __init__(self, cog):
         super().__init__(timeout=None)
         self.cog = cog
@@ -113,7 +102,6 @@ class Giveaways(commands.Cog, name="Giveaways"):
         return self.locks.setdefault(key, asyncio.Lock())
 
     async def level(self, guild_id, member_id):
-        """Raises OSError if the database is busy, so a draw waits for the next try instead of dropping entrants."""
         from community.levels import member_xp
 
         return await asyncio.to_thread(member_xp, self.root, guild_id, member_id) // 100
@@ -192,21 +180,19 @@ class Giveaways(commands.Cog, name="Giveaways"):
         for member_id in record.get("entrants", ()):
             member = guild.get_member(member_id)
             if member is None or member.bot:
-                continue  # Left the server.
+                continue
             if unmet(record, member, await self.level(guild.id, member_id) if record.get("level") else 0):
                 continue
             found.append(member_id)
         return found
 
     async def finish(self, key, *, count=None, reroll=False):
-        """End (or reroll) a giveaway and announce the winners. Returns the winner IDs."""
         async with self.lock(key):
             record = self.store.data.get(key)
             if record is None or (record.get("ended") and not reroll) or (reroll and not record.get("ended")):
                 return None
             guild = self.bot.get_guild(record["guild"])
             if guild is None:
-                # Possibly a Discord outage. Give up only after a week.
                 if time.time() - record["ends"] > KEEP_ENDED:
                     await asyncio.to_thread(self.store.remove, key)
                 return None
@@ -224,14 +210,13 @@ class Giveaways(commands.Cog, name="Giveaways"):
                 try:
                     await message.edit(embed=self.embed(ended, winners), view=None)
                 except discord.HTTPException:
-                    pass  # The card was deleted; still announce.
+                    pass
             if not await self.announce(channel, key, record, winners, reroll):
                 pending = {"winners": winners, "reroll": reroll, "tries": 1, "next": time.time() + 60}
                 await asyncio.to_thread(self.store.put, key, dict(ended, announce=pending))
             return winners
 
     async def announce(self, channel, key, record, winners, reroll):
-        """Post the result under the giveaway card. False if Discord refused, so it can be retried."""
         if winners:
             text = prefix("starboard_featured", " ".join(f"<@{w}>" for w in winners)
                           + (" won" if not reroll else " won the reroll for") + f" **{record['prize']}**!")
@@ -275,12 +260,12 @@ class Giveaways(commands.Cog, name="Giveaways"):
                 elif record.get("announce"):
                     try:
                         await self.retry_announcement(key)
-                    except Exception:  # noqa: BLE001 - one bad giveaway must not stop the others
+                    except Exception:  # noqa: BLE001
                         log.exception("Giveaway announcement retry failed")
             elif record["ends"] <= now:
                 try:
                     await self.finish(key)
-                except Exception:  # noqa: BLE001 - one bad giveaway must not stop the others
+                except Exception:  # noqa: BLE001
                     log.exception("Giveaway draw failed")
 
     @commands.Cog.listener()
@@ -291,7 +276,6 @@ class Giveaways(commands.Cog, name="Giveaways"):
 
 
     async def managed(self, ctx, reference):
-        """The giveaway in this server, after rechecking the caller's Manage Server."""
         key = message_id(reference)
         record = self.store.data.get(key)
         if record is None or record["guild"] != ctx.guild.id:

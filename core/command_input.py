@@ -1,5 +1,3 @@
-"""Shared prefix-command input validation and error guidance."""
-
 import difflib
 import math
 import re
@@ -99,10 +97,6 @@ def reference_text(argument):
 
 
 def matching_choices(options, typed):
-    """Slash command choices that match what's typed so far, best matches first.
-
-    Each option is the text to send, or (text to show, text to send). Discord shows at most 25, of up to 100 characters.
-    """
     typed = typed.strip().casefold()
     found = {}
     for option in options:
@@ -115,10 +109,6 @@ def matching_choices(options, typed):
 
 
 def list_suggestions(names, typed, words=()):
-    """Choices for an option that takes several names: they finish the last one and keep the others.
-
-    words are answers that only make sense on their own, such as everyone.
-    """
     if typed.count('"') % 2:
         start = typed.rfind('"')
     else:
@@ -145,7 +135,6 @@ def list_suggestions(names, typed, words=()):
 
 
 async def picked_channel(value):
-    """The server's channel for one picked in a slash command. Discord only sends a summary of it."""
     return value.resolve() or await value.fetch()
 
 
@@ -162,8 +151,6 @@ def unique_named(argument, candidates, labels):
 
 
 class MemberReference(commands.MemberConverter, app_commands.Transformer):
-    """A member from a mention, ID or name. Slash commands show Discord's own member list."""
-
     @property
     def type(self):
         return discord.AppCommandOptionType.user
@@ -192,8 +179,6 @@ class MemberReference(commands.MemberConverter, app_commands.Transformer):
 
 
 class MemberIDReference(commands.Converter):
-    """Keep departed-user IDs valid while allowing local member names."""
-
     async def convert(self, ctx, argument):
         argument = reference_text(argument)
         match = re.fullmatch(r"(?:<@!?(\d{15,20})>|([0-9]{1,20}))", argument)
@@ -245,8 +230,6 @@ class MemberOrRoleReference(commands.Converter):
 
 
 class CategoryReference(commands.CategoryChannelConverter, app_commands.Transformer):
-    """A category from its ID or name. Slash commands show Discord's own list."""
-
     @property
     def type(self):
         return discord.AppCommandOptionType.channel
@@ -277,8 +260,6 @@ class CategoryReference(commands.CategoryChannelConverter, app_commands.Transfor
 
 
 class TextChannelReference(commands.TextChannelConverter, app_commands.Transformer):
-    """A text channel from a mention, ID or name. Slash commands show Discord's own list."""
-
     @property
     def type(self):
         return discord.AppCommandOptionType.channel
@@ -322,7 +303,6 @@ def duration_seconds(value, *, maximum):
 
 
 def retention_days(value, *, maximum, inherit=False):
-    """Keep old numeric-day arguments while accepting explicit time units."""
     text = str(value).strip().casefold()
     if inherit and text in {"-1", "inherit"}:
         return -1
@@ -384,7 +364,6 @@ def permission_error_embed(permissions, *, bot_missing=False):
 
 
 def fault_embed(command, error, stage, **options):
-    """Something broke, so this one keeps a reference that support can look up."""
     return discord.Embed(
         title=application_emojis.prefix("reply_error", "Something went wrong", limit=256),
         description=incident_message(command, error, stage, **options), colour=theme.ERROR,
@@ -463,7 +442,6 @@ def seconds_text(seconds):
 
 
 def typing_problem(ctx, error):
-    """A title and an explanation for a command that was typed wrongly."""
     if isinstance(error, commands.MissingRequiredArgument):
         return "Something’s missing", missing_option(ctx.command, error.param.name)
     if isinstance(error, commands.MemberNotFound):

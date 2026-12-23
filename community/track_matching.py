@@ -1,10 +1,3 @@
-"""Telling the real recording apart from covers, edits and re-uploads.
-
-SoundCloud often offers the artist's own upload only in an encrypted form this player can't use, and the
-audio plugin leaves those out. What remains in the results can be anything that shares the title, so an
-upload has to earn its place: the right artist, nothing extra in the title, and the right length.
-"""
-
 import re
 import unicodedata
 
@@ -15,7 +8,6 @@ ALTERED = frozenset("""
     remake remaster remastered remix reverb rework reworked rmx saxophone screwed sing singing sings slowed snippet
     sped spedup speed speedup spinning style techno teaser tribute type unreleased version violin
 """.split())
-# Words that describe an upload without changing what is heard.
 PRESENTATION_WORDS = frozenset("""
     audio by clean dirty explicit feat featuring ft full hd hq lyric lyrics music mv official original prod
     produced song track uncensored video visualizer visualiser with
@@ -24,7 +16,7 @@ CHANNEL_WORDS = ("official", "vevo", "topic", "music")
 CREDIT = re.compile(r"[\[(]?\b(?:feat|ft|featuring|prod|produced)\b\.?[^\])]*[\])]?", re.I)
 LENGTH_TOLERANCE = 3_000
 AGREEMENT = 2_000
-UPLOADERS = 3  # Two covers of the same backing track agree often enough to mislead.
+UPLOADERS = 3
 SNIPPET_TOLERANCE = 20_000
 
 
@@ -37,18 +29,15 @@ def name_key(text):
 
 
 def split_request(query):
-    """Split "title by artist" at the last "by". The artist is empty when none was given."""
     *parts, end = re.split(r"\s+by\s+", query.strip(), flags=re.I)
     return (" by ".join(parts), end) if parts and end else (query.strip(), "")
 
 
 def altered(track, asked_for=""):
-    """Whether the title admits to being a changed version that wasn't asked for."""
     return bool((words(track.title) & ALTERED) - words(asked_for))
 
 
 def by_artist(track, artist):
-    """Whether the uploader is the artist, not a fan page that merely contains the name."""
     wanted, author = name_key(artist), name_key(track.author)
     if not wanted or not author:
         return False
@@ -56,7 +45,6 @@ def by_artist(track, artist):
 
 
 def extra_words(track, title, artist):
-    """Title words that are neither the song, the artist, the uploader nor a plain label."""
     remaining = words(CREDIT.sub(" ", track.title)) - words(title) - words(artist)
     return {word for word in remaining - PRESENTATION_WORDS - words(track.author) if not word.isdecimal()}
 
@@ -76,7 +64,6 @@ def length_gap(track, lengths):
 
 
 def agreed_lengths(tracks, title, artist):
-    """Lengths that separate uploaders share. Copies of a recording agree; covers and edits rarely do."""
     plain = [track for track in credited(tracks, title, artist)
              if running_time(track) and not altered(track, f"{title} {artist}") and not extra_words(track, title, artist)]
     return [
@@ -87,7 +74,6 @@ def agreed_lengths(tracks, title, artist):
 
 
 def artist_uploads(tracks, title, artist, lengths=()):
-    """The artist's own uploads of this song, closest to a known length first."""
     asked_for = f"{title} {artist}"
     found = []
     for track in tracks:
@@ -101,7 +87,6 @@ def artist_uploads(tracks, title, artist, lengths=()):
 
 
 def same_recording(tracks, title, artist, lengths):
-    """Other people's uploads that credit the artist, add nothing and run for the same time."""
     asked_for = f"{title} {artist}"
     found = []
     for track in tracks:
@@ -116,7 +101,6 @@ def same_recording(tracks, title, artist, lengths):
 
 
 def credited(tracks, title, artist):
-    """Uploads that name both the song and the artist, whatever version they are."""
     return [
         track for track in tracks
         if has_title(track, title) and words(artist) <= words(track.title) | words(track.author)
@@ -124,7 +108,6 @@ def credited(tracks, title, artist):
 
 
 def named_in_full(query, tracks):
-    """Read "the weeknd blinding lights" as an artist and a title when an uploader's name fits exactly."""
     wanted = name_key(query)
     for track in tracks:
         title = CREDIT.sub(" ", track.title).strip()

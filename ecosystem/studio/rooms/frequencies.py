@@ -1,5 +1,3 @@
-"""Frequencies: the music node's health and load, live from Lavalink or from a saved report."""
-
 import asyncio
 from collections import deque
 import time
@@ -16,8 +14,8 @@ from ..style import AMBER_HEX, DIM, FAINT, GREEN, RED, TEXT, bar, chip, columns,
 from .base import NO_DATA, Room
 
 MINT = "#6fd39a"
-POLL = 5  # seconds between readings from a live node
-SERVER_POLL = 10  # each reading from the server is an SSH connection of its own
+POLL = 5
+SERVER_POLL = 10
 SERIES = (("playing", "players playing", "", MINT), ("cpu", "Lavalink CPU", "%", "#5cc8d6"),
           ("memory", "memory used", " MB", "#a68cf0"), ("deficit", "frames dropped", "", AMBER_HEX))
 
@@ -40,7 +38,6 @@ def uptime(ms):
 
 
 def reading(stats):
-    """One chart point from Lavalink's /v4/stats answer."""
     def number(value, scale=1):
         return round(value * scale, 1) if type(value) in (int, float) else 0
 
@@ -85,7 +82,7 @@ class Frequencies(Room):
         super().__init__()
         self.report = frequencies(report)
         self.history = deque(history, maxlen=240)
-        self.reachable = None  # None until a live node has been tried, then True or False
+        self.reachable = None
         self.checked = None
         self.timer = None
         self.every = POLL
@@ -113,8 +110,6 @@ class Frequencies(Room):
         self.history = deque(maxlen=240)
         self.redraw()
 
-    # Live ----------------------------------------------------------------------------------------
-
     def connect(self, sources):
         super().connect(sources)
         self.stop_polling()
@@ -140,13 +135,12 @@ class Frequencies(Room):
         self.connect(self.sources)
 
     def tick(self):
-        # Every reading from the server runs a program there, so it only happens while someone is looking.
         if not self.sources.bot() or self.app.room is self:
             self.poll()
 
     def poll(self):
         if self.reading:
-            return  # the last reading is still on its way
+            return
         self.reading = True
         self.run_worker(self.read_node(), exclusive=True, group="lavalink", exit_on_error=False)
 
@@ -157,7 +151,7 @@ class Frequencies(Room):
             finally:
                 self.reading = False
             report = frequencies(payload)
-        except Exception as error:  # an unreachable node is a state to show, not a crash
+        except Exception as error:
             first = self.reachable is not False
             self.reachable = False
             self.hint = f"no node at {self.sources.lavalink_place()}: {error} · r to retry"
@@ -199,8 +193,6 @@ class Frequencies(Room):
         stats = self.report["stats"]
         playing = f", {stats['playingPlayers']:,} playing" if "playingPlayers" in stats else ""
         return Text(f"Music node healthy{playing}", style=DIM)
-
-    # Drawing -------------------------------------------------------------------------------------
 
     def redraw(self):
         node = self.report
@@ -259,7 +251,7 @@ class Frequencies(Room):
         if not history:
             panel.update(Text("No readings yet.", style=DIM))
             return
-        width = max(10, (panel.content_size.width or 40) - 2)  # a margin, so no line ever wraps
+        width = max(10, (panel.content_size.width or 40) - 2)
         rows = panel.content_size.height if self.live else 0
         height = max(1, min(6, (rows - 8) // 4)) if rows else 2
         text = Text()

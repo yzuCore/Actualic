@@ -1,4 +1,3 @@
-"""Offline tests for Last.fm artwork colour extraction."""
 from io import BytesIO
 import unittest
 from unittest.mock import AsyncMock, Mock, patch

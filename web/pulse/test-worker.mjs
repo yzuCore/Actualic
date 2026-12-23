@@ -50,3 +50,37 @@ test("unauthorised, stale and oversized snapshots leave production untouched", a
   assert.equal((await worker.fetch(publish({...snapshot(), extra: "x".repeat(9000)}), env)).status, 413);
   assert.equal(kv.has("production-snapshot"), false);
 });
+
+const detail = () => ({
+  started: 1000, maintenance: false, release: "2026.12.23.4",
+  days: Array(30).fill([287, 288]), speed: [...Array(23).fill(null), 103],
+  interruptions: [{start: 600, end: 900}, {start: 300, end: null}],
+  services: ["dashboard", "verification", "discord"].map(id => ({id, state: "up", up: 1, total: 1})),
+});
+const stored = async data => {
+  const {env, kv} = setup();
+  const status = (await worker.fetch(publish(data), env)).status;
+  return {status, saved: JSON.parse(kv.get("production-snapshot"))};
+};
+
+test("the extra figures are kept, without any unknown fields", async () => {
+  const sent = {...detail(), secret: "x"};
+  sent.services[0] = {...sent.services[0], address: "x"};
+  const {status, saved} = await stored({...snapshot(), detail: sent});
+  assert.equal(status, 204);
+  assert.deepEqual(saved.detail, detail());
+});
+
+test("unexpected extra figures are dropped and the main status still publishes", async () => {
+  const wrong = [
+    {release: "<b>1</b>"}, {started: -1}, {maintenance: "no"}, {days: []}, {days: Array(30).fill([2, 1])},
+    {speed: Array(24).fill(-1)}, {interruptions: [{start: 900, end: 600}]}, {interruptions: [null]},
+    {services: []}, {services: detail().services.map(item => ({...item, state: "great"}))},
+  ];
+  for (const change of wrong) {
+    const {status, saved} = await stored({...snapshot(), detail: {...detail(), ...change}});
+    assert.equal(status, 204, JSON.stringify(change));
+    assert.equal(saved.current, "up");
+    assert.equal("detail" in saved, false, JSON.stringify(change));
+  }
+});

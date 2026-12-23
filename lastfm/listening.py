@@ -1,5 +1,3 @@
-"""Opt-in Last.fm listening index and Who Knows reports."""
-
 import asyncio
 from collections import Counter
 import time
@@ -18,7 +16,7 @@ from lastfm.sync_checkpoints import (
 )
 
 MAX_PAGES = 4
-PAGE_SIZE = UNIT  # The original page size; cursor positions are still counted in it.
+PAGE_SIZE = UNIT
 FRESH_SECONDS = 86400
 
 
@@ -40,7 +38,6 @@ def prepare(db):
 
 
 def clear_index(db, user_id):
-    # Listening milestones and crowns go too, so unlinking, relinking and forgetprofile all remove them.
     from lastfm.crowns import forget_member
 
     forget_member(db, user_id)
@@ -80,7 +77,6 @@ def text(item):
 
 
 def display_names(db, member, kind, keys):
-    """Original Last.fm capitalisation for indexed names, falling back to the stored key."""
     keys = list(dict.fromkeys(keys))
     found = {}
     for offset in range(0, len(keys), 500):
@@ -93,7 +89,6 @@ def display_names(db, member, kind, keys):
 
 
 def reported_size(result):
-    """The page size Last.fm says it used, or None when it did not say."""
     try:
         value = int(result["recenttracks"]["@attr"]["perPage"])
     except (KeyError, ValueError, TypeError):
@@ -175,7 +170,6 @@ def duration_label(seconds):
 
 
 def lane_summary(progress, now):
-    """One readable line for an import lane: phase, counts, percentage and time left."""
     total, downloaded, checked = progress["total"], progress["downloaded"], progress["checked"]
     if progress["phase"] == "verifying":
         line = f"Verifying · {checked:,} of {total:,} checked"
@@ -183,7 +177,6 @@ def lane_summary(progress, now):
         line = f"Downloading · {min(downloaded, total):,} of {total:,} scrobbles"
     else:
         return "Starting"
-    # Every page is downloaded once, then fetched again to verify nothing changed.
     done, work = min(downloaded, total) + checked, 2 * total
     if work:
         line += f" ({min(99, 100 * done // work)}%)"
@@ -306,8 +299,6 @@ class ListeningIndex:
                 )
                 reported = reported_size(result)
                 if reported != size and number == 1 and (reported is not None or size != UNIT):
-                    # A lane's first page settles its size: use what Last.fm reports,
-                    # or refetch at the original size when it reports nothing usable.
                     usable = reported in PAGE_SIZES or (
                         reported is not None and reported % UNIT == 0 and UNIT <= reported <= PAGE_SIZES[0]
                     )
@@ -374,7 +365,6 @@ class ListeningIndex:
             ).fetchall()
 
     def recent_names(self, member, limit=1500):
-        """A member's own latest artists and (artist, album) pairs, newest first, to suggest as they type."""
         with _connection(self.service.root) as db:
             prepare(db)
             rows = db.execute("SELECT artist,album FROM fm_listens WHERE member=? ORDER BY stamp DESC LIMIT ?",
@@ -385,10 +375,6 @@ class ListeningIndex:
                 [(artists[artist], albums[album]) for artist, album in dict.fromkeys(rows) if album])
 
     def top_album(self, members, since):
-        """(artist, album) most played by these members since a time, or None.
-
-        Only albums at least two of them played count, so it never reflects one person's listening.
-        """
         if not members:
             return None
         marks = ",".join("?" * len(members))
@@ -413,10 +399,6 @@ class ListeningIndex:
                     display_names(db, who, "album", [row[1]])[row[1]])
 
     def plays_since(self, since):
-        """Scrobbles since a time by everyone in the index, or None until two of them have some.
-
-        One person's count would be their own listening, not the bot's.
-        """
         with _connection(self.service.root) as db:
             prepare(db)
             plays, people = db.execute(
@@ -477,7 +459,7 @@ class ListeningIndex:
             latest = tracks[0]
             artist = text(latest.get("artist"))
             title = text(latest.get("album" if kind == "album" else "name"))
-            if kind != "artist":  # this is the song's cover, so it says nothing about the artist
+            if kind != "artist":
                 cover = next(
                     (
                         text(item)
@@ -544,7 +526,6 @@ class ListeningIndex:
     async def visible_rows(
         self, guild, global_scope, artist, title, kind, submitted=None, *, snapshot=None
     ):
-        """Read and filter rankings while the caller holds the account write lock."""
         if not global_scope and (guild is None or not guild.chunked):
             return [], True
         rows = (

@@ -1,5 +1,3 @@
-"""Sticky messages: one message per channel that stays at the bottom, and comes back if it's deleted."""
-
 import asyncio
 import logging
 from collections import deque
@@ -12,8 +10,8 @@ from core.command_ui import UsageError, card, clipped
 from core.theme import COMMUNITY, SUCCESS
 
 log = logging.getLogger(__name__)
-QUIET = 5  # Seconds without a new message before it moves down.
-LONGEST = 30  # In a channel that never goes quiet.
+QUIET = 5
+LONGEST = 30
 
 
 class StickyMessages:
@@ -26,7 +24,7 @@ class StickyMessages:
         }
         self.locks = WeakValueDictionary()
         self.latest, self.waiting, self.tasks = {}, set(), set()
-        self.removed = deque(maxlen=500)  # Copies Actualic took away itself, which event logs leave out.
+        self.removed = deque(maxlen=500)
 
     def lock(self, channel_id):
         return self.locks.setdefault(channel_id, asyncio.Lock())
@@ -55,7 +53,6 @@ class StickyMessages:
             pass
 
     async def post(self, channel, guild_id, message, *, silent=True):
-        """Send it, then save it, then take the old copy away, so a failure never loses the message."""
         previous = self.records.get(channel.id)
         sent = await channel.send(message, allowed_mentions=discord.AllowedMentions.none(), silent=silent)
         try:
@@ -80,7 +77,6 @@ class StickyMessages:
             await self.save(channel.guild.id, channel.id, None)
 
     async def repost(self, channel, message_id):
-        """Someone deleted it, so put it back."""
         if channel.id not in self.records:
             return
         async with self.lock(channel.id):
@@ -90,7 +86,6 @@ class StickyMessages:
             await self.post(channel, entry["guild_id"], entry["message"])
 
     async def move(self, channel):
-        """Bring it back to the bottom, unless it's there already."""
         async with self.lock(channel.id):
             entry = self.records.get(channel.id)
             if entry is None or channel.last_message_id == entry["message_id"]:
@@ -102,7 +97,6 @@ class StickyMessages:
             await self.delete_previous(channel, entry)
 
     def covered(self, channel):
-        """A new message was posted under it. Wait for a lull, so a conversation doesn't move it every time."""
         now = asyncio.get_running_loop().time()
         self.latest[channel.id] = now
         if channel.id not in self.waiting:
@@ -117,7 +111,6 @@ class StickyMessages:
             while (left := min(self.latest[channel.id] + QUIET, started + LONGEST) - clock()) > 0:
                 await asyncio.sleep(left)
         finally:
-            # Before moving: a message sent meanwhile has to start a new wait.
             self.waiting.discard(channel.id)
             self.latest.pop(channel.id, None)
         try:
@@ -143,7 +136,6 @@ def install(bot):
     @commands.guild_only()
     async def stickymessage(ctx):
         prefix = ctx.clean_prefix
-        # Only channels this member can read: the list would give away the others.
         channels = [
             channel.mention
             for channel_id, entry in sticky.records.items()
@@ -195,7 +187,6 @@ def install(bot):
                 await sticky.repost(channel, payload.message_id)
 
     async def posted(message):
-        # Other bots are ignored: two sticky bots in one channel would chase each other for ever.
         if message.channel.id not in sticky.records or (message.author.bot and message.author != bot.user):
             return
         if message.id != sticky.records[message.channel.id]["message_id"]:

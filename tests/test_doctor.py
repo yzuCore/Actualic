@@ -1,5 +1,3 @@
-"""actualic doctor: each check on synthetic folders. Changes nothing and never shows a setting's value."""
-
 import tempfile
 import unittest
 from pathlib import Path

@@ -1,13 +1,11 @@
-"""Bounded, process-local operational counters with fixed labels."""
-
 import asyncio
 from collections import deque
 from threading import Lock
 from time import monotonic, perf_counter, time_ns
 
 _TIMINGS = {name: deque(maxlen=256) for name in ("command", "first_reply", "sqlite")}
-_TIMINGS["loop_delay"] = deque(maxlen=2400)  # 20 minutes at two samples a second
-_RECENT = {}  # name: (when, milliseconds), so an old spike can be told from a current one
+_TIMINGS["loop_delay"] = deque(maxlen=2400)
+_RECENT = {}
 RECENT_SECONDS = 600
 _MEMORY = {}
 _EVENTS = dict.fromkeys(
@@ -43,7 +41,7 @@ def observe(name, seconds):
     taken = round(seconds * 1000, 2)
     with _lock:
         _TIMINGS[name].append(taken)
-        if name != "loop_delay":  # Its samples are evenly spaced, so they already have a time limit.
+        if name != "loop_delay":
             _RECENT.setdefault(name, deque(maxlen=2048)).append((monotonic(), taken))
 
 
@@ -61,14 +59,12 @@ def event(name):
 
 
 def memory(used):
-    """Record the process's memory in bytes: the first reading, the latest and the highest."""
     with _lock:
         _MEMORY.setdefault("first", used)
         _MEMORY.update(now=used, peak=max(used, _MEMORY.get("peak", 0)))
 
 
 async def measure_loop_delay(seconds, step=0.5):
-    """Sleep, and record how late the event loop woke up. Anything that blocks the bot shows up here."""
     end = perf_counter() + seconds
     while (left := end - perf_counter()) > 0:
         wanted, started = min(step, left), perf_counter()

@@ -1,11 +1,9 @@
 def add_to_category(category, names):
-    """Modules file their commands here when they load (core/modules.py)."""
     if category not in CATEGORIES:
         raise ValueError(f"Unknown help category {category!r}. Use one of: {', '.join(CATEGORIES)}.")
     CATEGORIES[category].update(names)
 
 
-# Commands of features that aren't modules yet. Modules add theirs through add_to_category.
 CATEGORIES = {
     "Music": {
         "music",
@@ -245,7 +243,6 @@ CATEGORIES = {
 }
 
 
-# What help shows for each command, in place of its docstring. Lists cut these short, so the point goes first.
 DESCRIPTIONS = {
     "music": "Play music from SoundCloud in voice. Shortcuts like ?play and ?queue do the same.",
     "play": "Play a song: title by artist, or a SoundCloud link. It joins the queue if one is playing.",

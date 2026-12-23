@@ -1,19 +1,3 @@
-"""Image moderation pilot: flag possible NSFW images for staff review.
-
-Off by default. The server owner turns it on for the whole server (with exempt
-channels) or for chosen channels, and names a private review channel. Actualic
-posts a monitoring notice first. Eligible Discord attachments are downloaded into memory, classified
-and discarded: the image is never stored, logged or reposted. Reviewers see
-the category, the confidence and a link to the message. By default it only
-alerts staff; the owner can choose a mute, mute and warn, or quarantine with
-?imagescan action. It never deletes messages.
-
-The classifier is OwenElliott/image-safety-classifier-xs (MIT, fine-tuned from
-SwiftFormer-XS, Apache-2.0), pinned by revision and SHA-256. It is optional:
-without onnxruntime or the model file the feature reports itself unavailable.
-Install it with `python -m security.image_safety install`.
-"""
-
 import asyncio
 import re
 import logging
@@ -47,15 +31,12 @@ MAX_CHANNELS = 10
 IMAGE_TYPES = {"image/png", "image/jpeg", "image/webp", "image/gif"}
 PER_MESSAGE = 4
 QUEUE_DEPTH = 20
-GUILD_RATE = (30, 60.0)  # Images per server per minute.
+GUILD_RATE = (30, 60.0)
 DEFAULT_THRESHOLD = 0.85
-PREVIEW_SIDE = 448  # Ask Discord's media proxy for a small copy: the model sees 224 px.
-READY_CACHE = 60.0  # Seconds to trust a model availability check.
+PREVIEW_SIDE = 448
+READY_CACHE = 60.0
 THRESHOLDS = (70, 75, 80, 85, 90, 95)
-# Test channels only work on the development (beta) application. Production never runs them,
-# even if the setting is copied over.
 DEVELOPMENT_APP = 1575483811410616351
-# What happens to the poster when an image is flagged. Off (alert) by default.
 REACTIONS = {
     "alert": "Alert reviewers only",
     "mute": "Time out",
@@ -63,8 +44,8 @@ REACTIONS = {
     "quarantine": "Quarantine",
 }
 DEFAULT_MUTE = 3600
-WARN_ACTION = "imagescan_warn"  # Shown as "Image scan warn" in ?cases and ?warns.
-REACT_WINDOW = 300  # One reaction per member per five minutes, however many images they post.
+WARN_ACTION = "imagescan_warn"
+REACT_WINDOW = 300
 NOTICE = (
     "Images posted in this channel are checked automatically for possible NSFW content. "
     "A possible match is sent privately to staff for review. Images aren't stored or reposted, "
@@ -77,7 +58,6 @@ MAX_EXEMPT = 25
 
 
 def covers(cfg, channel):
-    """Whether images in this channel are checked. A thread follows its parent channel."""
     if not cfg.get("enabled"):
         return False
     places = {channel.id, getattr(channel, "parent_id", None)}
@@ -87,11 +67,6 @@ def covers(cfg, channel):
 
 
 def notice_channel(guild, chosen=None, here=None):
-    """Where members are told that the whole server is checked, or None if the owner has to say.
-
-    It's the channel the owner names, or the one they're using if members can read it. Actualic never picks
-    another one: a notice nobody asked for once landed in a rules channel.
-    """
     from community.server_setup import for_reading
 
     channel = chosen or here
@@ -106,7 +81,6 @@ def private_channel(channel, guild):
 
 
 def preview_url(attachment):
-    """A downscaled copy from Discord's media proxy, or None to read the original."""
     url, width, height = getattr(attachment, "proxy_url", None), attachment.width, attachment.height
     if not url or not width or not height:
         return None
@@ -135,8 +109,6 @@ def check_checked_channel(guild, channel):
 
 
 class ReviewView(discord.ui.View):
-    """Reviewers record whether a flag was right. Nothing happens to the message."""
-
     def __init__(self, cog):
         super().__init__(timeout=None)
         self.cog = cog
@@ -184,21 +156,18 @@ class ImageSafety(commands.Cog, name="Image moderation"):
         self.windows = {}
         self.stats = {}
         self.dropped = 0
-        self.ready = None  # (checked at, ready); None until the first check.
+        self.ready = None
         self.timing = {}
         self.saving = set()
 
     def model_ready(self):
-        """Cached so a missing model doesn't cost a file check (or a download) per image."""
         now = time.monotonic()
-        # monotonic() starts near zero after boot, so never treat "0" as a past check.
         if self.ready is None or now - self.ready[0] > READY_CACHE:
             ready = bool(getattr(self.classifier, "available", lambda: True)())
             self.ready = (now, ready)
         return self.ready[1]
 
     def ensure_worker(self):
-        """Restart the worker if something stopped it, so the queue never silently stalls."""
         if self.worker is not None and self.worker.done():
             if not self.worker.cancelled() and self.worker.exception() is not None:
                 log.warning("Image check worker stopped; restarting it.")
@@ -257,7 +226,7 @@ class ImageSafety(commands.Cog, name="Image moderation"):
         if getattr(message.channel, "is_nsfw", lambda: False)():
             return
         if not self.model_ready():
-            return  # Nothing can be checked, so don't download anything.
+            return
         self.ensure_worker()
         for attachment in message.attachments[:PER_MESSAGE]:
             if (
@@ -283,7 +252,7 @@ class ImageSafety(commands.Cog, name="Image moderation"):
                 await self.check(message, attachment)
             except asyncio.CancelledError:
                 raise
-            except Exception as error:  # One image must never stop the queue.
+            except Exception as error:
                 log.warning("Image check failed: %s", type(error).__name__)
             finally:
                 self.queue.task_done()
@@ -295,7 +264,7 @@ class ImageSafety(commands.Cog, name="Image moderation"):
             try:
                 return await asyncio.wait_for(http(url), 10)
             except (discord.HTTPException, OSError, TimeoutError):
-                pass  # Fall back to the original file.
+                pass
         return await asyncio.wait_for(attachment.read(), 15)
 
     async def check(self, message, attachment):
@@ -303,7 +272,7 @@ class ImageSafety(commands.Cog, name="Image moderation"):
         started = time.perf_counter()
         cfg = self.config(guild.id)
         if not self.is_test(cfg, message.channel) and not covers(cfg, message.channel):
-            return  # Scanning was turned off for this channel while the image was queued.
+            return
         try:
             data = await self.fetch(attachment)
             scores = await asyncio.to_thread(self.classifier.classify, data)
@@ -311,11 +280,11 @@ class ImageSafety(commands.Cog, name="Image moderation"):
             self.count(guild.id, "skipped")
             return
         finally:
-            data = None  # Transient: the bytes are not kept.
+            data = None
         self.count(guild.id, "scanned")
         count, total = self.timing.get(guild.id, (0, 0.0))
         self.timing[guild.id] = (count + 1, total + time.perf_counter() - started)
-        cfg = self.config(guild.id)  # Settings may have changed while the image was checked.
+        cfg = self.config(guild.id)
         if self.is_test(cfg, message.channel):
             await self.report_test(message, cfg, scores, time.perf_counter() - started)
             return
@@ -331,7 +300,6 @@ class ImageSafety(commands.Cog, name="Image moderation"):
         category, confidence = result
 
         def still():
-            # Rechecked inside punish, after its waits: every setting that justified acting must still hold.
             now = self.config(guild.id)
             return bool(covers(now, message.channel)
                         and self.reaction(now) == self.reaction(cfg)
@@ -364,7 +332,6 @@ class ImageSafety(commands.Cog, name="Image moderation"):
         return label
 
     async def react(self, message, cfg, category, confidence, still=None):
-        """Apply the server's chosen reaction to the poster. Returns what happened, for the review card."""
         from security.auto_actions import punish
 
         action = self.reaction(cfg)
@@ -386,7 +353,6 @@ class ImageSafety(commands.Cog, name="Image moderation"):
         applied = not outcome.startswith(("Not applied", "Needs review"))
         if action == "mutewarn" and applied:
             outcome += " · " + await self.warn(guild, message.author, reason)
-        # Only a timeout this check applied can be lifted later; an existing one belongs to someone else.
         until = (int(time.time()) + cfg.get("seconds", DEFAULT_MUTE)
                  if outcome.startswith("Timed out") and action in {"mute", "mutewarn"} else None)
         return outcome, until
@@ -409,7 +375,6 @@ class ImageSafety(commands.Cog, name="Image moderation"):
         return "Image scan warn recorded"
 
     async def lift_timeout(self, guild, user_id, until, reviewer):
-        """A reviewer said the flag was wrong: undo the image-scan timeout if it is still the one running."""
         from security.auto_actions import journaled
 
         if not has_permission(reviewer, "moderate_members"):
@@ -421,7 +386,7 @@ class ImageSafety(commands.Cog, name="Image moderation"):
         ends = getattr(target, "timed_out_until", None)
         if (not target.is_timed_out() or ends is None or abs(ends.timestamp() - until) > 120
                 or not guild.me.guild_permissions.moderate_members):
-            return ""  # Not timed out any more, or a moderator has set a different timeout since.
+            return ""
         try:
             await journaled(guild, target, "unmute", f"Image scan flag dismissed by reviewer {reviewer.id}", (),
                             lambda audit: target.timeout(None, reason=audit))
@@ -447,7 +412,6 @@ class ImageSafety(commands.Cog, name="Image moderation"):
         return await self.update(guild, actor_id, change)
 
     async def report_test(self, message, cfg, scores, seconds):
-        """Beta only: every image gets a review card, so the whole flow can be tried safely."""
         guild = message.guild
         threshold = cfg.get("threshold", DEFAULT_THRESHOLD)
         result = verdict(scores, threshold)
@@ -493,9 +457,6 @@ class ImageSafety(commands.Cog, name="Image moderation"):
             return (f"Every image posted in {channel.mention} is now checked and sent for review, "
                     "whatever it shows. Use it to try ImageScan with harmless pictures.")
         return await self.update(guild, actor_id, change)
-
-    # Owner configuration --------------------------------------------------------
-    # Commands and the setup panel share these, including the owner recheck after waits.
 
     async def update(self, guild, actor_id, change):
         if guild.id in self.saving:
@@ -543,7 +504,7 @@ class ImageSafety(commands.Cog, name="Image moderation"):
         async def change(cfg):
             before = set(cfg.get("channels", ()))
             for channel in channels:
-                if channel.id not in before:  # Members are told before checks start.
+                if channel.id not in before:
                     await channel.send(embed=card("Image checks are on in this channel", NOTICE, colour=COMMUNITY))
             cfg["channels"] = [channel.id for channel in channels]
             added = len([c for c in channels if c.id not in before])
@@ -552,7 +513,6 @@ class ImageSafety(commands.Cog, name="Image moderation"):
         return await self.update(guild, actor_id, change)
 
     async def set_scope(self, guild, actor_id, server, *, chosen=None, here=None, prefix="?"):
-        """Check the whole server, or only the chosen channels. Each keeps its own list."""
         where = notice_channel(guild, chosen, here) if server else None
         if server and where is None and self.config(guild.id).get("scope") != "server":
             raise BriefUsageError(
@@ -564,7 +524,7 @@ class ImageSafety(commands.Cog, name="Image moderation"):
             if not server:
                 cfg["scope"] = "channels"
                 return "Only the channels you choose are checked."
-            if cfg.get("scope") != "server":  # Members are told before checks start.
+            if cfg.get("scope") != "server":
                 await where.send(embed=card("Image checks cover this server", SERVER_NOTICE, colour=COMMUNITY))
                 note = f" Members were told in {where.mention}."
             else:
@@ -756,8 +716,6 @@ class ImageSafety(commands.Cog, name="Image moderation"):
 
 
 class ImageScanPanel(OwnedView):
-    """One place to set image checks up. Uses the same checks as the commands."""
-
     def __init__(self, ctx, cog):
         super().__init__(ctx)
         self.cog = cog

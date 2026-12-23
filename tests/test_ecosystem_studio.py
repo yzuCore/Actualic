@@ -1,5 +1,3 @@
-"""Actualic Studio: the shared shell, each room's interactions and the sample data."""
-
 import asyncio
 import contextlib
 import copy
@@ -56,7 +54,7 @@ class EntryPointTests(unittest.TestCase):
         plain = dict(app=None, compare=None, input=None, store=None, export=None, reduced_motion=True)
         self.assertIsNone(studio_app(SimpleNamespace(**plain, sample=True), None).sources)
         self.assertIsNotNone(studio_app(SimpleNamespace(**plain, sample=False), None).sources)
-        self.assertIsNone(studio_app(SimpleNamespace(**plain), None).sources)  # scripted callers get samples
+        self.assertIsNone(studio_app(SimpleNamespace(**plain), None).sources)
 
 
 def studio(start="home", payload=None, **options):
@@ -159,7 +157,7 @@ class StudioShellTests(unittest.TestCase):
                     await pilot.pause()
                     self.assertIsInstance(app.screen, FindScreen)
                     await app.workers.wait_for_complete()
-                    await pilot.pause(0.6)  # Blueprint's results arrive once it has read the source
+                    await pilot.pause(0.6)
                     app.screen.query_one(Input).value = words
                     await pilot.pause()
                     await pilot.press("enter")
@@ -360,11 +358,11 @@ class StudioRoomTests(unittest.TestCase):
                 await pilot.pause()
                 await pilot.pause()
                 rhythm = text(app, "#rhythm")
-                self.assertIn("███", rhythm)  # heatmap cells widen with the panel
-                self.assertIn("plays per week", rhythm)  # the space below holds the weekly chart
-                self.assertRegex(text(app, "#stat-plays"), "[▁-█]{6,}")  # stat cards carry a trend line
+                self.assertIn("███", rhythm)
+                self.assertIn("plays per week", rhythm)
+                self.assertRegex(text(app, "#stat-plays"), "[▁-█]{6,}")
                 self.assertTrue(all(table.cursor_foreground_priority == "renderable"
-                                    for table in app.query(DataTable)))  # selected rows keep their colours
+                                    for table in app.query(DataTable)))
                 await pilot.press("1")
                 await app.workers.wait_for_complete()
                 await pilot.pause(2.5)

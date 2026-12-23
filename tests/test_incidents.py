@@ -1,4 +1,3 @@
-"""Staff incidents and setting snapshots."""
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock
 

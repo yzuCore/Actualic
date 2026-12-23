@@ -1,13 +1,3 @@
-"""The control centre's shell: typed commands for the bots, releases and modules.
-Pipes, variables, aliases and scripts are in shell_language.py, jobs in
-shell_jobs.py, pkg in shell_packages.py and graph in shell_readings.py.
-
-One registry serves two front ends: the panel inside the control centre (press :) and a plain
-line-based shell for SSH sessions and scripts (python -m management.control_centre --shell).
-Bot actions are the backend's own Actions, so typed confirmations (DEPLOY, ROLLBACK, STOP,
-RESTART, MAINTENANCE on production) stay exactly where they are. Nothing here skips them.
-"""
-
 from __future__ import annotations
 
 import contextlib
@@ -43,7 +33,6 @@ LEVELS = {"all": None, "warnings": {"WARNING", "ERROR", "CRITICAL"}, "errors": {
 TEST_TIMEOUT = 20 * 60
 
 def problem_key(text):
-    """One label per kind of problem: the command for command failures, else the message with numbers hidden."""
     event = parse_event(text)
     if event:
         return f"{event['code']}  {event['operation']}  {event['exception']}"
@@ -71,12 +60,12 @@ def slug(label):
 class Command:
     name: str
     summary: str
-    run: Callable  # run(args) -> None; writes through the shell
+    run: Callable
     usage: str = ""
     group: str = "Bots"
     aliases: tuple = ()
-    words: tuple = ()  # completions for the first argument
-    reads: bool = False  # works on another command's output, after a |
+    words: tuple = ()
+    reads: bool = False
 
 
 class Shell(Language, Jobs, Packages, Readings):
@@ -101,13 +90,9 @@ class Shell(Language, Jobs, Packages, Readings):
             self._add_action(action)
         self.aliases = self.load_aliases()
 
-    # Output ------------------------------------------------------------------------------------
-
     def lines(self, rows, style=TEXT):
         for row in rows:
             self.say(row, style)
-
-    # Registry ----------------------------------------------------------------------------------
 
     def add(self, command):
         self.commands[command.name] = command
@@ -129,10 +114,7 @@ class Shell(Language, Jobs, Packages, Readings):
     def resolve(self, word):
         return self.commands.get(self.names.get(word.lower()))
 
-    # Running -----------------------------------------------------------------------------------
-
     def run_command(self, command, args):
-        """Run one command. True if it worked; it has already explained itself if not."""
         before, self.failed = self.failed, False
         try:
             command.run(*args)
@@ -140,7 +122,7 @@ class Shell(Language, Jobs, Packages, Readings):
             self.note("Back without changes.")
         except (KeyboardInterrupt, EOFError):
             self.complain("Interrupted.")
-        except LookupError as error:  # a missing prerequisite with its own explanation
+        except LookupError as error:
             self.complain(str(error))
         except Exception as error:
             self.complain(failure_message(command.name.capitalize(), error), RED)
@@ -159,7 +141,6 @@ class Shell(Language, Jobs, Packages, Readings):
         return self.scripts > 0
 
     def complete(self, text):
-        """Candidates for the last word of a partly typed line."""
         cut = max(text.rfind("|"), text.rfind(";")) + 1
         if cut:
             cut += len(text[cut:]) - len(text[cut:].lstrip())
@@ -208,7 +189,6 @@ class Shell(Language, Jobs, Packages, Readings):
             return []
 
     def target(self, args):
-        """The bot a command is for: @beta, a bare bot name, or the one the eye is on."""
         rest, chosen = [], None
         for word in args:
             name = ALIASES.get(word.lstrip("@").lower())
@@ -217,8 +197,6 @@ class Shell(Language, Jobs, Packages, Readings):
             else:
                 rest.append(word)
         return chosen or self.host.selected(), rest
-
-    # Bot commands ------------------------------------------------------------------------------
 
     def run_action(self, action, args):
         if self.buffers:
@@ -284,7 +262,6 @@ class Shell(Language, Jobs, Packages, Readings):
                 self.say(f"           ▲ {note}", AMBER)
 
     def logs(self, args):
-        # Piped or saved, it's every line held here, so a count isn't of the last 30 only.
         count, level, wanted, words = 500 if self.buffers else 30, None, None, []
         incidents = False
         for word in args:
@@ -316,7 +293,6 @@ class Shell(Language, Jobs, Packages, Readings):
             self.say(text)
 
     def errors(self, args):
-        """Warnings and errors seen so far, grouped by command where the log names one."""
         wanted = next((ALIASES[word.lstrip("@").lower()] for word in args
                        if word.startswith("@") and ALIASES.get(word.lstrip("@").lower()) in self.backend.instances), None)
         groups, latest = Counter(), {}
@@ -352,8 +328,6 @@ class Shell(Language, Jobs, Packages, Readings):
             return
         self.host.select(name)
         self.say(f"Commands now go to {name}.", DIM)
-
-    # Releases ----------------------------------------------------------------------------------
 
     def doctor(self, args):
         from management import doctor
@@ -449,7 +423,7 @@ class Shell(Language, Jobs, Packages, Readings):
             if update:
                 update(instance, result, label)
         if result == "failed":
-            self.failed = True  # so a script stops here
+            self.failed = True
 
     def run_test_process(self, command):
         started = time.monotonic()
@@ -515,8 +489,6 @@ class Shell(Language, Jobs, Packages, Readings):
             return "warning"
         return "passed"
 
-    # Modules -----------------------------------------------------------------------------------
-
     def module(self, args):
         if args[:1] == ["preview"]:
             return self.preview(args[1:])
@@ -562,8 +534,6 @@ class Shell(Language, Jobs, Packages, Readings):
             for row in render(embed, width=width, colour=True):
                 self.say(Text.from_ansi(row))
             self.say(f"  {summary(embed)}", RED if problems(embed) else DIM)
-
-    # Control centre ----------------------------------------------------------------------------
 
     def help(self, args):
         if args:
@@ -637,7 +607,6 @@ class Shell(Language, Jobs, Packages, Readings):
         self.say(f"Eye theme · {name.title()}")
 
     def eye_scene(self, args, theme):
-        """The eye's form, background and named looks: everything but its colour theme."""
         from random import choice
 
         from .eye_preferences import KINDS, LOOKS, THEMES, load_scene, save_scene, save_theme, select
@@ -757,12 +726,7 @@ class Shell(Language, Jobs, Packages, Readings):
         self.say(forget() if forget else "There's no sign-in here, so there's nothing to forget.")
 
 
-# Plain shell -------------------------------------------------------------------------------------
-
-
 class ReplHost:
-    """For the line-based shell: asks for confirmation words with input() and runs actions in place."""
-
     def __init__(self, backend, console, ask=input, interactive=True):
         self.backend = backend
         self.console = console
@@ -850,11 +814,9 @@ class ReplHost:
 
 
 def repl(backend, commands=None, console=None, ask=input, interactive=None):
-    """Run commands from a list, or read them until exit. Returns 0."""
     from rich.console import Console
 
     console = console or Console(highlight=False)
-    # Scripted commands never answer a confirmation, whatever stdin is: Windows reports NUL as a terminal.
     if interactive is None:
         interactive = commands is None and sys.stdin.isatty()
     host = ReplHost(backend, console, ask, interactive)
@@ -880,7 +842,6 @@ def repl(backend, commands=None, console=None, ask=input, interactive=None):
 
 
 def split_commands(text):
-    """'status; logs 5' -> ['status', 'logs 5'], keeping semicolons inside quotes."""
     out, current, quote = [], [], None
     for char in text:
         if quote:

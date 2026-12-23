@@ -1,4 +1,3 @@
-"""Importing and exporting blocked word lists."""
 from copy import deepcopy
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import AsyncMock

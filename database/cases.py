@@ -1,5 +1,3 @@
-"""Indexed case records; legacy import and completion marker commit together."""
-
 import json
 from .storage import _connection
 
@@ -57,7 +55,6 @@ def read(root, guild, member=None, *, limit=100):
 
 
 def history_page(root, guild, member, before=None, action=None):
-    """Read at most eight cases using the existing composite primary key."""
     with _connection(root) as db:
         prepare(db)
         query = "SELECT number,payload FROM moderation_cases WHERE guild=? AND member=?"
@@ -132,7 +129,6 @@ def append_with_stats(root, record):
 
 
 def search_reasons(root, guild, query, limit=20):
-    """Search only this guild's records and keep the response bounded."""
     with _connection(root) as db:
         prepare(db)
         rows = db.execute(

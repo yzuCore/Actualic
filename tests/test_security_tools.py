@@ -1,4 +1,3 @@
-"""Database backups, join alerts and the security panel."""
 from contextlib import closing
 from datetime import date, timedelta
 from pathlib import Path
@@ -260,7 +259,7 @@ class PanelTests(IsolatedAsyncioTestCase):
         await self.switch("all")
         self.assertEqual(self.modes(), ["off"] * 4)
         report = str(self.panel.embed().to_dict())
-        self.assertNotIn("Next step", report)  # Something switched off isn't a problem to fix.
+        self.assertNotIn("Next step", report)
         self.assertNotIn("Needs fixing", report)
 
     async def test_the_overview_menu_is_only_for_the_owner_and_needs_an_alert_channel(self):

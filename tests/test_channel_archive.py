@@ -1,4 +1,3 @@
-"""Archiving channels and keeping their history private."""
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock
 

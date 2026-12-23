@@ -45,7 +45,6 @@ from community.music_controls import (
 
 
 def connect_audio(bot, library_path, track_changed):
-    """Open the audio connection when it is first needed, and tidy up players nobody is using."""
     async def backend():
         if not hasattr(bot, "audio"):
             try:
@@ -118,7 +117,6 @@ def connect_audio(bot, library_path, track_changed):
         for vc in list(bot.voice_clients):
             if not isinstance(vc, Voice):
                 continue
-            # One failing voice session must not stop the sweep for every server.
             try:
                 g = vc.channel.guild
                 player = bot.audio.player_manager.get(g.id)
@@ -269,7 +267,6 @@ def install(bot):
             raise UsageError("Join the voice channel Actualic is in, then try again.")
         client = await backend()
         user = ctx.author.id
-        # Resolve all recordings before acquiring the voice lock.
         tracks = None
         skipped = 0
         if action == "play":
@@ -489,7 +486,6 @@ def install(bot):
                 if len(player.queue) >= 100:
                     raise UsageError("The queue is full.")
                 player.add(track, requester=ctx.author.id)
-                # Lavalink acknowledges play before its TrackStart event arrives.
                 if not player.is_playing and player._next is None:
                     from lavalink.errors import LavalinkError, RequestError
 

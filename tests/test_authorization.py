@@ -1,4 +1,3 @@
-"""Who may be punished, and which protected members are refused."""
 import unittest
 from types import SimpleNamespace as NS
 

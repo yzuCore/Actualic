@@ -1,9 +1,3 @@
-"""Moving scenes behind the eye. Each returns (light, characters) at one value per character cell.
-
-They stay dim, so the eye and the bot's status colour come first. `characters` is usually None; code
-rain uses it to place its own letters.
-"""
-
 from __future__ import annotations
 
 import math
@@ -28,7 +22,6 @@ def _grid(width, height, aspect):
 
 
 def _points(width, height, x, y, light, colour):
-    """Light single cells. Points off the edge are dropped."""
     picture = np.zeros((height, width, 3), np.float32)
     column, row = np.floor(x).astype(int), np.floor(y).astype(int)
     seen = (column >= 0) & (column < width) & (row >= 0) & (row < height)
@@ -37,7 +30,6 @@ def _points(width, height, x, y, light, colour):
 
 
 def _sky(width, height, t, count, salt=0):
-    """Stars that twinkle in place, in a few sizes and colours."""
     i = np.arange(count)
     size = hashed(i, 3 + salt) ** 3
     twinkle = 0.65 + 0.35 * np.sin(t * (0.6 + 2.2 * hashed(i, 5)) + 40 * hashed(i, 7))
@@ -51,7 +43,6 @@ def stars(width, height, aspect, t, tone):
     x, y = _grid(width, height, aspect)
     drift = fbm(x / 34 + t * 0.010 + 5, y / 34 + 9, 3)
     picture = picture + VIOLET * (0.13 * ss(0.48, 0.85, drift))[..., None]
-    # A shooting star every few seconds, always on a new path.
     number = math.floor(t / 7)
     life = (t - number * 7) / 0.9
     if life < 1:
@@ -64,7 +55,6 @@ def stars(width, height, aspect, t, tone):
 
 
 def warp(width, height, aspect, t, tone):
-    """Flying forwards through stars, which stretch as they pass."""
     i = np.arange(max(60, width * height // 22))
     angle, spread = hashed(i, 1) * tau, 0.15 + hashed(i, 2)
     speed = 0.22 + 0.10 * hashed(i, 4)
@@ -92,7 +82,7 @@ def nebula(width, height, aspect, t, tone):
 def aurora(width, height, aspect, t, tone):
     x, y = _grid(width, height, aspect)
     picture = _sky(width, height, t, width * height // 50) * 0.8
-    top = y / (height * aspect) + 0.5  # 0 at the top, 1 at the bottom
+    top = y / (height * aspect) + 0.5
     for i, colour in enumerate((0.75 * tone + np.array([0.02, 0.22, 0.10], np.float32), VIOLET, 0.5 * tone + 0.5 * BLUE)):
         fold = 0.34 + 0.15 * i + 0.11 * np.sin(x / 19 + t * (0.28 + 0.07 * i) + i * 2) + 0.06 * np.sin(x / 8 - t * 0.4 + i)
         rays = 0.45 + 0.55 * noise(x / 1.7 + 9 * i + 50 + 2 * np.sin(t * 0.3 + x / 30), np.full_like(x, t * 0.25 + i))
@@ -106,7 +96,6 @@ CODE = np.array(list("01<>[]{}/\\|=+*:;.%#$&@?!^~abcdefxyz"))
 
 
 def rain(width, height, aspect, t, tone):
-    """Falling code, in the bot's status colour."""
     column = np.arange(width)
     row = np.arange(height)[:, None]
     picture = np.zeros((height, width, 3), np.float32)
@@ -136,7 +125,6 @@ def embers(width, height, aspect, t, tone):
 
 
 def grid(width, height, aspect, t, tone):
-    """A neon floor running to the horizon under a low, banded sun."""
     x, y = _grid(width, height, aspect)
     y = y / (height * aspect / 2)
     x = x / (height * aspect / 2)
@@ -156,7 +144,6 @@ def grid(width, height, aspect, t, tone):
 
 
 def tunnel(width, height, aspect, t, tone):
-    """A spiral tunnel, brighter at its walls than at its far end."""
     x, y = _grid(width, height, aspect)
     far = np.hypot(x, y) + 1
     depth, angle = 26 / far, np.arctan2(y, x) / tau
@@ -167,7 +154,6 @@ def tunnel(width, height, aspect, t, tone):
 
 
 def flash(t):
-    """Lightning: how bright the storm's sky is now. The eye is lit by it too."""
     number = math.floor(t / 3.7)
     since = t - number * 3.7 - 2.4 * float(hashed(number, 40))
     if since < 0 or since > 0.7 or hashed(number, 41) < 0.35:
@@ -194,7 +180,6 @@ def storm(width, height, aspect, t, tone):
 
 
 def ripples(width, height, aspect, t, tone):
-    """Rings spreading from the eye, like a signal going out."""
     x, y = _grid(width, height, aspect)
     far = np.hypot(x, y * 1.15) / (0.5 * width)
     wave = np.exp(-(((far * 2.6 - t * 0.45) % 1 - 0.5) / 0.055) ** 2)
@@ -204,12 +189,10 @@ def ripples(width, height, aspect, t, tone):
 
 
 BACKGROUNDS = {fn.__name__: fn for fn in (stars, warp, nebula, aurora, rain, embers, grid, tunnel, storm, ripples)}
-# Light each scene throws on the edges of the eye.
 RIM = {"stars": VIOLET * 0.8, "warp": PALE * 0.5, "nebula": VIOLET, "aurora": np.array([0.2, 0.8, 0.6], np.float32),
        "embers": EMBER, "grid": np.array([0.9, 0.3, 0.6], np.float32), "tunnel": VIOLET, "storm": PALE * 0.6}
 
 
-# The quieter scenes are lifted so they read on a dim screen.
 GAIN = {"stars": 1.5, "warp": 1.5, "nebula": 1.5, "aurora": 1.25, "tunnel": 1.7, "storm": 1.6, "grid": 1.35, "ripples": 1.3}
 
 

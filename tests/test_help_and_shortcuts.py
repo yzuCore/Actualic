@@ -1,4 +1,3 @@
-"""The help menu, command search and shortcut commands."""
 import unittest
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, Mock, patch
@@ -61,6 +60,6 @@ class HelpAndShortcutTests(unittest.IsolatedAsyncioTestCase):
         for text in ("is required", "is optional", "type the brackets", "!roll 2d6"):
             self.assertIn(text, legend)
         self.assertEqual(search_help(ctx, bot, "!nowplay").title, "!nowplaying")
-        self.assertEqual(search_help(ctx, bot, "timeout").title, "!mute")  # exact alias
+        self.assertEqual(search_help(ctx, bot, "timeout").title, "!mute")
         self.assertIn("`!timeout`", search_help(ctx, bot, "timeout").fields[1].value)
         self.assertEqual(search_help(ctx, bot, "panel").title, "Matching commands")

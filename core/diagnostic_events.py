@@ -1,5 +1,3 @@
-"""Structured operational events containing only bounded, public identifiers."""
-
 import json
 import logging
 import re

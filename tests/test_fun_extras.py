@@ -1,4 +1,3 @@
-"""Fun commands: pictures, scores, counters, the shared vape and server families."""
 from io import BytesIO
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, Mock
@@ -122,12 +121,12 @@ class FamilyTests(CommunityCase):
         self.assertTrue(self.join("marriage", 3, 2))
         self.assertIsNone(self.join("adoption", 1, 10))
         self.assertIsNone(self.join("adoption", 2, 11))
-        self.assertTrue(self.join("adoption", 3, 10))  # Already has a parent.
-        self.assertTrue(self.join("adoption", 1, 2))  # Their spouse.
-        self.assertTrue(self.join("marriage", 10, 11))  # Siblings.
+        self.assertTrue(self.join("adoption", 3, 10))
+        self.assertTrue(self.join("adoption", 1, 2))
+        self.assertTrue(self.join("marriage", 10, 11))
         self.assertIsNone(self.join("adoption", 10, 20))
-        self.assertTrue(self.join("adoption", 20, 1))  # Their grandparent.
-        self.assertTrue(self.join("adoption", 20, 2))  # Their grandparent by marriage.
+        self.assertTrue(self.join("adoption", 20, 1))
+        self.assertTrue(self.join("adoption", 20, 2))
         tree = self.tree()
         self.assertEqual(set(tree.parents(11)), {1, 2})
         self.assertEqual(tree.siblings(10), [11])

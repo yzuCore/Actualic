@@ -1,4 +1,3 @@
-"""Exact copies of tests in test_badges, test_command_ui, test_levels, test_polls and test_server_logs."""
 import tempfile
 import unittest
 from pathlib import Path

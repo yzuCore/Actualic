@@ -1,4 +1,3 @@
-"""Tickets with more than one type."""
 import tempfile
 import unittest
 from pathlib import Path

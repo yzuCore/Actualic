@@ -1,5 +1,3 @@
-"""Simulated backend for previewing the control centre. Everything here is made up and labelled so."""
-
 from __future__ import annotations
 
 import threading
@@ -30,8 +28,6 @@ class DemoBackend:
         self.started = {}
         self.snap = {}
         self._reset()
-
-    # Backend protocol ---------------------------------------------------------------------------
 
     def snapshots(self):
         with self.lock:
@@ -70,10 +66,7 @@ class DemoBackend:
                    warning="Restores the previous release and restarts the bot."),
         ]
 
-    # Demo controls ------------------------------------------------------------------------------
-
     def force(self, name, mood):
-        """Put one instance straight into a mood, for previewing it."""
         with self.lock:
             self.tour = False
             self.jobs.pop(name, None)
@@ -101,8 +94,6 @@ class DemoBackend:
                 self.done.clear()
                 self.lap = 0
             self.tour = on
-
-    # Actions (run on a worker thread) -----------------------------------------------------------
 
     def start(self, name, emit):
         with self.lock:
@@ -154,8 +145,6 @@ class DemoBackend:
         with self.lock:
             self._deploy(name, "2026.12.12.3" if name == "production" else "2026.12.12.2-dev", rollback=True)
         return f"Rolling back {name}."
-
-    # Internals (lock held) ----------------------------------------------------------------------
 
     def _reset(self):
         now = self.clock()

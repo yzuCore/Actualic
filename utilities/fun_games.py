@@ -1,8 +1,3 @@
-"""Games: a daily word with streaks, guess the colour, russian roulette and blacktea.
-
-word_list.txt is the ENABLE word list, which its authors released into the public domain.
-"""
-
 import asyncio
 import random
 from datetime import datetime, timedelta, timezone
@@ -18,7 +13,6 @@ from core.modules import Module
 from core.permissions import has_permission
 from database.storage import _connection
 
-# The answers, used in a fixed shuffled order, one a day.
 ANSWERS = """
 about above actor adapt admit adult after again agent agree alarm album alert alien alive allow alone amber angel anger
 angle angry ankle apple apron arena argue arrow aside asset audio avoid award awful bacon badge baker basic beach beard
@@ -55,15 +49,14 @@ COLOUR_SECONDS = 20
 LOBBY_SECONDS = 25
 MAX_PLAYERS = 6
 TEA_PLAYERS = 12
-TEA_SECONDS = 12  # the first round; each one after is a second shorter
+TEA_SECONDS = 12
 TEA_FASTEST = 5
-TEA_WORDS = 400  # letters only come up if at least this many words have them
+TEA_WORDS = 400
 RUDE = {"ass", "coc", "coo", "cum", "cun", "dyk", "fag", "fuc", "jew", "kik", "nig", "rap", "sex", "shi", "slu", "spi", "tit", "wop"}
 
 
 @lru_cache(maxsize=1)
 def word_list():
-    """Every word, with a space each side. One long string takes far less memory than a set of words."""
     return (Path(__file__).parent / "word_list.txt").read_text(encoding="ascii")
 
 
@@ -72,7 +65,6 @@ def is_word(word):
 
 
 def pick_letters(used=()):
-    """Three letters that plenty of words have, in that order."""
     words = word_list()
     while True:
         start = random.randrange(len(words) - 3)
@@ -95,7 +87,6 @@ def answer_for(day):
 
 
 def marks(guess, answer):
-    """g for the right place, y for the wrong place, x for not in the word. Repeated letters count once each."""
     result = ["g" if a == b else "x" for a, b in zip(guess, answer)]
     left = [b for mark, b in zip(result, answer) if mark != "g"]
     for index, letter in enumerate(guess):
@@ -144,7 +135,6 @@ def load_game(root, member, day):
 
 
 def add_guess(root, guild, member, day, guess):
-    """Save a guess. Returns (guesses, finished), and updates the streak and server wins when the game ends."""
     def work(db):
         guesses, finished = read_game(db, member, day)
         if finished:
@@ -170,7 +160,6 @@ def add_guess(root, guild, member, day, guess):
 
 
 def read_stats(root, member, day):
-    """(played, wins, current streak, best streak). A streak ends once a whole day is missed."""
     def work(db):
         row = db.execute("SELECT played,wins,streak,best,last FROM daily_word_stats WHERE member=?", (member,)).fetchone()
         if not row:
@@ -195,7 +184,6 @@ def board(guesses, answer, *, letters):
 
 
 def unused(guesses, answer):
-    """Letters already shown not to be in the word."""
     return " ".join(sorted({letter.upper() for guess in guesses for letter in guess if letter not in answer}))
 
 
@@ -225,8 +213,6 @@ class GuessModal(discord.ui.Modal, title="Daily word"):
 
 
 class PrivateGame(discord.ui.View):
-    """The Guess button on a player's own private board."""
-
     def __init__(self, cog, channel, day):
         super().__init__(timeout=840)
         self.cog, self.channel, self.day = cog, channel, day
@@ -237,8 +223,6 @@ class PrivateGame(discord.ui.View):
 
 
 class OpenGame(discord.ui.View):
-    """The public Play button. Anyone can press it, and each person gets their own private board."""
-
     def __init__(self, cog):
         super().__init__(timeout=3600)
         self.cog, self.message = cog, None
@@ -259,7 +243,6 @@ class OpenGame(discord.ui.View):
 
 
 def make_colours():
-    """Four colours that are easy to tell apart."""
     chosen = []
     while len(chosen) < 4:
         colour = random.randrange(0x1000000)
@@ -271,8 +254,6 @@ def make_colours():
 
 
 class ColourGame(discord.ui.View):
-    """Four numbered buttons. Everyone gets one try, and the first right answer wins."""
-
     def __init__(self, answer):
         super().__init__(timeout=COLOUR_SECONDS)
         self.answer, self.tried, self.winner, self.message = answer, set(), None, None
@@ -353,15 +334,12 @@ class TeaLobby(Lobby):
 
 
 class TeaRound:
-    """One round: who still has to answer, and which words are taken."""
-
     def __init__(self, letters, players, used):
         self.letters, self.used = letters, used
         self.waiting, self.safe = {player.id for player in players}, set()
         self.finished = asyncio.Event()
 
     def answer(self, member, text):
-        """✅ for a good word, ❌ for one somebody already used, None for anything else."""
         word = text.strip().casefold()
         if member not in self.waiting or self.letters not in word or len(word) > 40 or not is_word(word):
             return None
@@ -379,10 +357,8 @@ class FunGames(commands.Cog, name="Fun games"):
     def __init__(self, bot, root):
         self.bot, self.root = bot, root
         self.playing = set()
-        self.rounds = {}  # channel: the blacktea round being played there
+        self.rounds = {}
         self.pause = 2.5
-
-    # Daily word
 
     def private_board(self, guesses, finished, day):
         answer = answer_for(day)
@@ -411,7 +387,7 @@ class FunGames(commands.Cog, name="Fun games"):
         try:
             await channel.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
         except discord.HTTPException:
-            pass  # The player has already seen their result.
+            pass
 
     @commands.group(invoke_without_command=True, case_insensitive=True, aliases=["dailyword"])
     @commands.guild_only()
@@ -450,8 +426,6 @@ class FunGames(commands.Cog, name="Fun games"):
                          for n, (member, wins, guesses) in enumerate([row for row in rows if row[0]][:10], 1))
         await ctx.send(embed=card("Daily word leaders", text or "Nobody has won one here yet.", colour=theme.COMMUNITY))
 
-    # Guess the colour
-
     @commands.command(aliases=["guessthecolour", "guessthecolor"])
     @commands.guild_only()
     @commands.cooldown(2, 15, commands.BucketType.user)
@@ -466,8 +440,6 @@ class FunGames(commands.Cog, name="Fun games"):
         embed.set_image(url="attachment://colours.png")
         view = ColourGame(answer)
         view.message = await ctx.send(embed=embed, view=view, file=discord.File(output, "colours.png"))
-
-    # Russian roulette
 
     @commands.group(invoke_without_command=True, case_insensitive=True)
     @commands.guild_only()
@@ -513,7 +485,6 @@ class FunGames(commands.Cog, name="Fun games"):
             await asyncio.sleep(self.pause)
 
     async def time_out(self, guild, loser):
-        """A minute's timeout, or the reason it couldn't happen. An existing timeout is never shortened."""
         name = safe(loser.display_name, 60)
         member = guild.get_member(loser.id)
         if member is None:
@@ -528,8 +499,6 @@ class FunGames(commands.Cog, name="Fun games"):
             return f"Actualic couldn't time out {name}, so they got away with it."
         return f"{name} is timed out for 1 minute."
 
-    # Blacktea
-
     @commands.Cog.listener()
     async def on_message(self, message):
         tea = self.rounds.get(message.channel.id)
@@ -539,7 +508,7 @@ class FunGames(commands.Cog, name="Fun games"):
             try:
                 await message.add_reaction(mark)
             except discord.HTTPException:
-                pass  # The word still counts.
+                pass
 
     @commands.command(aliases=["greentea"])
     @commands.guild_only()
