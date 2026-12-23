@@ -73,7 +73,8 @@ def context(words):
     """What a script sees as ctx when run here: you, in a pretend server."""
     return {"args": words, "text": " ".join(words), "prefix": "?",
             "author": {"id": "1", "name": "you", "display_name": "You", "mention": "@You"},
-            "server": {"id": "1", "name": "Citrus test server", "member_count": 1},
+            "server": {"id": "1", "name": "Citrus test server", "member_count": 1,
+                       "owner": {"id": "1", "name": "tester", "display_name": "Tester", "mention": "@Tester"}},
             "channel": {"id": "1", "name": "general"}}
 
 

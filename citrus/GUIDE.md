@@ -79,6 +79,7 @@ One file can define several commands. A name used by another script, or `reload`
 | `ctx.prefix` | What goes in front of a script command's name, such as `"?citrus "` |
 | `ctx.author.id`, `.name`, `.display_name`, `.mention` | The person who ran it. IDs are text. |
 | `ctx.server.id`, `.name`, `.member_count` | The server. |
+| `ctx.server.owner.id`, `.name`, `.display_name`, `.mention` | Who owns the server. |
 | `ctx.channel.id`, `.name` | The channel. |
 
 ## Replying

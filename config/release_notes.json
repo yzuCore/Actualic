@@ -1,19 +1,15 @@
 {
-  "version": "2026.12.22.9",
-  "title": "Short, with some character",
-  "description": "Replies are still short, but they look like Actualic again. Protection is easy to switch off too.",
+  "version": "2026.12.23.2",
+  "title": "Server owners in Citrus",
+  "description": "Citrus scripts can now see who owns the server.",
   "sections": [
     {
-      "name": "Replies",
-      "value": "Finished actions start with a tick, and everyday commands got their character back. ?ping says 🏓 Pong! again."
+      "name": "For script makers",
+      "value": "Use ctx.server.owner for the owner's ID, name and mention. The new owner.lua example shows how."
     },
     {
-      "name": "Protection switches",
-      "value": "?security has a menu to turn each protection on or off, or everything off at once. Only the server owner can use it."
-    },
-    {
-      "name": "Inspirations",
-      "value": "?inspirations says a little more again, including what each project behind Actualic does."
+      "name": "Script replies",
+      "value": "The bot no longer adds its own clock emoji to replies from Citrus scripts."
     }
   ]
 }

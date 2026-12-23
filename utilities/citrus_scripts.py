@@ -105,13 +105,22 @@ def write_loaded(where, files):
         log.warning("Citrus couldn't write %s (%s).", LOADED, type(error).__name__)
 
 
+def server_owner(guild):
+    """The owner's names are empty when Discord hasn't sent that member yet; the ID and mention always work."""
+    member = getattr(guild, "owner", None)
+    key = getattr(guild, "owner_id", None)
+    return {"id": str(key or ""), "name": getattr(member, "name", ""), "display_name": getattr(member, "display_name", ""),
+            "mention": f"<@{key}>" if key else ""}
+
+
 def context(ctx, text):
     guild, channel = ctx.guild, ctx.channel
     return {
         "args": text.split(), "text": text, "prefix": f"{ctx.clean_prefix}citrus ",
         "author": {"id": str(ctx.author.id), "name": ctx.author.name, "display_name": ctx.author.display_name,
                    "mention": ctx.author.mention},
-        "server": {"id": str(guild.id), "name": guild.name, "member_count": guild.member_count or 0},
+        "server": {"id": str(guild.id), "name": guild.name, "member_count": guild.member_count or 0,
+                   "owner": server_owner(guild)},
         "channel": {"id": str(channel.id), "name": getattr(channel, "name", "")},
     }
 
@@ -119,13 +128,15 @@ def context(ctx, text):
 def build_embed(reply):
     raw = reply.get("colour") or "info"
     colour = int(raw[1:], 16) if raw.startswith("#") else COLOURS.get(raw, theme.INFORMATION)
-    embed = card(reply.get("title") or "​", reply.get("description") or None, colour=colour)
+    embed = card(reply.get("title") or None, reply.get("description") or None, colour=colour)
     for item in reply.get("fields") or []:
         field(embed, item.get("name") or "​", item.get("value") or "​", inline=bool(item.get("inline")))
     if reply.get("footer"):
         embed.set_footer(text=reply["footer"][:2048])
     if str(reply.get("image") or "").startswith("https://"):
         embed.set_image(url=reply["image"])
+    if not (embed.title or embed.description or embed.fields or embed.footer.text or embed.image.url):
+        embed.title = "​"  # Discord refuses an embed with nothing in it.
     return embed
 
 
