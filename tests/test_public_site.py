@@ -200,6 +200,16 @@ class SiteBuildTests(unittest.TestCase):
         self.assertNotIn("Live status isn't connected yet", status)
         self.assertNotRegex(visible_text(status), r"\d+(?:\.\d+)?\s*%")
 
+    def test_status_page_hides_every_figure_until_it_is_measured(self):
+        status = self.site.read("status.html")
+        for name in ("facts", "services", "days", "speed", "interruptions", "history"):
+            with self.subTest(section=name):
+                self.assertRegex(status, rf"<(?:dl|section)\b[^>]*\bdata-status-{name}\b[^>]*\bhidden\b")
+        self.assertEqual(
+            re.findall(r'data-status-service="(\w+)" data-state="(\w+)"', status),
+            [(name, "unknown") for name in ("bot", "dashboard", "verification", "discord")],
+        )
+
     def test_pages_do_not_invent_numbers_or_praise(self):
         commands = json.loads((SITE / "data" / "commands.json").read_text(encoding="utf-8"))
         for name in self.site.pages:
@@ -258,6 +268,9 @@ class StatusFeedTests(unittest.TestCase):
         self.assertIn("AbortSignal.timeout(", script)
         self.assertIn('const LABELS = ["24 hours", "7 days", "30 days"];', script)
         self.assertIn("STALE_MINUTES = 15", script)
+        # 2,509 good checks out of 2,510 must not read as 100%.
+        self.assertIn("Math.floor((10000 * up) / total)", script)
+        self.assertNotIn("toFixed(", script)
         # Text from the feed is only ever set as text, never parsed as markup.
         self.assertNotRegex(script, r"innerHTML|outerHTML|insertAdjacentHTML|document\.write")
 

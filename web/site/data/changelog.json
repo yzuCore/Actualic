@@ -2,6 +2,186 @@
   "source": "Production release notes (config/release_notes.json) for each production release. Add the new entry at the top when a production release ships.",
   "releases": [
     {
+      "version": "2026.12.23.4",
+      "title": "Citrus scripts stay out of help",
+      "description": "Script commands no longer show in ?help or count as Actualic's own commands. ?citrus still lists them."
+    },
+    {
+      "version": "2026.12.23.3",
+      "title": "Tidier help and a current Fortnite map",
+      "description": "Commands in ?help are in the right sections, so birthday commands no longer turn up under Music. ?fortnite map and ?fortnite drop show the current map instead of an old saved copy."
+    },
+    {
+      "version": "2026.12.23.2",
+      "title": "Script replies keep their own look",
+      "description": "Actualic no longer adds its own icon or colour to replies from Citrus scripts."
+    },
+    {
+      "version": "2026.12.23.1",
+      "title": "Server owners in Citrus",
+      "description": "For people who host their own Actualic: Citrus scripts can see who owns the server. The owner.lua example shows how."
+    },
+    {
+      "version": "2026.12.22.9",
+      "title": "Short, with some character",
+      "description": "Replies are still short, but they look like Actualic again. ?security has a menu for the server owner to turn each protection on or off, or everything off at once."
+    },
+    {
+      "version": "2026.12.22.8",
+      "title": "Fewer words",
+      "description": "About 230 replies are shorter. ?imagescan server now tells members in the channel you use or name, and never picks a rules channel by itself."
+    },
+    {
+      "version": "2026.12.22.7",
+      "title": "Citrus scripts, straight away",
+      "description": "For people who host their own Actualic: script commands now start with ?citrus, and new or changed scripts load within a few seconds."
+    },
+    {
+      "version": "2026.12.22.6",
+      "title": "Nothing changes until you set it up",
+      "description": "Actualic no longer makes a channel or turns protection on by itself when it joins a server. Servers that were already set up stay as they are."
+    },
+    {
+      "version": "2026.12.22.5",
+      "title": "Captions for GIFs",
+      "description": "?caption, ?uncaption, ?deepfry, ?pixelate and ?invert work with GIFs, including ones from Discord's GIF picker. Captions also have a clearer bold font."
+    },
+    {
+      "version": "2026.12.22.4",
+      "title": "Make Actualic your own",
+      "description": "Server owners can give Actualic their own name, name style, picture, banner and bio with ?persona custom or the dashboard. It only changes how Actualic looks in that server."
+    },
+    {
+      "version": "2026.12.22.3",
+      "title": "Sticky messages that stick",
+      "description": "Sticky messages stay at the bottom of their channel. Chat backup is now off by default, and server owners can turn it on with ?chatbackup server on."
+    },
+    {
+      "version": "2026.12.22.2",
+      "title": "Clearer command help",
+      "description": "More than half of the descriptions in ?help now say in plain English what the command does for you. Help search also checks a command's other names."
+    },
+    {
+      "version": "2026.12.22.1",
+      "title": "Better music search",
+      "description": "Music search is much better at telling the real song from covers, edits and re-uploads. If you misspell a song or artist, Actualic can suggest the right one."
+    },
+    {
+      "version": "2026.12.18.1",
+      "title": "Uncaption, and scripts for self-hosters",
+      "description": "Reply to a captioned meme or GIF with ?uncaption to crop the caption off. People who host their own Actualic can add commands written in Lua, called Citrus scripts."
+    },
+    {
+      "version": "2026.12.17.1",
+      "title": "A small tidy-up",
+      "description": "Removed an old hidden command that only Actualic's owner could use. Every other command works as before."
+    },
+    {
+      "version": "2026.12.16.3",
+      "title": "Website verification works again",
+      "description": "Members verifying at verify.actualic.net no longer see a 403 page after choosing Continue to Discord."
+    },
+    {
+      "version": "2026.12.16.2",
+      "title": "Steadier, and better at fixing itself",
+      "description": "Actualic restarts its own background jobs if one stops, and restarts itself if it freezes. Music recovers more reliably when its server changes."
+    },
+    {
+      "version": "2026.12.16.1",
+      "title": "Set up your server in a few clicks",
+      "description": "New: ?autosetup shows every change before it applies anything, and ?verification server sets up verified roles. /help, /about, /autosetup and /verify are new, and ?privacy shows what's stored about you."
+    },
+    {
+      "version": "2026.12.15.8",
+      "title": "Deleted channels can get their messages back",
+      "description": "Chat backup could keep encrypted copies of recent messages for up to 30 days, starting 7 days after a notice in the server. Since 2026.12.22.3 it's off unless the server owner turns it on."
+    },
+    {
+      "version": "2026.12.15.7",
+      "title": "Fake permissions, message recovery and a lot of fun",
+      "description": "Server owners can let people moderate through Actualic, with limits. New games include ?blacktea, ?wordle and ?tastebattle, and chat backup and image checks can cover the whole server."
+    },
+    {
+      "version": "2026.12.15.5",
+      "title": "A safer help menu",
+      "description": "The help menu can no longer mention @everyone while describing a command."
+    },
+    {
+      "version": "2026.12.15.4",
+      "title": "Permission Doctor fix",
+      "description": "Fix problems works again in servers where someone with their own channel permissions has left."
+    },
+    {
+      "version": "2026.12.15.3",
+      "title": "Clearer errors, tidier profiles, right artist pictures",
+      "description": "If a command is typed wrong, the reply says what's missing and shows an example that works. ?wk and ?gwk for an artist now show that artist's top album."
+    },
+    {
+      "version": "2026.12.15.1",
+      "title": "Redesigned command replies",
+      "description": "Everyday commands lead with the answer, with less text around it. Failed bans, kicks and timeouts say what to check."
+    },
+    {
+      "version": "2026.12.14.3",
+      "title": "Clearer command cards and searchable errors",
+      "description": "Moderation, recovery and setup cards put the current state and next step first. Unexpected errors come with a reference you can give to support."
+    },
+    {
+      "version": "2026.12.14.2",
+      "title": "Guided setup and clearer listening cards",
+      "description": "People who host their own Actualic get a setup wizard. Who Knows and album cards put the information you need first."
+    },
+    {
+      "version": "2026.12.13.7",
+      "title": "Staff cases and smoother voice controls",
+      "description": "Staff can reopen private cases by number. Album track lists show artwork and lengths where available, and music follows voice channel moves more reliably."
+    },
+    {
+      "version": "2026.12.13.6",
+      "title": "Clearer cards and channel name recovery",
+      "description": "Anti-nuke can restore channel and category names when it's set to quarantine. Staff records, Shazam, rank, polls and server and member cards have a new look."
+    },
+    {
+      "version": "2026.12.13.5",
+      "title": "Cleaner command replies",
+      "description": "Timeouts are listed by when they end. Album plays, queue positions, ticket controls and server stats are easier to read."
+    },
+    {
+      "version": "2026.12.13.4",
+      "title": "Clearer help and quarantine controls",
+      "description": "Quarantine notices give staff Release and Ban buttons. Help explains more commands."
+    },
+    {
+      "version": "2026.12.13.3",
+      "title": "Clearer ticket and user ID errors",
+      "description": "If Discord won't let Actualic open a ticket, the reply says so. When a user ID can't be found, Actualic asks you to copy it again or use a mention."
+    },
+    {
+      "version": "2026.12.13.2",
+      "title": "Automatic actions you can see and undo",
+      "description": "When Actualic mutes or quarantines someone automatically, it posts a short note in the channel. Staff can undo it from there."
+    },
+    {
+      "version": "2026.12.13.1",
+      "title": "Clearer quarantine notices",
+      "description": "The message members get when they're quarantined says in one line why it happened and where to talk to staff."
+    },
+    {
+      "version": "2026.12.12.14",
+      "title": "Bot and webhook guard",
+      "description": "Server owners can have Actualic quarantine new bots and delete new webhooks added without permission, with ?protection integrations guard."
+    },
+    {
+      "version": "2026.12.12.11",
+      "title": "Bolder track names and clearer maintenance",
+      "description": "Track names on now-playing cards are bold. During an update, commands say that Actualic is updating instead of not answering."
+    },
+    {
+      "version": "2026.12.12.8",
+      "title": "Crowns, suggestions and media downloads",
+      "description": "New: listening crowns, ?voteskip, a suggestions board, ticket types, saved moderation reasons, TikTok and Instagram downloads, and image checks for staff review. Each stays off until your server turns it on."
+    },
+    {
       "version": "2026.12.12.1",
       "title": "Permission fixes, discovery and server tools",
       "description": "The permission doctor can now fix what it finds: it shows what it will change and what it can't, you choose what to apply, and it sums up what changed. New: ?discover for artists you haven't played, opt-in listening milestones, emoji tools that add, copy or bulk-add emojis, and auto role for new members."

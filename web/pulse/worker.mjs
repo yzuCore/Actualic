@@ -1,4 +1,30 @@
 const names = ["24 hours", "7 days", "30 days"];
+const services = ["dashboard", "verification", "discord"];
+const count = (value, most) => Number.isInteger(value) && value >= 0 && value <= most;
+const list = (value, length) => Array.isArray(value) && value.length === length;
+
+// The extra figures on the status page. Anything unexpected drops all of them and keeps the main status.
+const extras = (detail, updated) => {
+  if (!detail || typeof detail !== "object") return null;
+  const {started, maintenance, release, days, speed, interruptions} = detail;
+  const moment = value => count(value, updated + 300);
+  if ((started !== null && !moment(started)) || typeof maintenance !== "boolean" ||
+      (release !== null && !(typeof release === "string" && /^\d{4}(\.\d{1,3}){3}$/.test(release))) ||
+      !list(days, 30) || days.some(day => !list(day, 2) || !count(day[1], 288) || !count(day[0], day[1])) ||
+      !list(speed, 24) || speed.some(value => value !== null && !count(value, 10000)) ||
+      !Array.isArray(interruptions) || interruptions.length > 5 ||
+      interruptions.some(item => !item || !moment(item.start) ||
+        (item.end !== null && !(moment(item.end) && item.end > item.start))) ||
+      !list(detail.services, services.length) || detail.services.some((item, i) => !item || item.id !== services[i] ||
+        !["up", "degraded", "down", "unknown"].includes(item.state) || !count(item.total, 8640) ||
+        !count(item.up, item.total))) return null;
+  return {
+    started, maintenance, release, days, speed,
+    interruptions: interruptions.map(({start, end}) => ({start, end})),
+    services: detail.services.map(({id, state, up, total}) => ({id, state, up, total})),
+  };
+};
+
 const clean = value => {
   if (!value || !Number.isInteger(value.updated) || Date.now() / 1000 - value.updated > 900 || value.updated > Date.now() / 1000 + 30 ||
       !["up", "down", "unknown"].includes(value.current) || (value.latency !== null &&
@@ -13,8 +39,11 @@ const clean = value => {
         row.buckets.some(item => !["up", "down", "unknown"].includes(item))) return null;
     return {label: row.label, up: row.up, total: row.total, buckets: row.buckets};
   });
-  return windows.includes(null) ? null : {
-    updated: value.updated, current: value.current, latency: value.latency, windows, notices: value.notices
+  if (windows.includes(null)) return null;
+  const detail = extras(value.detail, value.updated);
+  return {
+    updated: value.updated, current: value.current, latency: value.latency, windows, notices: value.notices,
+    ...(detail && {detail})
   };
 };
 
