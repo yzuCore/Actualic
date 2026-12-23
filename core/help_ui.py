@@ -179,9 +179,8 @@ class HelpView(OwnedView):
                 for c in self.bot.walk_commands()
                 if public_command(c)
                 if self.category == "All commands"
-                or c.root_parent
-                and c.root_parent.name in CATEGORIES.get(self.category, set())
-                or c.name in CATEGORIES.get(self.category, set())
+                # A subcommand goes with its first word: "birthday remove" isn't music's "remove".
+                or (c.root_parent or c).name in CATEGORIES.get(self.category, set())
             ),
             key=lambda c: c.qualified_name,
         )

@@ -229,7 +229,8 @@ class Citrus(commands.Cog, name="Citrus"):
             await self.run(ctx, script, text)
 
         callback = commands.guild_only()(commands.cooldown(3, 10, commands.BucketType.user)(callback))
-        command = commands.Command(callback, name=script.command.name,
+        # Hidden: scripts aren't Actualic's own commands, so help and the command count leave them out. ?citrus lists them.
+        command = commands.Command(callback, name=script.command.name, hidden=True,
                                    help=script.command.description or "A Citrus script command.",
                                    usage=script.command.usage.removeprefix(script.command.name).strip() or None)
         self.citrus.add_command(command)
