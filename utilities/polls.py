@@ -1,5 +1,3 @@
-"""Polls: the buttons, the votes and the results card."""
-
 import asyncio
 import time
 

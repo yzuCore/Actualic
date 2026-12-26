@@ -6,7 +6,6 @@ import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 
-/** A finite, unencrypted fMP4 media playlist, including the initialization segment. */
 record AacPlaylist(URI initialization, List<Segment> segments, long durationMs) {
   record Segment(URI uri, long startMs) {}
 

@@ -1,5 +1,3 @@
-"""Colours, themes and small text helpers shared by every Studio room."""
-
 from rich.text import Text
 from textual.theme import Theme
 
@@ -25,14 +23,12 @@ SPARK = "▁▂▃▄▅▆▇█"
 SHADES = "░▒▓█"
 
 def tint(colour, amount, base=PANEL):
-    """`colour` mixed into the panel background, for quiet highlights that keep text readable."""
     from textual.color import Color
 
     return Color.parse(base).blend(Color.parse(colour), amount).hex
 
 
 def spark(values, width=None, colour=None):
-    """A one-line sparkline of the last `width` values, scaled from zero to the peak."""
     values = list(values)[-width:] if width else list(values)
     peak = max(values, default=0)
     text = Text()
@@ -43,7 +39,6 @@ def spark(values, width=None, colour=None):
 
 
 def columns(values, height, colour, gap=0, width=1):
-    """A column chart `height` rows tall, one column `width` cells wide per value, from eighth blocks."""
     values = list(values)
     peak = max(values, default=0)
     eighths = [round(value * height * 8 / peak) if peak > 0 else 0 for value in values]
@@ -65,7 +60,6 @@ def columns(values, height, colour, gap=0, width=1):
 
 
 def short_number(value):
-    """2400 → 2.4k, 1250000 → 1.3M: for statuses that have little room."""
     for size, unit in ((1_000_000, "M"), (1_000, "k")):
         if value >= size:
             figure = value / size
@@ -74,11 +68,6 @@ def short_number(value):
 
 
 def theme(key, accent):
-    """A Textual theme built on the Control Centre palette, so no default blue shows through.
-
-    The selected row is a quiet tint of the room colour with normal text on it, the same in every room,
-    so ticks, crosses and coloured labels stay readable on the highlighted row.
-    """
     return Theme(
         name=f"studio-{key}", primary=accent, secondary=accent, accent=accent, foreground=TEXT,
         background=BG, surface=PANEL, panel=RAISED, boost=RAISED, warning=AMBER_HEX, error=RED,
@@ -96,7 +85,6 @@ def theme(key, accent):
 
 
 def shades(accent, steps=4):
-    """Solid colour steps from the panel background up to the accent, for heatmaps."""
     from textual.color import Color
 
     base, top = Color.parse(PANEL), Color.parse(accent)
@@ -108,7 +96,6 @@ def plural(count, word, many=None):
 
 
 def bar(value, peak, width, colour, rest=RULE):
-    """A proportional bar; any non-zero value shows at least one cell."""
     width = max(1, width)
     fill = 0 if peak <= 0 else round(width * min(value, peak) / peak)
     if value and not fill:
@@ -127,7 +114,6 @@ def badge(label, colour):
 
 
 def pairs(rows, width=None, value_style=TEXT):
-    """Label and value lines with the labels dimmed and aligned, as on the Control Centre cards."""
     width = width or max((len(label) for label, _ in rows), default=0) + 2
     text = Text()
     for i, (label, value) in enumerate(rows):

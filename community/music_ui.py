@@ -106,7 +106,6 @@ async def refresh_playback_card(
     displayed=None,
     wake=None,
 ):
-    """Refresh one message for a bounded period, without re-sending its controls."""
     if not message.embeds:
         return
     original = message.embeds[0]
@@ -178,7 +177,6 @@ class PlaybackControls(OwnedView):
         self.skip.emoji = icons.icon("music_skip")
 
     async def interaction_check(self, interaction):
-        # The shared callback rechecks guild, voice channel, DJ rights and current track.
         return interaction.guild_id == self.ctx.guild.id
 
     @discord.ui.select(

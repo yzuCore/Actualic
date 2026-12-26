@@ -1,5 +1,3 @@
-// Loaded in <head> before first paint: marks scripting as available, applies a saved
-// light theme, and wires the theme toggle once the page has loaded.
 (() => {
   "use strict";
   const root = document.documentElement;
@@ -7,7 +5,6 @@
   try {
     if (localStorage.getItem("ac-theme") === "light") root.dataset.theme = "light";
   } catch {
-    // Storage can be blocked; the dark default applies.
   }
 
   document.addEventListener("DOMContentLoaded", () => {
@@ -23,7 +20,6 @@
         try {
           localStorage.setItem("ac-theme", root.dataset.theme || "dark");
         } catch {
-          // Not saved; the choice still applies to this page.
         }
         sync();
       });

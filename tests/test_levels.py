@@ -1,4 +1,3 @@
-"""XP, level rewards and activity totals."""
 from types import SimpleNamespace, SimpleNamespace as NS
 from unittest.mock import AsyncMock, patch
 
@@ -29,8 +28,6 @@ class LevelTests(CommunityCase):
             )
 
     async def test_xp_cooldown_does_not_wait_for_the_write_lock(self):
-        # Regression: every message inside the cooldown took SQLite's write lock
-        # and waited behind other writers for up to the busy timeout.
         import sqlite3
         from contextlib import closing
         from time import perf_counter
@@ -52,7 +49,6 @@ class LevelTests(CommunityCase):
             self.assertEqual(db.execute("SELECT xp FROM activity").fetchone(), (30,))
 
     async def test_xp_reset_takes_effect_inside_the_old_cooldown(self):
-        # Regression (review): an in-memory cooldown outlived a cleared XP record.
         _, _, _, message = self.level_fixture(xp=10)
         with patch("community.levels.time.time", return_value=200):
             await self.bot.award_xp(message)
@@ -122,8 +118,6 @@ class LevelTests(CommunityCase):
         message.channel.send.assert_awaited_once()
 
     async def test_unsafe_level_reward_waits_until_the_role_is_safe(self):
-        # Regression (review): an unsafe role was dropped, so the member never
-        # received the reward after its permissions were corrected.
         _, user, role, message = self.level_fixture()
         role.permissions = discord.Permissions(administrator=True)
         with patch("community.levels.time.time", return_value=200), self.assertLogs(
@@ -139,7 +133,6 @@ class LevelTests(CommunityCase):
         self.assertEqual(self.pending_rewards(), [])
 
     async def test_unassignable_level_reward_backs_off_then_retries(self):
-        # Regression: a reward the bot could not assign was retried every message.
         guild, user, role, message = self.level_fixture()
         position = role.position
         role.position = guild.me.top_role.position + 1

@@ -1,9 +1,3 @@
-"""What travels between a chat room and the people in it: one JSON object per line, checked on both ends.
-
-Everything from the network is untrusted. Text is cleaned of control characters, every size is capped, and
-anything unexpected is dropped rather than shown.
-"""
-
 import json
 import os
 import re
@@ -13,15 +7,13 @@ from .avatars import clean_avatar
 
 PORT = 8770
 GLOBAL = "global"
-# Where the global chat lives. Empty until it's hosted; ACTUALIC_CHAT_SERVER points a PC at another server.
 SERVER = ""
 CODE = re.compile(r"[A-Za-z0-9_-]{8,64}")
-MAX_LINE = 16 * 1024  # bytes in one line; a custom picture is about 450
+MAX_LINE = 16 * 1024
 MAX_TEXT = 500
 MAX_NAME = 24
 HISTORY = 100
 COLOURS = ("purple", "amber", "green", "cyan", "red", "text")
-# Bidirectional overrides and zero-width characters can disguise a name or reverse a message.
 HIDDEN = re.compile("[​-‏‪-‮⁠-⁤⁦-⁩﻿]")
 
 
@@ -30,7 +22,6 @@ class ProtocolError(ValueError):
 
 
 def clean_text(value, limit=MAX_TEXT, lines=True):
-    """Printable text only, at most `limit` characters. Newlines survive when `lines` is true."""
     if not isinstance(value, str):
         return ""
     value = HIDDEN.sub("", unicodedata.normalize("NFC", value))
@@ -57,13 +48,11 @@ def clean_colour(value):
 
 
 def clean_code(value):
-    """A private chat code as typed (spaces and a pasted quote or two forgiven), or "" if it can't be one."""
     code = value.strip().strip("'\"").strip() if isinstance(value, str) else ""
     return code if CODE.fullmatch(code) else ""
 
 
 def server_address(saved=""):
-    """The chat server to use: this PC's own choice if it has one, else the global one."""
     return (os.environ.get("ACTUALIC_CHAT_SERVER") or saved or SERVER).strip()
 
 
@@ -75,7 +64,6 @@ def encode(message):
 
 
 def decode(line):
-    """One line from the network as a dict with a string "type", or ProtocolError."""
     if len(line) > MAX_LINE:
         raise ProtocolError("line too long")
     try:
@@ -88,14 +76,12 @@ def decode(line):
 
 
 def person(message):
-    """The public face of someone from a hello: name, picture and colour, cleaned."""
     return {"name": clean_name(message.get("name")) or "someone",
             "avatar": clean_avatar(message.get("avatar")),
             "colour": clean_colour(message.get("colour"))}
 
 
 def chat_line(message):
-    """A message as the room sent it, cleaned again on arrival, or None if it isn't one."""
     if message.get("type") != "message":
         return None
     text = clean_text(message.get("text"))

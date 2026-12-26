@@ -80,7 +80,6 @@ def load_afk(root, now):
 
 
 def store_afk(root, key, entry):
-    """Make the saved row match what's in memory. An entry of None removes it."""
     with _connection(root) as db:
         prepare_afk(db)
         if entry is None:
@@ -102,7 +101,6 @@ def forget_guild(root, guild):
 
 
 def spoiler_cards(emoji, title, question, label, answer):
-    """The question with its answer hidden, and the titled version a server's custom {result} text uses."""
     question, hidden = safe(" ".join(question.split()), 2000), "||" + safe(answer, 1000) + "||"
     classic = card(title, question)
     field(classic, label, hidden, inline=False)
@@ -110,7 +108,6 @@ def spoiler_cards(emoji, title, question, label, answer):
 
 
 def dice_card(results):
-    """The total leads; each die is listed when there's more than one."""
     embed = card(None, f"## 🎲 {sum(results):,}", colour=theme.COMMUNITY)
     if len(results) > 1:
         chips, shown = [], 0
@@ -128,7 +125,7 @@ def dice_card(results):
 class CommunityCommands(commands.Cog, name="Community"):
     def __init__(self, bot=None, root=None):
         self.bot = bot
-        self.root = root  # Without one, away statuses last until the bot restarts.
+        self.root = root
         self.afk_lock = asyncio.Lock()
         self.trivia_questions = deque()
         self.trivia_lock = asyncio.Lock()
@@ -388,7 +385,7 @@ class CommunityCommands(commands.Cog, name="Community"):
         """Answer a trivia question."""
         question, answer, from_provider = await self.next_trivia()
         embed, classic = spoiler_cards("🧠", "Trivia", question, "Answer", answer)
-        if from_provider:  # Its licence asks for a credit.
+        if from_provider:
             embed.set_footer(text="Open Trivia DB")
             classic.set_footer(text="Open Trivia DB")
         await ctx.send(embed=embed, classic=classic)
@@ -434,7 +431,6 @@ class CommunityCommands(commands.Cog, name="Community"):
             "Very doubtful.",
         ]
         pick = random.randrange(len(responses))
-        # The first ten answers lean yes, the next five are non-committal and the last five lean no.
         colour = theme.SUCCESS if pick < 10 else theme.NEUTRAL if pick < 15 else theme.ERROR
         embed = card(None, f"> {safe(' '.join(question.split()), 1500)}\n### 🎱 {responses[pick]}", colour=colour)
         classic = card("Magic 8-ball", safe(question, 2000))

@@ -1,14 +1,3 @@
-"""Indexed SQLite store for scam links: moderator-reviewed entries, guild
-allowlists, a member report queue and persisted threat-feed snapshots.
-
-Matching is exact: a full canonical URL, or a domain only where a moderator
-explicitly configured that domain. Feed entries are exact URLs only, so one bad
-link never flags a whole shared service. Nothing here visits a link: URLs are
-parsed as text. Feed data is kept for local matching and is never listed back
-to servers; Doctor and `scam list` show only counts, freshness and each
-server's own reviewed entries.
-"""
-
 import sqlite3
 import time
 from urllib.parse import urlsplit
@@ -16,14 +5,11 @@ from urllib.parse import urlsplit
 from database.storage import _connection
 from security.threat_feed import URLS, canonical, domain
 
-REVIEWED_DAYS = 90  # A reviewed entry lapses unless a moderator confirms it again.
+REVIEWED_DAYS = 90
 REPORT_DAYS = 90
-MAX_REVIEWED = 500  # Per server, entries plus allowlist.
+MAX_REVIEWED = 500
 MAX_PENDING = 200
 URLS_PER_MESSAGE = 12
-# Shared services and public suffixes: blocking one of these as a domain would flag
-# every member's links to it. They can only be blocked as exact URLs. Specific
-# subdomains (such as someone.github.io) remain blockable.
 SHARED = frozenset("""
 discord.com discord.gg discordapp.com discord.media discordapp.net google.com youtube.com youtu.be
 github.com github.io githubusercontent.com gitlab.com gitlab.io twitter.com x.com t.co tiktok.com instagram.com
@@ -37,7 +23,6 @@ co.uk org.uk ac.uk gov.uk com.au net.au co.nz co.jp com.br com.mx co.in co.za
 
 
 def links(content):
-    """Canonical URLs in a message, parsed as text and never fetched."""
     found = []
     for value in URLS.findall(content or "")[:URLS_PER_MESSAGE]:
         url = canonical(value.rstrip(".,!?)]}"))
@@ -47,13 +32,11 @@ def links(content):
 
 
 def suffixes(host):
-    """example.co.uk -> example.co.uk, co.uk (never a bare top-level label)."""
     labels = (host or "").split(".")
     return [".".join(labels[i:]) for i in range(len(labels) - 1)]
 
 
 def entry(kind, value):
-    """Validate a moderator-supplied URL or domain into its canonical form."""
     if kind == "url":
         url = canonical(value.strip("<>"))
         if not url:
@@ -73,8 +56,8 @@ def entry(kind, value):
 class ScamLinkStore:
     def __init__(self, root):
         self.root = root
-        self.guilds = set()  # Servers with reviewed entries: others skip the database.
-        self.allowing = set()  # Servers with allowlist entries.
+        self.guilds = set()
+        self.allowing = set()
 
     def setup(self):
         with _connection(self.root) as db:
@@ -107,10 +90,7 @@ class ScamLinkStore:
             self.guilds = {g for (g,) in db.execute("SELECT DISTINCT guild FROM scam_links WHERE guild != 0")}
             self.allowing = {g for (g,) in db.execute("SELECT DISTINCT guild FROM scam_allow")}
 
-    # Feeds ---------------------------------------------------------------------
-
     def replace_feed(self, source, urls, fetched):
-        """Swap in a complete snapshot atomically. A failed refresh never calls this."""
         with _connection(self.root) as db:
             db.execute("DELETE FROM scam_links WHERE guild=0 AND source=?", (source,))
             db.executemany(
@@ -139,8 +119,6 @@ class ScamLinkStore:
             urls = frozenset(v for (v,) in db.execute(
                 "SELECT value FROM scam_links WHERE guild=0 AND source=?", (source,)))
         return state, urls
-
-    # Reviewed entries and allowlists ---------------------------------------------
 
     def count(self, db, guild):
         return db.execute(
@@ -219,8 +197,6 @@ class ScamLinkStore:
         return dict(active=active or 0, expired=expired or 0, pending=pending,
                     feeds={s: dict(fetched=f, attempted=a, failed=bool(x), entries=n) for s, f, a, x, n in feeds})
 
-    # Member reports and moderator review -----------------------------------------
-
     def report(self, guild, url, reporter, now=None):
         url = entry("url", url)
         with _connection(self.root) as db:
@@ -241,7 +217,6 @@ class ScamLinkStore:
                    ORDER BY id LIMIT ?""", (guild, limit))]
 
     def decide(self, guild, report_id, actor, approve, scope="url", now=None):
-        """Approve (block the exact URL, or its domain when scope is 'domain') or reject a report."""
         now = int(now or time.time())
         with _connection(self.root) as db:
             db.execute("BEGIN IMMEDIATE")
@@ -259,10 +234,7 @@ class ScamLinkStore:
         self.guilds.add(guild)
         return value
 
-    # Matching --------------------------------------------------------------------
-
     def match(self, guild, urls, now=None):
-        """The first reviewed match for this server that the allowlist doesn't cover."""
         if guild not in self.guilds or not urls:
             return None
         now = int(now or time.time())
@@ -297,7 +269,6 @@ class ScamLinkStore:
 
 
 def doctor_row(summary, feed_enabled, guild_enabled, now):
-    """Doctor's line for scam links: reviewed entries, reports and feed freshness."""
     if not guild_enabled:
         return "Off · Moderators can turn on scam protection from the staff setup."
     parts = [f"{summary['active']} reviewed link{'s' if summary['active'] != 1 else ''}"]

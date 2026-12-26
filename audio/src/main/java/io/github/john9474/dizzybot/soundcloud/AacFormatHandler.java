@@ -5,7 +5,6 @@ import com.sedmelluq.discord.lavaplayer.source.soundcloud.SoundCloudTrackFormat;
 import java.util.List;
 import java.util.Locale;
 
-/** Add SoundCloud's fMP4/AAC HLS format, retaining the upstream legacy formats. */
 final class AacFormatHandler extends DefaultSoundCloudFormatHandler {
   static final String PREFIX = "A:";
 

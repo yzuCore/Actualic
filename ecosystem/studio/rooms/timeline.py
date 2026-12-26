@@ -1,5 +1,3 @@
-"""Timeline: replay daily event counts by category, one day at a time."""
-
 from functools import partial
 import asyncio
 from collections import Counter, defaultdict
@@ -75,7 +73,7 @@ class Timeline(DatabaseRoom):
         try:
             payload, servers = await asyncio.to_thread(self.sources.events)
             rows = event_rows(payload)
-        except Exception as error:  # a locked or unexpected database is a state to show, not a crash
+        except Exception as error:
             self.unread(error)
             return
         self.reachable = True
@@ -151,7 +149,6 @@ class Timeline(DatabaseRoom):
             panel.update(Text("Clear the filters, or press o to open an event file." if self.rows else
                               "Press s to check where Studio looks, or o to open an event file.", style=DIM))
             return
-        # One column per calendar day, quiet days included, so the chart keeps time to scale.
         first, last = date.fromisoformat(self.days[0]), date.fromisoformat(self.days[-1])
         calendar = [(first + timedelta(days=n)).isoformat() for n in range((last - first).days + 1)]
         room = max(10, (lanes.content_size.width or 90) - 16)
@@ -171,7 +168,6 @@ class Timeline(DatabaseRoom):
                 selected = day == self.days[self.position]
                 glyph = SPARK[min(7, (count * 8 - 1) // peak)] if count else "·"
                 colour = LANES[kind] if count else FAINT
-                # The chosen day is a lit column across every lane, so it's easy to find.
                 text.append((glyph * cell) if count else glyph.ljust(cell),
                             style=f"bold {colour} on {tint(CORAL, 0.35)}" if selected else colour)
             text.append("\n")

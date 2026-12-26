@@ -1,5 +1,3 @@
-"""Laboratory: rehearse outages, interrupted writes and role checks against synthetic data."""
-
 import asyncio
 from functools import partial
 import time
@@ -19,7 +17,6 @@ from ..parts import Box, Eye, Panel
 from ..style import AMBER_HEX, DIM, FAINT, GREEN, RED, RULE, TEXT, bar, chip
 from .base import Room
 
-# Each rehearsal, what it checks and the outcome Actualic should reach.
 SCENARIOS = (
     ("Permissions", "Member below moderator", "A moderator acts on a member with a lower top role.",
      ("Hierarchy check", "Within hierarchy")),
@@ -40,7 +37,6 @@ NAMES = {name: (group, about, expected) for group, name, about, expected in SCEN
 
 
 def outcome(name, rows):
-    """True when the rehearsal reached the expected outcome."""
     label, value = NAMES[name][2]
     return dict(rows).get(label) == value
 
@@ -92,7 +88,7 @@ class Laboratory(Room):
         self.motion.set_background("auto", immediately=True)
         self.results = {}
         self.running = False
-        self.runs = 0  # completed runs, so a rerun can be told apart from the first
+        self.runs = 0
         self.took = None
         self.selected = SCENARIOS[0][1]
 
@@ -125,11 +121,8 @@ class Laboratory(Room):
         self.action_rehearse()
 
     def on_resize(self, event):
-        # The eye needs room to read as an eye. Below that, the results get the space.
         self.query_one("#centre").display = event.size.width >= 110
         self.call_after_refresh(self.check_hierarchy)
-
-    # Rehearsals ----------------------------------------------------------------------------------
 
     def options(self):
         options, group = [], None
@@ -170,7 +163,7 @@ class Laboratory(Room):
         try:
             self.results = await asyncio.to_thread(laboratory)
             self.took = time.perf_counter() - started
-        except Exception as error:  # the room must stay usable if a rehearsal breaks
+        except Exception as error:
             self.results = {}
             self.failure = type(error).__name__
             self.motion.set_mood(Mood.ERROR, accent=AMBER)
@@ -222,7 +215,6 @@ class Laboratory(Room):
             text.append("Expect  ", style=DIM)
             text.append(f"{label}: {value}", style=TEXT)
         else:
-            # The rehearsal as a sequence of steps, ending in the outcome it was meant to reach.
             width = max(len(name) for name, _ in rows) + 2
             for i, (name, result) in enumerate(rows):
                 last = i == len(rows) - 1
@@ -261,8 +253,6 @@ class Laboratory(Room):
             listing.highlighted = listing.get_option_index(name)
             listing.focus()
         return [(name, f"{section.lower()} rehearsal", partial(show, name)) for section, name, _, _ in SCENARIOS]
-
-    # Hierarchy -----------------------------------------------------------------------------------
 
     @on(Input.Changed, "#ladder-form Input")
     @on(Switch.Changed, "#owner")

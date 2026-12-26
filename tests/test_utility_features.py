@@ -1,4 +1,3 @@
-"""Reminders, locks, polls and other utility commands."""
 import tempfile
 import unittest
 from pathlib import Path

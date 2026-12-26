@@ -1,8 +1,3 @@
-"""The Citrus sandbox: loads Lua scripts and runs their commands with no access to files, the network or Python.
-
-Every run gets a fresh Lua 5.4 state with a memory cap and an instruction budget, so a script can't keep
-anything between runs except what it saves through the stores, and a runaway loop is stopped.
-"""
 from dataclasses import dataclass, field
 
 INSTRUCTION_LIMIT = 5_000_000
@@ -15,7 +10,7 @@ PERMISSIONS = ("manage_messages", "manage_guild", "manage_roles", "moderate_memb
 
 
 class ScriptError(Exception):
-    """A script failed. The message is written for the person who wrote or ran it."""
+    pass
 
 
 @dataclass
@@ -34,7 +29,6 @@ class Result:
     logs: list = field(default_factory=list)
 
 
-# Runs with the full standard library, then hands the script an environment holding only safe pieces.
 BOOTSTRAP = r"""
 local source, chunkname, limit, seconds, wanted, ctxdata, storedata, userdata = ...
 local LIMIT = "the script took too long and was stopped"
@@ -205,7 +199,6 @@ return true, false, found, replies, storedata, userdata, logs
 
 
 def available():
-    """Whether the Lua runtime is installed."""
     try:
         import lupa.lua54  # noqa: F401
     except ImportError:
@@ -228,7 +221,6 @@ def _to_lua(runtime, value):
 
 
 def _to_python(value, depth=0):
-    """Lua values as plain Python, with Lua's raw bytes decoded. Tables numbered from 1 become lists."""
     from lupa.lua54 import lua_type
 
     if isinstance(value, bytes):
@@ -269,7 +261,6 @@ def _execute(source, filename, wanted=None, context=None, store=None, user_store
 
 
 def load_script(source, filename):
-    """The commands a script defines. Raises ScriptError if it doesn't load."""
     found = _execute(source, filename)[0]
     commands = []
     for entry in found:
@@ -287,7 +278,6 @@ def _store(value):
 
 
 def run_command(source, filename, name, context, store=None, user_store=None):
-    """Run one command and return what it replied and saved. Raises ScriptError if it fails."""
     _, replies, saved, mine, logs = _execute(source, filename, name, context, store, user_store)
     return Result(replies if isinstance(replies, list) else [], _store(saved), _store(mine),
                   logs if isinstance(logs, list) else [])

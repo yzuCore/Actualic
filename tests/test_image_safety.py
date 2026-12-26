@@ -1,7 +1,3 @@
-"""Image moderation pilot. Fixtures are synthetic, benign images drawn with
-Pillow; a fake classifier stands in for the model, so nothing here needs
-onnxruntime or real content."""
-
 import asyncio
 import importlib.util
 import io
@@ -34,7 +30,7 @@ class PrepareTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "too large"):
             s.prepare(b"x" * (s.MAX_BYTES + 1))
         bomb = io.BytesIO()
-        Image.new("1", (20000, 20000)).save(bomb, "PNG")  # A few KB that would decode to 400 MP.
+        Image.new("1", (20000, 20000)).save(bomb, "PNG")
         with self.assertRaisesRegex(ValueError, "too many pixels"):
             s.prepare(bomb.getvalue())
         bmp = io.BytesIO()
@@ -45,7 +41,6 @@ class PrepareTests(unittest.TestCase):
     def test_image_verdict_needs_a_high_enough_score(self):
         self.assertEqual(s.verdict({"NSFW": 0.9, "NSFL": 0.0, "SFW": 0.1}, 0.85), ("Possible NSFW", 0.9))
         self.assertIsNone(s.verdict({"NSFW": 0.8, "NSFL": 0.0, "SFW": 0.2}, 0.85))
-        # The model's gore class has little training data, so it needs a higher score.
         self.assertIsNone(s.verdict({"NSFW": 0.0, "NSFL": 0.87, "SFW": 0.13}, 0.85))
         self.assertEqual(s.verdict({"NSFW": 0.0, "NSFL": 0.95, "SFW": 0.05}, 0.85)[0], "Possible graphic violence")
 
@@ -119,7 +114,7 @@ class PilotTests(unittest.IsolatedAsyncioTestCase):
         self.channels[3] = Channel(3)
         await self.cog.set_scope(self.guild, 99, True, here=self.general)
         self.review.send.assert_not_awaited()
-        self.general.send.assert_awaited_once()  # One notice for the whole server, where the owner is.
+        self.general.send.assert_awaited_once()
         await self.cog.set_exempt(self.guild, 99, [self.channels[3]])
         cfg = self.cog.config(10)
         thread, skipped = Channel(40), Channel(41)
@@ -138,7 +133,7 @@ class PilotTests(unittest.IsolatedAsyncioTestCase):
             for _ in range(s.QUEUE_DEPTH + 5):
                 await self.cog.on_message(self.message())
         self.assertEqual(self.cog.queue.qsize(), s.QUEUE_DEPTH)
-        self.assertEqual(self.cog.dropped, 5)  # One per overflowing message.
+        self.assertEqual(self.cog.dropped, 5)
         self.cog.queue = asyncio.Queue(s.QUEUE_DEPTH)
         with patch.object(s, "GUILD_RATE", (2, 60.0)):
             self.cog.windows.clear()
@@ -159,7 +154,7 @@ class PilotTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("file", sent)
         self.assertNotIn("files", sent)
         self.assertIsNone(embed.image.url)
-        message.delete.assert_not_awaited()  # The pilot never removes anything.
+        message.delete.assert_not_awaited()
         self.assertEqual(self.cog.stats[10], {"scanned": 1, "flagged": 1})
 
     async def test_benign_public_review_and_changed_settings_send_nothing(self):
@@ -174,7 +169,7 @@ class PilotTests(unittest.IsolatedAsyncioTestCase):
         self.review.public = False
         message = self.message()
         await self.cog.on_message(message)
-        self.settings[10][s.CONFIG]["channels"] = []  # Removed while the image waited.
+        self.settings[10][s.CONFIG]["channels"] = []
         await self.drain()
         self.review.send.assert_not_awaited()
 
@@ -224,7 +219,7 @@ class ReliabilityTests(unittest.IsolatedAsyncioTestCase):
         url = s.preview_url(big)
         self.assertIn("width=448", url)
         self.assertIn("height=224", url)
-        self.assertIn("hm=abc", url)  # Discord's signature is kept.
+        self.assertIn("hm=abc", url)
         small = NS(proxy_url="https://media.discordapp.net/x.png", width=300, height=200)
         self.assertEqual(s.preview_url(small), small.proxy_url)
         self.assertIsNone(s.preview_url(NS(proxy_url="https://evil.example.test/x.png", width=900, height=900)))
@@ -247,7 +242,6 @@ class ReliabilityTests(unittest.IsolatedAsyncioTestCase):
         message.attachments[0].read.assert_not_awaited()
 
     async def test_a_just_booted_host_checks_images_straight_away(self):
-        # time.monotonic() counts from boot on Linux: a new CI runner or VPS starts near 0.
         with patch.object(s.time, "monotonic", return_value=5.0):
             await self.cog.on_message(self.message())
         self.assertEqual(self.cog.queue.qsize(), 1)
@@ -267,7 +261,7 @@ class ReliabilityTests(unittest.IsolatedAsyncioTestCase):
         embed = self.cog.status(self.guild)
         self.assertEqual((embed.fields[0].name, embed.fields[0].value), ("Staff channel", "<#2>"))
         self.assertIn("100 ms average", next(f.value for f in embed.fields if f.name == "Since restart"))
-        self.settings[10][s.CONFIG]["enabled"] = False  # Something is left to do, so the steps are listed.
+        self.settings[10][s.CONFIG]["enabled"] = False
         setup = self.cog.status(self.guild).fields[0].value
         self.assertIn("✓ Private review channel · <#2>", setup)
         self.assertIn("✓ Checking <#1>", setup)
@@ -324,7 +318,7 @@ class TestChannelTests(unittest.IsolatedAsyncioTestCase):
         self.beta()
         message = self.message(self.test)
         message.reply = AsyncMock()
-        await self.cog.on_message(message)  # A harmless image ("a potato").
+        await self.cog.on_message(message)
         await self.drain()
         card = self.review.send.await_args.kwargs["embed"]
         self.assertTrue(card.title.startswith("Test check"))
@@ -334,7 +328,7 @@ class TestChannelTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_production_never_runs_test_channels(self):
         self.beta()
-        self.bot.application_id = 1547018483940982844  # Production app.
+        self.bot.application_id = 1547018483940982844
         message = self.message(self.test)
         await self.cog.on_message(message)
         self.assertEqual(self.cog.queue.qsize(), 0)
@@ -389,7 +383,7 @@ class ReactionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(kwargs["seconds"], 3600)
         self.assertEqual(kwargs["source"], "imagescan")
         card = self.review.send.await_args.kwargs["embed"]
-        self.assertIn("user:5", card.footer.text.replace("<@5>", ""))  # The poster, for undo.
+        self.assertIn("user:5", card.footer.text.replace("<@5>", ""))
 
     async def test_mute_and_warn_records_an_image_scan_warn(self):
         self.flagged("mutewarn")
@@ -415,7 +409,7 @@ class ReactionTests(unittest.IsolatedAsyncioTestCase):
         seen = {}
 
         async def punish(*args, still_authorized, **kwargs):
-            self.settings[10][s.CONFIG]["enabled"] = False  # The owner switched it off during the wait.
+            self.settings[10][s.CONFIG]["enabled"] = False
             seen["allowed"] = still_authorized()
             return "Not applied: the setting changed"
 
@@ -477,9 +471,9 @@ class ReactionTests(unittest.IsolatedAsyncioTestCase):
         journaled, note = await dismiss(ends)
         self.assertEqual(journaled.await_args.args[2], "unmute")
         self.assertIn("timeout lifted", note)
-        journaled, note = await dismiss(ends + 3600)  # A moderator set a different timeout since.
+        journaled, note = await dismiss(ends + 3600)
         journaled.assert_not_awaited()
-        journaled, note = await dismiss(ends, moderator=False)  # Manage Messages alone can't lift it.
+        journaled, note = await dismiss(ends, moderator=False)
         journaled.assert_not_awaited()
         self.assertIn("ask a moderator", note)
 

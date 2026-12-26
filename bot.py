@@ -172,9 +172,7 @@ class ActualicBot(commands.Bot):
         if hasattr(self, "local_monitor"):
             self.monitor_task = asyncio.create_task(self.local_monitor())
         if not await self.sync_slash_commands():
-            # A slash-command outage must not prevent prefix commands connecting.
             self.slash_retry = asyncio.create_task(self.keep_syncing(), name="actualic-slash-sync")
-        # The task waits for readiness separately, avoiding a setup-hook deadlock.
         if self.update_announcer is not None:
             self.update_task = asyncio.create_task(
                 self.update_announcer.run(), name="actualic-update-announcer"
@@ -193,14 +191,12 @@ class ActualicBot(commands.Bot):
         return True
 
     async def keep_syncing(self, waits=(60, 300, 900, 3600)):
-        """Try again after an outage, less often each time. Discord limits how often commands can be sent."""
         for wait in chain(waits, repeat(waits[-1])):
             await asyncio.sleep(wait)
             if await self.sync_slash_commands():
                 return
 
     async def close(self):
-        """Stop everything in order. Each step is limited, so one that fails or hangs can't block the rest."""
         for name in ("sessions_runner", "dashboard_runner"):
             runner = getattr(self, name, None)
             if runner:
@@ -215,13 +211,11 @@ class ActualicBot(commands.Bot):
         for loop in repeating_jobs(self):
             task = loop.get_task()
             if task is not None and not task.done():
-                loop.cancel()  # Once only: a second cancel would cut off a job that is saving.
+                loop.cancel()
                 work.append(task)
-        # Some jobs save what they were holding when they are cancelled.
         await finish(asyncio.gather(*work, return_exceptions=True), 15)
         client = getattr(service, "client", None)
         if callable(getattr(client, "close", None)):
-            # After the sync worker stops, release pooled Last.fm connections.
             await finish(client.close())
         from lastfm.artwork import close_artwork_session
 
@@ -237,7 +231,7 @@ bot = ActualicBot(
     case_insensitive=True,
     intents=intents,
     allowed_mentions=discord.AllowedMentions.none(),
-    status=discord.Status.idle,  # core/presence.py adds the line under the name.
+    status=discord.Status.idle,
 )
 bot.module_registry = Registry.discover()
 try:
@@ -380,7 +374,6 @@ async def on_message_delete(message):
     bot.snipes.remember(message)
 
 
-# Never execute Discord message content.
 @bot.event
 async def on_message(message):
     if message.author.bot:

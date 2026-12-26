@@ -1,5 +1,3 @@
-"""Read-only security summaries: the permission audit, protection states and the overview card."""
-
 from core import theme
 from core.application_emojis import prefix
 from core.command_input import duration_label
@@ -25,7 +23,6 @@ def audit_roles(guild):
 
 
 def alert_problems(guild, service):
-    """What stops alerts from reaching staff, or lets everyone read them."""
     cfg = service.config(guild.id)
     try:
         service.validate_alert_channel(guild)
@@ -89,7 +86,6 @@ def spam_response(cfg):
 
 
 def protection_states(cfg):
-    """(on, one line saying what it does) for each protection on the overview."""
     trigger = ("first qualifying action" if cfg["preset"] == "harsh"
                else f"{cfg['threshold']} actions in {cfg['window']}s")
     antinuke = {"alerts": f"alert staff · {trigger}", "quarantine": f"quarantine · {trigger}"}
@@ -120,7 +116,6 @@ def dashboard(ctx, service):
     channel = ctx.guild.get_channel(cfg["alert_channel"] or 0)
     if on:
         field(embed, "Alerts go to", channel.mention if channel else "Nowhere yet, so staff won't hear about problems")
-        # Only real problems. A protection someone switched off isn't one.
         if problem := next(alert_problems(ctx.guild, service), None):
             field(embed, "Needs fixing", usage_text(ctx, problem), inline=False)
     return embed

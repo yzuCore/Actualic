@@ -1,5 +1,3 @@
-"""The status line: idle, with lines that take turns and only say what's true."""
-
 import sqlite3
 import tempfile
 import time

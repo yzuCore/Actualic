@@ -1,5 +1,3 @@
-"""Lifecycle of this project's private loopback Lavalink instance."""
-
 import os
 from pathlib import Path
 import shutil
@@ -14,15 +12,12 @@ from core.paths import ROOT, CONFIG
 
 HOME = ROOT / "audio"
 PORT = 2334
-# The SoundCloud plugin is compiled against this server's bundled lavaplayer.
-# Rebuild and retest the plugin (see audio/README.md) before changing either.
 LAVALINK_VERSION = "4.2.2"
 LAVAPLAYER_VERSION = "2.2.6"
 log = logging.getLogger(__name__)
 
 
 def version_mismatch(info):
-    """Describe a Lavalink/lavaplayer version other than the pinned pair, else None."""
     version = info.get("version")
     server = version.get("semver") if isinstance(version, dict) else None
     player = info.get("lavaplayer")

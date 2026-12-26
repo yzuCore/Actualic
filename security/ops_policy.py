@@ -1,5 +1,3 @@
-"""Permission checks and validation shared by Discord and the dashboard."""
-
 import re
 from hashlib import sha256
 import json
@@ -142,7 +140,6 @@ def automation_matches(rule, trigger, content, account_days):
 
 
 def automation_rule_id(rule):
-    # Legacy rules get a reproducible key. Newly saved rules retain the assigned key.
     return (
         rule.get("id")
         or sha256(json.dumps(rule, sort_keys=True).encode()).hexdigest()[:12]

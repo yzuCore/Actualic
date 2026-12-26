@@ -1,4 +1,3 @@
-"""The Control Centre: its eye, bot states, live data and actions."""
 import importlib.util
 import io
 import json
@@ -64,7 +63,6 @@ class ClassifyTests(unittest.TestCase):
         self.assertEqual(health_note(replace(failed, name="beta")), "GitHub tests failing on development")
         self.assertIsNone(health_note(self.snap(github_checks="passed")))
         self.assertEqual(classify(self.snap(github_checks="passed")), Mood.ONLINE)
-        # A real problem with the bot still turns red.
         self.assertEqual(classify(replace(failed, service="failed")), Mood.ERROR)
         self.assertEqual(classify(self.snap(github_checks="failed", tests="running")), Mood.TESTING)
 
@@ -167,7 +165,7 @@ class AnimatorTests(unittest.TestCase):
                 self.assertEqual(look.glitch, 0.0)
                 self.assertEqual(look.flicker, 1.0)
                 self.assertIsNone(look.scan)
-                if mood != Mood.OFFLINE and frame > 45:  # after the eye has woken up
+                if mood != Mood.OFFLINE and frame > 45:
                     self.assertGreater(look.openness, 0.5)
 
     def test_error_glitches_and_eye_blinks_in_full_motion(self):
@@ -309,7 +307,6 @@ class AppTests(unittest.TestCase):
         asyncio.run(run())
 
     def slow_restart(self):
-        """A Restart action that waits until released, then times out. Returns the app and its controls."""
         from threading import Event
 
         from management.control_centre.app import ControlCentre
@@ -370,7 +367,6 @@ class AppTests(unittest.TestCase):
                 try:
                     self.assertTrue(await asyncio.to_thread(entered.wait, 2))
                     await pilot.press("p")
-                    # The job's state reaches the screen through the app's message queue; slow runners lag.
                     async with asyncio.timeout(3):
                         while classify(app.display_snapshot("beta")) != Mood.STARTING:
                             await pilot.pause(0.05)
@@ -402,7 +398,7 @@ class AppTests(unittest.TestCase):
         @contextmanager
         def suspend():
             stages.append("suspended")
-            yield  # like Textual, resume only when no exception escapes the body
+            yield
             stages.append("resumed")
 
         def back(instance, emit):
@@ -638,7 +634,7 @@ class LiveTests(unittest.TestCase):
         backend = VpsBackend(vps, ages=lambda pids: asked.append(pids) or {11: 7200, 22: 30})
         snaps = backend.snapshots()
         backend.snapshots()
-        self.assertEqual(asked, [[11, 22]])  # a process start never changes, so each pid is asked once
+        self.assertEqual(asked, [[11, 22]])
         self.assertAlmostEqual(snaps["production"].uptime, 7200, delta=2)
         self.assertAlmostEqual(snaps["beta"].uptime, 30, delta=2)
 
@@ -913,7 +909,7 @@ class LiveTests(unittest.TestCase):
         vps = FakeVps()
         vps.COMMAND = "remote.py"
         sent = []
-        backend = VpsBackend(vps)  # built first: a module with ssh() would be treated as the real console
+        backend = VpsBackend(vps)
         vps.ssh = lambda command, capture=False: sent.append(command) or b"Badge added."
         badges = next(a for a in backend.actions() if a.label == "Badges").run
 
@@ -958,7 +954,7 @@ class LiveTests(unittest.TestCase):
             self.assertEqual(remote("development", "logs"), "{}")
             self.assertEqual(run.call_args.kwargs["timeout"], READ_TIMEOUT)
             self.assertEqual(remote("development", "update", b"archive"), "{}")
-            self.assertIsNone(run.call_args.kwargs["timeout"])  # never cut a release off mid-switch
+            self.assertIsNone(run.call_args.kwargs["timeout"])
             self.assertEqual(run.call_args.kwargs["input"], b"archive")
             remote("production", "rollback")
             self.assertIsNone(run.call_args.kwargs["timeout"])
@@ -968,7 +964,7 @@ class LiveTests(unittest.TestCase):
         self.assertEqual(args[0], ["ssh.exe", "-o", "BatchMode=yes", "-o", f"ConnectTimeout={READ_TIMEOUT}",
                                    "-o", "StrictHostKeyChecking=yes", "user@host",
                                    "sudo -n remote.py production status"])
-        self.assertEqual(kwargs["input"], b"")  # a pipe, never the console's keyboard
+        self.assertEqual(kwargs["input"], b"")
         self.assertEqual(kwargs["stderr"], subprocess.PIPE)
         self.assertTrue(kwargs["check"])
 
@@ -985,8 +981,6 @@ class LiveTests(unittest.TestCase):
 
 
 class MaintenanceSwitchTests(unittest.TestCase):
-    """The maintenance key and the eye's reason. management.maintenance itself is in test_maintenance."""
-
     def test_the_eye_says_why(self):
         from management.control_centre.status import Mood, Snapshot, classify, meaning
 
@@ -1013,7 +1007,6 @@ class MaintenanceSwitchTests(unittest.TestCase):
         return vps
 
     def with_ssh(self, vps, reply=b"Maintenance is on (code is being changed).\n"):
-        # Added after the backend is built: a console with ssh() makes the backend use its quiet SSH path.
         vps.ssh = lambda command, capture=False: vps.sent.append(command) or reply
 
     def test_vps_toggle_asks_the_helper_and_production_needs_the_word(self):

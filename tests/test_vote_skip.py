@@ -1,4 +1,3 @@
-"""Voting to skip a track."""
 import tempfile
 import unittest
 from pathlib import Path
@@ -95,7 +94,7 @@ class VoteSkipCommandTests(unittest.IsolatedAsyncioTestCase):
         await self.vote(1)
         self.channel.members = [self.people[2], self.people[3]]
         embed = await self.vote(2)
-        self.assertIn("1/2", str(embed.to_dict()))  # member 1's vote went with them
+        self.assertIn("1/2", str(embed.to_dict()))
         self.player.skip.assert_not_awaited()
 
     async def test_whoever_queued_it_can_skip_alone(self):

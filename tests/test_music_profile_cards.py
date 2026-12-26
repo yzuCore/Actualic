@@ -1,4 +1,3 @@
-"""Album, artist, comparison and collage cards."""
 import unittest
 from datetime import datetime, timezone
 from io import BytesIO
@@ -79,7 +78,6 @@ class MusicProfileCardTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(embed.fields), 2)
 
     async def show_album(self):
-        """Runs ?fmalbum against made-up Last.fm replies. Returns the context, the reply and every alias."""
         import asyncio
 
         callbacks = {}

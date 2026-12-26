@@ -1,5 +1,3 @@
-"""Relocate older local installations, only while the legacy bot is offline."""
-
 from contextlib import closing
 from pathlib import Path
 import sqlite3
@@ -37,10 +35,6 @@ def companions(root):
 
 
 def settle_database(root):
-    """Fold leftover WAL or journal files into the database, as SQLite's own recovery does.
-
-    A read-only connection (backups, health checks) that closes last leaves empty WAL
-    files behind. Only runs when the legacy bot is offline, and checks integrity first."""
     database = root / DATABASE
     if not any(path.exists() for path in companions(root)) or not database.is_file():
         return

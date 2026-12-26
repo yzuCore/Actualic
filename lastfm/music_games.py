@@ -1,5 +1,3 @@
-"""Music games: battle over taste, get your listening roasted, and guess whose song it is."""
-
 import asyncio
 import random
 from time import time
@@ -33,7 +31,6 @@ def rows(body, kind, item):
 
 
 def roast_lines(tracks, artists, recent_hours):
-    """Every joke that fits this week's listening. `recent_hours` are the UTC hours of recent scrobbles."""
     lines = []
     total = sum(plays(row) for row in artists)
     if tracks:
@@ -72,7 +69,6 @@ def prepare_players(db):
 
 
 def set_player(root, member, joined):
-    """Join or leave whosong. Returns whether anything changed."""
     with _connection(root) as db:
         prepare_players(db)
         return db.execute("INSERT OR IGNORE INTO fm_whosong VALUES(?)" if joined else "DELETE FROM fm_whosong WHERE member=?",
@@ -80,7 +76,6 @@ def set_player(root, member, joined):
 
 
 def song_choices(root, members, since):
-    """[(member, artist key, track key, plays)]: the most-played recent song of each member who joined whosong."""
     if not members:
         return []
     marks = ",".join("?" * len(members))
@@ -106,8 +101,6 @@ def song_names(root, member, artist, track):
 
 
 class Battle(discord.ui.View):
-    """The other person accepts first. Then the server votes."""
-
     def __init__(self, first, second, load):
         super().__init__(timeout=120)
         self.first, self.second, self.load = first, second, load
@@ -120,7 +113,7 @@ class Battle(discord.ui.View):
         if interaction.user.id != self.second.id:
             await interaction.response.send_message("This one isn't for you.", ephemeral=True)
             return
-        self.clear_items()  # No second press while Last.fm is answering.
+        self.clear_items()
         await interaction.response.edit_message(content=None, view=None)
         try:
             embed = await self.load()
@@ -132,7 +125,7 @@ class Battle(discord.ui.View):
         self.vote_second.label = self.second.display_name[:70]
         self.add_item(self.vote_first)
         self.add_item(self.vote_second)
-        self.timeout = None  # The vote below closes it.
+        self.timeout = None
         self.message = await interaction.edit_original_response(embed=embed, view=self)
         self.closing = asyncio.create_task(self.finish_later())
 
@@ -182,8 +175,6 @@ class Battle(discord.ui.View):
 
 
 class WhoseSong(discord.ui.View):
-    """Up to four names. Everyone gets one try, and the first right answer wins."""
-
     def __init__(self, people, answer):
         super().__init__(timeout=GUESS_SECONDS)
         self.answer, self.tried, self.winner, self.message = answer, set(), None, None
@@ -236,7 +227,6 @@ def register_music_games(register, service):
             raise LastFmError("They haven't linked a Last.fm account yet.") from None
 
         async def load():
-            # Read the accounts again, in case someone unlinked theirs before accepting.
             names = [service.account(person.id) for person in (first, second)]
             charts = await asyncio.gather(*(
                 service.request("user.getTopArtists", user=name, period="1month", limit=5) for name in names))

@@ -1,4 +1,3 @@
-"""Recording a finished production release."""
 import io
 import json
 import subprocess
@@ -15,8 +14,6 @@ def run(cwd, *args):
 
 
 class ReleaseRecordTests(unittest.TestCase):
-    """A local bare repository stands in for GitHub; nothing leaves the machine."""
-
     def setUp(self):
         self.scratch = TemporaryDirectory()
         base = Path(self.scratch.name)

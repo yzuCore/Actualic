@@ -1,9 +1,3 @@
-"""Record what the control centre saw and play it back later, eye included.
-
-A recording is JSON lines of status readings and log lines, kept in runtime/control-centre/recordings.
-It holds what the screen showed (bot states and log text), never settings or keys.
-"""
-
 from __future__ import annotations
 
 import json
@@ -18,7 +12,7 @@ from pathlib import Path
 from management.control_centre.backend import LogLine
 from management.control_centre.status import Snapshot
 
-LIMIT = 20 * 2**20  # a recording stops itself at 20 MB
+LIMIT = 20 * 2**20
 SNAPSHOT_TYPES = {item.name: item.type for item in fields(Snapshot)}
 LOG_TYPES = {item.name: item.type for item in fields(LogLine)}
 FIELD_TYPES = {"str": str, "bool": bool, "int": int, "list": list}
@@ -40,7 +34,6 @@ class Recorder:
         self.full = False
 
     def write(self, snaps, lines):
-        """Called from the poll thread with what the screen is about to show."""
         if self.full or (snaps is None and not lines):
             return
         event = {"t": round(self.clock(), 3)}
@@ -66,7 +59,6 @@ def finite(value):
 
 
 def row_fields(data, types):
-    """Validate known fields and ignore newer fields recordings may contain."""
     if not isinstance(data, dict):
         return None
     values = {}
@@ -130,8 +122,6 @@ def log_line(data):
 
 
 class ReplayBackend:
-    """Plays a recording at its own pace (or faster). Has no actions: nothing reaches a real bot."""
-
     demo = False
     replay = True
     poll_interval = 0.5
@@ -150,7 +140,7 @@ class ReplayBackend:
         self.first = self.events[0]["t"]
         self.next = 0
         self.current = {}
-        self.pending = []  # log lines passed while reading status, handed out by the next logs()
+        self.pending = []
         names = dict.fromkeys(name for event in self.events for name in event.get("snaps", {}))
         self.instances = tuple(names) or ("local",)
 

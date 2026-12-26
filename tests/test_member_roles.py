@@ -1,4 +1,3 @@
-"""Adding and removing member roles safely."""
 import tempfile
 import unittest
 from pathlib import Path

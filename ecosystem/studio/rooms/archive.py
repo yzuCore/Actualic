@@ -1,5 +1,3 @@
-"""Archive: a personal listening history from Last.fm, kept on this device."""
-
 from functools import partial
 import asyncio
 from datetime import datetime, timezone
@@ -27,7 +25,6 @@ def played(stamp):
 
 
 def last_months(rows, count=12):
-    """The last `count` calendar months up to the latest play, as (year, month) pairs, oldest first."""
     if not rows:
         return []
     end = played(rows[-1][0])
@@ -39,7 +36,6 @@ def last_months(rows, count=12):
 
 
 def monthly(rows, months, keep=None):
-    """Plays per month for the given months, optionally only rows that `keep` accepts."""
     index = {month: i for i, month in enumerate(months)}
     counts = [0] * len(months)
     for row in rows:
@@ -91,7 +87,7 @@ class Archive(Room):
 
     def __init__(self, rows):
         super().__init__()
-        self.syncing = None  # "page 3 of 40" while a sync runs
+        self.syncing = None
         self.set_rows(rows)
 
     def set_rows(self, rows):
@@ -146,8 +142,6 @@ class Archive(Room):
         self.set_rows(rows)
         self.refresh_view()
         return True
-
-    # Live ----------------------------------------------------------------------------------------
 
     def connect(self, sources):
         super().connect(sources)
@@ -232,7 +226,7 @@ class Archive(Room):
 
         try:
             rows = await asyncio.to_thread(self.sources.lastfm_sync, user, progress)
-        except Exception as error:  # a network or account problem must leave the room usable
+        except Exception as error:
             self.syncing = None
             self.source = f"Last.fm · {user}" if self.live else self.idle
             self.hint = "r to try again"
@@ -251,8 +245,6 @@ class Archive(Room):
             self.source, self.hint = self.idle, f"{user} has no plays yet"
             self.notify(f"{user} has no plays on Last.fm yet.", title="Archive", severity="warning")
             self.announce()
-
-    # Drawing -------------------------------------------------------------------------------------
 
     def refresh_view(self):
         artists, _, _, days, hours, _ = self.summary_data
@@ -348,7 +340,6 @@ class Archive(Room):
         return text
 
     def weeks(self, inner, height):
-        """Plays in each week, newest on the right, as many weeks as fit the panel."""
         if not self.rows:
             return Text()
         latest = played(self.rows[-1][0]).date()

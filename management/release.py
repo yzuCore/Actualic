@@ -1,5 +1,3 @@
-"""Deploy selected source changes between the two local Actualic installations."""
-
 import ast
 from importlib.util import resolve_name
 from contextlib import closing, contextmanager
@@ -28,7 +26,6 @@ MANIFEST = "management/source-manifest.txt"
 SOURCE = re.compile(
     r"(?:community|core|dashboard|lastfm|moderation|security|tests|utilities)"
     r"/(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+\.(?:py|js|css|html)"
-    # Brand files the dashboard serves (dashboard/server.py ASSETS).
     r"|web/brand/(?:assets/)?[a-zA-Z0-9_-]+\.(?:css|js|png|ico)"
 )
 BLOCKED = {
@@ -120,7 +117,6 @@ def candidates():
 
 
 def bundle(selection, choices):
-    """Include changed imports and companion tests from the reviewed inventory."""
     result = dict(selection)
     pending = list(result)
     allowed = manifest(DEVELOPMENT)
@@ -237,7 +233,6 @@ print(f"ACTUALIC REGRESSION COMPLETE {result.testsRun}", flush=True)
 
 
 def run_suite(stage, diagnostic):
-    """Keep only bounded diagnostic data and write fixed, sanitised summaries."""
     if sys.version_info[:2] != (3, 14):
         return 1
     tail = bytearray()
@@ -277,8 +272,6 @@ def run_suite(stage, diagnostic):
     diagnostic(
         f"Regression suite exited with code {code}. Reported test count {count}."
     )
-    # Test names are constrained to Python unittest identifiers; test output and
-    # exception messages can contain secrets and never enter the release log.
     for name in re.findall(
         r"(?m)^(?:FAIL|ERROR): (test_[a-z0-9_]{1,80})(?= \()", report
     )[:8]:
@@ -392,7 +385,6 @@ def release_path(name, *, full=False):
 
 
 def restore_cutover(backup, changes, audio, *, full=False):
-    """Restore source only. Validate every backup and target before changing either."""
     if backup.resolve() != backup or not backup.is_dir() or not changes:
         raise RuntimeError("The cutover backup is unavailable.")
     pending = []
@@ -489,7 +481,6 @@ def deploy(selection, show):
         additions = {name for name, (before, _) in selection.items() if before is None}
         baseline = {}
         for name in manifest(PRODUCTION) | set(selection) | {MANIFEST}:
-            # The manifest also contains documentation and test fixtures, never runtime configuration.
             if not re.fullmatch(
                 r"release notes/[A-Z_]+\.md", name
             ) and not re.fullmatch(
@@ -597,8 +588,6 @@ def deploy(selection, show):
                 raise RuntimeError(
                     "Production source changed during testing. Reopen the preview."
                 )
-        # Configured services are release requirements. A failed preflight is
-        # actionable and must not downgrade a requested service to optional.
         audio = bool(dotenv_values(PRODUCTION / "config/.env").get("LAVALINK_PASSWORD"))
         if audio and run(PRODUCTION, "-c", PROBE, "audio") != 0:
             raise RuntimeError("Configured Lavalink did not pass preflight.")

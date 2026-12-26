@@ -1,10 +1,3 @@
-"""Original persona artwork, drawn from Actualic's own star mark and wordmark.
-
-Nothing here uses third-party art: each persona recolours the brand mark and
-draws its own background, so the result can be regenerated and reviewed as code.
-Output is PNG bytes: a 512 px avatar and a 1360 × 480 banner (Discord's 17:6).
-"""
-
 import math
 import random
 from functools import lru_cache
@@ -19,7 +12,6 @@ BANNER = (1360, 480)
 
 
 def _shape(name, height):
-    """The brand artwork's alpha channel, scaled to a height."""
     with Image.open(ASSETS / name) as image:
         alpha = image.convert("RGBA").getchannel("A")
         alpha = alpha.crop(alpha.getbbox())
@@ -28,7 +20,6 @@ def _shape(name, height):
 
 
 def _gradient(size, stops, *, vertical=True, angle=None):
-    """A smooth multi-stop gradient. stops: [(position 0–1, (r, g, b)), ...]."""
     width, height = size
     span = height if vertical else width
     line = Image.new("RGB", (1, span) if vertical else (span, 1))
@@ -63,7 +54,6 @@ def _glow(canvas, mask, at, colour, radius, strength=1.0):
 
 
 def _sparkle(draw, x, y, size, colour):
-    """A four-point sparkle."""
     s, w = size, max(1, size // 5)
     draw.polygon([(x, y - s), (x + w, y - w), (x + s, y), (x + w, y + w),
                   (x, y + s), (x - w, y + w), (x - s, y), (x - w, y - w)], fill=colour)
@@ -92,8 +82,6 @@ def _png(image):
     image.convert("RGBA").save(out, "PNG", optimize=True)
     return out.getvalue()
 
-
-# Themes ------------------------------------------------------------------------
 
 def _cute(size, mark, at, *, banner):
     canvas = _gradient(size, [(0, (255, 214, 232)), (0.55, (240, 206, 255)), (1, (205, 190, 255))], angle=-25)
@@ -135,10 +123,10 @@ def _y2k(size, mark, at, *, banner):
     grid = Image.new("RGBA", size, (0, 0, 0, 0))
     gd = ImageDraw.Draw(grid)
     horizon = int(height * 0.62)
-    for i in range(1, 14):  # Receding horizontal lines.
+    for i in range(1, 14):
         y = horizon + (height - horizon) * (i / 13) ** 1.8
         gd.line((0, y, width, y), fill=(255, 255, 255, 120), width=2)
-    for i in range(-14, 15):  # Lines converging on a vanishing point.
+    for i in range(-14, 15):
         gd.line((width / 2 + i * 24, horizon, width / 2 + i * width / 9, height), fill=(255, 255, 255, 110), width=2)
     canvas.alpha_composite(grid)
     draw = ImageDraw.Draw(canvas)
@@ -164,7 +152,7 @@ def _snowflake(draw, x, y, size, colour):
         angle = math.pi / 3 * k
         ex, ey = x + math.cos(angle) * size, y + math.sin(angle) * size
         draw.line((x, y, ex, ey), fill=colour, width=max(1, size // 6))
-        for f in (0.55,):  # One pair of small branches per arm.
+        for f in (0.55,):
             bx, by = x + math.cos(angle) * size * f, y + math.sin(angle) * size * f
             for turn in (-0.6, 0.6):
                 draw.line((bx, by, bx + math.cos(angle + turn) * size * 0.35, by + math.sin(angle + turn) * size * 0.35),
@@ -180,7 +168,6 @@ def _bat(draw, x, y, size, colour):
 
 
 def _burst(draw, x, y, size, colour):
-    """A firework: rays with a dot at each tip."""
     for k in range(14):
         angle = math.tau * k / 14
         ex, ey = x + math.cos(angle) * size, y + math.sin(angle) * size
@@ -199,7 +186,7 @@ def _christmas(size, mark, at, *, banner):
         else:
             dot = 2 + int(r * 3)
             draw.ellipse((x, y, x + dot, y + dot), fill=(255, 255, 255, 140 + int(100 * r)))
-    snow = Image.new("L", size, 0)  # Rolling snowdrifts along the bottom.
+    snow = Image.new("L", size, 0)
     sd = ImageDraw.Draw(snow)
     for k, cx in enumerate(range(-width // 6, width + width // 6, max(1, width // 4))):
         rise = height * (0.1 + 0.05 * (k % 2))
@@ -254,12 +241,12 @@ def _aprilfools(size, mark, at, *, banner):
     draw = ImageDraw.Draw(canvas)
     stripes = ((255, 92, 92), (255, 176, 60), (255, 236, 80), (96, 220, 120), (80, 170, 255), (180, 110, 255))
     band = max(1, width // 9)
-    for i, x in enumerate(range(-height, width + height, band)):  # Diagonal rainbow stripes.
+    for i, x in enumerate(range(-height, width + height, band)):
         draw.polygon([(x, 0), (x + band, 0), (x + band - height, height), (x - height, height)], fill=stripes[i % 6] + (255,))
     for x, y, r in _scatter(size, 50 if banner else 22, 47):
         w = 4 + int(r * 8)
         draw.rectangle((x, y, x + w, y + w // 2), fill=(255, 255, 255, 200))
-    flipped = mark.transpose(Image.Transpose.ROTATE_180)  # Upside down, on purpose.
+    flipped = mark.transpose(Image.Transpose.ROTATE_180)
     canvas.alpha_composite(_fill(flipped.filter(ImageFilter.MaxFilter(11)), (20, 20, 30, 255)), at)
     canvas.alpha_composite(_fill(flipped, (255, 255, 255, 255)), at)
     return canvas
@@ -273,13 +260,12 @@ THEMES = {
 
 @lru_cache(maxsize=16)
 def render(persona):
-    """(avatar PNG, banner PNG) for a persona. Cached: the art is deterministic."""
     theme = THEMES[persona]
     mark = _shape("actualic-mark.png", int(AVATAR * 0.66))
     at = ((AVATAR - mark.width) // 2, (AVATAR - mark.height) // 2)
     avatar = theme((AVATAR, AVATAR), mark, at, banner=False)
     word = _shape("actualic-wordmark-light.png", int(BANNER[1] * 0.42))
-    lift = 24 if persona == "y2k" else 40 if persona == "christmas" else 0  # Keep clear of the grid or snow.
+    lift = 24 if persona == "y2k" else 40 if persona == "christmas" else 0
     at = ((BANNER[0] - word.width) // 2, (BANNER[1] - word.height) // 2 - lift)
     banner = theme(BANNER, word, at, banner=True)
     return _png(avatar), _png(banner)
@@ -299,7 +285,6 @@ def _fit_text(draw, text, size, bold, width):
 
 
 def render_album(cover, album, artist):
-    """(avatar PNG, banner PNG) from album artwork, with Actualic's mark as a small badge."""
     from lastfm.wrapped_card import font
 
     with Image.open(BytesIO(cover)) as image:

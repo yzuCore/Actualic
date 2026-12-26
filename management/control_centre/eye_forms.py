@@ -1,10 +1,3 @@
-"""The shapes the eye can take. Each form lights a small 3D scene and returns (picture, coverage).
-
-Every scene shares one key light, a wet cornea that mirrors a window, and an iris that sits below
-the cornea, so it slides against the surface as the eye turns. Lengths are in units of half the
-eye's width; x runs right and y runs down.
-"""
-
 from __future__ import annotations
 
 import math
@@ -33,33 +26,26 @@ def mix(a, b, k):
 
 
 def wrap(facing, colour=(0.42, 0.28, 0.24)):
-    """Light that bleeds a little past the shadow line, reddest first, as it does through skin."""
     soft = np.array(colour, np.float32)
     return np.clip((facing[..., None] + soft) / (1 + soft), 0, 1)
 
 
 @dataclass(frozen=True)
 class Scene:
-    """One frame's grid and everything the forms need to light it."""
-
-    X: np.ndarray  # (1, columns) pixel centres, in character widths
-    Y: np.ndarray  # (rows, 1)
+    X: np.ndarray
+    Y: np.ndarray
     width: int
-    height: int  # both in character widths, so shapes stay round
+    height: int
     look: object
     t: float
-    rim: np.ndarray  # colour of the light from behind, taken from the background
+    rim: np.ndarray
 
     @property
     def detail(self):
         return self.look.detail
 
 
-# Eyeball ---------------------------------------------------------------------------------------
-
-
 def gaze(look, yaw=0.52, pitch=0.40):
-    """The direction the eye points, and two axes across its iris."""
     yaw, pitch = float(np.clip(look.gaze_x, -1, 1)) * yaw, float(np.clip(look.gaze_y, -1, 1)) * pitch
     n = (math.sin(yaw) * math.cos(pitch), math.sin(pitch), math.cos(yaw) * math.cos(pitch))
     flat = math.hypot(n[2], n[0])
@@ -82,7 +68,6 @@ def theme_value(look, table, default=1.0):
 
 
 def window(nx, ny, nz, fine):
-    """The reflection of a four-pane window, and a small second light, for surfaces facing (nx, ny, nz)."""
     rx, ry = 2 * nz * nx, 2 * nz * ny
     dx, dy = (rx + 0.50) / 0.21, (ry + 0.56) / 0.22
     pane = (1 - ss(0.80, 1.05, np.abs(dx))) * (1 - ss(0.80, 1.05, np.abs(dy)))
@@ -93,7 +78,6 @@ def window(nx, ny, nz, fine):
 
 
 def paint_iris(look, r, phi, u, v, radius, t, slit=0.0):
-    """The iris as lit colour. (u, v) runs across it, 1 at the edge; `radius` is its size on screen."""
     colour = _iris_named(look.theme, look, r, phi, u, v, radius, t, slit)
     if look.theme_mix < 1 and look.theme_from != look.theme:
         before = _iris_named(look.theme_from, look, r, phi, u, v, radius, t, slit)
@@ -121,19 +105,17 @@ def _natural_iris(look, r, phi, u, v, radius, slit):
     tone = np.array(look.iris, np.float32)
     open_to = float(np.clip(0.30 * look.pupil, 0.13, 0.62))
     turn = phi / tau
-    if slit:  # a cat's or a reptile's pupil: narrow across, tall, and rounder as it widens
+    if slit:
         wide = open_to * (0.34 + 0.9 * max(0.0, open_to - 0.30))
         distance = np.sqrt((u / wide) ** 2 + (np.abs(v) / slit) ** 2.6) * open_to
     else:
         distance = r
     edge = open_to * (1 + 0.06 * (noise(turn * 24, 3.0, 24) - 0.5))
     collar = open_to + (1 - open_to) * 0.30 + 0.07 * (noise(turn * 18, 11.0, 18) - 0.5)
-    # Fibre counts follow the iris's size on screen, so they resolve instead of turning to noise.
     k1, k2, k3 = (int(np.clip(radius * m, lo, hi)) for m, lo, hi in ((2.2, 22, 130), (1.1, 14, 64), (3.4, 32, 170)))
     bend = turn + 0.010 * np.sin(r * 9 + phi * 3) + 0.012 * (noise(turn * 9, r * 3, 9) - 0.5)
     coarse = noise(bend * k2, r * 2.6 + 5, k2)
     fibre = 0.60 * coarse + 0.40 * noise(bend * k1, r * 5 + 9, k1)
-    # Which side of each fibre faces the light: the difference between neighbours around the ring.
     side = noise((bend + 0.35 / k2) * k2, r * 2.6 + 5, k2) - coarse
     relief = side * (np.cos(phi) * KEY[1] - np.sin(phi) * KEY[0]) * 1.6
     light = 0.26 + 0.95 * np.clip(fibre, 0, 1) ** 1.7 + relief
@@ -149,7 +131,7 @@ def _natural_iris(look, r, phi, u, v, radius, slit):
     colour = colour * np.clip(light, 0.03, 1.5)[..., None]
     if look.accent is not None:
         colour = mix(colour, np.array(look.accent, np.float32) * 0.85, 0.9 * np.exp(-((r - 0.88) / 0.06) ** 2))
-    colour = colour * (1 - 0.88 * ss(0.80, 1.0, r))[..., None]  # the dark ring where iris meets white
+    colour = colour * (1 - 0.88 * ss(0.80, 1.0, r))[..., None]
     ruff = np.exp(-((distance - edge - 0.02) / 0.025) ** 2)
     colour = colour * (1 - 0.6 * ruff)[..., None]
     return colour * ss(-0.02, 0.03, distance - edge)[..., None]
@@ -159,15 +141,14 @@ def _natural_iris(look, r, phi, u, v, radius, slit):
 class Ball:
     white: tuple = (0.95, 0.90, 0.89)
     pink: tuple = (0.80, 0.34, 0.36)
-    iris: float = 0.42  # iris radius as a share of half the eye's width
-    size: float = 1.06  # ball radius in the same units
+    iris: float = 0.42
+    size: float = 1.06
     slit: float = 0.0
     gloss: float = 1.0
-    glow: float = 0.0  # light the iris gives off itself
+    glow: float = 0.0
 
 
 def shade_ball(scene, ball, x, y, scale, shadow, corner=0.0):
-    """Light the eyeball at (x, y). `scale` is screen size per unit and `shadow` the light the lids let in."""
     look, t = scene.look, scene.t
     p = sphere(x / ball.size, y / ball.size)
     n, e1, e2 = gaze(look)
@@ -177,7 +158,6 @@ def shade_ball(scene, ball, x, y, scale, shadow, corner=0.0):
     phi = np.arctan2(q2, q1)
     facing = along(p, KEY)
 
-    # The white: light bleeds through it, veins gather at the edges, and it darkens as it turns away.
     tone = np.array(look.iris, np.float32)
     white = mix(np.array(ball.white, np.float32), np.array(ball.pink, np.float32), 0.75 * corner)
     if look.detail >= 1 and look.veins > 0:
@@ -192,8 +172,6 @@ def shade_ball(scene, ball, x, y, scale, shadow, corner=0.0):
     picture = white * (wrap(facing) * 0.95 + 0.05) * (0.45 + 0.55 * p[2] ** 0.8)[..., None]
     picture = picture * (1 - 0.35 * ss(1.22, 1.0, r))[..., None]
 
-    # The iris lies in a bowl under the cornea. Looking in at an angle shifts it, and light entering
-    # from one side gathers on the far side, which is what makes it look deep.
     near = r < 1.06
     if near.any():
         deep = np.clip(1 - r * r, 0, 1)
@@ -209,7 +187,6 @@ def shade_ball(scene, ball, x, y, scale, shadow, corner=0.0):
         light = np.maximum(light, ball.glow * ss(1.0, 0.7, r))
     picture = picture * light[..., None]
 
-    # The cornea stands out from the ball, so its reflections are smaller and lag behind the gaze.
     lift = 0.95 * ss(1.25, 0.9, r)
     c = [p[i] + (p[i] - n[i]) * lift for i in range(3)]
     size = np.sqrt(c[0] ** 2 + c[1] ** 2 + c[2] ** 2) + 1e-6
@@ -223,21 +200,18 @@ def shade_ball(scene, ball, x, y, scale, shadow, corner=0.0):
     return picture + scene.rim * (edge * 0.6)[..., None], r
 
 
-# Eyes with lids --------------------------------------------------------------------------------
-
-
 @dataclass(frozen=True)
 class Lids:
     upper: float = 0.54
     lower: float = 0.34
-    tilt: float = 0.06  # how far the outer corner sits above the inner one
+    tilt: float = 0.06
     skew: float = 0.14
     round: float = 0.66
     crease: float = 0.17
     skin: tuple = (0.62, 0.48, 0.60)
     warm: tuple = (0.80, 0.42, 0.46)
     cover: str = "skin"
-    liner: float = 0.55  # darkness of the lid's edge
+    liner: float = 0.55
     lashes: float = 1.0
 
 
@@ -255,7 +229,6 @@ def _curves(x, look, lids):
 
 
 def _relief(x, y, above, below, s, o, lids, fine):
-    """Height of the face around the eye: lids draped over the ball, a brow, a socket and a cheek."""
     ball = np.sqrt(np.clip(1.16 - x * x - 1.25 * y * y, 0, None))
     brow = 0.46 * np.exp(-((y + 0.98 - 0.10 * x + 0.10 * x * x) / 0.26) ** 2)
     nose = 0.55 * ss(-0.95, -1.9, x)
@@ -263,14 +236,13 @@ def _relief(x, y, above, below, s, o, lids, fine):
     face = 0.30 + brow + nose + cheek - 0.10 * x * x
     height = np.maximum(ball * 0.92, face) + 0.10 * np.exp(-((ball * 0.92 - face) / 0.16) ** 2)
     fold = lids.crease * (0.45 + 0.55 * o) * (0.35 + 0.65 * s ** 0.5)
-    height = height + 0.075 * ss(-0.015, 0.035, above - fold) * ss(1.25, 0.9, np.abs(x))  # skin folding over the lid
+    height = height + 0.075 * ss(-0.015, 0.035, above - fold) * ss(1.25, 0.9, np.abs(x))
     height = height - 0.07 * np.exp(-np.clip(above, 0, None) / 0.022) - 0.05 * np.exp(-np.clip(below, 0, None) / 0.022)
-    height = height - 0.035 * np.exp(-((below - 0.20 * (0.4 + 0.6 * s)) / 0.045) ** 2) * s  # under the eye
+    height = height - 0.035 * np.exp(-((below - 0.20 * (0.4 + 0.6 * s)) / 0.045) ** 2) * s
     return height + fine, fold
 
 
 def _cover(lids, x, y, detail, t):
-    """Surface detail: pores, fur or scales. Returns (height, colour multiplier)."""
     if lids.cover == "fur":
         angle, far = np.arctan2(y * 1.25, x), np.hypot(x, y * 1.25)
         lean = angle * 46 + 3.5 * noise(x * 2.2 + 9, y * 2.2 + 9)
@@ -290,11 +262,10 @@ def _cover(lids, x, y, detail, t):
     return 0.006 * pores + 0.012 * noise(x * 9, y * 9 + 7), 0.90 + 0.20 * fbm(x * 3 + 5, y * 3 + 5, 2)
 
 
-_skins = {}  # surfaces already worked out, by size: they never move, so once is enough
+_skins = {}
 
 
 def _skin(scene, lids, x, y):
-    """(height, colour, ragged outline, eyebrow) of the skin around the eye."""
     key = (lids.cover, scene.detail, scene.width, scene.height, x.shape)
     if key not in _skins:
         if len(_skins) >= 4:
@@ -312,7 +283,6 @@ def lidded(scene, lids, ball):
     above, below = upper - y, y - lower
     pixel = 0.45 / a
 
-    # Skin, as a lit surface.
     x2, y2 = np.broadcast_arrays(x, y)
     bumps, stain, ragged, brow = _skin(scene, lids, x2, y2)
     surface, fold = _relief(x2, y2, above, below, s, o, lids, bumps)
@@ -329,7 +299,6 @@ def lidded(scene, lids, ball):
     skin = skin + (0.16 * np.clip(half, 0, 1) ** 26)[..., None] * rgb(0.95, 0.88, 1.0)
     skin = skin + scene.rim * (0.5 * np.clip(normal[0] * 0.8 + normal[1] * 0.35 - 0.12, 0, 1))[..., None]
 
-    # The edges of the lids: a dark line above, a wet pink shelf below.
     span = ss(1.06, 0.92, np.abs(x))
     skin = skin * (1 - lids.liner * np.exp(-((above - 0.012) / 0.022) ** 2) * span)[..., None]
     shelf = np.exp(-((below - 0.014) / 0.016) ** 2) * span
@@ -337,7 +306,6 @@ def lidded(scene, lids, ball):
     if brow is not None:
         skin = skin * (1 - 0.72 * brow)[..., None]
 
-    # Fade into the dark (or the background) with a ragged edge.
     reach = np.sqrt((x2 / 1.36) ** 2 + ((y2 + 0.10) / 1.08) ** 2)
     cover = 1 - ss(0.66, 1.02, reach + ragged)
     picture = skin * cover[..., None]
@@ -347,11 +315,9 @@ def lidded(scene, lids, ball):
     if rows.size and columns.size:
         box = np.s_[rows[0]:rows[-1] + 1, columns[0]:columns[-1] + 1]
         bx, by, du, dl = x2[box], y2[box], -above[box], -below[box]
-        # The upper lid and its lashes throw a soft shadow across the top of the ball.
         light = (0.16 + 0.84 * ss(-0.01, 0.20, du)) * (0.55 + 0.45 * ss(0, 0.07, dl))
         light = light * (1 - 0.45 * np.abs(bx) ** 3)
         eye, _ = shade_ball(scene, ball, bx, by, a, light, np.abs(bx) ** 4)
-        # The pink corner by the nose, and the line of tears along the lower lid.
         blob = ((bx + 0.93) / 0.10) ** 2 + ((by - 0.02 - lids.tilt * 0.9) / 0.085) ** 2
         corner = ss(1.1, 0.5, blob)
         eye = mix(eye, np.array(ball.pink, np.float32) * (0.75 - 0.25 * blob)[..., None].clip(0.2, 1), corner * 0.9)
@@ -369,7 +335,6 @@ def lidded(scene, lids, ball):
 
 
 def _lashes(x, above, below, s, o, a):
-    """Dark strands leaving the lids and curling outwards."""
     def strands(gap, length, count, lean, width, salt):
         up = np.clip(gap / length, 0, 1.5)
         k = (x - lean * x * up ** 1.5) * count
@@ -410,11 +375,7 @@ def dragon(scene):
     return lidded(scene, lids, Ball(white=(0.34, 0.27, 0.20), pink=(0.36, 0.12, 0.10), iris=0.60, slit=0.95, glow=0.75))
 
 
-# Floating globes -------------------------------------------------------------------------------
-
-
 def _globe(scene, share=0.43, bob=0.012):
-    """Grid in units of the globe's radius, with a slow bob, and its soft outline."""
     a = min(0.36 * scene.width, share * scene.height)
     drop = 0.0 if scene.look.still else bob * math.sin(scene.t * 1.1) * 2
     x, y = np.broadcast_arrays(scene.X / a, scene.Y / a + drop)
@@ -423,7 +384,6 @@ def _globe(scene, share=0.43, bob=0.012):
 
 
 def _shells(x, y, openness, squint=0.0):
-    """Two domes that close over a globe. Returns (how covered, distance from the edge)."""
     closed = 1 - float(np.clip(openness * (1 - 0.35 * squint), 0, 1))
     z = np.sqrt(np.clip(1 - x * x - y * y, 0, None))
     lift = np.arctan2(y, z + 1e-4)
@@ -440,7 +400,6 @@ def _lid_dome(scene, x, y, colour, gap):
 
 
 def orb(scene):
-    """A bare eyeball, adrift, with its nerve trailing below."""
     look, t = scene.look, scene.t
     a, x, y, far, solid = _globe(scene, 0.40)
     cover, gap = _shells(x, y, look.openness, look.squint)
@@ -448,7 +407,6 @@ def orb(scene):
     ball = Ball(iris=0.46, size=1.0)
     eye, _ = shade_ball(scene, ball, x, y, a, shade, 0.55 * far ** 5)
     eye = mix(eye, _lid_dome(scene, x, y, (0.66, 0.46, 0.56), gap), cover)
-    # Nerve strands, hanging behind the ball and swaying more towards their ends.
     below = np.clip(y - 0.80, 0, None)
     strands = np.zeros_like(x)
     for i in range(7 if look.detail else 4):
@@ -463,18 +421,16 @@ def orb(scene):
 
 
 def lens(scene):
-    """A camera: a knurled barrel, stepped rings, coated glass, and blades that close like a shutter."""
     look, t = scene.look, scene.t
     a = min(0.40 * scene.width, 0.47 * scene.height)
     gx, gy = float(np.clip(look.gaze_x, -1, 1)), float(np.clip(look.gaze_y, -1, 1))
     tone = np.array(look.iris, np.float32)
     x, y = np.broadcast_arrays(scene.X / a, scene.Y / a)
 
-    def layer(depth):  # parts further in slide towards where the lens points
+    def layer(depth):
         return x - gx * depth, y - gy * depth * 0.8
 
     def metal(u, v, tilt, base):
-        """Turned metal catches the light in two opposite wedges."""
         angle = np.arctan2(v, u)
         streak = np.abs(np.cos(angle - 2.25)) ** 10 + 0.45 * np.abs(np.cos(angle - 0.75)) ** 18
         return base * (0.30 + 0.9 * streak + tilt * (-0.45 * np.cos(angle) - 0.6 * np.sin(angle)))
@@ -489,7 +445,6 @@ def lens(scene):
     ticks = (np.abs((angle / tau * 36) % 1 - 0.5) > 0.42) & (rho > 0.79) & (rho < 0.83)
     value = np.where(ticks, 0.75, value)
     picture = value[..., None] * rgb(0.80, 0.78, 0.92)
-    # A status light on the ring, in the bot's colour.
     lamp = np.exp(-((u - 0.60) ** 2 + (v + 0.57) ** 2) / 0.0012)
     picture = picture + tone * lamp[..., None] * 1.2 + tone * (0.22 * np.exp(-((u - 0.60) ** 2 + (v + 0.57) ** 2) / 0.012))[..., None]
     for depth, outer in ((0.03, 0.75), (0.06, 0.69), (0.09, 0.63)):
@@ -507,7 +462,6 @@ def lens(scene):
     inner = paint_iris(look, r, phi, iu, iv, a * glass, t)
     bowl = 0.85 - 0.75 * (iu * KEY[0] + iv * KEY[1])
     inner = inner * (np.clip(bowl, 0.25, 1.8) * ss(1.05, 0.85, r) * (1 + look.glow))[..., None]
-    # Shutter blades: seven straight edges that turn as they close.
     o = float(np.clip(look.openness * (1 - 0.45 * look.squint), 0, 1))
     blades, spin = 7, 1.1 * (1 - o)
     sector = (phi + spin) % (tau / blades) - tau / (2 * blades)
@@ -516,7 +470,6 @@ def lens(scene):
     blade = ((phi + spin + 0.9 * r) * blades / tau) % 1
     steel = (0.12 + 0.30 * blade + 0.45 * np.exp(-(blade / 0.05) ** 2) + 0.35 * np.exp(-(rim / 0.03) ** 2))[..., None] * rgb(0.70, 0.68, 0.86)
     inner = mix(inner, steel, ss(-0.015, 0.015, rim))
-    # Coated glass: the window again, plus green and violet ghosts.
     ball = sphere(u / glass * 0.80, v / glass * 0.80)
     inner = inner + WHITE * (0.85 * window(*ball, look.detail >= 2))[..., None]
     ghost = np.exp(-((np.hypot(u - 0.16, v - 0.18) / 0.34 - 1) / 0.07) ** 2) * ss(-0.1, 0.4, u + v)
@@ -527,7 +480,6 @@ def lens(scene):
 
 
 def _hexes(u, v):
-    """Nearest point of a honeycomb: (column, row, offset across, offset down)."""
     row = np.round(v / 0.866)
     shift = 0.5 * (row % 2)
     best = [np.round(u - shift) + shift, row]
@@ -544,13 +496,12 @@ def _hexes(u, v):
 
 
 def insect(scene):
-    """A compound eye. Each facet catches its own light, and a dark spot among them follows you."""
     look, t = scene.look, scene.t
     a, x, y, far, solid = _globe(scene, 0.44, bob=0.0)
     tone = np.array(look.iris, np.float32)
     n, _, _ = gaze(look, 0.75, 0.6)
     density = float(np.clip(a / 4.2, 3.5, 9.5))
-    bend = np.arcsin(np.clip(far, 0, 0.9999)) / np.maximum(far, 1e-3)  # facets shrink towards the edge
+    bend = np.arcsin(np.clip(far, 0, 0.9999)) / np.maximum(far, 1e-3)
     column, row, du, dv = _hexes(x * bend * density, y * bend * density)
     cx, cy = column / density, row * 0.866 / density
     angle = np.hypot(cx, cy)
@@ -576,7 +527,6 @@ def insect(scene):
     colour = colour + scene.rim * (0.5 * (1 - centre[2]) ** 3)[..., None] + tone * (0.25 * ss(0.85, 1.0, far))[..., None]
     cover, gap = _shells(x, y, look.openness, look.squint)
     colour = mix(colour, _lid_dome(scene, x, y, (0.30, 0.22, 0.34), gap), cover)
-    # Bristles around the rim.
     around = np.arctan2(y, x) / tau * 130
     index = np.floor(around)
     hair = np.exp(-((around - index - 0.5) / 0.28) ** 2) * ss(1.05 + 0.16 * hashed(index % 130, 8), 1.0, far) * (far > 0.985)
@@ -585,7 +535,6 @@ def insect(scene):
 
 
 def planet(scene):
-    """A gas giant whose great storm is the iris, with a ring around it."""
     look, t = scene.look, scene.t
     a = min(0.25 * scene.width, 0.40 * scene.height)
     tone = np.array(look.iris, np.float32)
@@ -599,7 +548,7 @@ def planet(scene):
     longitude = np.arctan2(x * math.cos(lean) - y * math.sin(lean), p[2] + 1e-3) + t * 0.10
     q1, q2 = along(p, e1), along(p, e2)
     r = np.where(along(p, n) > 0, np.hypot(q1, q2) / 0.46, 9.0)
-    swirl = 0.22 * np.exp(-(r / 1.5) ** 2)  # cloud bands part around the storm
+    swirl = 0.22 * np.exp(-(r / 1.5) ** 2)
     warp = fbm(longitude * 2.4 + 8, latitude * 5 + 3, 3)
     band = noise(np.full_like(x, 4.0), (latitude + swirl * np.sign(q2)) * 7.5 + 1.6 * (warp - 0.5) + 20)
     streak = fbm(longitude * 5 + 2 * warp, latitude * 24 + 40, 2)
@@ -611,7 +560,6 @@ def planet(scene):
         ground = mix(ground, storm * 1.25 * (1 + look.glow), ss(1.10, 0.86, r))
     sun = np.clip(along(p, KEY) * 1.15 + 0.12, 0, 1)
     body = ground * (0.03 + 1.0 * sun ** 0.9)[..., None]
-    # The ring: a flat disc, tipped towards us and leaning with the bands.
     rx = x * math.cos(lean) - y * math.sin(lean)
     ry = (x * math.sin(lean) + y * math.cos(lean)) / 0.24
     rho = np.hypot(rx, ry)
@@ -622,7 +570,7 @@ def planet(scene):
     cast = np.exp(-((ry + 1.15) / 0.42) ** 2) * (ry < 0)
     body = body * (1 - 0.55 * cast)[..., None]
     closed = 1 - float(np.clip(look.openness * (1 - 0.3 * look.squint), 0, 1))
-    if closed > 0.01:  # it blinks by falling into eclipse
+    if closed > 0.01:
         night = ss(-0.25, 0.10, closed * 2.5 - 1.15 - y)
         body = body * (1 - 0.96 * night)[..., None] + tone * (0.35 * np.exp(-((closed * 2.5 - 1.15 - y) / 0.06) ** 2))[..., None]
     air = np.clip(1 - p[2], 0, 1) ** 3 * sun
@@ -634,12 +582,11 @@ def planet(scene):
 
 
 def hologram(scene):
-    """A projected eye: a glowing wire globe you can see through, with the far side showing faintly."""
     look, t = scene.look, scene.t
     a, x, y, far, solid = _globe(scene, 0.44)
     tone = np.array(look.iris, np.float32)
     o = max(0.02, float(np.clip(look.openness * (1 - 0.4 * look.squint), 0, 1)))
-    y = y / o  # it blinks by folding flat
+    y = y / o
     far = np.hypot(x, y)
     solid = ss(1 + 0.8 / a, 1 - 0.8 / a, far)
     n, e1, e2 = gaze(look)
@@ -667,7 +614,6 @@ def hologram(scene):
     lines = 0.72 + 0.28 * np.sin((scene.Y * 2.1 + (0 if look.still else t * 5)))
     sweep = np.exp(-((scene.Y / (0.5 * scene.height) - ((t * 0.35) % 2.6 - 1.3)) / 0.06) ** 2)
     picture = picture * (lines * (1 + 0.9 * sweep))[..., None]
-    # The beam from a projector below.
     ground = np.broadcast_to(scene.Y / a, x.shape)
     beam = ss(0.55 + 0.35 * (1.25 - ground), 0.0, np.abs(x)) * ss(0.2, 1.2, ground) * 0.16
     return (picture * solid[..., None] + tone * (beam * (1 - solid) * lines)[..., None]), solid * 0.75

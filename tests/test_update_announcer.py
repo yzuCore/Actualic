@@ -1,4 +1,3 @@
-"""Posting release notes once, in the right channel."""
 import asyncio
 import json
 from pathlib import Path

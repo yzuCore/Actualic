@@ -1,4 +1,3 @@
-"""The actualic command line: listing, checking and creating modules."""
 import asyncio
 import importlib.util
 import io

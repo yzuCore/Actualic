@@ -3,7 +3,6 @@ const services = ["dashboard", "verification", "discord"];
 const count = (value, most) => Number.isInteger(value) && value >= 0 && value <= most;
 const list = (value, length) => Array.isArray(value) && value.length === length;
 
-// The extra figures on the status page. Anything unexpected drops all of them and keeps the main status.
 const extras = (detail, updated) => {
   if (!detail || typeof detail !== "object") return null;
   const {started, maintenance, release, days, speed, interruptions} = detail;

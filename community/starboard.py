@@ -1,5 +1,3 @@
-"""Starboard and clownboard: publication and privacy retraction."""
-
 from core import application_emojis as icons
 
 import asyncio
@@ -35,10 +33,8 @@ def public_source(channel):
 
 @dataclass(frozen=True)
 class Board:
-    """One highlight board. Both boards share the same publishing, recovery and privacy rules."""
-
-    name: str  # The module, its settings key and its command.
-    entries: str  # Where published messages are recorded.
+    name: str
+    entries: str
     title: str
     footer: str
     nonce: str
@@ -113,14 +109,11 @@ def install(bot, board=STARS):
         return locks.setdefault(guild.id, asyncio.Lock())
 
     async def pending_post(guild, dest, record, key):
-        # Allow an interrupted request to settle before fixing a history horizon.
         if record.get("dispatch_at", 0) + 120 > time():
             return None, False
         lower = record.get("scan_after", record.get("since", int(key)))
         upper = record.get("scan_before")
         if upper is None:
-            # First recovery attempt fixes the horizon so channel traffic cannot
-            # extend this search indefinitely. Discord snowflakes sort by time.
             upper = discord.utils.time_snowflake(discord.utils.utcnow(), high=True) + 1
         after = discord.Object(id=lower)
         before = discord.Object(id=upper)
@@ -235,7 +228,6 @@ def install(bot, board=STARS):
             embed.add_field(
                 name="Original", value=f"[Open message]({message.jump_url})"
             )
-            # Reserve before sending. An interrupted delivery can never create a second copy.
             entries[key] = dict(
                 source=source.id,
                 dest=dest.id,
@@ -262,7 +254,6 @@ def install(bot, board=STARS):
             entries[key] = dict(entries[key], dispatched=True, dispatch_at=int(time()))
             await svc.change_entries(guild.id, board.entries, set_values={key: entries[key]})
             if not public_source(guild.get_channel(source.id)):
-                # No send was attempted, so the reservation can be removed.
                 await svc.change_entries(guild.id, board.entries, remove=(key,))
                 return
             try:
@@ -302,8 +293,6 @@ def install(bot, board=STARS):
                         elif not complete:
                             continue
                         elif record.get("dispatched") is not False:
-                            # A late delivery may exist beyond the frozen horizon.
-                            # Keep the privacy record and extend on a later sweep.
                             await svc.change_entries(
                                 guild.id,
                                 board.entries,
@@ -355,8 +344,6 @@ def install(bot, board=STARS):
                     or record["post"] in deleted_posts
                 ):
                     if record["post"]:
-                        # Retain a compact tombstone so reactions cannot republish
-                        # a highlight intentionally deleted by staff.
                         entries[key] = {
                             "source": record["source"],
                             "dest": 0,
@@ -452,7 +439,6 @@ def install(bot, board=STARS):
                             guild, dest, record, str(key)
                         )
                         if post:
-                            # The source may have become private while history was read.
                             private = not public_source(guild.get_channel(source))
                             updated = dict(record, post=post.id, retract=private)
                             await svc.change_entries(

@@ -1,5 +1,3 @@
-"""Built-in example data for Studio, generated the same way every time and entirely made up."""
-
 from datetime import date, datetime, timedelta, timezone
 from random import Random
 
@@ -24,13 +22,11 @@ HOURS = [1, 1, 0, 0, 0, 0, 1, 3, 4, 3, 2, 2, 3, 3, 2, 2, 3, 4, 6, 8, 9, 9, 7, 4]
 
 
 def listening(plays=2400, year=2026, seed=7):
-    """About a year of plays with an evening peak and a few favourite artists."""
     rng = Random(seed)
     artists = list(CATALOGUE)
     start = datetime(year, 1, 1, tzinfo=timezone.utc)
     rows = []
     for _ in range(plays):
-        # Later artists only appear later in the year, so Discoveries has a story to tell.
         position = rng.choices(range(len(artists)), weights=WEIGHTS)[0]
         earliest = position * 18
         day = rng.randint(earliest, 347)
@@ -96,7 +92,6 @@ def node_report():
 
 
 def node_history(points=90, seed=5):
-    """Five-second readings from the sample node: players playing, CPU, memory and dropped frames."""
     rng = Random(seed)
     readings, playing = [], 6
     for i in range(points):
@@ -141,7 +136,6 @@ def events(days=30, end=date(2026, 12, 14), seed=3):
 
 
 def museum():
-    """Three made-up old versions, read by the same code as real ones."""
     from io import BytesIO
     import zipfile
 

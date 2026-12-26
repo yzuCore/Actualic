@@ -1,4 +1,3 @@
-"""Each server's own settings, modules and greetings."""
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, Mock
 

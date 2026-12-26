@@ -1,12 +1,3 @@
-"""Checks for the actualic.net public website in web/site.
-
-The site is built by web/site/tools/build_site.py. These tests build it into a
-temporary folder and keep it honest: the command directory must match the
-bot's real command registry, contact details must match what the maintainer
-chose, the Content-Security-Policy stays strict, pages load nothing from other
-sites, and the status page never shows uptime it doesn't have.
-"""
-
 import importlib.util
 import json
 import re
@@ -49,8 +40,6 @@ def visible_text(markup):
 
 
 class BuiltSite:
-    """Build the site once into a temporary folder and share it between tests."""
-
     def __init__(self, **changes):
         self._folder = tempfile.TemporaryDirectory()
         self.dist = Path(self._folder.name) / "dist"
@@ -187,7 +176,6 @@ class SiteBuildTests(unittest.TestCase):
             with self.subTest(page=name):
                 self.assertIn('href="mailto:actualic@proton.me"', text)
                 self.assertIn('href="https://discord.gg/MzY8UuR2RN"', text)
-                # The invite uses the permissions set in the Developer Portal, never Administrator.
                 self.assertNotRegex(text, r"permissions=8\b")
                 for address in re.findall(r"[\w.+-]+@[\w-]+\.[\w.]+", visible_text(text)):
                     self.assertEqual(address, "actualic@proton.me")
@@ -213,7 +201,6 @@ class SiteBuildTests(unittest.TestCase):
     def test_pages_do_not_invent_numbers_or_praise(self):
         commands = json.loads((SITE / "data" / "commands.json").read_text(encoding="utf-8"))
         for name in self.site.pages:
-            # Product previews are labelled example data; everything else must be real.
             markup = re.sub(r"(?is)<figure\b.*?</figure>", " ", self.site.read(name))
             markup = re.sub(r'(?is)<article class="case-card".*?</article>', " ", markup)
             text = visible_text(markup)
@@ -268,10 +255,8 @@ class StatusFeedTests(unittest.TestCase):
         self.assertIn("AbortSignal.timeout(", script)
         self.assertIn('const LABELS = ["24 hours", "7 days", "30 days"];', script)
         self.assertIn("STALE_MINUTES = 15", script)
-        # 2,509 good checks out of 2,510 must not read as 100%.
         self.assertIn("Math.floor((10000 * up) / total)", script)
         self.assertNotIn("toFixed(", script)
-        # Text from the feed is only ever set as text, never parsed as markup.
         self.assertNotRegex(script, r"innerHTML|outerHTML|insertAdjacentHTML|document\.write")
 
 
@@ -320,7 +305,6 @@ class CommandDirectoryTests(unittest.TestCase):
         cls.data = json.loads((SITE / "data" / "commands.json").read_text(encoding="utf-8"))
 
     def test_directory_matches_the_bot_registry(self):
-        # A separate interpreter keeps the exporter's cogs out of this test run's bot object.
         result = subprocess.run(
             [
                 sys.executable,
@@ -377,8 +361,6 @@ def source(path):
 
 
 class LegalPagesTests(unittest.TestCase):
-    """The Terms and Privacy pages must match the chosen details and what the code really does."""
-
     @classmethod
     def setUpClass(cls):
         cls.site = BuiltSite()
@@ -412,7 +394,6 @@ class LegalPagesTests(unittest.TestCase):
             self.assertNotRegex(text, r"(?i)lorem|todo|tbd|\[(?:name|address|company)\]|\{\{")
         self.assertIn("Information Commissioner's Office", self.privacy)
         self.assertIn("Discord's Terms of Service and Community Guidelines", self.terms)
-        # The controller is named only as Actualic; no invented company, address or person.
         self.assertNotRegex(self.privacy + self.terms, r"\b(?:Ltd|Limited|LLC|PLC|GmbH|Registered office|Company number)\b")
 
     def test_self_service_commands_exist(self):
@@ -422,7 +403,6 @@ class LegalPagesTests(unittest.TestCase):
 
     def test_retention_claims_match_the_code(self):
         claims = {
-            # Claim on the page: code that makes it true.
             "Earlier versions of a changed reason are kept for 365 days": (
                 "database/cases.py", "CASE_HISTORY_RETENTION_DAYS = 365"),
             "from 7 to 365 days (90 days by default)": ("security/ops_policy.py", "integer(patch, 7, 365)"),
@@ -441,20 +421,16 @@ class LegalPagesTests(unittest.TestCase):
         self.assertIn('.get("retention", 90)', source("security/operations.py"))
 
     def test_off_by_default_claims_match_the_code(self):
-        # Snipe: a server with no saved choice counts as disabled.
         self.assertIn("self.disabled.get(str(guild_id), True)", source("community/snipe.py"))
-        # Insights only count when the owner has set them to exactly True.
         self.assertIn('.get("insights") is True', source("community/activity_insights.py"))
-        # Automatic message copies need the member's own consent record.
         self.assertRegex(source("security/recovery_store.py"), r"automatic\s+and not db\.execute\(\s+\"SELECT 1 FROM recovery_message_consent")
-        # The dashboard drops Discord's access token after reading the user ID.
         auth = source("dashboard/auth.py")
         self.assertNotRegex(auth, r"sessions\[sid\] = \([^)]*access")
 
     def test_chat_backup_default_matches_the_approved_wording(self):
         code = source("security/chat_backup_store.py")
         for claim, proof in {
-            "This is off unless the server owner turns it on.": "a start still to come was never anyone's choice",
+            "This is off unless the server owner turns it on.": "if on else 0 for g, on, starts in",
             "Copies are encrypted and kept for up to 30 days.": "KEEP_DAYS = 30",
         }.items():
             self.assertIn(claim, self.privacy)
@@ -465,7 +441,7 @@ class LegalPagesTests(unittest.TestCase):
     def test_forgetprofile_erases_what_the_policy_lists(self):
         erase = source("community/privacy.py").split("def erase_profile", 1)[1].split("\ndef ", 1)[0]
         for stored in (
-            "clear_index",  # listening history
+            "clear_index",
             "recovery_messages",
             "recovery_message_consent",
             "forget_chat_backup",
@@ -478,7 +454,7 @@ class LegalPagesTests(unittest.TestCase):
             "music_library.json",
             "passport.json",
             "birthdays.json",
-            "confessions.json",  # the link to confession authors
+            "confessions.json",
             "scam_reports",
         ):
             self.assertIn(stored, erase)

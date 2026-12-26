@@ -1,10 +1,8 @@
-"""What every room has in common: identity, help text, a data source, live sources and loading."""
-
 from textual.containers import Vertical
 
 from ..style import PURPLE
 
-NO_DATA = "no live data"  # the source of a room that is waiting for real data
+NO_DATA = "no live data"
 
 
 class Room(Vertical):
@@ -14,7 +12,7 @@ class Room(Vertical):
     summary = ""
     audience = ""
     about = ""
-    accepts = None  # what "open file" takes, in words; None when the room reads no files
+    accepts = None
     HINTS = ()
 
     DEFAULT_CSS = """
@@ -27,13 +25,13 @@ class Room(Vertical):
 
     def __init__(self, *, source="sample data"):
         super().__init__(id=self.key)
-        self.source = self.idle = source  # idle is what it goes back to when there is nothing to show
+        self.source = self.idle = source
         self.shown = False
-        self.live = False  # True while the room shows data read from a live source
-        self.hint = ""  # how to connect this room, shown beside the sample-data badge
+        self.live = False
+        self.hint = ""
         self.sources = None
 
-    FIRST = None  # a selector for the control to focus on entering, when it isn't the first one
+    FIRST = None
 
     def focus_first(self):
         if self.FIRST:
@@ -45,22 +43,18 @@ class Room(Vertical):
                 return
 
     def first_show(self):
-        """Called the first time the room is opened, for work worth deferring until then."""
+        pass
 
     def status(self):
-        """A short coloured note for the room list, such as "8/8 ✓", or None."""
         return None
 
     def glance(self):
-        """One sentence for the start screen on what this room has found, or None."""
         return None
 
     def find(self):
-        """What Studio's search can jump to here, as (name, what it is, function that shows it)."""
         return []
 
     def connect(self, sources):
-        """Start reading from live sources. Rooms without any keep their data."""
         self.sources = sources
 
     def went_live(self, source):
@@ -68,28 +62,22 @@ class Room(Vertical):
         self.announce()
 
     def wait_for_data(self):
-        """Start empty instead of on samples, until something real arrives."""
         self.source = self.idle = NO_DATA
         self.hint = "connecting…"
 
     def announce(self):
-        """Tell the masthead and room list that what this room shows has changed."""
         if self.is_mounted and self.app.room is self:
             self.app.chrome()
 
     def load(self, payload, source):
-        """Replace the room's data with a parsed JSON file. Raise ValueError when it doesn't fit."""
         raise ValueError(f"{self.title} doesn't read files.")
 
     def load_path(self, path):
-        """Open a file that isn't JSON (Archive databases). Return False to fall back to JSON."""
         return False
 
 
 class DatabaseRoom(Room):
-    """A room that can show data from the bot's database, read in the background."""
-
-    reachable = None  # None until it has been tried
+    reachable = None
 
     def connect(self, sources):
         super().connect(sources)

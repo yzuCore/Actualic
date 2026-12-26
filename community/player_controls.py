@@ -1,5 +1,3 @@
-"""Small steps the music commands share: skipping, voting, audio filters and choosing a recording."""
-
 import discord
 
 from community.track_search import TrackPicker
@@ -24,7 +22,6 @@ def move_queued_track(queue, query):
 
 
 def skip_listeners(channel):
-    """Members whose vote counts: people, not bots, who can hear the music."""
     return {
         member.id for member in channel.members
         if not member.bot and not (member.voice and (member.voice.self_deaf or member.voice.deaf))
@@ -40,7 +37,6 @@ def vote_bar(votes, needed):
 
 
 def queue_matches(queue, search):
-    """(position, track) for queued tracks whose title or uploader contains the search."""
     words = search.casefold().split()
     matches = []
     for position, track in enumerate(queue, 1):

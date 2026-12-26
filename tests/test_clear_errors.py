@@ -1,4 +1,3 @@
-"""Error replies say what happened, what to do and how to type the command, in plain words."""
 import ast
 from pathlib import Path
 import re
@@ -19,7 +18,6 @@ CODE = "audio community core lastfm moderation security utilities".split()
 TECHNICAL = re.compile(
     r"\b(arguments?|parameters?|invalid|module|KiB|MiB|cache|Lavalink|hierarchy|destination|revision|payload|"
     r"pagination|journal|delegated|configured|API key|native|effective|unambiguous)\b", re.I)
-# Raised while starting or testing the bot, so only the person running it sees them.
 FOR_OPERATORS = {"core/modules.py", "core/update_announcer.py", "core/badges.py"}
 
 

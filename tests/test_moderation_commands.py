@@ -1,4 +1,3 @@
-"""Ban, kick, mute, warn, unban, purge and nuke commands."""
 import unittest
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, Mock, patch

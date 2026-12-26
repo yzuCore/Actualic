@@ -1,5 +1,3 @@
-"""The staff setup panel, its verification form and the whole-server verification setup."""
-
 from time import monotonic
 
 import discord
@@ -251,7 +249,6 @@ class StaffSetup(OwnedView):
 
 
 def some(channels, limit=8):
-    """A short list of channels, with how many more there are."""
     shown = " ".join(channel.mention for channel in channels[:limit])
     return shown + (f" and {len(channels) - limit} more" if len(channels) > limit else "")
 
@@ -277,8 +274,6 @@ class AgeForm(discord.ui.Modal, title="Minimum account age"):
 
 
 class ServerVerification(OwnedView):
-    """Choose the two roles and the verify channel, see what will change, then set up the whole server."""
-
     def __init__(self, ctx, cog, panel=None):
         super().__init__(ctx)
         self.cog, self.panel, self.updated = cog, panel, 0.0
@@ -295,14 +290,12 @@ class ServerVerification(OwnedView):
             self.remove_item(self.some_channels)
 
     def show_choices(self):
-        """Keep the menus showing what's chosen when the message is redrawn."""
         kinds = discord.SelectDefaultValueType
         for menu, chosen, kind in ((self.pick_waiting, self.waiting, kinds.role), (self.pick_verified, self.verified, kinds.role),
                                    (self.pick_channel, self.channel, kinds.channel)):
             menu.default_values = [discord.SelectDefaultValue(id=chosen.id, type=kind)] if chosen else []
 
     def plan(self):
-        """What will change. New roles don't exist yet, so @everyone stands in for what they'd see."""
         guild = self.ctx.guild
         stand_in = guild.default_role
         return self.cog.access_plan(guild, self.waiting or stand_in, self.verified or stand_in,
@@ -376,7 +369,7 @@ class ServerVerification(OwnedView):
 
     @discord.ui.button(label="Set it up", style=discord.ButtonStyle.success, row=3)
     async def apply(self, interaction, button):
-        self.timeout = None  # A big server can take longer than the buttons normally last.
+        self.timeout = None
         await interaction.response.edit_message(
             embed=card("Setting up verification", "Changing channel permissions. Big servers take a few minutes.",
                        colour=theme.SECURITY), view=None)
@@ -414,7 +407,6 @@ class ServerVerification(OwnedView):
                 pass
 
     async def show(self, interaction, embed, view=None):
-        """Progress and the result. A slow setup can outlast the interaction, so a failed edit isn't an error."""
         try:
             await interaction.edit_original_response(embed=embed, view=view)
         except discord.HTTPException:

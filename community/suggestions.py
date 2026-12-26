@@ -1,10 +1,3 @@
-"""Suggestions board: members post ideas, everyone votes, staff mark what happens to them.
-
-Off until a server picks a channel. Stores the author, the text and each member's vote, all of
-which go when the suggestion is withdrawn or Actualic leaves the server. Profile deletion removes
-the member's votes and their name from their suggestions.
-"""
-
 import asyncio
 import time
 
@@ -27,7 +20,7 @@ STATUSES = {
     "declined": ("Declined", theme.ERROR),
     "done": ("Done", theme.COMMUNITY),
 }
-FINAL = {"declined", "done"}  # voting closes once staff settle a suggestion
+FINAL = {"declined", "done"}
 ALIASES = {"approve": "planned", "accept": "planned", "consider": "considering", "deny": "declined",
            "decline": "declined", "reject": "declined", "complete": "done", "reopen": "open"}
 
@@ -84,7 +77,6 @@ def attach(root, guild, number, message):
 
 
 def load(root, guild, number=None, message=None):
-    """The suggestion with its vote totals, found by number or by its posted message."""
     def work(db):
         where, arg = ("number=?", number) if number is not None else ("message=?", message)
         row = db.execute(f"SELECT number, author, text, channel, message, status, note, created FROM suggestions "
@@ -99,7 +91,6 @@ def load(root, guild, number=None, message=None):
 
 
 def vote(root, guild, number, member, value):
-    """Cast, change or (pressing the same button again) take back a vote. Returns the member's vote now."""
     def work(db):
         row = db.execute("SELECT value FROM suggestion_votes WHERE guild=? AND number=? AND member=?",
                          (guild, number, member)).fetchone()
@@ -125,7 +116,6 @@ def remove(root, guild, number):
 
 
 def forget_member(db, member):
-    """Profile deletion: drop their votes; their suggestions stay, no longer linked to them."""
     prepare(db)
     db.execute("DELETE FROM suggestion_votes WHERE member=?", (member,))
     db.execute("UPDATE suggestions SET author=0 WHERE author=?", (member,))
@@ -142,7 +132,6 @@ def suggestion_card(record, author_name):
     label, colour = STATUSES[record["status"]]
     embed = card(prefix("starboard_star", f"Suggestion #{record['number']}", limit=256),
                  safe(record["text"], MAX_LENGTH), colour=colour)
-    # The votes are on the buttons, so they aren't repeated here.
     embed.add_field(name="From", value=author_name)
     if record["status"] != "open":
         embed.add_field(name="Status", value=label)
@@ -153,8 +142,6 @@ def suggestion_card(record, author_name):
 
 
 class SuggestionView(discord.ui.View):
-    """Persistent: the buttons find their suggestion from the message they're on."""
-
     def __init__(self, cog, record=None):
         super().__init__(timeout=None)
         self.cog = cog
@@ -189,7 +176,6 @@ class Suggestions(commands.Cog):
         return member.mention if member else "A former member"
 
     async def refresh(self, guild, record):
-        """Redraw a posted suggestion. A deleted message or channel is left alone."""
         channel = guild.get_channel(record["channel"])
         if channel is None or not record["message"]:
             return
@@ -204,7 +190,6 @@ class Suggestions(commands.Cog):
         guild = interaction.guild
         if guild is None or interaction.message is None:
             return await interaction.response.send_message("That suggestion no longer exists.", ephemeral=True)
-        # Acknowledge first: on a busy board, votes queue for the lock and Discord allows 3 seconds.
         await interaction.response.defer()
         async with self.lock(guild.id):
             record = await asyncio.to_thread(load, self.root, guild.id, message=interaction.message.id)
@@ -221,7 +206,7 @@ class Suggestions(commands.Cog):
                     embed=suggestion_card(record, self.author_name(guild, record["author"])),
                     view=SuggestionView(self, record))
             except discord.HTTPException:
-                pass  # the vote is saved; the card catches up on the next vote or status change
+                pass
         text = {1: "You voted for this.", -1: "You voted against this.", 0: "Your vote was taken back."}[now]
         await interaction.followup.send(text, ephemeral=True)
 

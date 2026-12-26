@@ -1,4 +1,3 @@
-"""Joining voice, playing, pausing and leaving."""
 import unittest
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, Mock, patch
@@ -36,7 +35,6 @@ class VoiceTests(CommunityCase):
         destroy.assert_awaited_once_with(guild.id)
 
     async def test_real_lavalink_client_voice_handoff(self):
-        # Optional backend dependency. No sockets, Discord credentials or media sources.
         try:
             import lavalink
         except ImportError:
@@ -102,14 +100,12 @@ class VoiceTests(CommunityCase):
 
 class PlaybackTests(CommunityCase):
     def test_music_module_imports_safe_helper(self):
-        # Regression: mixtape suggest/show/recap raised NameError on safe().
         from community import music
         from core.command_ui import safe
 
         self.assertIs(music.safe, safe)
 
     async def test_music_idle_sweep_continues_after_one_session_fails(self):
-        # Regression: one broken voice session stopped the sweep for every server.
         from community import music
 
         music.install(self.bot)
@@ -128,11 +124,9 @@ class PlaybackTests(CommunityCase):
             self.assertLogs("community.music", "ERROR"),
         ):
             await self.bot.music_sweep()
-        # Music is disabled for this guild, so the healthy session is released.
         healthy.disconnect.assert_awaited_once_with(force=True)
 
     def connected_player(self):
-        """A bot already in a voice channel with a stand-in player. Returns the ?music command and its parts."""
         from community import music
 
         music.install(self.bot)
@@ -294,7 +288,7 @@ class PlaybackClockTests(unittest.IsolatedAsyncioTestCase):
         for loop in (0, 1, 2):
             player.loop = loop
             player._last_position = (
-                0  # DefaultPlayer.play resets this before TrackStartEvent.
+                0
             )
             with patch("lavalink.player.monotonic", return_value=90), patch(
                 "community.music.time.monotonic", return_value=90

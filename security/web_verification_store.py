@@ -1,5 +1,3 @@
-"""What website verification stores: reviews, lobby choices and the channel access it can put back."""
-
 from time import time
 
 from database.storage import _connection
@@ -11,14 +9,11 @@ def prepare(db):
     db.execute("""CREATE TABLE IF NOT EXISTS verification_reviews (
         guild INTEGER NOT NULL, member INTEGER NOT NULL, reasons TEXT NOT NULL, created INTEGER NOT NULL,
         PRIMARY KEY(guild, member)) WITHOUT ROWID""")
-    # The verify channel's View Channel setting for the verification role before Actualic changed it.
     db.execute("""CREATE TABLE IF NOT EXISTS verification_lobby (
         guild INTEGER PRIMARY KEY, channel INTEGER NOT NULL, role INTEGER NOT NULL, prior TEXT NOT NULL)""")
-    # Each channel permission a whole-server setup changed: what it was, and what Actualic set it to.
     db.execute("""CREATE TABLE IF NOT EXISTS verification_access (
         guild INTEGER NOT NULL, channel INTEGER NOT NULL, role INTEGER NOT NULL, permission TEXT NOT NULL,
         prior TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(guild, channel, role, permission)) WITHOUT ROWID""")
-    # When the newest member Actualic has dealt with joined, so it can catch up after being offline.
     db.execute("CREATE TABLE IF NOT EXISTS verification_joins (guild INTEGER PRIMARY KEY, seen INTEGER NOT NULL)")
 
 
@@ -33,7 +28,6 @@ def lobby_save(root, guild, channel, role, prior):
 
 
 def lobby_take(root, guild, channel, role):
-    """The saved earlier setting for this channel and role, removing the record. None if Actualic has none."""
     with _connection(root) as db:
         db.execute("BEGIN IMMEDIATE")
         prepare(db)
@@ -44,7 +38,6 @@ def lobby_take(root, guild, channel, role):
 
 
 def access_save(root, guild, channel, role, before, after):
-    """Remember what each permission was. A second setup keeps the first one's record, unless someone changed it since."""
     with _connection(root) as db:
         prepare(db)
         db.executemany("""INSERT INTO verification_access VALUES (?,?,?,?,?,?)
@@ -55,7 +48,6 @@ def access_save(root, guild, channel, role, before, after):
 
 
 def access_rows(root, guild):
-    """{(channel, role): {permission: (earlier value, value Actualic set)}}"""
     out = {}
     with _connection(root) as db:
         prepare(db)
@@ -71,7 +63,6 @@ def access_forget(root, guild, channel, role):
 
 
 def joins_seen(root, guild, stamp=None):
-    """When the newest member dealt with joined. `stamp` moves it on, never back."""
     with _connection(root) as db:
         prepare(db)
         if stamp is not None:
@@ -86,7 +77,6 @@ def prune(db):
 
 
 def save_review(root, guild, member, reasons):
-    """Store a pending review and return its revision, which the review card carries."""
     created = int(time())
     with _connection(root) as db:
         prepare(db)
@@ -98,10 +88,6 @@ def save_review(root, guild, member, reasons):
 
 
 def claim_review(root, guild, member, created=None):
-    """Atomically remove a pending, unexpired review and return (reasons, created).
-
-    None if it was already decided, has expired, or `created` names an older review of the same member.
-    """
     with _connection(root) as db:
         db.execute("BEGIN IMMEDIATE")
         prepare(db)
@@ -115,13 +101,11 @@ def claim_review(root, guild, member, created=None):
 
 
 def take_review(root, guild, member, created=None):
-    """Remove and return a pending review's reasons, or None if someone already decided it."""
     claimed = claim_review(root, guild, member, created)
     return claimed[0] if claimed else None
 
 
 def return_review(root, guild, member, reasons, created):
-    """Put a claimed review back after the decision couldn't be carried out."""
     with _connection(root) as db:
         prepare(db)
         db.execute("INSERT OR IGNORE INTO verification_reviews VALUES (?,?,?,?)",

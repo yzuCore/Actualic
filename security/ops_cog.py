@@ -1,5 +1,3 @@
-"""Discord commands, member verification and bounded event automation."""
-
 from collections import OrderedDict
 from datetime import datetime, timezone
 import asyncio
@@ -70,7 +68,6 @@ class StaffOperations(commands.Cog):
         try:
             await asyncio.to_thread(self.links.setup)
             if os.getenv("ACTUALIC_OPENPHISH") == "1":
-                # The last good snapshot survives restarts; it still expires by age.
                 state, urls = await asyncio.to_thread(self.links.feed_snapshot, FEED_SOURCE)
                 if state and state[0] and urls:
                     self.feed.entries = urls
@@ -203,7 +200,6 @@ class StaffOperations(commands.Cog):
         deleted = False
         punish = cfg.get("punish", "alert")
         if (
-            # Reviewed links only alert, unless the server opted into punishments.
             (source == "feed" or punish != "alert")
             and cfg.get("mode", "alert") == "delete"
             and message.channel.permissions_for(guild.me).manage_messages
@@ -384,7 +380,6 @@ class StaffOperations(commands.Cog):
                 perms = target.permissions_for(guild.me)
                 if not (perms.view_channel and perms.send_messages):
                     continue
-                # Never bridge user activity from a private source to a different public channel.
                 if trigger != "join" and action == "send" and target != channel:
                     continue
                 if not self.reserve((guild.id, "rule", rule_id), rule["cooldown"]):
@@ -469,7 +464,6 @@ class StaffOperations(commands.Cog):
         if uses_website(cfg):
             await self.web_verify(ctx)
             return
-        # Validate the role again. Discord role and channel permissions can change.
         owner = ctx.guild.owner
         if not owner:
             raise UsageError("Actualic is still loading this server. Try again in a minute.")
@@ -508,10 +502,6 @@ class StaffOperations(commands.Cog):
         )
 
     async def web_verify(self, ctx):
-        """Check account age, then reply with the server's verify message.
-
-        The private link only appears to whoever presses the button. Their roles change once they finish on the website.
-        """
         from security.verify_message import message
 
         cog = self.bot.get_cog("WebVerification")
@@ -781,7 +771,6 @@ class StaffOperations(commands.Cog):
 
 
 async def start_staff_operations(bot, runtime, *, offline=False):
-    """Add the staff cogs. If they can't start, moderation that depends on them stays locked."""
     from core.modules import add_feature_cog
     from security.staff_commands import StaffCommands
 

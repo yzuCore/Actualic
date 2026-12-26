@@ -1,6 +1,3 @@
-"""Build Studio with each room's data: live sources when given, otherwise samples or the file given on the
-command line. With live sources a room starts empty, so made-up data is never mistaken for yours."""
-
 from ecosystem import samples
 
 EMPTY_PLAN = [{"name": "Not connected", "roles": {"@everyone": []}, "channels": []}]
@@ -23,7 +20,7 @@ def build(start="home", payload=None, *, root, store=None, compare=None, export=
     from .rooms.timeline import Timeline
 
     if payload is not None or store is not None:
-        sources = None  # a file given on the command line is what you asked to see
+        sources = None
     live = sources is not None
 
     def given(name, sample, empty):

@@ -1,8 +1,3 @@
-"""Check this machine can run and release Actualic: one line per finding, with how to fix it.
-
-Read-only. Settings are reported by name only; no value from config/.env is ever shown or logged.
-"""
-
 from __future__ import annotations
 
 import importlib.metadata
@@ -20,7 +15,6 @@ from core.paths import CONFIG, ROOT, RUNTIME
 OK, INFO, WARN, FAIL = "ok", "info", "warn", "fail"
 MANIFEST = "management/source-manifest.txt"
 PIN = re.compile(r"^([A-Za-z0-9_.\-]+)\s*(==|>=)\s*([^\s;#]+)")
-# Settings that only work together: some set and some empty means the feature stays off.
 TOGETHER = {
     "Last.fm": ("LASTFM_API_KEY", "LASTFM_API_SECRET"),
     "Twitch alerts": ("TWITCH_CLIENT_ID", "TWITCH_CLIENT_SECRET"),
@@ -28,7 +22,7 @@ TOGETHER = {
                          "ACTUALIC_TURNSTILE_SITE_KEY", "ACTUALIC_TURNSTILE_SECRET"),
     "Dashboard tunnel": ("ACTUALIC_DASHBOARD_CLOUD_ORIGIN", "ACTUALIC_DASHBOARD_CLOUD_KEY"),
 }
-EXTRAS = {  # requirements file: what goes missing without it
+EXTRAS = {
     "config/requirements-console.txt": "the animated control centre (plain menus still work)",
     "config/requirements-image.txt": "ImageScan",
     "config/requirements-music.txt": "music playback",
@@ -98,7 +92,6 @@ def check_packages(root=ROOT, version_of=installed):
 
 
 def read_env(path):
-    """Names of settings with a value. Values are read only to test for emptiness."""
     if not path.is_file():
         return None
     from dotenv import dotenv_values
@@ -254,7 +247,7 @@ def run_checks(checks=CHECKS):
     for check in checks:
         try:
             findings += check()
-        except Exception as error:  # one broken check mustn't hide the rest
+        except Exception as error:
             findings.append(Finding(WARN, check.__name__.removeprefix("check_"),
                                     f"This check failed: {type(error).__name__}."))
     return findings

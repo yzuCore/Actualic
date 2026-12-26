@@ -1,9 +1,3 @@
-"""Profile pictures: 8×8 pixel art, drawn in half-block characters as four rows of eight.
-
-A picture is either a preset's name or {"pixels": [eight rows of eight "rrggbb" or "------"]}, made from
-any image with `from_image`. Both are small enough to travel with every message.
-"""
-
 from pathlib import Path
 import re
 
@@ -14,7 +8,6 @@ EMPTY = "------"
 HEX = re.compile(r"[0-9a-f]{6}|-{6}")
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
 
-# Each preset: a label, its colours and the drawing. "." is see-through.
 PRESETS = {
     "citrus": ("Citrus", {"g": "6fd08c", "o": "ff9a2e", "h": "ffd9a0"},
                ("....gg..", "...gg...", ".oooooo.", "oohooooo", "oooooooo", "oooooooo", ".oooooo.", "..oooo..")),
@@ -42,7 +35,6 @@ def preset_pixels(name):
 
 
 def clean_avatar(value):
-    """A preset name, or a custom picture with exactly eight rows of eight colours. Anything else is the default."""
     if isinstance(value, str) and value in PRESETS:
         return value
     if isinstance(value, dict) and isinstance(value.get("pixels"), list) and len(value["pixels"]) == SIZE:
@@ -53,7 +45,6 @@ def clean_avatar(value):
 
 
 def pixels(avatar):
-    """Eight rows of eight colours ("rrggbb" or EMPTY)."""
     avatar = clean_avatar(avatar)
     if isinstance(avatar, str):
         return preset_pixels(avatar)
@@ -61,7 +52,6 @@ def pixels(avatar):
 
 
 def render(avatar, background="100e16"):
-    """Four lines of eight half-blocks: each character is a pixel above another."""
     grid = pixels(avatar)
     text = Text(no_wrap=True, end="")
     for top, bottom in zip(grid[0::2], grid[1::2]):
@@ -80,7 +70,6 @@ def label(avatar):
 
 
 def from_image(path):
-    """Shrink any picture to 8×8: the middle square, with see-through kept. Raises ValueError with plain words."""
     try:
         from PIL import Image, UnidentifiedImageError
     except ImportError:

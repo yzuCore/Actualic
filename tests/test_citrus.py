@@ -1,4 +1,3 @@
-"""Citrus Lua scripts: the sandbox, the example scripts, storage and the bot commands."""
 import asyncio
 from contextlib import closing
 from pathlib import Path
@@ -42,7 +41,6 @@ def run(body, **kwargs):
 
 
 def finishes(function, seconds=15):
-    """Runs a call in a thread and reports whether it finished, so a sandbox hole fails instead of hanging."""
     outcome = {}
     thread = threading.Thread(target=lambda: outcome.setdefault("error", _catch(function)), daemon=True)
     thread.start()

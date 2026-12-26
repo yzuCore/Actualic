@@ -1,5 +1,3 @@
-"""Role hierarchy, target and delegation checks."""
-
 import discord
 from discord.ext import commands
 from core.command_ui import UsageError
@@ -7,18 +5,15 @@ from core.permissions import has_permission
 
 
 def given_access(bot, guild, member, action):
-    """Whether the server owner gave this member access to an action through fake permissions."""
     access = vars(bot).get("fake_permissions") if bot is not None else None
     return access is not None and guild is not None and access.granted(guild, member, action)
 
 
 def has_access(bot, guild, member, permission, action):
-    """The real Discord permission, or the same access given through fake permissions."""
     return has_permission(member, permission) or given_access(bot, guild, member, action)
 
 
 def staff_permissions(action, **perms):
-    """Like commands.has_permissions, but fake permissions for this action count too."""
     real = commands.has_permissions(**perms).predicate
 
     async def predicate(ctx):
@@ -82,7 +77,6 @@ def check_timeout_target(member):
 
 
 async def recheck_removal(ctx, target, command, *, severity_warning=False, approving=False):
-    """Check authority again just before acting. Approving someone else's action needs the real permission."""
     guild = ctx.guild
     current_bot = None if approving else getattr(ctx, "bot", None)
     try:

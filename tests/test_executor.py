@@ -1,5 +1,3 @@
-"""The Citrus Executor app and its orange, driven headless."""
-
 import asyncio
 import importlib.util
 import os

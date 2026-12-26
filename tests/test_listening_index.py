@@ -1,5 +1,3 @@
-"""Verify Last.fm persistence, deletion races and exact listening counts."""
-
 import asyncio
 from pathlib import Path
 import tempfile
@@ -18,7 +16,6 @@ def scrobble(name, stamp):
 
 
 def paged_history(tracks):
-    """A stand-in for Last.fm that serves the tracks in pages of 100."""
     async def provider(method, **args):
         rows = [item for item in tracks if args["from"] < int(item["date"]["uts"]) < args["to"]]
         page = args["page"]
@@ -124,7 +121,6 @@ class ListeningTests(unittest.IsolatedAsyncioTestCase):
         from unittest.mock import patch
 
         now = 1_700_000_000
-        # Same-second duplicates straddle the fourth and fifth page.
         stamps = [now - 1 - offset for offset in range(600)]
         stamps[400] = stamps[399]
         tracks = [scrobble("Track", stamp) for stamp in stamps]
@@ -278,7 +274,6 @@ class ListeningTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(any(field.name == "Indexed lead" for field in embed.fields))
 
     async def picture(self, kind, query=None, *, albums=True, artist_photo=None):
-        """The thumbnail on a Who knows card while another artist's song is playing."""
         host = "https://lastfm.freetls.fastly.net/i/u/300x300/"
         star = [{"size": "large", "#text": host + "2a96cbd8b46e442fc41c2b86b821562f.png"}]
 

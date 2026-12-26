@@ -1,5 +1,3 @@
-"""Refuse stale VPS source uploads through either console."""
-
 import io
 import json
 import re
@@ -23,7 +21,6 @@ def version_key(text: object) -> tuple[int, ...] | None:
 
 
 def backwards(folder, local, live, *, same_allowed):
-    """Why uploading this folder would replace the live bot with older code, or None if it's newer."""
     live_key = version_key(live)
     local_key = version_key(local)
     if live_key is None:
@@ -39,7 +36,6 @@ def backwards(folder, local, live, *, same_allowed):
 
 
 def prepare_update(instance, folder, call, archive):
-    """Check the target's fresh version and verify the archive before uploading."""
     local = release_version(folder)
     try:
         live = json.loads(call(instance, "status"))["bots"][instance]["version"]

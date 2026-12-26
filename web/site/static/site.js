@@ -1,4 +1,3 @@
-// actualic.net: theme toggle, mobile menu, scroll reveals and tabs. Everything works without it.
 (() => {
   "use strict";
 
@@ -18,7 +17,6 @@
         try {
           localStorage.setItem("ac-theme", root.dataset.theme || "dark");
         } catch {
-          // Not saved; the choice still applies to this page.
         }
         sync();
       });
@@ -89,7 +87,6 @@
     for (const item of items) observer.observe(item);
   };
 
-  // WAI-ARIA tabs with automatic activation and arrow-key navigation.
   const setUpTabs = () => {
     for (const group of document.querySelectorAll("[data-tabs]")) {
       const tabs = [...group.querySelectorAll("[data-tab]")];

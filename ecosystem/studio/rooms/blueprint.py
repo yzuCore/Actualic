@@ -1,5 +1,3 @@
-"""Blueprint: find your way around Actualic's source by module, command, table and test."""
-
 import asyncio
 from functools import partial
 
@@ -21,7 +19,6 @@ SECTIONS = (("imports", "Imports"), ("usedBy", "Imported by"), ("tests", "Tests"
 
 
 def import_cycle(modules, origin):
-    """The shortest import path that leads from a module back to itself, or ()."""
     from collections import deque
 
     if origin not in modules:
@@ -114,8 +111,6 @@ class Blueprint(Room):
         path = module["path"]
         return any(row.split("\t")[-1] == path for row in self.index["changes"])
 
-    # Searching -----------------------------------------------------------------------------------
-
     def status(self):
         if self.index is None:
             return None
@@ -175,8 +170,6 @@ class Blueprint(Room):
     def row_chosen(self, event):
         self.open_module(event.row_key.value)
         self.query_one("#links", OptionList).focus()
-
-    # The module card -----------------------------------------------------------------------------
 
     def open_module(self, name, remember=True):
         modules = self.index["modules"] if self.index else {}

@@ -1,5 +1,3 @@
-"""Verified application emoji bindings for the two Actualic applications."""
-
 import asyncio
 import os
 
@@ -253,12 +251,10 @@ async def activate(bot):
 
 
 def icon(name, fallback=None):
-    """Suitable for a Discord button, with a Unicode or label-only fallback."""
     return _active.get(name, fallback)
 
 
 def prefix(name, text, *, limit=4096):
-    """Leave wording and content limits intact when an emoji is unavailable."""
     emoji = icon(name)
     if emoji is None:
         return text
@@ -291,7 +287,6 @@ ACCENTS = {
     **dict.fromkeys(("reply_error", "mod_ban"), 0xFF718F),
     "lastfm_top": 0xFFD263,
     "mod_kick": 0xFF9B62,
-    # Voice rooms (artwork in assets/application-emojis).
     **dict.fromkeys(("voice_room", "voice_rename", "voice_limit", "voice_transfer"), 0xDDD1FF),
     **dict.fromkeys(("voice_hide", "voice_reveal"), 0x60D9FA),
     "voice_permit": 0xCEFFE3,
@@ -314,7 +309,6 @@ COMMAND_ACCENTS = {
     "starboard": ("starboard_star", "⭐"),
     "backup": ("diag_backup", "💾"),
     "help": ("reply_help", "❔"),
-    # Custom emoji only: no Unicode stand-in when the application emoji is missing.
     "unmute": ("mod_timeout", None),
     **dict.fromkeys(("purge", "unban", "nickname"), ("reply_success", None)),
     "timeoutlist": ("mod_timeout", None),
@@ -339,7 +333,6 @@ COMMAND_ACCENTS = {
     "rank": ("starboard_featured", None),
     "leaderboard": ("starboard_featured", None),
 }
-# Every other command gets its help category's emoji in the title (no recolouring).
 CATEGORY_ICONS = {
     "Music": "music_play",
     "Last.fm": "lastfm_scrobble",
@@ -352,7 +345,6 @@ CATEGORY_ICONS = {
 }
 
 
-# Titles that are the content itself (a verse, a search result, a member's name) stay plain.
 PLAIN_TITLES = frozenset({"bible", "quran", "search", "avatar", "ui", "userinfo", "randomwiki", "shazam"})
 
 
@@ -367,15 +359,10 @@ def category_icon(command):
     return None
 
 
-# Icons that say something happened, or is wrong. A neutral reply doesn't start with one.
 ALARMING = frozenset({"reply_success", "mod_warn", "mod_ban", "mod_kick", "mod_timeout", "security_panic"})
 
 
 def lead(embed, command, *, done=False):
-    """Give a one-line reply an icon to start with: what happened, or else which part of Actualic is talking.
-
-    Cards with a title or author have one already. Quotes, and fun commands whose text is the point, stay as written.
-    """
     from core import theme
 
     text = embed.description
@@ -383,7 +370,7 @@ def lead(embed, command, *, done=False):
         return embed
     colour = embed.colour.value if embed.colour is not None else None
     if done or colour == theme.SUCCESS:
-        mark = "✅"  # Becomes Actualic's own icon where it has one, and so do the next two.
+        mark = "✅"
     elif colour == theme.WARNING:
         mark = "⚠️"
     elif colour == theme.ERROR:
@@ -391,7 +378,7 @@ def lead(embed, command, *, done=False):
     else:
         name = COMMAND_ACCENTS.get(command, (None,))[0] or category_icon(command)
         if name is None or name in ALARMING:
-            name = "reply_info"  # Nothing went wrong and nothing was done.
+            name = "reply_info"
         plain = command in PLAIN_TITLES or command == "fm" or name == CATEGORY_ICONS["Fun"]
         mark = None if plain else icon(name)
     if not mark:
@@ -421,12 +408,6 @@ def leading_icon(text):
 
 
 def decorate_embed(embed, command):
-    """Theme ordinary replies and give titles a custom emoji.
-
-    Warning and error colours are left alone entirely; security cards keep their
-    colour but still get an icon. Unicode stand-ins are only used for the original
-    command accents, so instances without application emoji don't get stock emoji.
-    """
     from core import theme
 
     if command == "ping":

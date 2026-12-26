@@ -1,4 +1,3 @@
-"""Automatic punishments, and the ones the honeypot uses."""
 import tempfile
 import unittest
 from pathlib import Path

@@ -1,4 +1,3 @@
-"""Scam link alerts and the threat feed behind them."""
 import os
 import unittest
 from collections import OrderedDict

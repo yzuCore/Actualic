@@ -1,5 +1,3 @@
-"""Help, ping and update notes."""
-
 from math import isfinite
 
 import discord
@@ -47,7 +45,6 @@ async def suggest_help(interaction, current):
 @app_commands.autocomplete(name=suggest_help)
 async def help(ctx, *, name: str = ""):
     """Browse categories or look up a command by name or alias."""
-    # Only the person who used the slash command sees the answer.
     private = {"ephemeral": True} if getattr(ctx, "interaction", None) else {}
     if name:
         pages = search_help_pages(ctx, ctx.bot, name)
@@ -62,6 +59,6 @@ async def help(ctx, *, name: str = ""):
 
 
 def install(bot):
-    bot.remove_command("help")  # discord.py's own
+    bot.remove_command("help")
     for command in (updates, ping, help):
         bot.add_command(command)

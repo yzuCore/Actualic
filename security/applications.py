@@ -75,7 +75,6 @@ async def private_reply(ctx, **kwargs):
 
 class ApplicationForm(discord.ui.Modal, title="Staff application"):
     def __init__(self, service, guild_id, member_id, questions):
-        # Applicants write several answers; the submit still rechecks the member and settings.
         super().__init__(timeout=600)
         self.service, self.guild_id, self.member_id = service, guild_id, member_id
         self.questions = questions
@@ -256,7 +255,6 @@ class Applications(commands.Cog):
 
     @review.autocomplete("reference")
     async def suggest_applications(self, interaction, current):
-        # Discord doesn't run the command's own checks for suggestions, and these name applicants.
         if interaction.guild is None or not has_permission(interaction.user, "administrator"):
             return []
         rows = await self.service().store.records(interaction.guild.id, (PENDING, DECIDED), limit=100)

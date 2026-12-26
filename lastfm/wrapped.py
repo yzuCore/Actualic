@@ -1,5 +1,3 @@
-"""Private, opt-in recap assembled from the verified listening index."""
-
 import asyncio
 from io import BytesIO
 
@@ -69,7 +67,6 @@ TOP = 10
 
 
 def timeline_keys(period, start, end):
-    """Every bucket in the period, so quiet days still show as gaps."""
     first = datetime.fromtimestamp(start, timezone.utc)
     last = datetime.fromtimestamp(end, timezone.utc)
     if period in ("week", "month"):
@@ -84,7 +81,6 @@ def timeline_keys(period, start, end):
 
 
 def recap(root, member, start, end, period):
-    """Everything Wrapped shows, read in one snapshot of the verified index."""
     member = str(member)
     with _connection(root) as db:
         prepare(db)
@@ -138,7 +134,7 @@ def recap(root, member, start, end, period):
         for day, plays in db.execute(
             f"SELECT CAST(strftime('%w',stamp,'unixepoch') AS INTEGER),sum(copies){where} GROUP BY 1", args
         ):
-            weekdays[(day + 6) % 7] = plays  # Monday first.
+            weekdays[(day + 6) % 7] = plays
         for hour, plays in db.execute(
             f"SELECT CAST(strftime('%H',stamp,'unixepoch') AS INTEGER),sum(copies){where} GROUP BY 1", args
         ):
@@ -148,7 +144,6 @@ def recap(root, member, start, end, period):
         ).fetchone()
         discoveries = None
         if period != "all" and not row[1]:
-            # First listens anywhere in a complete history, so "new" really means new.
             firsts = " FROM fm_listens WHERE member=? GROUP BY {} HAVING min(stamp) BETWEEN ? AND ?"
             new_artists = db.execute(
                 "SELECT artist,sum(copies)" + firsts.format("artist") + " ORDER BY 2 DESC,1", args
@@ -164,7 +159,7 @@ def recap(root, member, start, end, period):
                     for a, plays in new_artists[:5]
                 ],
             }
-    days = max(1, -(-(end - start) // 86400))  # Whole or part days covered.
+    days = max(1, -(-(end - start) // 86400))
     return {
         "generation": row[0], "partial": bool(row[1]), "refreshed": row[2],
         "start": start, "end": end, "period": period, "total": total, "unique": unique,
@@ -203,8 +198,6 @@ PAGES = (
 
 
 class WrappedView(OwnedView):
-    """Page selector for a private Wrapped recap. Rechecks participation on every press."""
-
     def __init__(self, ctx, service, data, colour, covers, generation, artwork_colour=None):
         super().__init__(ctx)
         self.service, self.data, self.colour, self.covers = service, data, colour, covers
@@ -308,8 +301,6 @@ class WrappedView(OwnedView):
 
 
 async def album_covers(service, albums, *, timeout=6):
-    """Artwork for up to four top albums, best effort and bounded in time."""
-
     async def cover(artist, album):
         info = await optional_data(service, "album.getInfo", artist=artist, album=album, autocorrect=1)
         urls = art_urls((info.get("album") or {}).get("image"))
@@ -351,7 +342,6 @@ def register_wrapped(register, service):
         colour = service.embed_colour(service.settings(user), artwork_colour)
         view = WrappedView(ctx, service, data, colour, covers, generation, artwork_colour)
         embed, files = await view.page("overview")
-        # Synchronise with opt-out/unlink before handing the card to Discord.
         async with service.write_lock:
             try:
                 await view.still_valid()

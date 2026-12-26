@@ -1,4 +1,3 @@
-"""Станция 7: the story's rules, its pictures and sounds, and the two ways in from the Control Centre."""
 import importlib.util
 import random
 import unittest
@@ -25,7 +24,6 @@ def said(beats):
 
 
 def walk_to_the_watcher(game):
-    """Read every journal, wait for the door, and walk the corridor to the target."""
     game.start()
     for name in ("журнал_1.txt", "журнал_2.txt", "журнал_3.txt", "журнал_4.txt"):
         game.send(f"cat {name}")
@@ -222,7 +220,7 @@ class ControlCentreEntranceTests(unittest.TestCase):
         from management.control_centre.signal_lost.screen import SignalPrompt
 
         async def steps(app, pilot):
-            await pilot.pause(1.5)  # long enough for the eye to open and draw
+            await pilot.pause(1.5)
             x, y = app.eye_view.pupil_cell()
             middle = (x - app.eye_view.region.x, y - app.eye_view.region.y)
             await pilot.mouse_down("EyeView", offset=middle)

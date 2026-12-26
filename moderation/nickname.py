@@ -1,4 +1,3 @@
-"""Nickname moderation with the same hierarchy and journal as other actions."""
 import asyncio
 
 import discord

@@ -1,4 +1,3 @@
-"""What message recovery keeps, for how long, and who agreed."""
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory

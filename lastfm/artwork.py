@@ -1,5 +1,3 @@
-"""Bounded, cached colour extraction for trusted Last.fm artwork."""
-
 import asyncio
 from collections import OrderedDict
 from io import BytesIO
@@ -43,7 +41,6 @@ def placeholder_artwork(url):
 
 
 def ranked_covers(images):
-    """Prefer the highest resolution advertised by Last.fm."""
     sizes = {"small": 1, "medium": 2, "large": 3, "extralarge": 4, "mega": 5}
     candidates = []
     for item in images:
@@ -191,7 +188,6 @@ class ArtworkColours:
         primary = asyncio.create_task(self.resolution(preferred))
         tasks = {preferred: primary}
         try:
-            # Give each request's advertised cover a chance before queuing upgrades.
             await asyncio.wait((primary,), timeout=timeout * 0.6)
             for url in candidates:
                 if url != preferred:
@@ -220,7 +216,6 @@ _sessions = {}
 
 
 def artwork_session():
-    """One pooled session per event loop, so artwork downloads reuse connections."""
     loop = asyncio.get_running_loop()
     for other in [key for key, item in _sessions.items() if key.is_closed() or item.closed]:
         _sessions.pop(other, None)

@@ -1,4 +1,3 @@
-"""Polls and how they survive a restart."""
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock
 

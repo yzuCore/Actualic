@@ -1,9 +1,3 @@
-"""Joining the chat from the Control Centre. It reconnects by itself, waiting longer after each failure.
-
-Server addresses are "host", "host:port", or "tls://host:port" for one behind TLS. `room` is GLOBAL or a
-private chat's code.
-"""
-
 import asyncio
 import ssl as ssl_module
 
@@ -14,13 +8,12 @@ PING_SECONDS = 25
 
 
 def parse_address(address):
-    """(host, port, use_tls) from what someone typed; ValueError for nonsense."""
     text = (address or "").strip()
     secure = text.lower().startswith("tls://")
     text = text[6:] if secure else text
     if not text or "/" in text or " " in text:
         raise ValueError("That chat server address isn't right; it looks like chat.example.com:8770.")
-    if text.startswith("["):  # [IPv6]:port
+    if text.startswith("["):
         host, _, rest = text[1:].partition("]")
         port = rest.removeprefix(":") or str(PORT)
     elif text.count(":") == 1:
@@ -33,8 +26,6 @@ def parse_address(address):
 
 
 class ChatClient:
-    """`on_event(kind, data)` is called on the event loop with: status, welcome, message, joined, left, notice."""
-
     def __init__(self, address, room, face, on_event, connect=asyncio.open_connection, sleep=asyncio.sleep):
         self.host, self.port, self.secure = parse_address(address)
         self.room, self.face, self.on_event = room or GLOBAL, face, on_event
@@ -67,7 +58,6 @@ class ChatClient:
             await self.sleep(wait)
 
     async def _talk(self, reader, writer):
-        """One connection. Returns whether it got in, so the wait before retrying starts short again."""
         welcomed = False
         pinger = None
         try:

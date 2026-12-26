@@ -1,4 +1,3 @@
-"""The terminal side of Signal Lost: the prompt in the log, and the screen the story plays on."""
 import asyncio
 import time
 from collections import deque
@@ -18,8 +17,6 @@ ANSWER_SECONDS = 20
 
 
 class SignalPrompt(ModalScreen):
-    """The question at the foot of the log. Y or N; anything slower counts as no."""
-
     DEFAULT_CSS = """
     SignalPrompt { align: left bottom; background: #000000 0%; }
     #sl-ask { width: 100%; height: 1; background: #000000; padding: 0 2; }
@@ -131,7 +128,6 @@ class SignalLostScreen(Screen):
             self.action_leave()
 
     async def _type(self, text, style):
-        """Types a line out. Station text comes out evenly; the deeper you go the less even it gets."""
         if style in ("sys", "warn") or not self.motion:
             self._say(text, style)
             return

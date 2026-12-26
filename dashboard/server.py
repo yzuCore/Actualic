@@ -18,7 +18,6 @@ from core.command_ui import UsageError, usage_text
 
 ROOT = Path(__file__).parent
 BRAND = ROOT.parent / "web" / "brand"
-# Files the dashboard page may load. Anything else is a 404.
 ASSETS = {
     "/": ROOT / "index.html",
     "/app.js": ROOT / "app.js",
@@ -54,7 +53,6 @@ SECURITY_HEADERS = {
     "Cross-Origin-Opener-Policy": "same-origin",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
 }
-# The only files verify.actualic.net serves.
 VERIFY_ASSETS = {"/verify.css": ROOT / "verify.css", "/brand/tokens.css": BRAND / "tokens.css",
                  "/brand/assets/actualic-mark-256.png": BRAND / "assets" / "actualic-mark-256.png",
                  "/favicon.ico": BRAND / "assets" / "favicon.ico"}
@@ -98,7 +96,6 @@ ACTIONS = {
 
 
 def connection(bot):
-    """Live gateway state: ready alone stays true while Discord is disconnected."""
     from management.monitor import online
 
     up = online(bot)
@@ -106,10 +103,6 @@ def connection(bot):
 
 
 def readable(guild, value):
-    """Settings with Discord's IDs swapped for names.
-
-    Browsers round whole numbers this long, so an ID sent as a number would show wrong.
-    """
     if isinstance(value, dict):
         return {key: readable(guild, item) for key, item in value.items()}
     if isinstance(value, (list, tuple, set)):
@@ -342,7 +335,6 @@ class Dashboard(DashboardAuth):
         cmd = self.bot.get_command(name)
         if cmd is None or isinstance(cmd, commands.Group):
             raise web.HTTPBadRequest(text="This action is unavailable.")
-        # Discord converters, checks, cooldowns and confirmations use the same entry point.
         msg = discord.Message(
             state=self.bot._connection,
             channel=channel,
@@ -452,7 +444,6 @@ async def start_dashboard(bot):
     async def security(req, handler):
         try:
             if verify and req.host == verify_host:
-                # Verification pages: no visitor IP is forwarded, read or kept.
                 if not hmac.compare_digest(req.headers.get("X-Actualic-Edge-Key", "").encode(), verify_key.encode()):
                     raise web.HTTPForbidden()
                 if not (req.path in VERIFY_ASSETS or req.path.startswith("/v/") or req.path == "/oauth"):
@@ -488,7 +479,6 @@ async def start_dashboard(bot):
             response.headers["Content-Security-Policy"] = VERIFY_CSP
             response.headers["Referrer-Policy"] = REFERRER
         if req.get("verify") or url.scheme == "https" or (cloud_dashboard is not None and req.get("dashboard") is cloud_dashboard):
-            # Only HTTPS origins ask browsers to stay on HTTPS; loopback testing stays plain HTTP.
             response.headers["Strict-Transport-Security"] = "max-age=31536000"
         if isinstance(response, web.HTTPException):
             raise response

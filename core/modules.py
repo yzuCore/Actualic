@@ -1,9 +1,3 @@
-"""Feature modules: each feature describes itself once.
-
-The bot loads modules from this description, and help, the website's command list, the release
-manifest and profile deletion read it, so every feature is registered in one place.
-"""
-
 from __future__ import annotations
 
 import functools
@@ -25,27 +19,27 @@ from core.paths import CONFIG, ROOT
 LOG = logging.getLogger("actualic.modules")
 NAME = re.compile(r"[a-z][a-z0-9-]{1,39}")
 LOADED = "loaded"
-FAILED = "%s could not load; the bot carries on without it."  # management/monitor.py names the feature in the log
+FAILED = "%s could not load; the bot carries on without it."
 
 
 @dataclass(frozen=True)
 class Module:
     name: str
     title: str
-    category: str | None = None  # help category for every command the module's cogs add
+    category: str | None = None
     summary: str = ""
-    cogs: tuple[Callable[[ModuleContext], Cog | None], ...] = ()  # factory(ctx) -> Cog, added in setup_hook
-    install: Callable[[ModuleContext], object] | None = None  # install(ctx), called while the bot is built
-    setup: Callable[[ModuleContext], Awaitable] | None = None  # await setup(ctx), for a module that adds its own cogs
-    requires: tuple[str, ...] = ()  # modules that must load first; checked, not reordered
-    needs: tuple[str, ...] = ()  # "env:NAME" or "import:package"; missing means skipped, not failed
-    optional: bool = False  # an error while loading is logged and the bot carries on
-    background: bool = False  # cog_load starts loops or databases; offline tools skip it
-    files: tuple[str, ...] = ()  # what the release manifest must contain for this module
-    forget_member: Callable | None = None  # (db, member_id), inside profile deletion's transaction
-    forget_guild: Callable | None = None  # (runtime, guild_id), after Actualic leaves a server
-    previews: Callable | None = None  # () -> [(label, Embed)]: samples for module preview and limit checks
-    configurable: bool = True  # built-in cogs retain their existing server settings
+    cogs: tuple[Callable[[ModuleContext], Cog | None], ...] = ()
+    install: Callable[[ModuleContext], object] | None = None
+    setup: Callable[[ModuleContext], Awaitable] | None = None
+    requires: tuple[str, ...] = ()
+    needs: tuple[str, ...] = ()
+    optional: bool = False
+    background: bool = False
+    files: tuple[str, ...] = ()
+    forget_member: Callable | None = None
+    forget_guild: Callable | None = None
+    previews: Callable | None = None
+    configurable: bool = True
 
     def __post_init__(self):
         if not NAME.fullmatch(self.name):
@@ -56,7 +50,6 @@ class Module:
                 raise ValueError(f"Module {self.name}: needs must look like env:NAME or import:package.")
 
     def missing(self, environ=None):
-        """Why this module can't run here, as short reasons; empty when it can."""
         environ = os.environ if environ is None else environ
         reasons = []
         for need in self.needs:
@@ -83,7 +76,6 @@ class ModuleContext:
 
 
 def read_config(config_dir=CONFIG):
-    """config/actualic.toml, which is optional. Without it every module loads."""
     path = Path(config_dir) / "actualic.toml"
     if not path.is_file():
         return {}
@@ -101,7 +93,6 @@ def builtin_modules():
 
 
 def local_modules(root=ROOT):
-    """Packages in the top-level modules/ folder: a self-hoster's own features."""
     folder = Path(root) / "modules"
     found = []
     if not folder.is_dir():
@@ -114,7 +105,6 @@ def local_modules(root=ROOT):
             if not isinstance(module, Module):
                 raise TypeError("MODULE must be an Actualic Module.")
         except Exception:
-            # One broken local module mustn't stop the bot or Actualic's own features.
             LOG.exception("Local module %s could not be imported; skipped.", package.name)
             continue
         found.append(module)
@@ -123,7 +113,6 @@ def local_modules(root=ROOT):
 
 @functools.cache
 def discover(root=ROOT, config_dir=CONFIG):
-    """Every module this instance knows about, and its config. Cached: both need a restart to change."""
     config = read_config(config_dir)
     modules = builtin_modules()
     if config.get("modules", {}).get("local", True):
@@ -132,7 +121,6 @@ def discover(root=ROOT, config_dir=CONFIG):
 
 
 def known_modules():
-    """All modules, including ones turned off here: their stored data still has to be deletable."""
     return discover()[0]
 
 
@@ -169,7 +157,6 @@ class Registry:
         return ModuleContext(bot, Path(runtime), self.config, LOG, offline)
 
     def ready(self, module):
-        """Decide once whether a module runs here, and remember why if it doesn't."""
         if module.name not in self.states:
             if module.name in self.disabled and module.configurable:
                 reason = "off for this instance"
@@ -228,7 +215,6 @@ class Registry:
 
 
 def remember_commands(bot):
-    """Return a function that removes every command and listener added after this call."""
     commands, slash = set(bot.commands), set(bot.tree.get_commands())
     events = {name: list(listeners) for name, listeners in bot.extra_events.items()}
 

@@ -1,5 +1,3 @@
-"""Regression coverage for guild-scoped staff and security operations."""
-
 import asyncio
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -409,7 +407,6 @@ class OpsTests(unittest.IsolatedAsyncioTestCase):
         )
 
         async def broken_load(cog):
-            # Simulate a failure after the cog has published an incomplete service.
             cog.bot.staff_ops = cog.ops
             with self.assertRaisesRegex(UsageError, "couldn't load"):
                 await botmod.guild_context(ctx)

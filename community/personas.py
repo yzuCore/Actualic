@@ -1,13 +1,3 @@
-"""Personas: the server owner picks a look for Actualic in their server.
-
-A persona sets the bot's own per-server nickname, name style, avatar, banner and bio
-(Discord's Modify Current Member). Nothing changes globally or in other servers.
-The artwork is original and drawn from Actualic's mark (community/persona_art.py),
-except "Now playing" (beta only), which uses the server's top album cover, and "Custom",
-which the owner makes (community/persona_custom.py).
-Nameplates are left alone: Discord refuses ones the bot doesn't own, and bots can't buy them.
-"""
-
 import asyncio
 import io
 import logging
@@ -24,14 +14,12 @@ from core.paths import RUNTIME
 
 log = logging.getLogger(__name__)
 CONFIG = "persona"
-# Seconds between changes in one server; avatar uploads are rate limited.
-# Five minutes everywhere; 30 s on the development (beta) application for testing.
 COOLDOWN = 300
-PICTURE_THRESHOLD = 0.85  # The image check's usual level (security/image_safety.py).
+PICTURE_THRESHOLD = 0.85
 TEST_COOLDOWN = 30
 DEVELOPMENT_APP = 1575483811410616351
 EDIT_TIMEOUT = 30
-AUTO_PER_RUN = 5  # Automatic changes per 10-minute run, so a season start doesn't burst uploads.
+AUTO_PER_RUN = 5
 ALBUM_REFRESH = 86400
 ALBUM_WEEK = 7 * 86400
 
@@ -89,7 +77,7 @@ PERSONAS = {
     "nowplaying": dict(
         style=dict(font=6, effect=1, colours=[0x1DB954]),
         label="Now playing", nick="Actualic ♪", colour=0x1DB954, beta=True,
-        bio=None,  # Set from the album.
+        bio=None,
         blurb="Beta: the cover of this server’s top album this week, from opted-in listening.",
     ),
 }
@@ -98,7 +86,6 @@ ALIASES = {
     "xmas": "christmas", "spooky": "halloween", "nye": "newyear", "newyears": "newyear",
     "own": "custom", "aprilfool": "aprilfools", "fools": "aprilfools", "album": "nowplaying", "np": "nowplaying",
 }
-# (start month, day) to (end month, day), inclusive, in UTC. New Year runs across the year end.
 SEASONS = {
     "halloween": ((10, 24), (10, 31)),
     "christmas": ((12, 1), (12, 26)),
@@ -108,7 +95,6 @@ SEASONS = {
 
 
 def season_on(day):
-    """(persona, season id) for a date, or (None, None). The id names one year's run of a season."""
     md = (day.month, day.day)
     for name, (start, end) in SEASONS.items():
         if start <= end and start <= md <= end:
@@ -119,7 +105,6 @@ def season_on(day):
 
 
 def upcoming(day):
-    """Each season's current or next run as (persona, start, end), soonest first."""
     from datetime import date
 
     runs = []
@@ -134,7 +119,7 @@ def upcoming(day):
 
 
 def forget_member(db, member):
-    """Looks belong to a server and hold nothing about a member."""
+    pass
 
 
 def forget_guild(root, guild):
@@ -164,9 +149,9 @@ class Personas(commands.Cog, name="Personas"):
     def __init__(self, bot, root=RUNTIME):
         self.bot = bot
         self.root = root
-        self.upload = asyncio.Lock()  # One profile upload at a time across servers.
-        self.recent = {}  # guild id -> monotonic time of the last change.
-        self.album_art = {}  # guild id -> banner PNG of the current album persona, for replies.
+        self.upload = asyncio.Lock()
+        self.recent = {}
+        self.album_art = {}
 
     @commands.Cog.listener()
     async def on_ready(self):
@@ -193,14 +178,12 @@ class Personas(commands.Cog, name="Personas"):
         return 0 if last is None else max(0, int(self.cooldown() - (time.monotonic() - last)))
 
     async def look(self, guild_id):
-        """The owner's own look for this server, or None."""
         return await asyncio.to_thread(persona_custom.load, self.root, guild_id)
 
     def prefix(self, guild):
         return getattr(self.bot.community, "guild_prefix", lambda _: "?")(guild.id)
 
     async def picture(self, raw, kind):
-        """An uploaded picture at Discord's size, once it's fit to be Actualic's face."""
         from security.image_classifier import ImageSafetyUnavailable, verdict
 
         fitted = await asyncio.to_thread(persona_custom.fit, raw, kind)
@@ -216,7 +199,6 @@ class Personas(commands.Cog, name="Personas"):
         return fitted
 
     async def update_look(self, guild, actor_id, *, pictures=None, **text):
-        """Save parts of the owner's own look. Shared by the form and the dashboard. Nothing is applied."""
         require_server_owner(guild, guild.get_member(actor_id) or await guild.fetch_member(actor_id))
         fields = {}
         if "nick" in text:
@@ -227,7 +209,7 @@ class Personas(commands.Cog, name="Personas"):
             fields["bio"] = persona_custom.clean_text(text["bio"], persona_custom.BIO_LIMIT, "bio", lines=True)
         for kind, raw in (pictures or {}).items():
             fields[kind] = await self.picture(raw, kind)
-        if guild.owner_id != actor_id:  # Recheck after the waits.
+        if guild.owner_id != actor_id:
             raise UsageError("Only the server owner can change these settings.")
         return await asyncio.to_thread(persona_custom.change, self.root, guild.id, fields)
 
@@ -246,17 +228,16 @@ class Personas(commands.Cog, name="Personas"):
         await asyncio.to_thread(persona_custom.forget_guild, self.root, guild.id)
 
     async def apply(self, guild, actor_id, name):
-        """Set a persona. Rechecks ownership after every wait. Returns notes for the reply."""
         member = guild.get_member(actor_id) or await guild.fetch_member(actor_id)
         require_server_owner(guild, member)
         name = lookup(name, beta=self.beta())
         state = self.current(guild.id)
         same = state.get("name", "default") == name
-        if same and name == "custom":  # An edited look can be applied again.
+        if same and name == "custom":
             look = await self.look(guild.id)
             same = look is None or look["updated"] == state.get("custom")
         elif same and name != "default" and not state.get("styled"):
-            same = False  # Put on before looks had name styles, or Discord refused the style last time.
+            same = False
         if same:
             raise UsageError(f"Actualic is already using the {PERSONAS[name]['label']} persona here.")
         left = self.wait_left(guild.id)
@@ -270,7 +251,6 @@ class Personas(commands.Cog, name="Personas"):
         notes, extra = await self.change(guild, name, state, still_owner)
         settings = {}
         if state.get("seasonal"):
-            # A manual pick becomes the look outside seasons, and holds for the rest of a running season.
             settings = {"seasonal": True, "base": name}
             _, season = season_on(datetime.now(timezone.utc).date())
             if season:
@@ -289,7 +269,6 @@ class Personas(commands.Cog, name="Personas"):
         return value
 
     async def change(self, guild, name, state, recheck):
-        """Upload a persona's profile. recheck() runs after the upload wait and may raise."""
         me = guild.me
         if me is None:
             raise UsageError("Actualic is still loading this server. Try again shortly.")
@@ -304,7 +283,6 @@ class Personas(commands.Cog, name="Personas"):
             look = await self.look(guild.id)
             if look is None:
                 raise UsageError(f"Make your own look first with `{self.prefix(guild)}persona custom`.")
-            # Anything left empty stays as Actualic's usual one.
             avatar, banner, bio, extra = look["avatar"], look["banner"], look["bio"], {"custom": look["updated"]}
             style = look["style"]
         else:
@@ -316,7 +294,7 @@ class Personas(commands.Cog, name="Personas"):
         edits = dict(avatar=avatar, banner=banner, bio=bio)
         if me.guild_permissions.change_nickname:
             if name == "default":
-                edits["nick"] = state.get("previous_nick")  # Whatever the owner had before.
+                edits["nick"] = state.get("previous_nick")
             elif name == "custom":
                 before = me.nick if state.get("name", "default") == "default" else state.get("previous_nick")
                 edits["nick"] = look["nick"] or before
@@ -334,7 +312,7 @@ class Personas(commands.Cog, name="Personas"):
                     except discord.HTTPException as error:
                         if error.status in (401, 403, 429) or "banner" not in edits:
                             raise
-                        edits.pop("banner")  # Some apps can't set a server banner yet.
+                        edits.pop("banner")
                         await me.edit(**edits, reason=f"Persona: {persona['label']}")
                         notes.append("Discord didn’t accept the banner, so only the avatar, name and bio changed.")
             except TimeoutError:
@@ -346,7 +324,6 @@ class Personas(commands.Cog, name="Personas"):
                     raise UsageError("Discord is limiting profile changes right now. Try again later.") from None
                 log.warning("Persona change failed (HTTP %s).", error.status)
                 raise UsageError("Discord didn’t accept the profile change. Try again later.") from None
-            # Album changes keep the same style, and a plain name needs no request.
             kept = state.get("styled") and name == state.get("name") and name != "custom"
             if kept or not (style or state.get("styled")) or await self.style_name(guild, style, persona["label"]):
                 if name != "default":
@@ -358,10 +335,6 @@ class Personas(commands.Cog, name="Personas"):
         return notes, extra
 
     async def style_name(self, guild, style, label):
-        """Set or clear the name's font, effect and colours here. The rest of the look stands if Discord refuses.
-
-        discord.py has no option for this, and Discord's documentation doesn't list it.
-        """
         fields = dict(display_name_font_id=style and style["font"], display_name_effect_id=style and style["effect"],
                       display_name_colors=style and style["colours"])
         try:
@@ -373,7 +346,6 @@ class Personas(commands.Cog, name="Personas"):
         return True
 
     async def top_album(self, guild):
-        """(artist, album) for this server's week, from members who opted in to the listening index."""
         from lastfm.listening import FRESH_SECONDS, name_key
 
         service = getattr(self.bot, "lastfm_service", None)
@@ -411,7 +383,6 @@ class Personas(commands.Cog, name="Personas"):
 
     @tasks.loop(minutes=10)
     async def rotate(self):
-        """Seasonal switches and the daily album refresh, a few servers per run."""
         today = datetime.now(timezone.utc).date()
         season, season_id = season_on(today)
         done = 0
@@ -426,7 +397,7 @@ class Personas(commands.Cog, name="Personas"):
                 await self.save(guild.id, state)
                 continue
             if state.get("revert"):
-                target = state["revert"]  # Seasonal looks were turned off during a season.
+                target = state["revert"]
             elif state.get("seasonal"):
                 target = season if season and state.get("hold") != season_id else state.get("base", "default")
             if target == "nowplaying" and not self.beta():
@@ -438,7 +409,7 @@ class Personas(commands.Cog, name="Personas"):
             if due:
                 try:
                     found = await self.top_album(guild)
-                except Exception:  # noqa: BLE001 - one server's data must not stop the run.
+                except Exception:  # noqa: BLE001
                     log.exception("Album persona lookup failed.")
                     continue
                 if found is None or "\n".join(found) == state.get("album"):
@@ -448,18 +419,18 @@ class Personas(commands.Cog, name="Personas"):
             done += 1
 
             def unchanged(guild=guild, before=dict(state)):
-                if self.current(guild.id) != before:  # The owner changed something while this waited.
+                if self.current(guild.id) != before:
                     raise UsageError("The persona changed while this was open. Run `?persona` again.")
 
             try:
                 _, extra = await self.change(guild, target, state, unchanged)
             except UsageError as error:
                 log.info("Automatic persona change skipped: %s", error)
-                self.recent[guild.id] = time.monotonic()  # Back off before trying this server again.
+                self.recent[guild.id] = time.monotonic()
                 continue
             settings = {k: state[k] for k in ("seasonal", "base", "hold") if k in state}
             if settings.get("hold") and settings["hold"] != season_id:
-                settings.pop("hold")  # That season has ended.
+                settings.pop("hold")
             await self.save(guild.id, self.record(state, target, state.get("by", 0), settings, extra))
 
     @rotate.before_loop
@@ -485,7 +456,6 @@ class Personas(commands.Cog, name="Personas"):
         return embed
 
     def look_card(self, guild, look, notes=()):
-        """The owner's own look as a card, with its pictures attached."""
         state = self.current(guild.id)
         if look is None:
             status = "Make your own look for Actualic in this server. **Edit** takes a name, a bio, a picture and a banner. **Name style** adds a font and colours."
@@ -590,7 +560,6 @@ class Personas(commands.Cog, name="Personas"):
         await ctx.send(embed=card("Persona · Seasonal", reply, colour=PERSONAS["christmas"]["colour"]))
 
     async def set_seasonal(self, guild, actor_id, enabled):
-        """Turn seasonal looks on or off. Shared by the command and the dashboard."""
         member = guild.get_member(actor_id) or await guild.fetch_member(actor_id)
         require_server_owner(guild, member)
         state = self.current(guild.id)
@@ -609,17 +578,16 @@ class Personas(commands.Cog, name="Personas"):
             for key in ("seasonal", "base", "hold"):
                 state.pop(key, None)
             if state.get("name", "default") in SEASONS:
-                state["revert"] = base  # rotate() switches back, then forgets it.
+                state["revert"] = base
                 reply = "Seasonal looks are off. Actualic switches back to its previous look within an hour."
             else:
                 reply = "Seasonal looks are off."
-        if guild.owner_id != actor_id:  # Recheck after the member fetch.
+        if guild.owner_id != actor_id:
             raise UsageError("Only the server owner can change these settings.")
         await self.save(guild.id, state)
         return reply
 
     async def details(self, guild):
-        """overview() with the owner's own look filled in, for the dashboard. Pictures are fetched separately."""
         result, look = self.overview(guild), await self.look(guild.id)
         result["custom"] = look and {
             "nick": look["nick"], "bio": look["bio"], "style": look["style"], "version": look["updated"],
@@ -633,7 +601,6 @@ class Personas(commands.Cog, name="Personas"):
         return result
 
     def overview(self, guild):
-        """What the dashboard's Persona page shows."""
         state = self.current(guild.id)
         today = datetime.now(timezone.utc).date()
         me = guild.me
@@ -690,8 +657,6 @@ class PersonaPicker(OwnedView):
 
 
 class CustomLook(OwnedView):
-    """The owner's own look: edit it, put it on, or delete it."""
-
     def __init__(self, ctx, cog, look):
         super().__init__(ctx)
         self.cog = cog
@@ -705,7 +670,6 @@ class CustomLook(OwnedView):
         self.delete.disabled = look is None or wearing
 
     async def redraw(self, interaction, notes=()):
-        """Show the saved look again after the interaction has been deferred."""
         look = await self.cog.look(self.ctx.guild.id)
         self.refresh(look)
         embed, files = self.cog.look_card(self.ctx.guild, look, notes)
@@ -786,8 +750,6 @@ class CustomLookForm(discord.ui.Modal, title="Your look for Actualic"):
 
 
 class NameStyleForm(discord.ui.Modal, title="Name style"):
-    """A font, an effect and its colours for Actualic's name."""
-
     def __init__(self, panel):
         super().__init__(timeout=600)
         self.panel = panel

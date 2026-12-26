@@ -15,11 +15,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
-/** Use the public Lavalink source-plugin API and LavaPlayer's existing SoundCloud loaders. */
 @Service
 public final class SoundCloudSource extends SoundCloudAudioSourceManager {
-  // The upstream API filter adds client_id to requests. Signed URLs on the new
-  // soundcloud.cloud CDN must be fetched verbatim or the signature is rejected.
   private final HttpInterfaceManager media = HttpClientTools.createCookielessThreadLocalManager();
 
   @Autowired

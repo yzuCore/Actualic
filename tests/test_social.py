@@ -1,4 +1,3 @@
-"""Posts from followed social accounts."""
 import os
 import tempfile
 import unittest
@@ -21,7 +20,7 @@ class ParsingTests(unittest.TestCase):
         self.assertEqual(s.clean_account("youtube", "https://www.youtube.com/channel/UCabcdefghijklmnopqrstuv"),
                          "UCabcdefghijklmnopqrstuv")
         with self.assertRaises(UsageError):
-            s.clean_account("youtube", "@SomeOne")  # Handles need YouTube's consent page; IDs don't.
+            s.clean_account("youtube", "@SomeOne")
         self.assertEqual(s.clean_account("bluesky", "https://bsky.app/profile/Name.bsky.social"), "name.bsky.social")
         self.assertEqual(s.clean_account("reddit", "r/Aww"), "aww")
         self.assertEqual(s.clean_account("twitch", "https://twitch.tv/Streamer_1"), "streamer_1")
@@ -75,7 +74,6 @@ class PollingTests(unittest.IsolatedAsyncioTestCase):
         self.channel.send.side_effect = discord.HTTPException(NS(status=500, reason="busy"), "busy")
         for _ in range(s.DELIVERY_TRIES + 2):
             await self.cog.check("10:youtube:ucx", self.cog.store.data["10:youtube:ucx"])
-        # One try on each check up to the limit, then the item is treated as seen.
         self.assertEqual(self.channel.send.await_count, s.DELIVERY_TRIES + 1)
         self.assertIn("yt:video:B", self.cog.store.data["10:youtube:ucx"]["seen"])
         self.assertEqual(self.cog.store.data["10:youtube:ucx"]["undelivered"], 0)
@@ -98,7 +96,7 @@ class PollingTests(unittest.IsolatedAsyncioTestCase):
         self.cog.fetch = AsyncMock(return_value=("Ex*ample", [("yt:video:B", "[free](https://phish.test)", "https://video.test/B")], "UCx"))
         await self.cog.check("10:youtube:ucx", record)
         text = self.channel.send.await_args.args[0]
-        self.assertIn("\\[free](", text)  # No longer a masked link.
+        self.assertIn("\\[free](", text)
         self.assertIn("Ex\\*ample", text)
 
     async def test_twitch_signs_in_again_after_a_401(self):

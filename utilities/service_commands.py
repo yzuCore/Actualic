@@ -1,5 +1,3 @@
-"""Commands for countdowns and media recognition."""
-
 import asyncio
 import os
 import logging

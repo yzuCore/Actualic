@@ -1,4 +1,3 @@
-"""Self-service role panels."""
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock
 

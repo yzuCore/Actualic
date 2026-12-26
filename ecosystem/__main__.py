@@ -11,8 +11,6 @@ HERE = Path(__file__).resolve().parent
 
 
 def home_of(folder):
-    """The checkout Studio belongs to. A copy installed with pkg sits inside one, in runtime/shell/packages, and
-    uses that checkout's settings, history and connection rather than its own empty ones."""
     inside = folder.parts[-4:-1]
     return folder.parents[3] if inside == ("runtime", "shell", "packages") else folder
 
@@ -29,7 +27,7 @@ APPS = {
     "timeline": ("Timeline", "Explore aggregated server events by date."),
 }
 
-TERMINAL_ONLY = ("museum",)  # shows old source, so it never becomes an HTML page
+TERMINAL_ONLY = ("museum",)
 
 
 def load_input(path):
@@ -80,7 +78,6 @@ def studio_app(args, payload):
     from ecosystem.studio.sources import Sources
     from management.control_centre.__main__ import reduced_motion_enabled
 
-    # Callers that don't say otherwise get samples, so scripted runs and tests never reach live services.
     sources = None if getattr(args, "sample", True) else Sources(ROOT)
     return build_studio(args.app or "home", payload, root=ROOT, store=args.store, compare=args.compare,
                         export=args.export, reduced_motion=reduced_motion_enabled(args.reduced_motion),

@@ -1,4 +1,3 @@
-"""Encrypted chat backups, their commands and their dashboard page."""
 import asyncio
 import os
 import tempfile
@@ -144,14 +143,10 @@ class Role(NS):
 
 
 class Member(NS):
-    """A member that can key a channel's overwrites."""
-
     __hash__ = object.__hash__
 
 
 class Channel(NS):
-    """A text channel whose audience is the set of role IDs in `visible`."""
-
     def permissions_for(self, target):
         if getattr(target, "is_me", False):
             return discord.Permissions(view_channel=True, send_messages=True, read_message_history=True, manage_webhooks=self.can_webhook)
@@ -178,7 +173,6 @@ class CogTests(unittest.IsolatedAsyncioTestCase):
         self.target = self.make_channel(21, "gen", {11})
         self.channel = self.make_channel(20, "gen", {11})
         self.guild.get_channel = lambda cid: self.target if cid == 21 else None
-        # The stand-in channels count as text channels.
         text_channel = patch.object(cb.discord, "TextChannel", Channel)
         text_channel.start()
         self.addCleanup(text_channel.stop)
@@ -292,7 +286,7 @@ class CogTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_more_visible_destination_is_refused(self):
         await self.backed_up()
-        self.target.visible = {10, 11}  # @everyone can see the restored channel; the original was staff-only.
+        self.target.visible = {10, 11}
         await self.cog.on_actualic_channel_restored(self.guild, 20, 21)
         self.assertFalse(self.cog.auto_tasks)
         self.assertIn("couldn't see the original", self.alert.await_args.args[2])
@@ -318,7 +312,7 @@ class CogTests(unittest.IsolatedAsyncioTestCase):
         later = datetime.fromtimestamp(time.time() + 60, timezone.utc)
         self.guild.members.append(NS(id=98, bot=False, joined_at=later))
         self.guild.get_member = lambda uid: NS(id=98, joined_at=later) if uid == 98 else self.admin
-        self.target.visible.add(98)  # Sees the new channel through @everyone, like anyone would have.
+        self.target.visible.add(98)
         await self.cog.restore.callback(self.cog, self.ctx(), 20, self.target)
         self.assertEqual(self.webhook.send.await_count, 3)
 
@@ -368,7 +362,7 @@ class CogTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_manual_restore_finds_a_channel_recreated_with_the_same_name(self):
         await self.backed_up()
-        self.recovery.replacement = lambda guild, old: old  # Another bot recreated it.
+        self.recovery.replacement = lambda guild, old: old
         recreated = self.make_channel(30, "gen", {11})
         self.guild.text_channels = [recreated]
         self.guild.get_channel = lambda cid: recreated if cid == 30 else None
@@ -440,7 +434,7 @@ class CogTests(unittest.IsolatedAsyncioTestCase):
         self.webhook.send.assert_not_awaited()
         with patch.object(cb, "time", return_value=cb.time() + cb.RECONCILE_GRACE + 1):
             await self.cog.restore.callback(self.cog, self.ctx(), 20, self.target)
-        self.assertEqual(self.webhook.send.await_count, 2)  # Only the two not yet posted.
+        self.assertEqual(self.webhook.send.await_count, 2)
 
     async def test_interrupted_after_send_is_reconciled_on_resume(self):
         await self.backed_up(count=2)
@@ -491,8 +485,6 @@ class CogTests(unittest.IsolatedAsyncioTestCase):
 
 
 class ServerWideTests(CogTests):
-    """The whole server is covered, apart from what it leaves out."""
-
     async def asyncSetUp(self):
         await super().asyncSetUp()
         self.channel.category_id = None
@@ -544,7 +536,7 @@ class ServerWideTests(CogTests):
 
     async def test_edits_deletions_and_opt_outs_win_over_a_waiting_save(self):
         await self.cog.change_server(self.guild, self.admin, True)
-        async with self.cog.writing:  # Another save is running, so these wait.
+        async with self.cog.writing:
             saves = [asyncio.create_task(self.cog.on_message(self.message(n, uid=n, text=f"m{n}"))) for n in (1, 2, 3)]
             await asyncio.sleep(0)
             changes = [
@@ -572,16 +564,16 @@ class ServerWideTests(CogTests):
         self.assertFalse(self.cog.server_on(10))
         self.assertEqual(self.texts(), [])
         await self.cog.change_server(self.guild, self.admin, True)
-        self.lobby.send.assert_awaited_once()  # Members are told when the owner starts it.
+        self.lobby.send.assert_awaited_once()
         self.assertIn("chatbackup server off", str(self.lobby.send.await_args.kwargs["embed"].to_dict()))
         await self.cog.on_message(self.message(2, text="after"))
         self.assertEqual(self.texts(), ["after"])
 
     async def test_start_dates_nobody_chose_are_cancelled_but_an_owners_choice_stays(self):
         now = int(time.time())
-        cb.set_server(self.root, 10, now - 60)  # Turned on by its owner.
-        cb.set_server(self.root, 11, now + 7 * 86400)  # Set by an earlier release.
-        cb.set_server(self.root, 12, None)  # Turned off by its owner.
+        cb.set_server(self.root, 10, now - 60)
+        cb.set_server(self.root, 11, now + 7 * 86400)
+        cb.set_server(self.root, 12, None)
         cb.set_autorestore(self.root, 11, True)
         self.assertEqual(cb.cancel_unstarted(self.root, now), 1)
         self.assertEqual(cb.cancel_unstarted(self.root, now), 0)
@@ -603,7 +595,7 @@ class PersonalCopyTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
-            with patch.object(store, "seal", lambda text: text):  # How earlier releases saved them.
+            with patch.object(store, "seal", lambda text: text):
                 store.remember(root, 1, 2, 3, 4, "old secret", 10, "now")
             store.remember(root, 1, 2, 5, 4, "new secret", 11, "now")
             self.assertEqual(store.seal_saved(root), 1)
@@ -615,8 +607,6 @@ class PersonalCopyTests(unittest.TestCase):
 
 
 class DashboardTests(unittest.IsolatedAsyncioTestCase):
-    """The dashboard page uses the same cog methods as ?chatbackup."""
-
     async def asyncSetUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)

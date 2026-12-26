@@ -1,4 +1,3 @@
-"""Ticket rooms, who can see them, and recovery after failures."""
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -12,7 +11,6 @@ from tests.fixtures import CommunityCase
 
 class TicketTests(CommunityCase):
     async def open_ticket_room(self):
-        """Opens a ticket as member 5 and returns the panel, the click and the new room."""
         panels.install(self.bot)
         guild = self.guild
         category = guild.channel(category=True)
@@ -42,7 +40,6 @@ class TicketTests(CommunityCase):
         return panel, interaction, room
 
     def restarted_bot(self):
-        """A second bot that reads the same saved settings, as after a restart."""
         fresh = Community(self.root)
         restarted = commands.Bot(command_prefix="?", intents=discord.Intents.none())
         restarted.community = fresh

@@ -1,5 +1,3 @@
-"""Who is in quarantine, the roles they had, and giving those roles back."""
-
 import copy
 
 import discord
@@ -261,18 +259,16 @@ class QuarantineRecords(OwnedView):
                 try:
                     await self.message.edit(embed=self.render(), view=self)
                 except discord.HTTPException:
-                    pass  # A deleted or inaccessible DM does not alter release state.
+                    pass
 
 
 class QuarantineCleanup(OwnedView):
-    """Archive or delete quarantine channels nobody is held in any more."""
-
     PAGE = 25
 
     def __init__(self, ctx, manager):
         super().__init__(ctx)
         self.manager, self.page, self.chosen = manager, 0, set()
-        self.asking = False  # Delete was pressed once and is waiting for a second press.
+        self.asking = False
         self.busy = False
         self.note = ""
         self.refresh()

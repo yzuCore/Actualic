@@ -1,4 +1,3 @@
-"""The production status page feed."""
 import importlib.util
 import io
 import json

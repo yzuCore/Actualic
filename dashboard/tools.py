@@ -348,11 +348,6 @@ async def xp_roles_response(bot, guild, uid):
 
 
 async def xp_roles_change(bot, guild, uid, data, ops):
-    """Add, change or remove an XP role, or preview and confirm a backfill.
-
-    Every operation goes through bot.level_rewards, the same validation and
-    owner check the levelreward and levelbackfill commands use.
-    """
     service = vars(bot).get("level_rewards")
     if service is None:
         raise web.HTTPServiceUnavailable()
@@ -394,7 +389,6 @@ def chat_backup_cog(bot):
 
 
 async def chat_backup_change(bot, guild, uid, data, ops):
-    """Turn channels or automatic restore on and off, or repost a backup, through the ?chatbackup code."""
     from security.chat_backup import MemberId
 
     cog = chat_backup_cog(bot)
@@ -441,7 +435,6 @@ def personas_cog(bot):
 
 
 async def persona_art(bot, guild, name, kind):
-    """A persona's avatar or banner PNG, for the dashboard preview. Nothing is applied."""
     from community.personas import lookup
 
     cog = personas_cog(bot)
@@ -461,7 +454,6 @@ async def persona_art(bot, guild, name, kind):
             raise web.HTTPNotFound()
         return web.Response(body=look[kind], content_type=picture_type(look[kind]))
     if name == "nowplaying":
-        # Only the cover already applied here; previews never fetch listening data.
         banner = cog.album_art.get(guild.id)
         if banner is None or kind != "banner":
             raise web.HTTPNotFound()
@@ -475,7 +467,6 @@ async def persona_art(bot, guild, name, kind):
 
 
 async def persona_upload(bot, req, guild, uid, ops):
-    """Save one picture for the owner's own look. The body is the picture itself, read up to a fixed size."""
     from community.persona_custom import MAX_BYTES
 
     kind = req.query.get("kind", "")
@@ -500,7 +491,6 @@ async def persona_upload(bot, req, guild, uid, ops):
 
 
 async def persona_history(ops, guild, uid, before, after, message):
-    """Add a persona change to the server's history. Returns the message, with a note if that failed."""
     if ops:
         try:
             await ops.store.write(lambda db: event(db, guild.id, "audit", uid, None, {
@@ -511,7 +501,6 @@ async def persona_history(ops, guild, uid, before, after, message):
 
 
 async def persona_change(bot, guild, uid, data, ops):
-    """Apply a persona or switch seasonal looks, through the same code as the ?persona command."""
     cog = personas_cog(bot)
     before = cog.current(guild.id)
     op = data.get("op")

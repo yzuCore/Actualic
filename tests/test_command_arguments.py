@@ -1,4 +1,3 @@
-"""Reading members, roles and durations that people type."""
 import unittest
 from types import SimpleNamespace as NS
 

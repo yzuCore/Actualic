@@ -1,10 +1,3 @@
-"""Who may use the Control Centre on this computer.
-
-Passwords are kept as scrypt hashes and recovery codes as SHA-256 hashes. This guards the app, not the computer:
-anyone who can already use your SSH key or your files doesn't need the Control Centre. The classic menus
-(scripts/console.bat) stay open as the way in when this can't be used.
-"""
-
 import base64
 import hashlib
 import hmac
@@ -26,7 +19,7 @@ ROLES = {"owner": "can do everything", "viewer": "can look, but can't change any
 
 
 class Refused(Exception):
-    """A sign-in or a change that isn't allowed. The words are safe to show."""
+    pass
 
 
 def accounts_path():
@@ -59,8 +52,6 @@ def fold(name):
 
 
 class WindowsLock:
-    """Windows' own DPAPI: what it locks opens only for the same Windows account on the same PC."""
-
     def __init__(self):
         import ctypes
         from ctypes import wintypes
@@ -76,7 +67,7 @@ class WindowsLock:
         buffer = ctypes.create_string_buffer(data, len(data))
         source = self.Blob(len(data), ctypes.cast(buffer, ctypes.POINTER(ctypes.c_char)))
         out = self.Blob()
-        if not function(ctypes.byref(source), None, None, None, None, 0x1, ctypes.byref(out)):  # no prompts
+        if not function(ctypes.byref(source), None, None, None, None, 0x1, ctypes.byref(out)):
             raise OSError("DPAPI refused")
         try:
             return ctypes.string_at(out.data, out.size)
@@ -105,8 +96,6 @@ class Accounts:
         self.lock = default_lock() if lock == "default" else lock
         self.remembered_path = self.path.with_name("remembered")
 
-    # The file ------------------------------------------------------------------------------------
-
     def read(self):
         try:
             found = json.loads(self.path.read_text(encoding="utf-8"))
@@ -116,7 +105,6 @@ class Accounts:
             return {"accounts": {}}
         except (OSError, ValueError):
             pass
-        # Never treated as empty, or damaging the file would let anyone become the owner.
         raise Refused(f"The accounts file can't be read: {self.path}. Use scripts\\console.bat until it's fixed.")
 
     def write(self, data):
@@ -124,7 +112,7 @@ class Accounts:
         pending = None
         try:
             with NamedTemporaryFile(mode="w", encoding="utf-8", dir=self.path.parent, delete=False) as file:
-                pending = Path(file.name)  # made readable by its owner only
+                pending = Path(file.name)
                 json.dump(data, file)
             pending.replace(self.path)
         except OSError:
@@ -139,10 +127,7 @@ class Accounts:
     def everyone(self):
         return [(row["name"], row["role"]) for row in self.read()["accounts"].values()]
 
-    # Accounts ------------------------------------------------------------------------------------
-
     def create(self, name, password, role="viewer"):
-        """(name, role, recovery codes). The first account is the owner's; the codes are never shown again."""
         name = " ".join(unicodedata.normalize("NFKC", name).split())
         if not 2 <= len(name) <= 32 or any(not (c.isalnum() or c in " ._-") for c in name):
             raise Refused("Use 2 to 32 letters, numbers, spaces, dots, dashes or underscores for the name.")
@@ -173,12 +158,11 @@ class Accounts:
         if fold(name) not in data["accounts"]:
             raise Refused("There's no account with that name.")
         data["accounts"][fold(name)].update(stored, failures=0, until=0)
-        data["accounts"][fold(name)].pop("remembered", None)  # a new password forgets every remembered PC
+        data["accounts"][fold(name)].pop("remembered", None)
         self.write(data)
         return codes
 
     def change(self, name, role=None):
-        """Give someone another role, or remove them when no role is given. One owner always stays."""
         if role is not None and role not in ROLES:
             raise Refused("The roles are " + " and ".join(ROLES) + ".")
         data = self.read()
@@ -194,10 +178,7 @@ class Accounts:
             row["role"] = role
         self.write(data)
 
-    # Signing in ----------------------------------------------------------------------------------
-
     def sign_in(self, name, secret, code=False):
-        """(name, role), or Refused. With `code`, the secret is a recovery code, which then stops working."""
         data = self.read()
         row = data["accounts"].get(fold(name))
         wait = (row["until"] if row else 0) - self.clock()
@@ -205,7 +186,7 @@ class Accounts:
             raise Refused(f"Too many tries. Wait {int(wait) + 1} seconds.")
         if code:
             right = row is not None and digest(secret) in row["codes"]
-        else:  # an unknown name takes as long as a wrong password
+        else:
             right = check_password(secret[:1024], row["password"]) if row else not hash_password(secret[:1024])
         if not right:
             if row:
@@ -222,15 +203,11 @@ class Accounts:
         return row["name"], row["role"]
 
 
-    # Remembering this PC ------------------------------------------------------------------------
-
     @property
     def can_remember(self):
         return self.lock is not None
 
     def remember(self, name):
-        """Skip the sign-in on this PC for REMEMBER_DAYS. The file beside the accounts holds a random key locked
-        to this Windows account; the accounts file holds only its hash."""
         if self.lock is None:
             return
         key = secrets.token_urlsafe(32)
@@ -244,7 +221,6 @@ class Accounts:
         self.remembered_path.write_bytes(locked)
 
     def recall(self):
-        """(name, role) when this PC is remembered and still in date, which also starts the days again; else None."""
         if self.lock is None or not self.remembered_path.is_file():
             return None
         try:
@@ -262,11 +238,10 @@ class Accounts:
         try:
             self.write(data)
         except Refused:
-            pass  # still in date, so let them in; the days start again next time
+            pass
         return row["name"], row["role"]
 
     def forget(self):
-        """Stop remembering this PC. True if it was remembered."""
         if not self.remembered_path.is_file():
             return False
         try:
@@ -282,8 +257,6 @@ class Accounts:
 
 
 class ViewOnly:
-    """A backend for someone who may look but not touch: the same readings and logs, and no actions."""
-
     classic = False
 
     def __init__(self, backend):
@@ -297,16 +270,9 @@ class ViewOnly:
 
 
 def needed(backend):
-    """The Accounts to sign in with, or None where a sign-in adds nothing.
-
-    Demo data and recordings are safe to show, and someone on SSH has already proved who they are with their key.
-    """
     if backend.demo or getattr(backend, "replay", False) or os.environ.get("SSH_CONNECTION"):
         return None
     return Accounts()
-
-
-# In a plain terminal -----------------------------------------------------------------------------
 
 
 def ask_password(prompt="Password: "):
@@ -316,7 +282,6 @@ def ask_password(prompt="Password: "):
 
 
 def terminal_sign_in(accounts, ask=input, secret=ask_password, say=print):
-    """(name, role), or None after leaving or three wrong tries."""
     try:
         if accounts.empty():
             say("Nobody owns this Control Centre yet. Make the owner's account.")
@@ -351,7 +316,6 @@ def show_codes(codes, say=print):
 
 
 def manage(accounts, ask=input, secret=ask_password, say=print):
-    """python -m management.control_centre --accounts: add people, change roles and passwords."""
     me = terminal_sign_in(accounts, ask, secret, say)
     if me is None:
         return 1

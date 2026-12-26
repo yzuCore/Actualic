@@ -1,10 +1,3 @@
-"""Anonymous confessions, posted as numbered cards from a form.
-
-Off until a server sets a channel. Text only, no pings, and the word filter
-applies. Nobody can look up an author: it's kept only so staff can block by
-number, and is dropped after AUTHOR_DAYS or on profile deletion.
-"""
-
 import asyncio
 import logging
 import time
@@ -99,7 +92,6 @@ class Confessions(commands.Cog, name="Confessions"):
         return self.store.data.get(settings_key(guild_id)) or {}
 
     def refusal(self, interaction):
-        """Why this member can't confess right now, or None."""
         if interaction.guild is None:
             return "Confessions only work in servers."
         cfg = self.settings(interaction.guild_id)
@@ -107,7 +99,6 @@ class Confessions(commands.Cog, name="Confessions"):
             return "Confessions are off in this server."
         if blocked(cfg, interaction.user.id):
             return "You can't send confessions in this server."
-        # No entry means no cooldown: monotonic time can start near zero on a fresh machine.
         last = self.recent.get((interaction.guild_id, interaction.user.id))
         wait = 0 if last is None else last + COOLDOWN - time.monotonic()
         if wait > 0:
@@ -186,7 +177,6 @@ class Confessions(commands.Cog, name="Confessions"):
         await interaction.response.send_message("Thanks, the staff have been told.", ephemeral=True)
 
     def forget_old_authors(self, now=None):
-        """Drop author links older than AUTHOR_DAYS (runs in a thread)."""
         cutoff = (now or time.time()) - AUTHOR_DAYS * 86400
         for key, record in list(self.store.data.items()):
             if key.startswith("entry:") and record.get("author") and record["created"] < cutoff:

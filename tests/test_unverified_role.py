@@ -1,8 +1,3 @@
-"""The Unverified role: locking a whole server, swapping roles on verify, holding new members and undoing it all.
-
-These use real discord.py servers, roles and channels, with a pretend Discord behind them.
-"""
-
 import os
 import tempfile
 import unittest
@@ -22,7 +17,7 @@ from tests.test_web_verification import ENV
 
 OWNER, BOT, MEMBER = 9, 5, 20
 EVERYONE, WAITING, VERIFIED, MODS, ACTUALIC = 1, 50, 51, 52, 53
-PUBLIC, STAFF = 100, 200  # Categories.
+PUBLIC, STAFF = 100, 200
 GENERAL, VOICE, LOGS, GATE, OPEN, HIDDEN = 101, 102, 201, 301, 302, 303
 VIEW = discord.Permissions(view_channel=True).value
 USUAL = discord.Permissions(view_channel=True, send_messages=True, read_message_history=True, connect=True).value
@@ -49,8 +44,6 @@ def person(uid, *roles, joined=1_700_000_000, created_days=400):
 
 
 class PretendDiscord:
-    """Applies permission and role changes to the server, the way the gateway would."""
-
     def __init__(self):
         self.guild, self.writes, self.refuse = None, [], set()
 
@@ -185,7 +178,7 @@ class LockingTests(LockedServerCase):
         self.discord.writes.clear()
         await self.lock()
         self.assertEqual(self.discord.writes, [])
-        self.assertEqual(self.sent.await_count, 1)  # The posted message is updated, not sent twice.
+        self.assertEqual(self.sent.await_count, 1)
 
     async def test_a_channel_discord_refuses_is_reported_and_the_rest_carry_on(self):
         self.discord.refuse = {OPEN}
@@ -215,7 +208,7 @@ class LockingTests(LockedServerCase):
     async def test_roles_made_for_a_failed_setup_are_removed_again(self):
         made = NS(id=99, name="Unverified", delete=AsyncMock())
         with patch.object(discord.Guild, "create_role", AsyncMock(return_value=made)), self.assertRaises(UsageError):
-            await self.lock(waiting=None)  # Discord never shows the new role, so saving it is refused.
+            await self.lock(waiting=None)
         made.delete.assert_awaited_once()
 
     async def test_a_public_log_channel_isnt_opened_to_verified(self):
@@ -339,7 +332,6 @@ class NewMemberTests(LockedServerCase):
         await self.cog.on_disconnect()
         self.join(30, 4_000_000_000)
         self.join(31, 4_000_000_001, VERIFIED)
-        # Someone joining before the catch-up mustn't hide the one who was missed.
         await self.cog.on_member_join(self.join(32, 4_000_000_005))
         await self.cog.on_ready()
         self.assertEqual(self.role_changes, [(1, 32, [WAITING]), (1, 30, [WAITING])])

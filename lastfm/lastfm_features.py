@@ -44,10 +44,10 @@ DEFAULT_SETTINGS = {
 PERIODS = {"7day", "1month", "3month", "6month", "12month", "overall"}
 
 
-SYNC_IDLE_SECONDS = 10  # Pause between checks when nothing is due.
-SYNC_BUSY_SECONDS = 1  # Pause between turns while imports are running.
-SYNC_BATCH = 4  # Members served per turn.
-SYNC_TURN_PAGES = 3  # Pages per member per turn: up to 3,000 scrobbles.
+SYNC_IDLE_SECONDS = 10
+SYNC_BUSY_SECONDS = 1
+SYNC_BATCH = 4
+SYNC_TURN_PAGES = 3
 
 
 class LastFmFeatures:
@@ -83,12 +83,6 @@ class LastFmFeatures:
             self.sync_worker = asyncio.create_task(self.sync_in_background())
 
     async def sync_in_background(self):
-        """Import opted-in histories in turns.
-
-        Each due member gets a short turn of pages, then goes to the back of the queue
-        (members waiting longest are due first), so one large history can't hold up
-        everyone else. Requests run one at a time through the shared Last.fm client
-        and its rate limit, which leaves room for commands people are running."""
         logger = logging.getLogger(__name__)
         delay = SYNC_IDLE_SECONDS
         while True:
@@ -319,7 +313,6 @@ class LastFmFeatures:
         settings = self.settings(user_id)
         artist = f"**{discord.utils.escape_markdown(track['artist'][:400])}**"
         album = discord.utils.escape_markdown(track.get("album", "Unknown Album"))[:800]
-        # Bold in the title makes the track name stand out more than Discord's default title weight.
         song = discord.utils.escape_markdown(track["song"])[:252].rstrip("\\")
         embed = discord.Embed(
             title=f"**{song}**",
@@ -722,7 +715,6 @@ async def defer_lastfm_interaction(ctx):
 
 
 def index_card(mode, prefix, colour, *, state=None, retry=0, synced=0, partial=False, now=None):
-    """The fmindex reply: join, leave, sync or the sync status, as one Last.fm card."""
     from lastfm.listening import lane_summary
 
     title = icons.prefix("lastfm_scrobble", "Listening index", limit=256)
@@ -754,7 +746,6 @@ def index_card(mode, prefix, colour, *, state=None, retry=0, synced=0, partial=F
         embed.add_field(name="Edits and deletions", value=lane_summary(progress["review"], moment), inline=False)
     if state["refreshed"]:
         embed.set_footer(text="Last sync")
-        # Discord shows this in the reader's own time zone, beside the footer.
         embed.timestamp = datetime.fromtimestamp(state["refreshed"], timezone.utc)
     else:
         embed.set_footer(text="Waiting for the first sync")

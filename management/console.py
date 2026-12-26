@@ -1,5 +1,3 @@
-"""Run with python -m management.console from the project root."""
-
 import argparse
 import time
 
@@ -209,10 +207,8 @@ def run(action, log_filter="all"):
 
 
 def centre():
-    """Opens the animated control centre where it can run. False means use the menu instead."""
     import importlib.util
 
-    # Releases leave the control centre out, so an installed copy goes straight to the menu.
     if importlib.util.find_spec("management.control_centre") is None:
         return False
     try:

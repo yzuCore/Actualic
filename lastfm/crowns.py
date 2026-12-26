@@ -1,10 +1,3 @@
-"""Server crowns: the top opted-in listener of an artist, album or track holds its crown.
-
-Off until a server turns it on. Crowns are only claimed from Who Knows results, which already
-contain just opted-in, freshly synced members of the server. Holders are removed with the rest of
-their listening data (clear_index) and a server's crowns go when Actualic leaves it.
-"""
-
 import asyncio
 import time
 
@@ -17,7 +10,7 @@ from core.command_ui import UsageError, card, safe, send_pages
 from database.storage import _connection
 
 DEFAULT_MINIMUM = 30
-HISTORY_KEPT = 1000  # transfers kept per server
+HISTORY_KEPT = 1000
 KINDS = {"artist": "Artist", "album": "Album", "track": "Track"}
 
 
@@ -52,7 +45,6 @@ def crown_name(kind, artist, title=""):
 
 
 def forget_member(db, member):
-    """Called from clear_index, so opting out, unlinking and forgetprofile all remove crowns."""
     if db.execute("SELECT 1 FROM sqlite_master WHERE name='fm_crowns'").fetchone():
         db.execute("DELETE FROM fm_crowns WHERE holder=?", (str(member),))
         db.execute("DELETE FROM fm_crown_history WHERE holder=?", (str(member),))
@@ -84,11 +76,6 @@ def configure(root, guild, *, enabled=None, minimum=None):
 
 
 def claim(root, guild, kind, key, name, rows, now=None):
-    """Settle the crown for one Who Knows result. rows are (member, username, plays, ...), highest first.
-
-    Returns None when crowns are off, else a dict: holder, plays, since, previous, changed, minimum.
-    The holder keeps the crown on a tie; a new crown needs a clear lead and the server's minimum.
-    """
     now = int(now or time.time())
 
     def work(db):
@@ -112,7 +99,7 @@ def claim(root, guild, kind, key, name, rows, now=None):
             return {**result, "holder": holder, "plays": plays[holder], "since": current[2]}
         if top is not None and top_plays >= minimum and clear_lead:
             return take(db, top, top_plays, current[0] if current else None, result)
-        return result  # a holder missing from these rows keeps the stored crown until someone qualifies
+        return result
 
     def take(db, holder, count, previous, result):
         db.execute("""INSERT INTO fm_crowns VALUES (?,?,?,?,?,?,?)
@@ -155,7 +142,6 @@ def history(root, guild, search=None, limit=15):
 
 
 def crown_line(crown, name_of):
-    """The line Who Knows adds about the crown, or None when crowns are off."""
     if crown is None:
         return None
     mark = icon("lastfm_top")

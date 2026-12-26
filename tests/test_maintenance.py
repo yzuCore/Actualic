@@ -1,5 +1,3 @@
-"""Maintenance requests from outside Discord. Local files and mocks only; no bot or VPS is contacted."""
-
 import asyncio
 import io
 import json
@@ -24,7 +22,7 @@ class RequestTests(unittest.TestCase):
         switch.write_request(self.runtime, True, "update")
         self.assertEqual(switch.take_request(self.runtime), {"on": True, "reason": "update", "only_if": None})
         self.assertIsNone(switch.take_request(self.runtime))
-        self.assertEqual([p.name for p in self.runtime.iterdir()], [])  # no temporary files left behind
+        self.assertEqual([p.name for p in self.runtime.iterdir()], [])
 
     def test_bad_requests_are_refused_or_dropped(self):
         for args in ((1, "work"), (True, "panic"), (False, "manual", "later")):
@@ -82,14 +80,14 @@ class FeatureStateTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.state.maintenance_reason, "update")
         from utilities.utility_features import FeatureState
 
-        reloaded = FeatureState(self.root)  # survives a restart
+        reloaded = FeatureState(self.root)
         self.assertEqual((reloaded.data.get("maintenance"), reloaded.maintenance_reason), (True, "update"))
         self.assertFalse(await self.state.set_maintenance(False))
         self.assertIsNone(self.state.maintenance_reason)
         self.assertNotIn("maintenance_reason", FeatureState(self.root).data)
 
     async def test_an_update_only_lifts_its_own_maintenance(self):
-        await self.state.set_maintenance(True)  # the owner, through ?panel or ?maintenance
+        await self.state.set_maintenance(True)
         self.assertTrue(await self.state.set_maintenance(False, only_if="update"))
         self.assertEqual(self.state.maintenance_reason, "manual")
         await self.state.set_maintenance(True, "update")
@@ -134,9 +132,9 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         self.logger.info.assert_called_once_with("Maintenance on")
         switch.write_request(self.runtime, True, "work")
         self.assertTrue(await self.apply())
-        self.logger.info.assert_called_once()  # no change, no new log line
+        self.logger.info.assert_called_once()
         switch.write_request(self.runtime, False, "manual", only_if="update")
-        self.assertTrue(await self.apply())  # turned on for work, so an update can't lift it
+        self.assertTrue(await self.apply())
         switch.write_request(self.runtime, False)
         self.assertFalse(await self.apply())
         self.logger.info.assert_called_with("Maintenance off")

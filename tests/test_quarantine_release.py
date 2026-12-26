@@ -1,4 +1,3 @@
-"""Letting quarantined members back in, even after failures."""
 import asyncio
 import unittest
 from types import SimpleNamespace as NS

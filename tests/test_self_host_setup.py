@@ -1,4 +1,3 @@
-"""The setup helper for people who host the bot themselves."""
 import io
 import os
 from pathlib import Path

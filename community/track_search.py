@@ -1,5 +1,3 @@
-"""Finding the right track for a search, and the picker shown when several fit."""
-
 import asyncio
 import re
 from difflib import SequenceMatcher
@@ -20,15 +18,12 @@ from lastfm.lastfm_client import LastFmError
 PRESENTATION = re.compile(r"\s*[\[(](?:official (?:music )?(?:video|audio)|lyrics? video)[\])]", re.I)
 
 
-# Lavalink returns 10 results by default, before unplayable ones are left out.
 SEARCH = "scsearch[0,50]:"
 KNOWN_LISTENERS = 1000
 SOUNDCLOUD_HOSTS = {"soundcloud.com", "www.soundcloud.com", "m.soundcloud.com", "on.soundcloud.com"}
 
 
 class SearchSuggestions(list):
-    """Matches that need the requester to choose before playback, and why."""
-
     def __init__(self, tracks=(), *, heading="Did you mean?",
                  description="These are close matches. Choose a recording to play it."):
         super().__init__(tracks)
@@ -37,7 +32,6 @@ class SearchSuggestions(list):
 
 
 def soundcloud_link(query):
-    """Return a clean address for a link to one SoundCloud song, or None when the text isn't a link."""
     query = query.strip().strip("<>")
     if not re.match(r"(?:https?://)?(?:[\w-]+\.)*soundcloud\.com(?:[/:?#]|$)", query, re.I):
         return None
@@ -133,7 +127,6 @@ def source_problem(error):
 
 
 async def known_song(catalogue, title, artist):
-    """Whether Last.fm knows this as a song by this artist, and its length in milliseconds if listed."""
     if catalogue is None:
         return False, None
     try:
@@ -143,17 +136,13 @@ async def known_song(catalogue, title, artist):
         length, listeners = int(song.get("duration") or 0), int(song.get("listeners") or 0)
     except (LastFmError, TimeoutError, KeyError, TypeError, ValueError, AttributeError):
         return False, None
-    # Anything one person has ever scrobbled gets a page, so a page alone proves nothing.
     return listeners >= KNOWN_LISTENERS, length if length > 0 else None
 
 
 async def match_song(tracks, title, artist, catalogue):
-    """The artist's own upload, or a menu of faithful re-uploads. None when neither is there."""
     if not credited(tracks, title, artist):
         return None
     _, length = await known_song(catalogue, title, artist)
-    # Last.fm's lengths are sometimes wrong, so what the uploads agree on counts too. Either one catches
-    # impostors and cut-down uploads that carry the artist's name.
     lengths = [*([length] if length else ()), *agreed_lengths(tracks, title, artist)]
     if own := artist_uploads(tracks, title, artist, lengths):
         return own[0]
@@ -199,7 +188,7 @@ async def select_track(client, query, *, catalogue=None):
     for index, look_up in enumerate(dict.fromkeys(searches)):
         if index == 2:
             if credited(tracks, title, artist):
-                break  # The song was found, so searching the artist for a misspelt title won't help.
+                break
             suggestions = suggest_tracks(title, artist, tracks)
             if suggestions:
                 return suggestions
@@ -221,7 +210,6 @@ async def select_track(client, query, *, catalogue=None):
                 pass
     if artist and (found := await title_with_by(query, title, artist, tracks, catalogue)):
         return found
-    # The spelling is right if uploads name the song, so "did you mean" would only bring back what was rejected.
     if artist and (versions := other_versions(tracks, title, artist)):
         return versions
     suggestions = suggest_tracks(title, artist, tracks)
@@ -255,7 +243,6 @@ async def select_track(client, query, *, catalogue=None):
 
 
 async def title_with_by(query, title, artist, tracks, catalogue):
-    """"Stand by Me" is a whole title, but fans also post songs as "Strobe by deadmau5"."""
     whole = [track for track in tracks if words(track.title) == words(query)]
     if not whole or (await known_song(catalogue, title, artist))[0]:
         return None
@@ -264,7 +251,6 @@ async def title_with_by(query, title, artist, tracks, catalogue):
 
 
 def prefer_unaltered(query, found):
-    """Leave changed versions out of a menu when there is anything else to offer."""
     if not isinstance(found, list):
         return found
     plain = [track for track in found if not altered(track, query)]
@@ -384,7 +370,6 @@ def rank_tracks(query, tracks):
             continue
         if artist and not artist <= (author | title):
             continue
-        # Ignore presentation labels when grouping alternate uploads of a recording.
         artist_words = author - {"vevo", "topic"}
         artist_words = {word.removesuffix("vevo") for word in artist_words}
         recording = PRESENTATION.sub("", track.title)

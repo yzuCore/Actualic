@@ -1,4 +1,3 @@
-"""Fortnite drops, shop pages and player stats."""
 import unittest
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, patch

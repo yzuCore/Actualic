@@ -1,5 +1,3 @@
-"""Server families: marry, adopt and see the family tree. Everyone has to accept first."""
-
 import asyncio
 from time import time
 
@@ -16,7 +14,6 @@ MAX_CHILDREN = 10
 
 
 def prepare(db):
-    # For a marriage, a is the lower ID. For an adoption, a is the parent and b the child.
     db.execute("""CREATE TABLE IF NOT EXISTS families (
         guild INTEGER, kind TEXT, a INTEGER, b INTEGER, since INTEGER NOT NULL,
         PRIMARY KEY(guild, kind, a, b)) WITHOUT ROWID""")
@@ -39,8 +36,6 @@ def forget_guild(root, guild):
 
 
 class Family:
-    """One server's marriages and adoptions."""
-
     def __init__(self, rows):
         self.spouse, self.parent, self.children, self.since = {}, {}, {}, {}
         for kind, a, b, since in rows:
@@ -94,7 +89,6 @@ def adoption_problem(tree, parent, child):
         return "You can't adopt your own spouse."
     if any(child in tree.ancestors(person) for person in couple):
         return "They're already above you in the family tree."
-    # Someone married to one of this couple's descendants would close a loop in the tree.
     spouse = tree.spouse.get(child)
     if spouse is not None and any(spouse in tree.ancestors(person) or person in tree.ancestors(spouse) for person in couple):
         return "They're already your family through marriage."
@@ -111,7 +105,6 @@ def pair(kind, a, b):
 
 
 def join_family(root, guild, kind, a, b):
-    """Save a marriage or adoption, checking again because things change while someone decides."""
     def work(db):
         problem = PROBLEMS[kind](family(db, guild), a, b)
         if problem is None:
@@ -126,7 +119,6 @@ def leave_family(root, guild, kind, a, b):
 
 
 def tree_text(tree, member, name):
-    """The family around one member, as an indented list."""
     def couple(person):
         return name(person) + (f" 💍 {name(tree.spouse[person])}" if person in tree.spouse else "")
 
@@ -145,8 +137,6 @@ def tree_text(tree, member, name):
 
 
 class Ask(discord.ui.View):
-    """Two buttons that only the person being asked can press."""
-
     def __init__(self, target, on_accept, declined, *, yes="Accept", no="Decline", style=discord.ButtonStyle.success):
         super().__init__(timeout=120)
         self.target, self.on_accept, self.declined = target, on_accept, declined

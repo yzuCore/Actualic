@@ -10,7 +10,6 @@ from core import metrics
 from database.json_files import load_json as read_file, save_json as write_file
 
 DATABASE = "actualic.sqlite3"
-# Explicit list: never import secrets, arbitrary JSON files, or release configuration.
 STATE_FILES = (
     "community_settings.json",
     "music_library.json",
@@ -42,11 +41,6 @@ STATE_FILES = (
 )
 
 
-# WAL lets readers (Who Knows, Wrapped, status) carry on while the listening index
-# commits, instead of waiting for each write. Backups use SQLite's backup API, which
-# copies a consistent snapshot in WAL mode too. Synchronous stays at SQLite's default
-# FULL, so committed data survives power loss. ACTUALIC_SQLITE_JOURNAL=delete switches
-# the file back to the original rollback journal, for example before a rollback.
 JOURNAL_MODES = {"wal", "delete"}
 _journal_ready = set()
 
@@ -57,14 +51,13 @@ def journal_mode():
 
 
 def _set_journal(db, path):
-    """Apply the journal mode once per database per process. It persists in the file."""
     mode = journal_mode()
     if (path, mode) in _journal_ready:
         return
     try:
         current = db.execute(f"PRAGMA journal_mode={mode}").fetchone()[0]
     except sqlite3.OperationalError:
-        return  # Another connection is busy; the next connection tries again.
+        return
     if current == mode:
         _journal_ready.add((path, mode))
 
@@ -85,7 +78,6 @@ def _initialize(db, root):
             "Unsupported Actualic database version. Check the bot version."
         )
     db.execute("BEGIN IMMEDIATE")
-    # Another connection may have finished initialisation while this one waited.
     if db.execute("PRAGMA user_version").fetchone()[0] == 1:
         db.commit()
         return
@@ -122,10 +114,6 @@ def _connection(root):
 
 
 def add_column(db, table, column, declaration):
-    """Add a missing column and return whether this call added it.
-
-    Several connections can notice the gap at once, so the check is repeated once the write lock is held.
-    """
     def missing():
         return column not in {row[1] for row in db.execute(f"PRAGMA table_info({table})")}
 
@@ -187,7 +175,6 @@ def save_json(path, value):
 
 
 def update_record(path, key, transform):
-    """Apply one record mutation to the committed value inside a SQLite transaction."""
     path = Path(path)
     if path.name not in STATE_FILES:
         raise ValueError("Unknown SQLite collection")

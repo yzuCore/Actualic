@@ -1,5 +1,3 @@
-"""Validate offline listening and event imports without retaining supplied payloads."""
-
 from collections import Counter, defaultdict
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -52,7 +50,6 @@ def archive_store(path, rows=None):
                        "PRIMARY KEY (stamp, artist, album, track, copy)) WITHOUT ROWID")
             db.execute(f"PRAGMA application_id = {ARCHIVE_ID}")
         if rows:
-            # Overlapping pages are safe to reimport. Repeated identical rows in one page retain multiplicity.
             db.executemany("INSERT OR IGNORE INTO plays VALUES (?, ?, ?, ?, ?)",
                            ((*row, ordinal) for row, n in Counter(rows).items() for ordinal in range(n)))
         result = db.execute("SELECT stamp, artist, album, track FROM plays ORDER BY stamp, artist, track LIMIT 100001").fetchall()

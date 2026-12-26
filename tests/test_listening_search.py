@@ -1,4 +1,3 @@
-"""Searching and reviewing imported listening history."""
 import time
 import unittest
 from pathlib import Path
@@ -54,8 +53,6 @@ class ListeningSearchTests(LastFmCase):
             install_lastfm_commands(bot, self.service)
             await bot.get_command("discoveries").callback(self.ctx)
             self.assertIn("still importing", self.ctx.send.call_args.args[0])
-            # Numbered milestones no longer wait for the import: they page through
-            # Last.fm directly, where #N of T is page T-N+1 at one scrobble per page.
             calls = []
 
             async def history(method, **params):
@@ -73,7 +70,7 @@ class ListeningSearchTests(LastFmCase):
             self.assertIn("### Thousandth\nby **Some ARTIST**", embed.description)
             self.assertIn("<t:900:D> · <t:900:R>", embed.description)
             self.assertIn("`#1,000` of `1,500`", embed.description)
-            history_calls = [c for c in calls if "page" in c]  # Not the artwork lookup.
+            history_calls = [c for c in calls if "page" in c]
             self.assertEqual(history_calls[-1]["page"], 501)
             self.assertEqual(history_calls[-1]["limit"], 1)
             self.assertEqual({c["to"] for c in history_calls}, {history_calls[0]["to"]})
@@ -110,7 +107,6 @@ def scrobble(title, stamp):
 
 
 def history_page(rows, *, total=None, pages=1):
-    """One page of recent tracks, as Last.fm sends it."""
     return {"recenttracks": {
         "@attr": {"totalPages": pages, "page": 1, "perPage": 100, "total": len(rows) if total is None else total},
         "track": rows,
@@ -147,7 +143,6 @@ class ListeningReviewTests(unittest.IsolatedAsyncioTestCase):
                 clock += REVIEW_INTERVAL + 5
                 valid = service.request.side_effect
                 service.request.side_effect = None
-                # Five scrobbles are promised but two arrive, so nothing may be replaced.
                 service.request.return_value = history_page(data, total=5)
                 from lastfm.lastfm_client import LastFmError
 

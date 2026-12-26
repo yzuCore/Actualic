@@ -1,5 +1,3 @@
-"""Local process identity, bounded operational logs and bot heartbeat."""
-
 import asyncio
 import atexit
 from collections import Counter
@@ -59,7 +57,6 @@ def lock_instance():
 
 
 def gateway_event(record):
-    """Why Discord's connection changed, in our own words. Its messages can hold a session ID."""
     message, args = str(record.msg), record.args if isinstance(record.args, tuple) else ()
     if "heartbeat blocked" in message and len(args) > 1 and isinstance(args[1], (int, float)):
         return f"Discord heartbeat blocked for {args[1]:.0f} seconds"
@@ -81,8 +78,6 @@ def gateway_event(record):
 
 
 class SafeEvents(logging.Formatter):
-    """Allowlist event labels. Never persist message arguments, URLs or tracebacks."""
-
     def format(self, record):
         area = EVENT_AREAS.get(record.name.partition(".")[0], "Application")
         if record.name == "core.command_input" or record.name == "actualic.lifecycle":
@@ -118,7 +113,6 @@ class SafeEvents(logging.Formatter):
         if record.name == "community.music" and record.msg == "Disconnected from Discord; Lavalink cleanup unavailable":
             event = record.msg
         if record.name == "actualic.modules" and record.msg == MODULE_FAILED:
-            # Only a title from the code is kept, never anything else in the record.
             event = next((record.msg % title for title in (module.title for module in known_modules())
                           if record.args == (title,)), event)
         if record.name == "core.command_input" and record.msg == "Command failed: %s (%s).":
@@ -134,7 +128,6 @@ class SafeEvents(logging.Formatter):
 
 def start_logging():
     handler = RotatingFileHandler(LOG, maxBytes=262144, backupCount=2, encoding="utf-8")
-    # A thread writes the file, so a slow disk can't hold up the bot. Lines are cleaned before they're queued.
     lines = QueueHandler(SimpleQueue())
     lines.setFormatter(SafeEvents())
     writer = QueueListener(lines.queue, handler)
@@ -146,7 +139,6 @@ def start_logging():
 
 
 def online(bot):
-    """Whether Discord is really connected. is_ready() stays true after the connection drops."""
     return bool(bot.is_ready() and not bot.is_closed() and math.isfinite(bot.latency))
 
 
@@ -163,7 +155,6 @@ def server_details(guild):
 
 
 async def apply_maintenance_request(bot, logger, runtime=None):
-    """Apply a request from management.maintenance. Returns the new state, or None if there was none."""
     from management.maintenance import take_request
 
     state = getattr(bot, "feature_state", None)
@@ -186,13 +177,11 @@ async def apply_maintenance_request(bot, logger, runtime=None):
 
 
 def stop_frozen():
-    """End a frozen process so systemd starts a new one. Nothing on the event loop can be asked to."""
-    time.sleep(1)  # Let the log thread write why.
+    time.sleep(1)
     os._exit(75)
 
 
 def close_on_stop_signal(bot, logger):
-    """systemd stops the bot with SIGTERM, which would otherwise end it without saving or leaving voice."""
     def stopping():
         if getattr(bot, "stopping", None) is None:
             logger.info("Stopping")
@@ -201,7 +190,7 @@ def close_on_stop_signal(bot, logger):
     try:
         asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, stopping)
     except (NotImplementedError, RuntimeError, ValueError):
-        pass  # Windows has no such signal; the console asks through a file instead.
+        pass
 
 
 def install_monitor(bot):

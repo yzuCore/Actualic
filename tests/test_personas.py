@@ -1,5 +1,3 @@
-"""Personas: owner-only per-server profile changes. Discord is mocked; no network."""
-
 import asyncio
 import unittest
 from io import BytesIO
@@ -46,7 +44,7 @@ class PersonaTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sent["bio"], ps.PERSONAS["cute"]["bio"])
         self.assertTrue(sent["avatar"].startswith(b"\x89PNG") and sent["banner"].startswith(b"\x89PNG"))
         self.assertEqual(self.bot.community.config(10)["persona"]["previous_nick"], "Custom name")
-        self.cog.recent.clear()  # Skip the cooldown.
+        self.cog.recent.clear()
         self.me.nick = "actualic ♡"
         await self.cog.apply(self.guild, 1, "dark")
         self.assertEqual(self.bot.community.config(10)["persona"]["previous_nick"], "Custom name")
@@ -72,11 +70,11 @@ class PersonaTests(unittest.IsolatedAsyncioTestCase):
         await self.cog.upload.acquire()
 
         async def transfer():
-            self.guild.owner_id = 99  # Ownership moved while the change was queued.
+            self.guild.owner_id = 99
             self.cog.upload.release()
 
         task = asyncio.create_task(self.cog.apply(self.guild, 1, "y2k"))
-        await asyncio.sleep(0.3)  # Let the artwork render and the change queue.
+        await asyncio.sleep(0.3)
         await transfer()
         with self.assertRaisesRegex(UsageError, "server owner"):
             await task
@@ -160,7 +158,6 @@ class SeasonalPersonaTests(unittest.IsolatedAsyncioTestCase):
         self.bot.guilds.append(self.guild)
 
     def on(self, day):
-        """Run rotate() as if it were this date."""
         real = ps.datetime
 
         class Fixed(real):
@@ -201,7 +198,7 @@ class SeasonalPersonaTests(unittest.IsolatedAsyncioTestCase):
     async def test_seasonal_mode_is_off_by_default_and_switches_in_and_back(self):
         with self.on(self.date(2026, 12, 10)):
             await self.cog.rotate.coro(self.cog)
-        self.me.edit.assert_not_awaited()  # Off by default.
+        self.me.edit.assert_not_awaited()
         await self.cog.apply(self.guild, 1, "cute")
         await self.seasonal("on")
         self.cog.recent.clear()
@@ -226,7 +223,7 @@ class SeasonalPersonaTests(unittest.IsolatedAsyncioTestCase):
         state = self.bot.community.config(10)["persona"]
         self.assertEqual((state["name"], state["hold"]), ("dark", "christmas-2026"))
         self.cog.recent.clear()
-        with self.on(self.date(2026, 12, 31)):  # A new season isn't held.
+        with self.on(self.date(2026, 12, 31)):
             await self.cog.rotate.coro(self.cog)
         self.assertEqual(self.bot.community.config(10)["persona"]["name"], "newyear")
 
@@ -273,11 +270,11 @@ class AlbumPersonaTests(unittest.IsolatedAsyncioTestCase):
                 db.execute("INSERT INTO fm_participants VALUES(?,?,0,0,0,'g')", (uid, f"user{uid}"))
                 db.execute("INSERT INTO fm_reconciled VALUES(?,'g')", (uid,))
             db.executemany("INSERT INTO fm_listens VALUES(?,?,?,?,?,?)", [
-                ("1", 1000, "solo artist", "a", "only mine", 50),  # Most plays, but one listener.
+                ("1", 1000, "solo artist", "a", "only mine", 50),
                 ("1", 1001, "aurora", "b", "the gods we can touch", 3),
                 ("2", 1002, "aurora", "c", "the gods we can touch", 2),
                 ("3", 1003, "aurora", "d", "the gods we can touch", 1),
-                ("2", 10, "aurora", "e", "old album", 99),  # Before the week.
+                ("2", 10, "aurora", "e", "old album", 99),
                 ("3", 11, "aurora", "e", "old album", 99),
             ])
             db.execute("INSERT INTO fm_names VALUES('1','album','the gods we can touch','The Gods We Can Touch')")
@@ -323,8 +320,6 @@ class AlbumPersonaTests(unittest.IsolatedAsyncioTestCase):
 
 
 class DashboardPersonaTests(unittest.IsolatedAsyncioTestCase):
-    """The dashboard's Persona page goes through the same cog code as ?persona."""
-
     def setUp(self):
         self.bot = NS(community=Community(), http=NS(edit_my_member=AsyncMock()), application_id=1547018483940982844, guilds=[],
                       is_ready=lambda: True, feature_state=NS(data={}))
@@ -391,7 +386,7 @@ class DashboardPersonaTests(unittest.IsolatedAsyncioTestCase):
             await self.call("POST", "personas", {"op": "apply", "name": "cute"}, uid=2)
 
         async def transfer(uid):
-            self.guild.owner_id = 99  # Ownership moves while Discord is asked about the member.
+            self.guild.owner_id = 99
             return NS(id=uid)
 
         self.guild.get_member = lambda uid: None

@@ -1,9 +1,3 @@
-"""Pillow artwork for Actualic Wrapped.
-
-The images hold only numbers and fixed English labels; artist, album and track names
-go in the embed, where Discord renders every script. That keeps the cards free of
-missing-glyph boxes whatever fonts the host has."""
-
 from io import BytesIO
 from pathlib import Path
 
@@ -13,7 +7,6 @@ from lastfm.profile_cards import chart_tile
 
 ROOT = Path(__file__).resolve().parents[1]
 MARK = ROOT / "web/brand/assets/actualic-mark-256.png"
-# Brand tokens from web/brand/tokens.css (dark theme).
 BACKGROUND = (14, 13, 19)
 SURFACE = (20, 18, 26)
 RAISED = (27, 25, 35)
@@ -48,7 +41,6 @@ def rgb(colour):
 
 
 def readable_accent(colour):
-    """Lift dark accents so bars stay visible on the dark card (at least ~45% lightness)."""
     red, green, blue = rgb(colour)
     light = (max(red, green, blue) + min(red, green, blue)) / 510
     if light >= 0.45:
@@ -76,7 +68,6 @@ def header(image, draw, title, subtitle):
 
 
 def bars(draw, box, values, labels, accent, *, title=None, every=1):
-    """A labelled bar chart inside box (left, top, right, bottom)."""
     left, top, right, bottom = box
     draw.rounded_rectangle(box, radius=18, fill=SURFACE, outline=BORDER)
     if title:
@@ -119,7 +110,6 @@ def compact(value):
 
 
 def highlights(draw, box, data, accent):
-    """Shown in place of artwork when no album covers are available."""
     left, top, right, bottom = box
     draw.rounded_rectangle(box, radius=22, fill=SURFACE, outline=BORDER)
     rows = [(f"{data['daily_average']:,.1f}", "plays a day on average")]
@@ -139,7 +129,6 @@ def highlights(draw, box, data, accent):
 
 
 def covers_mosaic(image, draw, box, covers, accent, data=None):
-    """Up to four album covers. Returns False when there was no artwork to show."""
     left, top, right, bottom = box
     tiles = [tile for tile in (chart_tile(data) for data in covers[:4]) if tile is not None]
     if not tiles:
@@ -163,7 +152,6 @@ def save(image):
 
 
 def overview(data, colour, covers=()):
-    """The Wrapped overview card: total, stat tiles, a timeline and album artwork."""
     accent = readable_accent(colour)
     image = Image.new("RGB", (1200, 675), BACKGROUND)
     draw = ImageDraw.Draw(image)
@@ -196,7 +184,6 @@ def overview(data, colour, covers=()):
 
 
 def patterns(data, colour):
-    """Weekday and hour-of-day listening, in UTC."""
     accent = readable_accent(colour)
     image = Image.new("RGB", (1200, 560), BACKGROUND)
     draw = ImageDraw.Draw(image)

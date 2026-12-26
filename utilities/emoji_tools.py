@@ -1,5 +1,3 @@
-"""Add, copy, rename and remove server emojis, one at a time or in bulk."""
-
 import asyncio
 import re
 from urllib.parse import urlsplit
@@ -11,10 +9,9 @@ from discord.ext import commands
 from core.command_ui import UsageError, card, field
 from core.permissions import has_permission
 
-EMOJI_BYTES = 256 * 1024  # Discord's upload limit.
+EMOJI_BYTES = 256 * 1024
 BULK_LIMIT = 20
-POST_DELAY = 1.5  # Emoji uploads have a tight per-server rate limit.
-# Only image CDNs: no redirects are followed, so a link can't point Actualic somewhere else.
+POST_DELAY = 1.5
 HOSTS = {"cdn.discordapp.com", "media.discordapp.net", "cdn3.emoji.gg"}
 CUSTOM = re.compile(r"<(a?):([A-Za-z0-9_~]{1,32}):(\d{15,21})>")
 SIGNATURES = ((b"\x89PNG\r\n\x1a\n", "png"), (b"GIF87a", "gif"), (b"GIF89a", "gif"), (b"\xff\xd8\xff", "jpg"))
@@ -28,7 +25,6 @@ def clean_name(text, fallback="emoji"):
 
 def name_from_url(url):
     stem = urlsplit(url).path.rsplit("/", 1)[-1].rsplit(".", 1)[0]
-    # emoji.gg files are named like 4384_falco_stare.
     return clean_name(re.sub(r"^\d+[_-]", "", stem))
 
 
@@ -42,7 +38,6 @@ def image_kind(data):
 
 
 def parse_source(text):
-    """(name, url, animated) for a custom emoji or an allowed image link."""
     match = CUSTOM.fullmatch(text.strip())
     if match:
         animated, name, eid = match.groups()
@@ -173,7 +168,6 @@ class EmojiTools(commands.Cog):
             status = await ctx.send(f"Adding {len(sources)} emoji{'s' if len(sources) != 1 else ''}…")
             taken = {e.name for e in ctx.guild.emojis}
             for number, source in enumerate(sources, 1):
-                # Recheck each time: permissions can change during a slow bulk upload.
                 member = ctx.guild.get_member(ctx.author.id)
                 if member is None or not has_permission(member, "manage_expressions"):
                     failed.append((source, "you no longer have Manage Expressions"))

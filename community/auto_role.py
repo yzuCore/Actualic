@@ -1,5 +1,3 @@
-"""Give chosen roles to members when they join."""
-
 import asyncio
 import logging
 
@@ -15,7 +13,6 @@ ROLE_LIMIT = 5
 
 
 def role_problem(guild, actor, role, *, access=None):
-    """Why this role can't be given automatically, or None. Shared by setup and every join."""
     if role is None or role == guild.default_role or role.managed:
         return "Choose a normal role from this server."
     if role.position >= guild.me.top_role.position:
@@ -38,10 +35,6 @@ class AutoRole(commands.Cog):
         return list(self.bot.community.config(guild.id).get("autorole", {}).get("roles", []))
 
     async def edit(self, guild, change):
-        """Apply `change(roles) -> (roles, reply)` to the saved list in one transaction.
-
-        Concurrent edits can't overwrite each other this way.
-        """
         reply = []
 
         def update(current):
@@ -57,7 +50,6 @@ class AutoRole(commands.Cog):
         return reply[0]
 
     async def change(self, guild, actor, role, add):
-        """Shared by the commands; checks the member and the role every time."""
         if not (has_permission(actor, "manage_guild") and has_permission(actor, "manage_roles")):
             raise UsageError("You need Manage Server and Manage Roles to change auto roles.")
         if add:
@@ -115,7 +107,6 @@ class AutoRole(commands.Cog):
         roles = []
         for role_id in self.roles(guild):
             role = guild.get_role(role_id)
-            # Rechecked at every join: the role's permissions or position may have changed since setup.
             access = getattr(self.bot, "fake_permissions", None)
             if role_problem(guild, None, role, access=access) is None and role not in member.roles:
                 roles.append(role)

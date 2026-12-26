@@ -1,13 +1,3 @@
-"""Turn maintenance mode on or off from outside Discord.
-
-Writers (the VPS update step, the control centre, `actualic maintenance`) leave a small request in
-the runtime folder; the running bot's monitor applies it within a few seconds and reports the result
-in its heartbeat. A request left while the bot is stopped is applied when it next starts.
-
-`only_if` lets an update turn off only the maintenance it turned on, so a manual ?panel or
-?maintenance switch made in the meantime is kept.
-"""
-
 from __future__ import annotations
 
 import json
@@ -40,7 +30,6 @@ def write_request(runtime, on, reason="manual", only_if=None):
 
 
 def take_request(runtime):
-    """The pending request, removed from disk; None when there is none or it is malformed."""
     path = request_path(runtime)
     try:
         raw = path.read_text(encoding="utf-8")
@@ -60,7 +49,6 @@ def take_request(runtime):
 
 
 def heartbeat_state(runtime, max_age=20):
-    """(maintenance, reason) from a fresh heartbeat, or None when the bot isn't reporting."""
     try:
         beat = json.loads((Path(runtime) / "status.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -72,7 +60,6 @@ def heartbeat_state(runtime, max_age=20):
 
 
 def wait_for(runtime, on, timeout=8.0, interval=0.5):
-    """Wait until the heartbeat shows the wanted state. Returns the last state seen (or None)."""
     deadline = time.monotonic() + timeout
     while True:
         state = heartbeat_state(runtime)
@@ -89,7 +76,6 @@ def describe(state):
 
 
 def main(argv=None, runtime=None):
-    """python -m management.maintenance on|off|status [reason] [--only-if reason] [--wait seconds]"""
     from core.paths import RUNTIME
 
     runtime = runtime or RUNTIME

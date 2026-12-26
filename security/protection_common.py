@@ -45,7 +45,6 @@ def same_overwrites(channel, expected):
 
 
 def compatible_private_overwrites(channel, expected):
-    """Accept additional deny-only quarantine entries without allowing extra viewers."""
     actual = {target.id: value for target, value in channel.overwrites.items()}
     for target, value in expected.items():
         if target.id not in actual or actual.pop(target.id).pair() != value.pair():

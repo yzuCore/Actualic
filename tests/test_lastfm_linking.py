@@ -1,4 +1,3 @@
-"""Linking a Last.fm account and keeping the login private."""
 import json
 import unittest
 from pathlib import Path

@@ -1,4 +1,3 @@
-"""Simple commands answer in few words, but never look bare."""
 import ast
 import re
 import unittest
@@ -15,13 +14,11 @@ from core.command_ui import ActualicContext, card
 from tests.fixtures import PROJECT, context
 from utilities.community_commands import CommunityCommands
 
-# Words that belong in the code, not in a reply. Someone reading Discord shouldn't need to know them.
 JARGON = re.compile(r"gateway|heartbeat|listening index|containment|audit threshold|phishing feed|websocket", re.I)
 CREDITS = re.compile(r"^(asked|flipped|requested|rolled|picked) (by|from)\b", re.I)
 
 
 def words(node):
-    """The fixed text inside a string or f-string."""
     return " ".join(item.value for item in ast.walk(node) if isinstance(item, ast.Constant) and isinstance(item.value, str))
 
 
@@ -79,7 +76,7 @@ class SendTests(unittest.IsolatedAsyncioTestCase):
     async def test_an_embed_without_a_title_is_sent_without_one(self):
         for name in ("ping", "stickymessage set", "purge"):
             sent = await self.send(discord.Embed(description="Done."), name)
-            self.assertEqual((sent.title, sent.description), (None, "Done."))  # Its own icons aren't loaded in tests.
+            self.assertEqual((sent.title, sent.description), (None, "Done."))
 
     async def test_a_field_without_a_name_is_not_given_one(self):
         embed = discord.Embed(description="Done.")
@@ -116,7 +113,6 @@ class SendTests(unittest.IsolatedAsyncioTestCase):
                                              "reply_info": "<:reply_info:3>", "starboard_featured": "<:starboard_featured:4>"}):
             self.assertEqual((await self.send(discord.Embed(description="#general"), "uptime")).description,
                              "<:diag_uptime:1> #general")
-            # Nothing was deleted, so purge shows neither its usual tick nor a warning.
             nothing = await self.send(discord.Embed(description="There was nothing to delete."), "purge")
             self.assertEqual(nothing.description, "<:reply_info:3> There was nothing to delete.")
             done = await self.send(discord.Embed(description="Deleted 50 messages.", colour=theme.SUCCESS), "purge")

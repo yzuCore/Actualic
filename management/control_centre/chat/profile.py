@@ -1,9 +1,3 @@
-"""Your chat profile, kept beside the eye's preferences.
-
-The last private chat's code is a secret, so it lives in a file of its own: locked to this Windows account where
-Windows can, and readable only by you elsewhere. "address" is only for a PC that uses its own chat server.
-"""
-
 import base64
 import json
 import os
@@ -79,9 +73,8 @@ def load_key(home=None, lock="default", name=CODE_FILE):
             return lock.unlock(base64.b64decode(value)).decode("utf-8") if lock else ""
         return value if kind == "plain" else ""
     except (OSError, ValueError, UnicodeDecodeError):
-        return ""  # another account's or another PC's key: ask for it again
+        return ""
 
 
 def hidden(key):
-    """How a code is shown in passing: enough to recognise, not enough to use."""
     return "" if not key else f"{key[:3]}…{key[-2:]}" if len(key) > 8 else "•" * len(key)

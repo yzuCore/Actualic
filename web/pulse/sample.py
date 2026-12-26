@@ -10,7 +10,6 @@ from urllib.request import Request, urlopen
 
 DAY = 86400
 AGENT = "Actualic-Pulse/1.0 (production status publisher)"
-# Public addresses only. Verification answers 404 at its root, so any answer below 500 means it's working.
 SERVICES = {
     "dashboard": ("https://dashboard.actualic.net/", 399),
     "verification": ("https://verify.actualic.net/", 499),
@@ -40,7 +39,6 @@ def service_sample(state, pid, heartbeat, now):
 
 
 def kept(previous, slot, kind=bool, seconds=30 * DAY):
-    """The saved samples that are still well formed and recent enough to use."""
     if not isinstance(previous, dict):
         return {}
     return {int(key): value for key, value in previous.items()
@@ -67,7 +65,6 @@ def sample_windows(previous, slot, current):
 
 
 def daily(samples, slot):
-    """[checks online, checks made] for each of the last 30 UTC days, today last."""
     days = [[0, 0] for _ in range(30)]
     for key, value in samples.items():
         index = 29 - (slot // DAY - key // DAY)
@@ -78,7 +75,6 @@ def daily(samples, slot):
 
 
 def interruptions(samples, limit=5):
-    """The newest runs of failed checks: when each began, and the first good check after it."""
     runs, start = [], None
     for key in sorted(samples):
         if not samples[key]:
@@ -92,7 +88,6 @@ def interruptions(samples, limit=5):
 
 
 def hourly_latency(latencies, slot):
-    """The average response time in each of the last 24 hours, or None for an hour without one."""
     start = slot + 300 - DAY
     hours = [[] for _ in range(24)]
     for key, value in latencies.items():
@@ -102,7 +97,6 @@ def hourly_latency(latencies, slot):
 
 
 def answer(url, highest, timeout=5):
-    """Whether a public address answers: "up", "down", or "unknown" when the reply proves neither."""
     try:
         with urlopen(Request(url, headers={"User-Agent": AGENT}), timeout=timeout) as response:
             code = response.status
@@ -114,7 +108,6 @@ def answer(url, highest, timeout=5):
 
 
 def discord_state(timeout=5):
-    """What Discord's own status page says."""
     try:
         with urlopen(Request(DISCORD_STATUS, headers={"User-Agent": AGENT}), timeout=timeout) as response:
             indicator = json.loads(response.read(20_000))["status"]["indicator"]
@@ -124,7 +117,6 @@ def discord_state(timeout=5):
 
 
 def check_services(checks, seconds=7):
-    """Run every check at once. One that hasn't finished in time is unknown, and can't hold up the rest."""
     results = dict.fromkeys(checks, "unknown")
 
     def run(name, check):
@@ -140,14 +132,12 @@ def check_services(checks, seconds=7):
 
 
 def without_local_faults(states):
-    """If nothing outside answered at all, the server's own connection is the likely cause, so blame no service."""
     if any(state in {"up", "degraded"} for state in states.values()):
         return states
     return dict.fromkeys(states, "unknown")
 
 
 def service_history(previous, slot, states):
-    """Add this check to each service's saved history, and total up what has been measured."""
     previous = previous if isinstance(previous, dict) else {}
     history, report = {}, []
     for name, state in states.items():
@@ -160,7 +150,6 @@ def service_history(previous, slot, states):
 
 
 def running_details(heartbeat, current, notes, now):
-    """When the bot started, whether it's in maintenance, and its version. Only from a trusted heartbeat."""
     live = current == "up"
     created = heartbeat.get("created") if live else None
     version = notes.get("version") if isinstance(notes, dict) else None
@@ -194,7 +183,6 @@ def main():
     except (OSError, subprocess.SubprocessError, ValueError, KeyError):
         state, pid = "", 0
     heartbeat = read_json(heartbeat_path, {})
-    # The bot reports in every couple of seconds, so compare with the exact time, read after its report.
     current, latency = service_sample(state, pid, heartbeat, time.time())
     path = base / "samples.json"
     samples, windows = sample_windows(read_json(path, {}), slot, current)

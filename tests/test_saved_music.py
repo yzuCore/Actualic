@@ -1,4 +1,3 @@
-"""Saved queues, playlists and listening history."""
 from community.music_library import LIBRARY, add_favourite, edit_playlist, record_play, save_queue
 from community.privacy import erase_profile
 from core.command_ui import UsageError

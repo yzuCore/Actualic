@@ -1,5 +1,3 @@
-"""The status and settings panels for saved messages (?recovermessages)."""
-
 import asyncio
 import sqlite3
 from time import time

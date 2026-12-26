@@ -1,5 +1,3 @@
-"""The Museum: old versions are read safely, described correctly and never run."""
-
 import asyncio
 from importlib.util import find_spec
 from io import BytesIO

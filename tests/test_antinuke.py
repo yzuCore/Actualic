@@ -1,4 +1,3 @@
-"""Spotting raids and mass deletions, and who is ignored."""
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, patch
 
@@ -107,7 +106,7 @@ class AutoModTests(ProtectionCase):
             punish.assert_not_awaited()
             await self.service.set_spam_response(self.guild, "timeout", 600)
             self.assertEqual(self.service.config(100)["automod"], "delete", "older releases must still understand it")
-            self.service.alert_times.clear()  # Alerts about one member are limited, and this is the second.
+            self.service.alert_times.clear()
             await self.service.moderate(self.message(2, mentions=6))
             self.assertEqual(punish.await_args.kwargs["seconds"], 600)
             self.assertIn("Timed out for 10m", self.channel.send.call_args.kwargs["embed"].description)

@@ -1,4 +1,3 @@
-"""Render Phosphor SVGs into Actualic-style 128px emoji PNGs (accent fill, dark enclosed details)."""
 import subprocess, sys
 from pathlib import Path
 from PIL import Image, ImageDraw
@@ -6,7 +5,7 @@ from PIL import Image, ImageDraw
 CHROME = r"C:/Program Files/Google/Chrome/Application/chrome.exe"
 SRC, OUT = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
 DARK = (40, 37, 56, 255)
-ICONS = {  # name: (svg, accent, fill enclosed holes)
+ICONS = {
     "lock_test": ("lock-fill", 0xFFD263, True),
     "voice_room": ("speaker-simple-high-fill", 0xDDD1FF, True),
     "voice_hide": ("eye-slash-fill", 0x60D9FA, True),
@@ -29,15 +28,12 @@ for name, (svg, accent, holes) in ICONS.items():
                    check=True, capture_output=True, timeout=60)
     image = Image.open(shot).convert("RGBA").resize((128, 128), Image.LANCZOS)
     if holes:
-        # Transparent pockets fully enclosed by the icon become dark, like the existing keyhole,
-        # unless they are large openings (e.g. the lock's shackle), which stay transparent.
         alpha = image.getchannel("A").point(lambda a: 255 if a > 40 else 0)
         mask = alpha.copy()
         ImageDraw.floodfill(mask, (0, 0), 128)
         hole = mask.point(lambda v: 255 if v == 0 else 0)
         from PIL import ImageFilter
         regions = hole.copy()
-        # Label regions by flood filling each remaining seed.
         px = regions.load(); fills = []
         for y in range(128):
             for x in range(128):

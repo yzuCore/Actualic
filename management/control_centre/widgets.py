@@ -1,5 +1,3 @@
-"""The Control Centre's colours, cards, log lines and dialogs."""
-
 import os
 import time
 from collections import deque
@@ -20,7 +18,7 @@ from management.control_centre.status import (
 
 
 SPARK = "▁▂▃▄▅▆▇█"
-PING_SCALE = 200  # ms at the top of the ping graph unless a reading goes higher
+PING_SCALE = 200
 LOG_FILTERS = {
     "all": None,
     "warnings": {"WARNING", "ERROR", "CRITICAL"},
@@ -74,8 +72,6 @@ def blink_dot():
 
 
 class MoodLine(Widget):
-    """Status in words under the eye, so colour is never the only signal."""
-
     DEFAULT_CSS = f"MoodLine {{ height: 3; background: {BG}; padding: 0 2; }}"
 
     def render(self):
@@ -155,7 +151,6 @@ class Card(Static, can_focus=True):
         self.app.select_instance(self.instance, manual=True)
 
     def record(self, snap):
-        """One sample per status reading; redraws (selecting a card, the clock) add nothing."""
         if snap.latency_ms is not None:
             self.history.append(snap.latency_ms)
 
@@ -194,7 +189,6 @@ class Card(Static, can_focus=True):
             out.append("▲ ", style=AMBER_HEX)
             out.append(health_note(snap)[: width - 2], style=DIM)
         elif self.history:
-            # A fixed floor keeps a 104 ms vs 115 ms wobble from filling the whole height.
             top = max(PING_SCALE, max(self.history))
             spark = "".join(SPARK[min(7, int(v / top * 7))] for v in self.history)
             out.append(spark[-max(4, width - 10):], style=FAINT)
@@ -203,8 +197,6 @@ class Card(Static, can_focus=True):
 
 
 class ConfirmScreen(ModalScreen):
-    """Typed confirmation for actions that replace or restore a release."""
-
     DEFAULT_CSS = f"""
     ConfirmScreen {{ align: center middle; background: {BG} 70%; }}
     #confirm {{ width: 64; height: auto; border: round {RED}; background: {PANEL}; padding: 1 2; }}
@@ -236,7 +228,7 @@ class ConfirmScreen(ModalScreen):
     def _details(self):
         try:
             lines = list(self.action.details(self.instance))
-        except Exception as error:  # the confirmation must still work without the summary
+        except Exception as error:
             lines = [f"Couldn't work out what would change ({type(error).__name__})."]
         self.app.call_from_thread(self._show_details, lines)
 
@@ -249,7 +241,7 @@ class ConfirmScreen(ModalScreen):
         try:
             self.query_one("#details", Static).update(text)
         except Exception:
-            pass  # dismissed before the summary arrived
+            pass
 
     def on_input_submitted(self, event):
         event.stop()
@@ -295,8 +287,6 @@ class HelpScreen(ModalScreen):
 
 
 class ShellInput(Input):
-    """The shell's command line: Up and Down walk the history, Tab completes, Esc closes."""
-
     BINDINGS = [
         Binding("escape", "close", "Close", show=False),
         Binding("up", "older", show=False),

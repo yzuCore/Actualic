@@ -1,6 +1,5 @@
 "use strict";
 const el = (id) => document.getElementById(id);
-// Discord can omit a guild's member count, which the API sends as null.
 const memberSummary = (count) => (Number.isFinite(count) ? count.toLocaleString() + " members" : "Member count unavailable");
 let serverDirectory = [];
 let csrf,
@@ -11,7 +10,6 @@ let sessionExpired = false;
 let formRevision = 0;
 let refreshing = false, overviewFailed = false;
 const tools = ["Studio", "Timeline", "Insights", "Music", "Mixtapes", "Personas", "Chat backup", "Permission doctor", "Passport", "Sandbox"];
-// Where each page sits in the menu. A page missing from here still appears, under "More".
 const navigation = [
   ["", ["Overview"]],
   ["Safety", ["Protection", "Moderation", "Permission doctor", "Honeypot", "Recovery", "Chat backup", "Sandbox"]],
@@ -20,8 +18,6 @@ const navigation = [
   ["Music and voice", ["Music", "Mixtapes", "Voice rooms"]],
   ["Server", ["Setup", "Modules", "Logging", "Timeline", "Insights", "Personas", "Privacy"]],
 ];
-// Navigation icons: the same line icons as actualic.net (web/site/tools/build_site.py ICONS),
-// as [element, attributes] pairs so no markup is parsed at runtime.
 const icons = {
   "Overview": [["path",{"d":"M3 12h4l3-8 4 16 3-8h4"}]],
   "Studio": [["path",{"d":"M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"}],["path",{"d":"M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"}]],
@@ -90,13 +86,11 @@ async function api(path, body) {
   }
   return response.json();
 }
-// kind is "done" when something worked. Anything else looks like a warning.
 function note(text, kind = "") {
   el("status").dataset.kind = kind;
   el("status").textContent = text;
 }
 el("status-close").onclick = () => note("");
-// What to show after a reload, kept only until the tab closes. Storage can be blocked, so nothing depends on it.
 function remember(key, value) {
   try {
     if (value === undefined) return sessionStorage.getItem("actualic-" + key);
@@ -105,7 +99,6 @@ function remember(key, value) {
     return null;
   }
 }
-// Every page has its own address, such as #chat-backup, so Back, reload and links work.
 const slug = (name) => name.toLowerCase().replaceAll(" ", "-");
 const everyPage = () => [...new Set(["Overview", ...tools, ...Object.keys(data?.actions || {})])];
 const pageInAddress = () => everyPage().find((name) => "#" + slug(name) === location.hash);
@@ -116,7 +109,6 @@ function openPage(next) {
   selectPage(next);
   focusPage();
 }
-// Moving to the new heading is what tells a screen reader that the page changed.
 function focusPage() {
   const heading = document.querySelector(".pages section:not([hidden]) h2, .pages article:not([hidden]) h2");
   const visible = [...document.querySelectorAll(".pages h2")].find((item) => item.offsetParent) || heading;
@@ -197,7 +189,6 @@ function renderSettings() {
               .filter((k) => k in data.settings)
               .map((k) => [k, data.settings[k]]),
           );
-  // Only some pages have their settings sent here. The others say nothing rather than claim nothing is set up.
   el("values").closest("section").hidden = !keys[page] && !["Protection", "Modules"].includes(page);
   if (page === "Privacy")
     settings.capture = data.capture ? "Enabled" : "Disabled";
@@ -289,7 +280,6 @@ async function selectServer() {
 }
 el("staff-open").onclick = () => {
   const panel = el("staff-panel");
-  // For delegated staff this panel is the whole dashboard, so it stays open.
   if (!panel.hidden && !el("usual").hidden) {
     panel.hidden = true;
     el("staff-open").setAttribute("aria-expanded", "false");
@@ -409,7 +399,6 @@ function renderCases() {
   }));
   el("case-status").textContent = matches.length ? matches.length + " matching records" : "No matching records.";
 }
-// The settings owners ask about first. Each card opens the page where it's changed.
 function renderGlance() {
   const modules = Object.values(data.modules || {}), settings = data.settings || {}, protection = data.protection || {};
   const isSet = (value) => Boolean(value && (typeof value !== "object" || Object.keys(value).length));

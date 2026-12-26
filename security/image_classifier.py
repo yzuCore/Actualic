@@ -1,5 +1,3 @@
-"""The image model: installing it, preparing pictures and reading its answer. Runs on this machine only."""
-
 import hashlib
 import urllib.request
 from io import BytesIO
@@ -25,7 +23,6 @@ class ImageSafetyUnavailable(RuntimeError):
 
 
 def install_model(path=MODEL_PATH):
-    """Download the pinned model revision and verify it before saving."""
     url = f"https://huggingface.co/{MODEL_REPO}/resolve/{MODEL_REVISION}/{MODEL_FILE}"
     with urllib.request.urlopen(url, timeout=30) as reply:
         data = reply.read(MODEL_SIZE + 1)
@@ -39,7 +36,6 @@ def install_model(path=MODEL_PATH):
 
 
 def prepare(data):
-    """Decode one image within fixed bounds into a 1×3×224×224 array of 0–255 floats."""
     from PIL import Image
 
     if len(data) > MAX_BYTES:
@@ -55,10 +51,10 @@ def prepare(data):
         if width * height > MAX_PIXELS or max(width, height) > MAX_SIDE:
             raise ValueError("too many pixels")
         if image.format == "JPEG":
-            image.draft("RGB", (448, 448))  # Decode a reduced JPEG directly.
-        image.seek(0)  # Animated images: first frame only.
+            image.draft("RGB", (448, 448))
+        image.seek(0)
         frame = image.convert("RGB").resize((224, 224), Image.BILINEAR)
-    import numpy as np  # Optional (config/requirements-image.txt); only needed past the bounds checks.
+    import numpy as np
 
     return np.asarray(frame, dtype=np.float32).transpose(2, 0, 1)[np.newaxis]
 
@@ -99,7 +95,6 @@ class Classifier:
 
 
 def verdict(scores, threshold):
-    """The category staff should review, or None."""
     if scores.get("NSFW", 0) >= threshold:
         return "Possible NSFW", scores["NSFW"]
     if scores.get("NSFL", 0) >= max(threshold, NSFL_THRESHOLD):

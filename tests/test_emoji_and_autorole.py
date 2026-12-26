@@ -150,7 +150,7 @@ class AutoRoleTests(unittest.IsolatedAsyncioTestCase):
         real = self.bot.community.state.mutate
 
         def racing(gid, fn):
-            self.store[10] = {"autorole": {"roles": [1, 7]}}  # Another edit saved first.
+            self.store[10] = {"autorole": {"roles": [1, 7]}}
             real(gid, fn)
         self.bot.community.state.mutate = racing
         await self.cog.change(self.guild, self.actor, other, True)

@@ -1,5 +1,3 @@
-"""Staying up: failed jobs start again, freezes are noticed, and stopping loses nothing."""
-
 import asyncio
 import logging
 from collections import deque
@@ -68,7 +66,6 @@ class JobTests(unittest.IsolatedAsyncioTestCase):
                 await self.settle()
                 self.supervisor.check()
                 self.now += 31
-        # 20 minutes of checks: the waits are 30 seconds, 2 minutes, 10 minutes, then an hour.
         self.assertEqual(self.runs, 4)
 
     async def test_a_job_that_was_stopped_on_purpose_stays_stopped(self):

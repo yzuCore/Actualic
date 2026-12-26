@@ -1,4 +1,3 @@
-"""Staff notes, rules, record pages and set-up panels."""
 import asyncio
 import json
 import tempfile
@@ -131,8 +130,6 @@ class StaffToolTests(TempFolderCase):
         from bot import ActualicBot, bot, guild_context
 
         guild = Guild()
-        # Alert routing, thresholds and raid mode are protection policy: an
-        # Administrator who is not the owner must not be able to weaken them.
         for name in ("protection exempt", "wl", "eventlog", "modules", "setup-antinuke", "protection integrations",
                      "protection alerts", "protection threshold", "protection spam", "protection staff",
                      "security raid"):

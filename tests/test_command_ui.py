@@ -1,4 +1,3 @@
-"""The shared look of replies: cards, pages, help and plain-text fallback."""
 import unittest
 from types import SimpleNamespace, SimpleNamespace as NS
 from unittest.mock import AsyncMock, patch
@@ -151,7 +150,6 @@ class CommandUITests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("embed", send.call_args.kwargs)
 
     async def test_context_preserves_lastfm_custom_embed(self):
-        # Exercise with a real Context so super() follows the proper class hierarchy.
         ctx = object.__new__(ui.ActualicContext)
         ctx.message = NS(guild=None, author=NS(id=1))
         ctx.command = botmod.bot.get_command("fmsettings")

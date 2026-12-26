@@ -1,4 +1,3 @@
-"""Persisted administrator emergency protection."""
 import asyncio
 import copy
 import logging
@@ -52,7 +51,6 @@ def panic_card(icon, title, text, colour):
 
 
 def panic_preview(jobs):
-    """What activating will do, one step a line, before anything changes."""
     steps = []
     for kind, (icon, label) in PANIC_STEPS.items():
         count = sum(job["kind"] == kind for job in jobs)
@@ -66,7 +64,6 @@ def panic_preview(jobs):
 
 
 def lockdown_notice(locked, actor):
-    """Posted for members while the server is locked."""
     embed = panic_card("security_panic", "Server locked",
                        "Public channels are read-only while the staff team responds.", WARNING)
     embed.add_field(name="Channels", value=f"{locked:,} locked")
@@ -93,7 +90,6 @@ class PanicService:
         return dict(DEFAULT, **self.record(guild_id).get("config", {}))
 
     async def store(self, guild_id, **fields):
-        # Finish a started SQLite commit before giving up the guild lock.
         task = asyncio.create_task(asyncio.to_thread(self.state.patch, guild_id, fields))
         try:
             await asyncio.shield(task)
@@ -160,7 +156,6 @@ class PanicService:
         if cfg["invites"]:
             current = await self.bot.fetch_guild(guild.id)
             if invite_state(current) is None and not current.invites_paused():
-                # Use Discord's native expiration, even if the bot is offline.
                 jobs.append({"kind":"invites","before":None,"after":int(time())+min(cfg["duration"] or 3600, 23*3600)})
         return jobs, skipped
 
@@ -328,7 +323,6 @@ class PanicService:
                         failures.append(job)
                 except (UsageError, *FAILURES):
                     failures.append(job)
-            # A crash mid-restore is safe because each retry checks the live setting.
             if failures:
                 run.update(phase="partial",jobs=failures,retry_after=int(time())+120)
             if not failures and run.get("notice"):

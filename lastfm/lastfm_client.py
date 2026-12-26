@@ -23,8 +23,6 @@ class LastFmError(ValueError):
 
 
 def valid_auth_value(value):
-    # Last.fm credentials are opaque strings, not necessarily hexadecimal.
-    # Keep printable ASCII punctuation; urlencode/form encoding handles it.
     return (
         isinstance(value, str)
         and 1 <= len(value) <= 512
@@ -41,7 +39,6 @@ def api_signature(params, secret):
         )
         + secret
     )
-    # MD5 is required by the Last.fm protocol, not used here for password storage.
     return hashlib.md5(text.encode("utf-8"), usedforsecurity=False).hexdigest()
 
 
@@ -62,8 +59,6 @@ class LastFmClient:
         return bool(self.api_key and self.api_secret)
 
     def session(self):
-        # One pooled session keeps TLS connections alive between API calls.
-        # It binds to the running event loop; close() releases it on shutdown.
         if self.http is None or self.http.closed:
             self.http = aiohttp.ClientSession(
                 timeout=aiohttp.ClientTimeout(total=12),
@@ -138,9 +133,6 @@ class LastFmClient:
                             "Last.fm is busy. Try again in a minute.", code=29
                         )
                     result = await response.json()
-                    # Last.fm can return useful API error codes with HTTP errors.
-                    # Preserve those codes for authorisation recovery; never echo
-                    # the remote message or a credential-bearing request URL.
                     if not isinstance(result, dict) or not result.get("error"):
                         response.raise_for_status()
             except LastFmError:
@@ -194,8 +186,6 @@ class LastFmClient:
 
 
 class WindowsProtector:
-    """DPAPI binds encrypted Last.fm session keys to the Windows user account."""
-
     @staticmethod
     def _transform(value, decrypt=False):
         if os.name != "nt":

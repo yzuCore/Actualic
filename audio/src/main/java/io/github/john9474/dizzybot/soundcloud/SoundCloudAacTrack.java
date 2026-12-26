@@ -17,7 +17,6 @@ import java.io.InputStream;
 import java.net.URI;
 import org.apache.http.client.methods.HttpGet;
 
-/** Stream SoundCloud fMP4 into the existing AAC decoder; seek by HLS segment. */
 final class SoundCloudAacTrack extends BaseAudioTrack {
   private final SoundCloudSource source;
 

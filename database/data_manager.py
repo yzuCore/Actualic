@@ -30,7 +30,6 @@ data = load_data()
 
 
 def get_cases(guild_id, user_id):
-    # Legacy global records remain intact but cannot safely be attributed to a guild.
     return cases.read(DATA_FILE.parent, guild_id, user_id)
 
 
@@ -78,7 +77,6 @@ _pending_lock = RLock()
 def record_action(
     root, *, guild_id, member, moderator, severity, action, reason, counters
 ):
-    """Journal the confirmed action before committing its case and counters."""
     record = action_record(
         guild_id=guild_id,
         member=member,
@@ -118,7 +116,6 @@ def prepare_intent(root, **fields):
 
 
 def abandon_intent(path):
-    """Remove a definitively rejected operation without masking Discord's error."""
     _remove_pending(path)
 
 
@@ -172,8 +169,6 @@ def _remove_pending(path):
         _log.warning("Could not remove a committed moderation recovery record.")
 
 
-# Last journal name each sweep attempted, per data root. Sweeps resume after it
-# so records that keep failing cannot starve later entries; it resets on restart.
 _recovery_cursor = {}
 
 

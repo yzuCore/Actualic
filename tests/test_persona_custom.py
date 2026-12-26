@@ -1,5 +1,3 @@
-"""The server owner's own look: saving, applying, deleting and the dashboard's uploads. Discord is mocked."""
-
 import tempfile
 import unittest
 from io import BytesIO
@@ -49,7 +47,7 @@ class LookTests(CustomLookCase):
     async def test_a_look_is_saved_then_put_on_and_taken_off(self):
         await self.cog.update_look(self.guild, 1, nick="  My   Bot ", bio="line one\nline two",
                                    pictures={"avatar": picture(), "banner": picture((2000, 900))})
-        self.me.edit.assert_not_awaited()  # Saving never changes Actualic.
+        self.me.edit.assert_not_awaited()
         name, notes = await self.cog.apply(self.guild, 1, "custom")
         self.assertEqual((name, notes), ("custom", []))
         sent = self.sent()
@@ -79,7 +77,7 @@ class LookTests(CustomLookCase):
         self.cog.recent.clear()
         await self.cog.update_look(self.guild, 1, nick="", bio="only a bio")
         await self.cog.apply(self.guild, 1, "custom")
-        self.assertEqual(self.sent()["nick"], "Old name")  # The name from before any persona.
+        self.assertEqual(self.sent()["nick"], "Old name")
 
     async def test_only_the_owner_can_change_or_delete_it(self):
         with self.assertRaisesRegex(Exception, "server owner"):
@@ -110,7 +108,7 @@ class LookTests(CustomLookCase):
         with patch.object(ps, "season_on", lambda day: (None, None)):
             await self.cog.rotate.coro(self.cog)
         self.assertEqual((self.state()["name"], self.sent()["nick"]), ("custom", "Mine"))
-        self.assertIn("custom", self.state())  # The version in use, so later edits are noticed.
+        self.assertIn("custom", self.state())
 
     async def test_leaving_a_server_deletes_its_look_only(self):
         await self.cog.update_look(self.guild, 1, nick="Mine", bio="")
@@ -201,7 +199,7 @@ class NameStyleTests(CustomLookCase):
             db.execute("INSERT INTO persona_custom VALUES (10,'Mine',NULL,NULL,NULL,5)")
         look = await self.cog.look(10)
         self.assertEqual((look["nick"], look["style"], look["updated"]), ("Mine", None, 5))
-        with closing(sqlite3.connect(self.root / DATABASE)) as db:  # An older release can still read it.
+        with closing(sqlite3.connect(self.root / DATABASE)) as db:
             self.assertEqual(db.execute("SELECT nick,updated FROM persona_custom").fetchone(), ("Mine", 5))
 
     async def test_form_saves_a_style_and_explains_a_missing_colour(self):
@@ -296,8 +294,6 @@ class PanelTests(CustomLookCase):
 
 
 class DashboardTests(CustomLookCase):
-    """Real requests, through the same 8 KB limit the dashboard uses for everything else."""
-
     async def asyncSetUp(self):
         from aiohttp import web
         from aiohttp.test_utils import TestClient, TestServer

@@ -1,5 +1,3 @@
-"""The message with the Verify button: what it says, how staff change it, and where it's posted."""
-
 import re
 from urllib.parse import urlsplit
 
@@ -19,14 +17,12 @@ DEFAULTS = {
     "image": "",
     "button": "Verify",
 }
-# Where members are only checked by account age, the website isn't mentioned.
 AGE_TEXT = ("Press the button to join in. {server} checks how old your Discord account is, then opens its channels.\n"
             "-# Actualic only looks at the date your account was made.")
 PICTURE_HOSTS = {"cdn.discordapp.com", "media.discordapp.net"}
 
 
 def clean(value):
-    """The parts of the message a server has changed. Anything left as it was isn't stored."""
     if value is None:
         return None
     if not isinstance(value, dict) or set(value) - set(LIMITS):
@@ -55,14 +51,12 @@ def clean(value):
 
 
 def wording(settings):
-    """What the message says now: the server's own words over Actualic's."""
     from security.web_verification import uses_website
 
     return {**DEFAULTS, **({} if uses_website(settings) else {"text": AGE_TEXT}), **(settings.get("panel") or {})}
 
 
 def message(guild, settings):
-    """The embed and its button, ready to send. The button keeps working after a restart."""
     words = wording(settings)
     embed = card(words["title"].replace("{server}", guild.name), words["text"].replace("{server}", guild.name),
                  colour=int(words["colour"].lstrip("#"), 16))
@@ -99,8 +93,6 @@ class EditMessage(discord.ui.Modal, title="Change the verify message"):
 
 
 class MessageEditor(OwnedView):
-    """A live preview with buttons to change the message, put it back or post it."""
-
     def __init__(self, ctx, cog):
         super().__init__(ctx)
         self.cog = cog

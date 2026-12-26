@@ -1,4 +1,3 @@
-"""The blocked word filter."""
 import unittest
 from types import SimpleNamespace as NS
 

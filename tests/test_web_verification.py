@@ -1,5 +1,3 @@
-"""Website verification. Mocked Discord, Turnstile and OAuth; no live services are contacted."""
-
 import os
 import tempfile
 import unittest
@@ -23,7 +21,7 @@ class TicketTests(unittest.TestCase):
     def test_single_use_and_state_order(self):
         tickets = wv.Tickets()
         token = tickets.create(1, 2)
-        self.assertNotIn(token, str(tickets.items))  # only the hash is kept
+        self.assertNotIn(token, str(tickets.items))
         self.assertIsNone(tickets.advance(token, "passed", "used"))
         self.assertIsNotNone(tickets.advance(token, "new", "passed"))
         self.assertIsNone(tickets.advance(token, "new", "passed"))
@@ -210,7 +208,7 @@ class FlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((len(self.cog.tickets.items), len(self.cog.tickets.issued)), (0, 0))
         self.member.roles = []
         await self.cog.button(interaction)
-        self.assertEqual(len(self.cog.tickets.items), 1)  # the member's link allowance is intact
+        self.assertEqual(len(self.cog.tickets.items), 1)
 
     async def test_links_need_web_mode(self):
         self.assertTrue(self.cog.start(self.guild, self.member).startswith("https://verify.example.test/v/"))
@@ -255,7 +253,7 @@ class SiteTests(unittest.IsolatedAsyncioTestCase):
     async def test_host_separation_and_headers(self):
         token = self.cog.tickets.create(1, 2)
         async with self.http.get(self.base + "/v/" + token, headers={"Host": "verify.example.test"}) as r:
-            self.assertEqual(r.status, 403)  # no edge key
+            self.assertEqual(r.status, 403)
         async with self.http.get(self.base + "/v/" + token, headers=self.edge) as r:
             self.assertEqual(r.status, 200)
             csp = r.headers["Content-Security-Policy"]
@@ -271,7 +269,6 @@ class SiteTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("challenges.cloudflare.com", r.headers["Content-Security-Policy"])
 
     async def test_browsers_name_the_site_when_the_form_is_sent(self):
-        # "no-referrer" in either place makes browsers send "Origin: null", which is refused.
         token = self.cog.tickets.create(1, 2)
         async with self.http.get(self.base + "/v/" + token, headers=self.edge) as r:
             self.assertEqual(r.headers["Referrer-Policy"], "same-origin")
@@ -301,7 +298,7 @@ class SiteTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("remoteip", sent)
         self.assertNotIn("192.0.2.1", str(sent))
         async with self.http.post(self.base + "/v/" + token, data={"cf-turnstile-response": "t"}, **post) as r:
-            self.assertEqual(r.status, 410)  # already past the check
+            self.assertEqual(r.status, 410)
         with patch("dashboard.verify_web.discord_user_id", AsyncMock(return_value=2)) as exchange:
             async with self.http.get(self.base + f"/oauth?code=c&state={state}",
                                      headers={**self.edge, "Cookie": "actualic_verify=" + state}) as r:

@@ -1,5 +1,3 @@
-// Status page: reads the Pulse status feed named in data-feed, when the site has one.
-// With no feed, the page keeps its "not connected" message and nothing is requested.
 (() => {
   "use strict";
 
@@ -29,7 +27,6 @@
   let snapshot = null;
   let failed = false;
 
-  // Accept only the shape Pulse publishes; anything else counts as unavailable.
   const valid = (data) =>
     data &&
     Number.isInteger(data.updated) &&
@@ -52,7 +49,6 @@
     Array.isArray(data.notices) &&
     data.notices.every((notice) => typeof notice === "string");
 
-  // The extra figures are optional: an older or unexpected feed still shows the main status.
   const count = (value, most) => Number.isInteger(value) && value >= 0 && value <= most;
   const detailOf = (data) => {
     const extra = data.detail;
@@ -86,7 +82,6 @@
     return element;
   };
 
-  // Rounded down, so one failed check never reads as 100%.
   const percent = (up, total) => `${(Math.floor((10000 * up) / total) / 100).toLocaleString(undefined, { maximumFractionDigits: 2 })}%`;
 
   const duration = (seconds) => {
@@ -101,7 +96,6 @@
       : "less than a minute";
   };
 
-  // A row of bars. Pointing, tapping or the arrow keys show one bar's figures; the table has them all.
   const chart = (box, { label, hint, heads, points, ends }) => {
     const opened = box.querySelector("details")?.open;
     const readout = make("p", "status-chart__readout", hint);
@@ -194,7 +188,6 @@
       const row = page.querySelector(`[data-status-service="${item.id}"]`);
       row.dataset.state = item.state;
       row.querySelector("[data-status-service-state]").textContent = item.text ?? STATE_TEXT[item.state];
-      // Discord's row repeats Discord's own report, so it isn't given an uptime figure measured here.
       row.querySelector("[data-status-service-uptime]").textContent =
         item.id === "discord" || !item.total ? "" : `${percent(item.up, item.total)} of ${item.total.toLocaleString()} ${item.total === 1 ? "check" : "checks"}`;
     }
@@ -310,7 +303,6 @@
   };
 
   const render = (data) => {
-    // The 30-day chart replaces the shorter 30-day summary when there's enough detail to draw it.
     const shown = detailOf(data) ? data.windows.slice(0, 2) : data.windows;
     windows.replaceChildren(
       ...shown.map((row, index) => {

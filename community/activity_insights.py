@@ -1,5 +1,3 @@
-"""Server activity counts, and the insights, Server Wrapped and server activity commands."""
-
 import asyncio
 import json
 import sqlite3
@@ -155,7 +153,6 @@ def install_insights(bot, root, svc):
 
     @insight_flush.after_loop
     async def save_before_stopping():
-        # Counts wait up to five minutes to be saved, so a restart mustn't lose them.
         if pending and insight_flush.is_being_cancelled():
             await save_pending()
 

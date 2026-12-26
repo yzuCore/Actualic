@@ -1,5 +1,3 @@
-"""Synthetic Discord decisions and temporary-store rehearsals."""
-
 from contextlib import closing
 from datetime import date
 import sqlite3

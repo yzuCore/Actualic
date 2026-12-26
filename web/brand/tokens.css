@@ -1,29 +1,19 @@
-/* Actualic design tokens: the one source for colour, type, spacing, shape and motion
-   across actualic.net and dashboard.actualic.net. Dark is the default theme;
-   set data-theme="light" on <html> for the light theme.
-
-   Palette: lavender, violet and electric purple are sampled from the official
-   wordmark (left to right). Status colours follow the bot's embed colours
-   (core/theme.py) with lighter or darker text variants that meet WCAG AA. */
-
 :root {
   color-scheme: dark;
 
-  /* Brand, sampled from the wordmark */
   --ac-lavender-50: #f6f0fe;
-  --ac-lavender-100: #efe2fd; /* the standalone mark */
+  --ac-lavender-100: #efe2fd;
   --ac-lavender-200: #d0bdf5;
   --ac-violet-300: #ba9cf3;
   --ac-violet-400: #a47af1;
   --ac-violet-500: #9659ef;
   --ac-purple-600: #8b42ee;
-  --ac-purple-700: #7a27ec; /* electric purple, the final "c" */
+  --ac-purple-700: #7a27ec;
   --ac-purple-800: #6619d6;
   --ac-black: #09080c;
 
   --ac-gradient-brand: linear-gradient(90deg, var(--ac-lavender-100), var(--ac-violet-400) 48%, var(--ac-purple-700));
 
-  /* Neutrals, dark theme (contrast against --ac-bg in brackets) */
   --ac-bg: #0e0d13;
   --ac-bg-sunken: var(--ac-black);
   --ac-surface: #14121a;
@@ -31,35 +21,31 @@
   --ac-surface-hover: #221f2b;
   --ac-border: #2b2736;
   --ac-border-strong: #3d384b;
-  --ac-text: #f3f0f8; /* 17.2:1 */
-  --ac-text-secondary: #b6afc4; /* 9.1:1 */
-  --ac-text-muted: #8f889f; /* 5.7:1 */
-  --ac-link: var(--ac-violet-300); /* 8.4:1 */
+  --ac-text: #f3f0f8;
+  --ac-text-secondary: #b6afc4;
+  --ac-text-muted: #8f889f;
+  --ac-link: var(--ac-violet-300);
   --ac-link-hover: var(--ac-lavender-100);
 
-  /* Interactive */
-  --ac-accent: var(--ac-purple-700); /* fills with white text: 6.3:1 */
+  --ac-accent: var(--ac-purple-700);
   --ac-accent-hover: var(--ac-purple-800);
   --ac-accent-text: #ffffff;
   --ac-accent-soft: rgb(122 39 236 / 0.16);
-  --ac-focus: var(--ac-lavender-200); /* 11.3:1 */
+  --ac-focus: var(--ac-lavender-200);
 
-  /* Status (bot embed colours; *-text variants for small text) */
   --ac-success: #57f287;
-  --ac-success-text: #57f287; /* 13.3:1 */
+  --ac-success-text: #57f287;
   --ac-danger: #ed4245;
-  --ac-danger-text: #f47174; /* 6.9:1 */
+  --ac-danger-text: #f47174;
   --ac-warning: #f0b232;
-  --ac-warning-text: #f0b232; /* 10.2:1 */
+  --ac-warning-text: #f0b232;
   --ac-info: #5865f2;
-  --ac-info-text: #8f97f7; /* 7.3:1 */
+  --ac-info-text: #8f97f7;
 
-  /* Atmosphere: subtle radial light, never behind body text */
   --ac-glow-color: rgb(122 39 236 / 0.22);
   --ac-glow: radial-gradient(60% 50% at 50% 0%, var(--ac-glow-color), transparent 70%);
   --ac-glow-soft: radial-gradient(40% 40% at 50% 50%, rgb(164 122 241 / 0.12), transparent 70%);
 
-  /* Typography: system faces, no downloads; tight tracking for display sizes */
   --ac-font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", Roboto,
     "Helvetica Neue", Arial, sans-serif;
   --ac-font-display: ui-sans-serif, system-ui, -apple-system, "Segoe UI Variable Display", "Segoe UI", Roboto,
@@ -86,7 +72,6 @@
   --ac-weight-bold: 700;
   --ac-weight-heavy: 800;
 
-  /* Spacing: 4px steps */
   --ac-space-0-5: 0.125rem;
   --ac-space-1: 0.25rem;
   --ac-space-2: 0.5rem;
@@ -102,7 +87,6 @@
   --ac-space-24: 6rem;
   --ac-space-32: 8rem;
 
-  /* Shape: rounded, not pill-shaped by default */
   --ac-radius-xs: 4px;
   --ac-radius-sm: 6px;
   --ac-radius-md: 10px;
@@ -112,13 +96,11 @@
   --ac-radius-full: 999px;
   --ac-border-width: 1px;
 
-  /* Elevation */
   --ac-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.45);
   --ac-shadow-md: 0 10px 28px -10px rgb(0 0 0 / 0.65);
   --ac-shadow-lg: 0 28px 56px -16px rgb(0 0 0 / 0.72), 0 0 0 1px var(--ac-border);
   --ac-focus-ring: 0 0 0 2px var(--ac-bg), 0 0 0 4px var(--ac-focus);
 
-  /* Motion */
   --ac-dur-instant: 80ms;
   --ac-dur-fast: 140ms;
   --ac-dur-base: 220ms;
@@ -128,15 +110,12 @@
   --ac-ease-in: cubic-bezier(0.64, 0, 0.78, 0);
   --ac-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
 
-  /* Signature logo timings. logo.css is generated from build_brand.py,
-     which uses these same values; tests check they stay in step. */
   --ac-logo-enter: 400ms;
   --ac-logo-reveal: 900ms;
   --ac-logo-hold: 1800ms;
   --ac-logo-retract: 900ms;
   --ac-logo-rest: 600ms;
 
-  /* Layout and layers */
   --ac-container: 72rem;
   --ac-container-wide: 84rem;
   --ac-container-prose: 42rem;
@@ -152,7 +131,6 @@
 :root[data-theme="light"] {
   color-scheme: light;
 
-  /* The light wordmark fades to white at the star; keep it on surfaces at least as light as --ac-surface. */
   --ac-bg: #ffffff;
   --ac-bg-sunken: #f2eff7;
   --ac-surface: #f7f5fb;
@@ -160,21 +138,21 @@
   --ac-surface-hover: #efebf6;
   --ac-border: #e4dfee;
   --ac-border-strong: #cfc8de;
-  --ac-text: #15121c; /* 18.5:1 */
-  --ac-text-secondary: #4d475e; /* 8.8:1 */
-  --ac-text-muted: #6b6480; /* 5.6:1 */
-  --ac-link: var(--ac-purple-800); /* 7.9:1 */
+  --ac-text: #15121c;
+  --ac-text-secondary: #4d475e;
+  --ac-text-muted: #6b6480;
+  --ac-link: var(--ac-purple-800);
   --ac-link-hover: var(--ac-purple-700);
 
   --ac-accent: var(--ac-purple-700);
   --ac-accent-hover: var(--ac-purple-800);
   --ac-accent-soft: rgb(122 39 236 / 0.1);
-  --ac-focus: var(--ac-purple-700); /* 6.3:1 */
+  --ac-focus: var(--ac-purple-700);
 
-  --ac-success-text: #1c7c45; /* 5.2:1 */
-  --ac-danger-text: #c42b2e; /* 5.6:1 */
-  --ac-warning-text: #8f5a00; /* 5.8:1 */
-  --ac-info-text: #4450c9; /* 6.5:1 */
+  --ac-success-text: #1c7c45;
+  --ac-danger-text: #c42b2e;
+  --ac-warning-text: #8f5a00;
+  --ac-info-text: #4450c9;
 
   --ac-glow-color: rgb(122 39 236 / 0.12);
   --ac-glow-soft: radial-gradient(40% 40% at 50% 50%, rgb(164 122 241 / 0.1), transparent 70%);
@@ -184,7 +162,6 @@
   --ac-shadow-lg: 0 28px 56px -18px rgb(21 18 28 / 0.22), 0 0 0 1px var(--ac-border);
 }
 
-/* Reduced motion: transitions finish at once; logo.css and loader.css stop their animations. */
 @media (prefers-reduced-motion: reduce) {
   :root {
     --ac-dur-instant: 1ms;

@@ -1,5 +1,3 @@
-"""The shell's language, background jobs and packages. No bot is contacted."""
-
 import io
 import subprocess
 import tempfile
@@ -34,7 +32,6 @@ class LanguageCase(unittest.TestCase):
         return Shell(self.bots, host, runtime=self.runtime)
 
     def run_line(self, line):
-        """What one line prints."""
         start = self.out.tell()
         self.worked = self.shell.execute(line)
         self.out.seek(start)
@@ -172,7 +169,6 @@ class ScriptTests(LanguageCase):
 
 class JobTests(LanguageCase):
     def hold(self):
-        """A command that waits until the test lets it finish."""
         gate = threading.Event()
         self.addCleanup(gate.set)
         add = Shell._builtins
@@ -243,8 +239,6 @@ class JobTests(LanguageCase):
 
 
 class PackageTests(LanguageCase):
-    """Uses a small throwaway Git repository with two releases."""
-
     def setUp(self):
         super().setUp()
         self.repo = self.runtime / "repo"

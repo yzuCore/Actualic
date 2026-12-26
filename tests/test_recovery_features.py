@@ -1,4 +1,3 @@
-"""Restoring deleted channels and roles."""
 import asyncio
 import tempfile
 import unittest
@@ -115,14 +114,11 @@ class RecoveryTests(unittest.IsolatedAsyncioTestCase):
         self.recovery.notice_delay = 0
         self.service.bot = NS(user=self.guild.me)
         own = NS(**dict(vars(self.entry), user_id=self.guild.me.id))
-        # Audit entry first: no case at all.
         await self.recovery.audit(own)
         await self.recovery.deleted(self.channel)
         self.assertNotIn(str(self.channel.id), self.recovery.records(self.guild))
-        # Deletion first: the case is dismissed before its alert goes out.
         self.channel.id += 1
         own.target = self.channel
-        # Long enough for the audit's database work on a slow machine; the alert must still wait for it.
         self.recovery.notice_delay = 0.5
         await self.recovery.deleted(self.channel)
         await self.recovery.audit(own)
@@ -130,14 +126,12 @@ class RecoveryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.case()["state"], "dismissed")
         self.service.alert.assert_not_awaited()
         self.guild.create_text_channel.assert_not_awaited()
-        # Someone else's deletion still alerts, after the short wait.
         self.mode("approval")
         self.channel.id += 1
         await self.recovery.deleted(self.channel)
         await asyncio.gather(*self.recovery.pending_notices)
         self.service.alert.assert_awaited_once()
         self.assertEqual(self.case()["state"], "pending")
-        # Pending cases expire after 30 days so storage stays bounded.
         old = dict(self.case(), observed=time.time() - 31 * 86400)
         self.recovery.save(self.guild, self.channel.id, old)
         self.recovery.save(self.guild, 1, dict(old, observed=time.time()))
@@ -148,14 +142,12 @@ class RecoveryTests(unittest.IsolatedAsyncioTestCase):
         self.service.bot = NS(user=None, get_cog=lambda name: backups if name == "ChatBackup" else None,
                               dispatch=lambda *args: None)
         self.service.update(self.guild.id, exempt_roles=[self.guild.mod.id])
-        # Without the setting an exempt admin's deletion stays a pending case.
         self.always = False
         self.mode("auto")
         await self.recovery.deleted(self.channel)
         await self.recovery.audit(self.entry)
         self.guild.create_text_channel.assert_not_awaited()
         self.assertEqual(self.case()["state"], "pending")
-        # With it, the channel comes back even with recovery itself off.
         self.always = True
         self.mode("off")
         self.channel.id += 1

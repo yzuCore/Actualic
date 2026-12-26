@@ -1,15 +1,3 @@
-"""Export Actualic's public command directory for the website.
-
-Loads the bot's real command registry offline (no Discord connection, no
-runtime data) and writes web/site/data/commands.json. The website's command
-directory is built from that file, and tests/test_public_site.py fails if the
-file no longer matches the bot.
-
-Run from the repository root:
-
-    py -3.14 web/site/tools/export_commands.py
-"""
-
 import asyncio
 import contextlib
 import io
@@ -34,7 +22,6 @@ def _permission_name(name):
 
 
 def _check_permissions(command):
-    """User permissions required by the command's own permission decorators."""
     import inspect
 
     required = []
@@ -115,7 +102,6 @@ def _entry(command, slash_names):
 
 
 async def collect():
-    """Return the public command directory as plain data."""
     sys.path.insert(0, str(ROOT))
     with contextlib.redirect_stdout(io.StringIO()):
         import bot as botmod
@@ -150,7 +136,7 @@ async def collect():
         if not ui.public_command(command):
             continue
         entry = _entry(command, slash_names)
-        entry["category"] = category_of[command.name]  # An error here means it has no section in ?help.
+        entry["category"] = category_of[command.name]
         commands.append(entry)
 
     def count(entries):

@@ -1,8 +1,3 @@
-"""Starting points that several test files share: a command context, a member and ready-made test cases.
-
-A test case here sets up one part of the bot in a temporary folder. tests/support.py holds the stand-in
-server, members and roles they use.
-"""
 from datetime import timedelta
 from pathlib import Path
 import tempfile
@@ -81,8 +76,6 @@ class FakeProtector:
 
 
 class TempFolderCase(unittest.IsolatedAsyncioTestCase):
-    """An empty temporary data folder, at self.root."""
-
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -90,8 +83,6 @@ class TempFolderCase(unittest.IsolatedAsyncioTestCase):
 
 
 class CommunityCase(unittest.IsolatedAsyncioTestCase):
-    """A bot with the community features and one server."""
-
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(dir=PROJECT)
         self.addCleanup(tmp.cleanup)
@@ -134,8 +125,6 @@ class CommunityCase(unittest.IsolatedAsyncioTestCase):
 
 
 class ProtectionCase(unittest.IsolatedAsyncioTestCase):
-    """The protection service with a private alert channel, and helpers that make audit entries and messages."""
-
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(dir=PROJECT)
         self.root = Path(self.temp.name)
@@ -205,8 +194,6 @@ class ProtectionCase(unittest.IsolatedAsyncioTestCase):
 
 
 class LastFmCase(unittest.IsolatedAsyncioTestCase):
-    """The Last.fm service with one linked user and no network."""
-
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(dir=PROJECT)
         self.addCleanup(self.temp.cleanup)
@@ -242,7 +229,6 @@ class LastFmCase(unittest.IsolatedAsyncioTestCase):
 
 
 def shown(send):
-    """Everything a person reads in the last reply, whether it was text or an embed."""
     call = send.call_args
     embed = call.kwargs.get("embed")
     parts = [call.args[0] if call.args else call.kwargs.get("content")]

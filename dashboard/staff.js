@@ -266,7 +266,7 @@ async function openStaff(guild, api, note) {
         },
       );
       for (const key of data.fields[module]) {
-        if (key === "posted" || key === "server") continue; // Set in Discord, where the channels change too.
+        if (key === "posted" || key === "server") continue;
         const value = settings[key];
         const title =
           { extra: "extra roles on verify", lobby: "verify channel (hidden once verified)",

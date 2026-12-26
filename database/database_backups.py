@@ -40,7 +40,7 @@ def backup(root, day, *, manual=False):
                     checked(existing)
                 return final
             except sqlite3.DatabaseError, RuntimeError:
-                pass  # Replace today's damaged copy only after verifying its replacement.
+                pass
         with tempfile.NamedTemporaryFile(dir=folder, suffix=".tmp", delete=False) as f:
             staging = Path(f.name)
         try:

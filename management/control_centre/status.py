@@ -1,5 +1,3 @@
-"""Turn operational data into the control centre's moods. No I/O here."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -26,36 +24,31 @@ LABELS = {
     Mood.LOST: ("CONNECTION LOST", "no contact"),
 }
 
-# Lifecycle events from management.monitor.SafeEvents that mean the bot itself failed.
 FATAL_EVENTS = frozenset({"Startup failed", "Dashboard bind failed", "Dashboard origin invalid"})
-# Errors per window before a burst counts as an operational failure rather than noise.
 ERROR_BURST = 5
-# How long Discord may stay disconnected after start-up before it counts as lost contact.
 CONNECT_GRACE = 90
 
 
 @dataclass
 class Snapshot:
-    """One bot instance as the console last saw it. None means unknown."""
-
     name: str
-    reachable: bool = True  # could the console reach the host or status file at all
-    service: str | None = None  # active, inactive, failed, activating, deactivating
+    reachable: bool = True
+    service: str | None = None
     discord: bool | None = None
     version: str | None = None
-    uptime: float | None = None  # seconds
+    uptime: float | None = None
     latency_ms: float | None = None
     memory_bytes: int | None = None
     cpu_percent: float | None = None
     maintenance: bool = False
-    maintenance_reason: str | None = None  # manual, update or work, from management.maintenance
-    tests: str | None = None  # running, passed, warning, failed
+    maintenance_reason: str | None = None
+    tests: str | None = None
     github_checks: str | None = None
     tests_label: str | None = None
     tests_done: int | None = None
     tests_total: int | None = None
     deploy_step: str | None = None
-    deploy_progress: float | None = None  # 0 to 1
+    deploy_progress: float | None = None
     recent_errors: int = 0
     recent_warnings: int = 0
     fatal_event: str | None = None
@@ -63,7 +56,6 @@ class Snapshot:
 
 
 def classify(snap: Snapshot) -> Mood:
-    """Pick one mood. Ordered by what the operator most needs to know."""
     if not snap.reachable:
         return Mood.LOST
     if snap.deploy_step is not None:
@@ -79,7 +71,6 @@ def classify(snap: Snapshot) -> Mood:
     if snap.discord is not True:
         young = snap.uptime is not None and snap.uptime < CONNECT_GRACE
         return Mood.STARTING if young else Mood.LOST
-    # Failed GitHub checks are about the code, not the running bot: a note and a brief flash, not red.
     if snap.recent_errors >= ERROR_BURST:
         return Mood.ERROR
     if snap.maintenance:
@@ -108,7 +99,6 @@ def meaning(snap: Snapshot, mood: Mood) -> str:
 
 
 def health_note(snap: Snapshot) -> str | None:
-    """A short line for recoverable trouble that doesn't change the mood."""
     if snap.github_checks == "failed":
         return github_failure(snap)
     if snap.recent_errors and snap.recent_errors < ERROR_BURST:
@@ -120,13 +110,11 @@ def health_note(snap: Snapshot) -> str | None:
     return None
 
 
-# How long the status blinks amber after GitHub checks start failing, before it settles back.
 CHECKS_FLASH = 8.0
 CHECKS_LABEL = "CHECKS FAILED"
 
 
 def checks_flashing(ends: float | None, mood: Mood, now: float) -> bool:
-    """True while a new GitHub failure should blink amber over an otherwise calm status."""
     return ends is not None and now < ends and mood in (Mood.ONLINE, Mood.MAINTENANCE)
 
 

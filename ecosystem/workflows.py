@@ -1,5 +1,3 @@
-"""Read-only adapters for automation rehearsals and saved Lavalink reports."""
-
 from management.audio_node import version_mismatch
 from security.ops_policy import aliases, automation_matches, integer
 

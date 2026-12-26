@@ -1,4 +1,3 @@
-"""Exact copies of three tests in test_fm_install_privacy."""
 import unittest
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, patch

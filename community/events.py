@@ -260,7 +260,7 @@ def install(bot):
         )
         sticky = getattr(bot, "sticky_service", None)
         if sticky and payload.message_id in sticky.removed:
-            return  # Actualic moved its own sticky message.
+            return
         guild = bot.get_guild(payload.guild_id)
         if guild and payload.channel_id != svc.config(guild.id).get("eventlog", {}).get(
             "channel"
@@ -286,7 +286,6 @@ def install(bot):
         field(embed, "Message ID", f"`{payload.message_id}`", inline=False)
         await log(guild, event, embed)
 
-    # Reserve before sending: concurrent gateway updates share the same limit.
     recent_edits = OrderedDict()
 
     async def edited(payload):

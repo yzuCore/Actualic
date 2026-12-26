@@ -1,4 +1,3 @@
-"""Finding, loading and switching off feature modules."""
 import logging
 import os
 import subprocess
@@ -80,7 +79,7 @@ class ModuleTests(unittest.TestCase):
             ):
                 (root / "modules" / name).mkdir(parents=True)
                 (root / "modules" / name / "__init__.py").write_text(body, encoding="utf-8")
-            (root / "modules" / "notes").mkdir()  # not a package
+            (root / "modules" / "notes").mkdir()
             sys.path.insert(0, folder)
             saved = {key: sys.modules.pop(key) for key in list(sys.modules) if key.split(".")[0] == "modules"}
             try:
@@ -108,7 +107,7 @@ class LoadingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((cog.ctx.bot, cog.ctx.runtime, cog.ctx.config), (self.bot, Path("/tmp/runtime"), {"a": 1}))
         self.assertIn("modtestping", CATEGORIES["Utilities"])
         self.assertEqual(registry.states["thing"], m.LOADED)
-        await registry.setup_all(self.bot, "/tmp/runtime")  # a second run adds nothing
+        await registry.setup_all(self.bot, "/tmp/runtime")
         self.assertEqual(len(self.bot.cogs), 1)
 
     async def test_off_skipped_and_dependent_modules(self):
@@ -132,7 +131,7 @@ class LoadingTests(unittest.IsolatedAsyncioTestCase):
         with self.assertLogs(m.LOG, "ERROR"):
             await registry.setup_all(self.bot, ".")
         self.assertEqual(registry.states["thing"], "failed: RuntimeError")
-        self.assertIsNone(self.bot.get_cog("Thing"))  # its first cog was removed again
+        self.assertIsNone(self.bot.get_cog("Thing"))
 
     async def test_a_half_installed_optional_module_leaves_nothing_behind(self):
         async def listener(message):
@@ -178,7 +177,7 @@ class LoadingTests(unittest.IsolatedAsyncioTestCase):
         registry = m.Registry([module("early", install=seen.append), module("plain")])
         registry.install_all(self.bot, ".")
         self.assertEqual([ctx.bot for ctx in seen], [self.bot])
-        self.assertNotIn("plain", registry.states)  # nothing to install, so not decided yet
+        self.assertNotIn("plain", registry.states)
 
 
 class BuiltinTests(unittest.TestCase):
@@ -211,7 +210,6 @@ class BuiltinTests(unittest.TestCase):
 
 
     def test_the_bot_starts_with_every_leisure_feature_broken(self):
-        # A separate process, because importing the bot builds it once for every test.
         script = textwrap.dedent("""
             import asyncio, dataclasses, logging, sys, tempfile
             from pathlib import Path

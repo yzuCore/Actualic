@@ -1,5 +1,3 @@
-"""The help menu: categories, search and the page for each command."""
-
 import discord
 from discord.ext import commands
 
@@ -65,7 +63,6 @@ def argument_legend(prefix):
 
 
 def search_text(command, description):
-    """What help searches: every name, the description, and the exact terms in the command's own help."""
     return " ".join((command.qualified_name, *command.aliases, description, command.help or "")).casefold()
 
 
@@ -123,12 +120,10 @@ def search_help_pages(ctx, bot, query):
     return pages
 
 
-# Shown in /help before anything is typed.
 GOOD_STARTS = ("autosetup", "play", "fm", "remind", "poll", "download", "afk", "ticketpanel", "voice", "mydata", "about")
 
 
 def help_suggestions(bot, typed, prefix="?"):
-    """Commands matching what's typed into /help, by name first and then by what they do."""
     if typed.strip():
         found = sorted((c for c in bot.walk_commands() if public_command(c)), key=lambda c: c.qualified_name)
     else:
@@ -138,7 +133,6 @@ def help_suggestions(bot, typed, prefix="?"):
     shown = {c: (f"{c.qualified_name} · {command_description(use, c)}", c.qualified_name) for c in found}
     choices = matching_choices(shown.values(), typed)
     listed = {choice.value for choice in choices}
-    # Then commands that only match by another name or their exact terms.
     others = [option for c, option in shown.items()
               if option[1] not in listed and typed.casefold() in search_text(c, "")]
     return (choices + matching_choices(others, ""))[:25]
@@ -179,7 +173,6 @@ class HelpView(OwnedView):
                 for c in self.bot.walk_commands()
                 if public_command(c)
                 if self.category == "All commands"
-                # A subcommand goes with its first word: "birthday remove" isn't music's "remove".
                 or (c.root_parent or c).name in CATEGORIES.get(self.category, set())
             ),
             key=lambda c: c.qualified_name,
@@ -289,8 +282,6 @@ class HelpView(OwnedView):
 
 
 class HelpLayout(discord.ui.LayoutView):
-    """A Components V2 shell that reuses the existing guide and owner checks."""
-
     def __init__(self, ctx, bot):
         super().__init__(timeout=180)
         self.guide = HelpView(ctx, bot)
@@ -304,7 +295,6 @@ class HelpLayout(discord.ui.LayoutView):
         guide = self.guide
         embed = guide.embed()
         header = discord.ui.TextDisplay(f"## {embed.title}\n{embed.description}")
-        # The server's own profile first, so a persona's avatar shows here too.
         me = (getattr(getattr(guide.ctx, "guild", None), "me", None)
               or getattr(getattr(guide.ctx, "bot", None), "user", None) or getattr(guide.bot, "user", None))
         avatar = getattr(getattr(me, "display_avatar", None), "url", None)

@@ -1,4 +1,3 @@
-"""Saved countdowns."""
 from tests.fixtures import TempFolderCase
 from utilities.service_commands import countdown_jobs
 

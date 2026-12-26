@@ -61,7 +61,6 @@ class FeatureState:
         return False
 
     async def set_maintenance(self, enabled=None, reason="manual", only_if=None):
-        """Switch maintenance and record why. With only_if, change nothing unless it is on for that reason."""
         async with self.guard:
             if only_if is not None and self.maintenance_reason != only_if:
                 return bool(self.data.get("maintenance"))
@@ -155,7 +154,6 @@ class FeatureState:
                     return "Channel permissions changed since the lock attempt. Ask an administrator to review them."
             if overwrite.send_messages is False:
                 return "@everyone is already denied Send Messages here; no setting was changed."
-            # Do not remove the bot's ability to accept an unlock command.
             bot_overwrite = channel.overwrites_for(ctx.guild.me)
             explicit_allow = bot_overwrite.send_messages is True or (
                 bot_overwrite.send_messages is None
@@ -176,7 +174,6 @@ class FeatureState:
                     "existed": ctx.guild.default_role in channel.overwrites,
                 }
             updated = dict(self.data, locks=locks)
-            # Save before the API call so a restart/network failure cannot lose restoration data.
             await asyncio.to_thread(save_json, self.path, updated)
             self.data = updated
             overwrite.send_messages = False
@@ -200,7 +197,6 @@ TIMESTAMP_STYLES = (("F", "Full"), ("D", "Date"), ("t", "Time"), ("f", "Date and
 
 
 def timestamp_card(moment):
-    """The moment as readers see it, then each format ready to copy."""
     embed = card(None, "🕒 " + discord.utils.format_dt(moment, "F") + "\n" + discord.utils.format_dt(moment, "R"))
     field(embed, "Copy", "\n".join(
         f"`{discord.utils.format_dt(moment, style)}` {label}" for style, label in TIMESTAMP_STYLES
@@ -219,11 +215,9 @@ def uptime_card(seconds):
 
 
 def lock_card(channel, result, *, unlock=False):
-    """channel_lock returns a sentence; only these two mean the change was made."""
     where = getattr(channel, "mention", "This channel")
     if result.startswith("@everyone can no longer send messages"):
         text = icons.prefix("mod_lock", f"{where} is locked.")
-        # Only worth saying when it's true here: these roles were given their own permission to talk.
         overwrites = getattr(channel, "overwrites", None)
         still = [role.mention for role, rule in (overwrites.items() if isinstance(overwrites, dict) else ())
                  if isinstance(role, discord.Role) and not role.is_default() and rule.send_messages]
@@ -278,7 +272,7 @@ async def panel(ctx):
         value=f"{len(bot.guilds)} · Use Servers to browse IDs and member counts.",
         inline=False,
     )
-    embed.add_field(name="Maintenance", value="Disabled")  # filled in by refresh_maintenance
+    embed.add_field(name="Maintenance", value="Disabled")
 
     servers_button = Button(label="Servers", style=discord.ButtonStyle.secondary)
 
@@ -332,7 +326,7 @@ async def panel(ctx):
             guilds = list(bot.guilds)
             delivered = 0
             for guild in guilds:
-                channel = welcome_channel(guild)  # Never a rules or announcement channel.
+                channel = welcome_channel(guild)
                 if channel is None:
                     continue
                 try:

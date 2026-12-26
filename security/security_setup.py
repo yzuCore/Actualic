@@ -1,5 +1,3 @@
-"""The buttons and menus for setting up protection, staff roles and logs."""
-
 from functools import partial
 from copy import deepcopy
 from time import monotonic
@@ -442,8 +440,6 @@ async def show_security(ctx, service, page="home"):
 
 
 class SecurityPanel(StaffView):
-    """Keep navigation on one message. Only an explicitly labelled action changes settings."""
-
     def __init__(self, ctx, service, page):
         super().__init__(ctx)
         self.service = service
@@ -636,8 +632,6 @@ class SecurityPanel(StaffView):
 
 
 class ProtectionSwitch(discord.ui.Select):
-    """Switch each protection on or off from the overview. Turning one on only alerts staff."""
-
     NAMES = {"antinuke": ("Anti-nuke", "Tell staff about mass deletions, kicks and bans"),
              "automod": ("Spam filter", "Tell staff about spam"),
              "raid_mode": ("Join alerts", "Tell staff when many accounts join at once"),
@@ -651,7 +645,6 @@ class ProtectionSwitch(discord.ui.Select):
                    for key, (name, about) in self.NAMES.items()]
         if any(cfg[key] != "off" for key in self.NAMES):
             options.append(discord.SelectOption(value="all", label="Turn everything off", emoji="⛔"))
-        # What the menu offered. If settings changed meanwhile, a choice still does what its label says.
         self.turning_on = {key for key in self.NAMES if cfg[key] == "off"}
         super().__init__(placeholder="Turn a protection on or off", row=2, options=options)
 
@@ -683,8 +676,6 @@ class ProtectionSwitch(discord.ui.Select):
 
 
 class SpamResponse(discord.ui.Select):
-    """What happens to spam. Each timeout choice also deletes the message and alerts staff."""
-
     TIMEOUTS = (600, 3600, 86400)
 
     def __init__(self, panel, cfg):

@@ -1,4 +1,3 @@
-"""Voice rooms that members create for themselves."""
 import asyncio
 import tempfile
 import unittest
@@ -21,8 +20,6 @@ def role(rid, name="role"):
 
 
 class Place:
-    """A voice channel or category with real permission overwrite semantics."""
-
     def __init__(self, cid, guild, category=None, overwrites=None):
         self.id, self.guild, self.category = cid, guild, category
         self.overwrites = dict(overwrites or {})
@@ -128,12 +125,10 @@ class VoiceRoomTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.cog.rooms(self.guild.id), {room.id: self.owner.id})
         self.owner.move_to.assert_awaited_once()
         self.assertIn(self.owner, room.members)
-        # The owner gets access only, never channel-management permissions.
         owner_access = room.overwrites[self.owner]
         self.assertTrue(owner_access.connect and owner_access.view_channel)
         self.assertIsNone(owner_access.manage_channels)
         self.assertIsNone(owner_access.manage_roles)
-        # Category permissions are inherited.
         self.assertIs(room.overwrites[self.guild.default_role].connect, False)
 
     async def test_module_off_cooldown_cap_and_existing_room(self):
@@ -141,16 +136,12 @@ class VoiceRoomTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(await self.make_room())
         self.svc.set_module(self.guild.id, "voicerooms", True)
         first = await self.make_room()
-        # Rejoining the hub sends an owner back to their room instead of making another.
         self.cog.created.clear()
         self.assertIs(await self.make_room(), first)
         self.assertEqual(len(self.cog.rooms(self.guild.id)), 1)
-        # A second room within the cooldown is refused.
-        # Within the cooldown a member can't start another room.
         other = member(self.guild, 7)
         self.assertIsNotNone(await self.make_room(other))
         self.assertIsNone(await self.make_room(other))
-        # The server cap holds.
         with patch.object(vr, "ROOM_CAP", len(self.cog.rooms(self.guild.id))):
             self.assertIsNone(await self.make_room(member(self.guild, 9)))
 
@@ -166,7 +157,6 @@ class VoiceRoomTests(unittest.IsolatedAsyncioTestCase):
             await self.cog.run(self.owner, "block", self.owner)
         with self.assertRaises(BriefUsageError):
             await self.cog.run(self.owner, "transfer", member(self.guild, 30))
-        # Someone outside any room gets a clear refusal (stale panel presses land here).
         outsider = member(self.guild, 31)
         with self.assertRaisesRegex(BriefUsageError, "Join your voice room"):
             self.cog.authorise(outsider, "lock")
@@ -177,7 +167,6 @@ class VoiceRoomTests(unittest.IsolatedAsyncioTestCase):
         room = await self.make_room()
         await self.cog.run(self.owner, "lock")
         self.assertIs(room.overwrites[self.guild.default_role].connect, False)
-        # A role allow would otherwise beat the @everyone deny.
         self.assertIs(room.overwrites[self.members_role].connect, False)
         self.assertTrue(room.overwrites[self.owner].connect)
         await self.cog.run(self.owner, "unlock")
@@ -206,7 +195,6 @@ class VoiceRoomTests(unittest.IsolatedAsyncioTestCase):
         join(self.guest, None)
         await self.cog.run(self.owner, "claim")
         self.assertEqual(self.cog.rooms(self.guild.id)[room.id], self.owner.id)
-        # Authority is checked again once the room lock is free.
         lock = self.cog.room_lock(room.id)
         await lock.acquire()
         pending = asyncio.create_task(self.cog.run(self.owner, "lock"))
@@ -245,7 +233,6 @@ class VoiceRoomTests(unittest.IsolatedAsyncioTestCase):
         await self.cog.cleanup(self.guild, room.id, grace=0)
         room.delete.assert_awaited_once()
         self.assertEqual(self.cog.rooms(self.guild.id), {})
-        # After a restart, vanished rooms are forgotten and empty ones are closed.
         await self.cog.remember(self.guild.id, 4040, self.owner.id)
         second = await self.make_room(self.guest)
         join(self.guest, None)
@@ -280,10 +267,8 @@ class VoiceRoomTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(item.label)
             self.assertIsNone(item.emoji)
         self.assertLessEqual(max(item.row for item in view.children), 4)
-        # Every emoji the panel uses is an Actualic application emoji name.
         for _, emoji, _, _ in vr.PANEL.values():
             self.assertRegex(emoji, r"^(?:mod|voice|reply)_[a-z]+$")
-        # A press from someone outside a room gets a private refusal and changes nothing.
         outsider = member(self.guild, 40)
         interaction = NS(user=outsider, response=NS(is_done=lambda: False, send_message=AsyncMock()))
         await view.press(interaction, "lock")
@@ -308,25 +293,22 @@ class VoiceRoomTests(unittest.IsolatedAsyncioTestCase):
         self.guild.channels[300] = panel
         ctx = NS(guild=self.guild, author=owner, clean_prefix="?", send=AsyncMock())
         setup = vr.VoiceRooms.setup_rooms.callback
-        # ?voice setup #controls
         await setup(self.cog, ctx, panel)
         hub = self.guild.create_voice_channel.await_args
         self.assertEqual(hub.args[0], "Join to create")
         self.assertIs(hub.kwargs["category"], self.category)
-        # ?voice setup #controls Voice channels  (a different category, no quotes needed)
         other = Place(101, self.guild)
         self.guild.channels[101] = other
-        with patch.object(vr.discord, "VoiceChannel", Place):  # The fake hub counts as a voice channel.
+        with patch.object(vr.discord, "VoiceChannel", Place):
             await setup(self.cog, ctx, panel, category=other)
         made = self.guild.channels[self.cog.config(self.guild.id)["hub"]]
         made.edit.assert_awaited_with(category=other, reason="Voice rooms setup")
-        # A controls channel outside any category needs one named.
         loose = Place(301, self.guild)
         with self.assertRaisesRegex(BriefUsageError, "isn't in a category"):
             await setup(self.cog, ctx, loose)
         params = list(vr.VoiceRooms.setup_rooms.clean_params.values())
         self.assertEqual([p.name for p in params], ["panel", "category"])
-        self.assertEqual(params[1].kind, params[1].KEYWORD_ONLY)  # Takes the rest of the line.
+        self.assertEqual(params[1].kind, params[1].KEYWORD_ONLY)
 
 
 if __name__ == "__main__":

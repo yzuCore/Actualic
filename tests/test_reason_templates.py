@@ -1,4 +1,3 @@
-"""Saved reasons for moderation commands."""
 import tempfile
 import unittest
 from pathlib import Path
@@ -71,7 +70,7 @@ class ReasonTemplateTests(unittest.IsolatedAsyncioTestCase):
         from moderation.reason_templates import TEXT_LENGTH
 
         for n in range(LIMIT):
-            await self.save(f"r{n:02d}" + "x" * 20, "w" * TEXT_LENGTH)  # longest names and texts allowed
+            await self.save(f"r{n:02d}" + "x" * 20, "w" * TEXT_LENGTH)
         ctx = self.ctx(moderate_members=True)
         await self.cog.reasons.callback(self.cog, ctx)
         embed = ctx.send.await_args.kwargs["embed"]

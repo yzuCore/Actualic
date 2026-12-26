@@ -1,10 +1,3 @@
-"""The bot on the server, read over the SSH connection the Control Centre already uses.
-
-Only a PC set up as an operator has config/vps-console.local.json, and it names where the connection's
-settings live. Nothing is installed or changed on the server: reader.py is sent each time, runs as the bot's
-own user and answers in JSON.
-"""
-
 import importlib.util
 import json
 from pathlib import Path
@@ -12,13 +5,11 @@ import subprocess
 
 BOTS = {"production": "actualic-prod", "beta": "actualic-dev"}
 READER = Path(__file__).with_name("reader.py")
-# The service itself says which user and folder to use, so neither is written down here.
 COMMAND = ('u=$(systemctl show {unit} -p User --value); d=$(systemctl show {unit} -p WorkingDirectory --value); '
            'cd / && exec sudo -n -u "$u" "$d/.venv/bin/python" -I -B - {what} "$d"')
 
 
 def connection(root):
-    """The PC's SSH settings for the server, or None when this isn't an operator's PC."""
     try:
         named = json.loads((Path(root) / "config" / "vps-console.local.json").read_text(encoding="utf-8-sig"))
         path = Path(named["entrypoint"]).parent / "vps_common.py"
@@ -37,7 +28,6 @@ class Server:
         self.options, self.run = options, run
 
     def read(self, bot, what):
-        """One reading from a bot: its events, rules or music node."""
         from .sources import RemoteError
 
         if what not in ("events", "rules", "node"):

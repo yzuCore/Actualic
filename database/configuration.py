@@ -1,4 +1,3 @@
-"""One committed configuration cache per database collection in the bot process."""
 import copy
 from pathlib import Path
 from threading import RLock

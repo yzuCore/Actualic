@@ -1,5 +1,3 @@
-"""Last.fm buttons and forms: linking an account, changing settings and viewing a track."""
-
 import re
 import time
 from urllib.parse import urlencode, urlsplit
@@ -341,7 +339,6 @@ class LoginView(PersonalView):
 
 
 def settings_card(settings, colour):
-    """Your now-playing preferences, grouped as the card looks and what it shows."""
     def switch(on):
         return "**On**" if on else "Off"
 

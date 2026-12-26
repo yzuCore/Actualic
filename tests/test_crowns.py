@@ -1,4 +1,3 @@
-"""Last.fm crowns and who holds them."""
 import tempfile
 import unittest
 from pathlib import Path
@@ -116,7 +115,7 @@ class CrownCommandTests(unittest.IsolatedAsyncioTestCase):
         await self.cog.top.callback(self.cog, ctx)
         board = self.sent(ctx)
         self.assertIn("**Ana** · 2 crowns", board.description)
-        self.assertNotIn("former", board.description)  # members who left aren't ranked
+        self.assertNotIn("former", board.description)
         self.assertIn("#1", board.footer.text)
 
     async def test_empty_member_gets_how_to_earn_one(self):

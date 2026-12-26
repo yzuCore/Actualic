@@ -1,4 +1,3 @@
-"""Member suggestions and voting."""
 import tempfile
 import unittest
 from pathlib import Path
@@ -27,8 +26,8 @@ class StorageTests(unittest.TestCase):
         self.assertEqual(s.create(self.root, 11, 1, "Another server", 60), 1)
         self.assertEqual(s.vote(self.root, G, 1, 2, 1), 1)
         self.assertEqual(s.vote(self.root, G, 1, 3, -1), -1)
-        self.assertEqual(s.vote(self.root, G, 1, 3, 1), 1)  # changing a vote
-        self.assertEqual(s.vote(self.root, G, 1, 2, 1), 0)  # pressing again takes it back
+        self.assertEqual(s.vote(self.root, G, 1, 3, 1), 1)
+        self.assertEqual(s.vote(self.root, G, 1, 2, 1), 0)
         record = s.load(self.root, G, number=1)
         self.assertEqual((record["up"], record["down"]), (1, 0))
         s.attach(self.root, G, 1, 777)
@@ -44,7 +43,7 @@ class StorageTests(unittest.TestCase):
         from community.privacy import erase_profile
         from database.storage import _connection
 
-        with _connection(self.root) as db:  # levels creates this on a real install
+        with _connection(self.root) as db:
             db.execute("CREATE TABLE activity (guild INTEGER, member INTEGER, xp INTEGER, last INTEGER)")
         s.create(self.root, G, 1, "Add a music channel", 50)
         s.create(self.root, G, 2, "Weekly movie nights", 50)
@@ -64,7 +63,7 @@ class StorageTests(unittest.TestCase):
         self.assertIn("Suggestion #4", embed.title)
         self.assertIn("Declined", text)
         self.assertIn("Not this year", text)
-        self.assertNotIn("▲", text)  # The buttons already show the votes.
+        self.assertNotIn("▲", text)
         self.assertIsNone(embed.footer.text)
         view = s.SuggestionView(NS(), record)
         self.assertTrue(view.upvote.disabled)
@@ -112,7 +111,7 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(s.load(self.root, G, number=1)["message"], 900)
         own = self.click(1)
         await self.cog.cast(own, 1)
-        own.response.defer.assert_awaited_once()  # acknowledged before any database work
+        own.response.defer.assert_awaited_once()
         self.assertIn("own suggestion", own.followup.send.await_args.args[0])
         self.assertTrue(own.followup.send.await_args.kwargs["ephemeral"])
         vote = self.click(2)
@@ -122,9 +121,9 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
         lagging = self.click(3)
         lagging.edit_original_response.side_effect = discord.HTTPException(NS(status=500, reason="x"), "x")
         await self.cog.cast(lagging, 1)
-        self.assertEqual(s.load(self.root, G, number=1)["up"], 2)  # saved even though the card didn't redraw
+        self.assertEqual(s.load(self.root, G, number=1)["up"], 2)
         self.assertIn("voted for", lagging.followup.send.await_args.args[0])
-        await self.cog.cast(self.click(3), 1)  # pressing again takes it back
+        await self.cog.cast(self.click(3), 1)
         with self.assertRaises(commands.MissingPermissions):
             await self.cog.suggestion.callback(self.cog, self.ctx(2), "approve", 1)
         await self.cog.suggestion.callback(self.cog, self.ctx(3), "decline", 1, note="Not this year")

@@ -1,13 +1,3 @@
-"""pkg: keep a released copy of Studio, the Museum or the Control Centre beside the one being worked on.
-
-    pkg install studio --stable     the newest production release
-    pkg install studio --dev        this checkout's latest commit
-    pkg open studio
-
-Copies come from this computer's own Git history, so nothing is downloaded. Each lives in
-runtime/shell/packages. Updating or removing one keeps its runtime folder, where an app saves its data.
-"""
-
 from __future__ import annotations
 
 import io
@@ -29,12 +19,10 @@ PACKAGES = {
 NEEDS = ("discord", "dotenv", "numpy", "psutil", "rich", "textual")
 TAG = re.compile(r"v(\d+(?:\.\d+)+)")
 DETAILS = ".package.json"
-LOCAL_SETTING = "config/control-centre.local.json"  # paths on this computer; it holds no keys
+LOCAL_SETTING = "config/control-centre.local.json"
 
 
 class Packages:
-    """The shell's pkg command. Shell supplies the rest."""
-
     def package_folder(self, name):
         return self.home / "packages" / name
 
@@ -45,7 +33,6 @@ class Packages:
             return None
 
     def release(self, name, channel):
-        """(version, commit) to install."""
         if channel == "dev":
             commit = self.git_lines("rev-parse", "HEAD")[0]
             return f"dev {commit[:7]}", commit
@@ -93,7 +80,6 @@ class Packages:
             self.say(f"  Needs Python packages that aren't here: {', '.join(missing)}")
 
     def clear_package(self, folder):
-        """Remove a copy's program files. Its runtime folder stays."""
         if folder.parent != self.home / "packages" or folder.is_symlink():
             raise LookupError("That isn't a package folder, so nothing was removed.")
         for item in folder.iterdir() if folder.is_dir() else ():
@@ -115,7 +101,6 @@ class Packages:
         new = folder.with_name(f"{name}.new")
         self.clear_package(new)
         new.mkdir(parents=True, exist_ok=True)
-        # Unpacked beside the old copy first, so a full disk or a bad archive leaves the old one working.
         with zipfile.ZipFile(io.BytesIO(done.stdout)) as bundle:
             bundle.extractall(new)
         local = self.root / LOCAL_SETTING

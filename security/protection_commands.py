@@ -1,5 +1,3 @@
-"""The anti-nuke, raid mode and exemption commands."""
-
 import asyncio
 
 import discord
@@ -35,13 +33,12 @@ from security.security_setup import show_security
 
 
 def add_listeners(bot, service):
-    """Events that protection reacts to."""
     async def resume_quarantines():
         for guild in bot.guilds:
             try:
                 await service.quarantine.prune_releases(guild.id)
             except OSError:
-                pass  # Retention maintenance must not prevent containment recovery.
+                pass
             records = service.quarantine.records(guild.id)
             if not records:
                 continue
@@ -95,7 +92,6 @@ def add_listeners(bot, service):
 
 
 def add_overview(service, protection):
-    """What is on, and which bots and webhooks can change the server."""
     @protection.command(
         name="status",
         help="Show protection enforcement, thresholds and alert readiness.",
@@ -166,7 +162,6 @@ def add_overview(service, protection):
 
 
 def add_watchers(service, protection):
-    """Alerts for risky changes, without acting on them."""
     watchers = {
         "escalation": ("Role permission grants", "A role gains a sensitive permission, or a member is given such a role."),
         "overwrites": ("Channel permission grants", "A channel override hands a role or member a sensitive permission."),
@@ -203,7 +198,6 @@ def add_watchers(service, protection):
 
 
 def add_quarantine_check(service, protection):
-    """Check that a quarantined member really is kept out."""
     @protection.command(name="quarantinecheck", help="Check whether a quarantined member can see other channels.")
     @commands.has_guild_permissions(administrator=True)
     @commands.cooldown(1, 10, commands.BucketType.guild)
@@ -247,7 +241,6 @@ def add_quarantine_check(service, protection):
 
 
 def add_settings(service, protection):
-    """Who is protected, where alerts go and the limits."""
     @protection.command(name="protected", help="Allow only the owner to moderate protected members with Actualic.")
     async def protected(ctx, mode: str = "status", member: MemberIDReference = None):
         if ctx.author.id != ctx.guild.owner_id:
@@ -377,7 +370,6 @@ def add_settings(service, protection):
 
 
 def add_modes(bot, service):
-    """Switch anti-nuke and the message filters."""
     @bot.command(
         help="Review anti-nuke or choose alerts, off, quarantine, light, medium or harsh."
     )
@@ -429,7 +421,6 @@ def add_modes(bot, service):
 
 
 def add_quarantine(bot, service):
-    """Quarantine a member, and look after old quarantine rooms."""
     @bot.group(
         case_insensitive=True,
         aliases=["q"],

@@ -1,5 +1,3 @@
-"""Older names for the anti-nuke settings, kept for servers that still use them."""
-
 from discord.ext import commands
 
 from core.command_input import MemberOrRoleReference

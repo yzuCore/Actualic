@@ -1,4 +1,3 @@
-"""Saving messages so that a deleted channel can be recovered."""
 import asyncio
 from pathlib import Path
 from tempfile import TemporaryDirectory

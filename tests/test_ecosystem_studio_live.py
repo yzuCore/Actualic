@@ -1,9 +1,3 @@
-"""Actualic Studio's live sources: settings, the bot's database, Last.fm, Lavalink and Discord.
-
-Nothing here reaches the network or the real .env file: every test uses a temporary settings folder, a
-temporary database and a fake fetch function that records what Studio asked for.
-"""
-
 import asyncio
 from contextlib import closing
 from datetime import datetime
@@ -24,7 +18,6 @@ RULE = {"trigger": "command", "match": "rules", "action": "reply", "text": "Read
 
 
 def bot_database(path):
-    """A small database shaped like the bot's, with a case, records and saved automation rules."""
     with closing(sqlite3.connect(path)) as db, db:
         db.execute("CREATE TABLE moderation_cases (guild INTEGER, member INTEGER, number INTEGER, payload TEXT)")
         db.execute("CREATE TABLE ops_records (id INTEGER PRIMARY KEY, guild INTEGER, kind TEXT, actor INTEGER, "
@@ -44,8 +37,6 @@ def bot_database(path):
 
 
 class FakeWeb:
-    """Answers Studio's requests from a table, and remembers each one."""
-
     def __init__(self, answers):
         self.answers, self.asked = answers, []
 
@@ -76,7 +67,7 @@ class SettingsTests(unittest.TestCase):
             self.assertEqual(found.secrets(), {"DISCORD_TOKEN": "abc", "LASTFM_API_KEY": "k"})
             again = Sources(Path(folder), home=Path(folder) / "studio", environ={"DISCORD_TOKEN": "env"})
             self.assertEqual(again.settings["lastfm_user"], "someone")
-            self.assertEqual(again.secrets()["DISCORD_TOKEN"], "env")  # the environment wins, as for the bot
+            self.assertEqual(again.secrets()["DISCORD_TOKEN"], "env")
             found.save(lastfm_user="")
             self.assertNotIn("lastfm_user", found.settings)
             with self.assertRaises(KeyError):
@@ -84,7 +75,7 @@ class SettingsTests(unittest.TestCase):
             names = [name for name, _, _ in found.connections()]
             self.assertEqual(names, ["Bot database", "Last.fm", "Lavalink", "Discord"])
             text = json.dumps(found.connections())
-            self.assertNotIn("abc", text)  # keys never appear in what Studio shows
+            self.assertNotIn("abc", text)
 
 
 class SettingsShapeTests(unittest.TestCase):
@@ -128,7 +119,7 @@ class ServerTests(unittest.TestCase):
     def test_the_reader_is_sent_over_ssh_and_its_answer_returned(self):
         self.assertEqual(self.read(stdout=b'{"data": [[], 0]}'), [[], 0])
         self.assertEqual(self.command[0], "ssh")
-        self.assertIn('sudo -n -u "$u"', self.command[-1])  # as the bot's own user, never as root
+        self.assertIn('sudo -n -u "$u"', self.command[-1])
         self.assertIn(b"mode=ro", self.options["input"])
         with self.assertRaises(ValueError):
             from ecosystem.studio.server import Server
@@ -185,13 +176,13 @@ class DatabaseTests(unittest.TestCase):
             before = (path.read_bytes(), sorted(p.name for p in Path(folder).iterdir()))
             rows, servers = bot_events(path)
             self.assertEqual(servers, 1)
-            checked = event_rows(rows)  # what Timeline itself accepts
+            checked = event_rows(rows)
             self.assertIn(("2026-12-01", "moderation", 1), checked)
             self.assertIn(("2026-12-02", "configuration", 1), checked)
             self.assertIn(("2026-12-02", "recovery", 1), checked)
             self.assertIn(("2026-12-02", "moderation", 1), checked)
             self.assertIn(("2026-12-02", "availability", 1), checked)
-            self.assertEqual(sum(count for _, _, count in checked), 5)  # the ticket record isn't counted
+            self.assertEqual(sum(count for _, _, count in checked), 5)
             self.assertEqual(bot_rules(path), [("1234567890", [RULE])])
             self.assertEqual((path.read_bytes(), sorted(p.name for p in Path(folder).iterdir())), before)
 
@@ -231,18 +222,18 @@ class DiscordTests(unittest.TestCase):
         self.assertEqual(notes, [])
         self.assertEqual(snapshot["name"], "15 Dec 2026 09:30")
         self.assertEqual(list(snapshot["roles"]), ["@everyone", "Mods", "Admins", "Mods (2)"])
-        self.assertEqual(snapshot["members"], {"Mods (3)": ["Mods (2)"]})  # never the same name as a role
+        self.assertEqual(snapshot["members"], {"Mods (3)": ["Mods (2)"]})
         log = next(c for c in snapshot["channels"] if c["name"] == "mod-log")
         self.assertEqual(log["category"], "Staff")
         self.assertEqual(log["overwrites"], {"@everyone": {"view_channel": False}, "Mods": {"view_channel": True},
-                                             "Mods (3)": {"view_channel": True}})  # 88 has left: dropped
+                                             "Mods (3)": {"view_channel": True}})
         lounges = sorted((c["kind"], c["name"]) for c in snapshot["channels"] if c["category"] == "No category")
         self.assertEqual(lounges, [("text", "lounge"), ("text", "lounge (2)"), ("voice", "lounge")])
-        checked = atlas([snapshot])[0]  # Atlas's own validation accepts it
+        checked = atlas([snapshot])[0]
         room = next(c for c in checked["channels"] if c["name"] == "mod-log")
         self.assertEqual(room["roles"]["@everyone"], [])
         self.assertIn("manage_channels", room["roles"]["Mods"])
-        self.assertEqual(room["members"]["Mods (3)"], ["view_channel"])  # @everyone may only view
+        self.assertEqual(room["members"]["Mods (3)"], ["view_channel"])
 
     def test_big_servers_are_trimmed_to_what_atlas_holds(self):
         roles = [{"id": "0", "name": "@everyone", "position": 0, "permissions": "0"}] + [
@@ -252,7 +243,7 @@ class DiscordTests(unittest.TestCase):
                     for n in range(210)]
         snapshot, notes = discord_plan("Big", roles, channels, [], datetime(2026, 12, 15))
         self.assertEqual(len(snapshot["roles"]), 50)
-        self.assertIn("role 3", snapshot["roles"])  # named in an overwrite, so kept although it's low
+        self.assertIn("role 3", snapshot["roles"])
         self.assertEqual(len(snapshot["channels"]), 200)
         self.assertEqual(notes, ["11 roles left out", "10 channels left out"])
         atlas([snapshot])
@@ -319,7 +310,7 @@ class LastfmTests(unittest.TestCase):
                 found.lastfm_sync("listener", pause=0)
             rows = found.lastfm_sync("listener", pause=0)
             self.assertEqual(len(rows), 2)
-            self.assertNotIn(True, calls)  # never asked only for newer plays before the history was complete
+            self.assertNotIn(True, calls)
 
     def test_bad_usernames_and_missing_keys_are_explained(self):
         with TemporaryDirectory() as folder:
@@ -453,7 +444,7 @@ class LiveRoomTests(unittest.TestCase):
                     self.assertTrue(all(app.rooms[key].live for key in shown))
                     room = app.rooms["frequencies"]
                     readings = len(room.history)
-                    await pilot.press("7")  # Timeline: the server isn't asked about music while it's out of sight
+                    await pilot.press("7")
                     await pilot.pause()
                     room.tick()
                     await app.workers.wait_for_complete()
@@ -505,7 +496,7 @@ class LiveRoomTests(unittest.TestCase):
                     self.assertEqual(str(room.status()), "5 changed")
                     room.show_snapshots(samples.server_plan()[-1:])
                     await pilot.pause()
-                    self.assertTrue(app.query_one("#compare", Select).is_blank())  # one snapshot: no comparison
+                    self.assertTrue(app.query_one("#compare", Select).is_blank())
                     self.assertNotIn("changed", str(app.query_one("#atlas-summary").content))
 
         asyncio.run(drive())

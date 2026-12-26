@@ -1,5 +1,3 @@
-"""Music extras that plug into the player: dashboard controls, mixtapes, shortcuts and vote skip."""
-
 import asyncio
 
 import discord
@@ -23,11 +21,10 @@ from community.player_controls import (
     votes_needed,
 )
 
-VOTE_QUORUM = 50  # percent of listeners a vote skip needs unless the server sets another
+VOTE_QUORUM = 50
 
 
 def add_dashboard_controls(bot, locks, validate_voice, require_dj):
-    """Let the dashboard's playback buttons follow the same rules as the commands."""
     def dashboard_controls(guild, actor):
         voice = actor.voice.channel if actor.voice else None
         try:
@@ -74,7 +71,6 @@ def add_dashboard_controls(bot, locks, validate_voice, require_dj):
 
 
 def player_controls(bot, locks, validate_voice, require_dj):
-    """The buttons under the player card."""
     control_limits = commands.CooldownMapping.from_cooldown(
         5, 10, lambda i: (i.guild_id, i.user.id)
     )
@@ -146,7 +142,6 @@ def player_controls(bot, locks, validate_voice, require_dj):
 
 
 def add_mixtape(bot, mixtapes, validate_voice, library_voice):
-    """The server's shared mixtape."""
     @bot.command(help="View the shared SoundCloud mixtape. Use open, add, play, close, remove or reset.")
     @commands.guild_only()
     @commands.cooldown(3, 10, commands.BucketType.user)
@@ -241,7 +236,6 @@ def add_mixtape(bot, mixtapes, validate_voice, library_voice):
 
 
 def add_shortcuts(bot, music):
-    """?play, ?skip and the rest: each one runs the matching ?music action."""
     def add_shortcut(name, description, aliases=(), takes_query=False):
         if takes_query:
 
@@ -298,8 +292,7 @@ def add_shortcuts(bot, music):
 
 
 def add_vote_skip(bot, locks, validate_voice):
-    """Vote to skip the current track."""
-    skip_votes = {}  # guild id -> (track, voter ids); a different track starts a fresh vote
+    skip_votes = {}
 
     @bot.command(
         name="voteskip",
@@ -341,7 +334,6 @@ def add_vote_skip(bot, locks, validate_voice):
             if ctx.author.id not in listeners:
                 raise UsageError("Undeafen to vote. Only members who can hear the music count.")
             track, voters = skip_votes.get(guild.id, (None, set()))
-            # Votes from members who left or deafened no longer count.
             voters = ({*voters} if track is current else set()) & listeners | {ctx.author.id}
             quorum = bot.community.config(guild.id).get("music_vote_quorum", VOTE_QUORUM)
             needed = votes_needed(listeners, quorum)

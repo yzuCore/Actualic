@@ -1,4 +1,3 @@
-"""The emergency lockdown and nickname commands."""
 import asyncio
 from copy import deepcopy
 from pathlib import Path

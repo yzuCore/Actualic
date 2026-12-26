@@ -1,24 +1,3 @@
-"""Build the actualic.net public website into web/site/dist.
-
-The site is plain static HTML, CSS and JavaScript with no third-party
-resources, so it loads under a strict Content-Security-Policy. Pages are
-assembled from:
-
-- web/site/pages/*.html   hand-written page content
-- web/site/data/*.json    the command directory (exported from the bot) and
-                          the production changelog
-- web/site/site.json      links and contact details
-- web/brand/              the shared brand kit
-
-Run from the repository root:
-
-    py -3.14 web/site/tools/build_site.py
-
-Then preview with:
-
-    py -3.14 web/site/tools/serve.py
-"""
-
 import html
 import json
 import re
@@ -44,7 +23,6 @@ ROOT_ICONS = (
     "og-image.png",
 )
 
-# Lucide-style icons drawn for Actualic: 24px grid, 2px round strokes.
 ICONS = {
     "activity": '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
     "alert": '<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/>',
@@ -215,7 +193,6 @@ PAGES = (
 )
 
 
-# The looks in management/control_centre/eye_preferences.py, with what each one shows.
 EYE_LOOKS = (
     ("actualic", "a green human eye under the stars"),
     ("familiar", "a cat's eye in falling code"),
@@ -259,7 +236,6 @@ def logo(classes="", label="Actualic"):
 
 
 def eye_looks():
-    """Tabs that show each look moving, or still for people who ask for less motion."""
     tabs, panels = [], []
     for number, (name, shows) in enumerate(EYE_LOOKS):
         first = number == 0
@@ -309,14 +285,10 @@ def long_date(value):
     return f"{value.day} {value.strftime('%B %Y')}"
 
 
-# Templates -------------------------------------------------------------------
-
 TOKEN = re.compile(r"\{\{\s*([a-z_-]+)(?::([^}]*))?\s*\}\}")
 
 
 def render_tokens(text, context):
-    """Expand {{ name }}, {{ icon:x }}, {{ logo:classes }} and {{ cmd:name }} in trusted page content."""
-
     def replace(match):
         kind, argument = match.group(1), (match.group(2) or "").strip()
         if kind == "icon":
@@ -486,9 +458,6 @@ def page_hero(eyebrow, title, lede, extra=""):
     {extra}
   </div>
 </section>"""
-
-
-# Generated pages -------------------------------------------------------------
 
 
 def command_item(entry, *, sub=False):
@@ -736,9 +705,6 @@ def render_page(page, context):
     )
 
 
-# Site files ------------------------------------------------------------------
-
-
 def headers_file(config):
     connect = "'self'"
     feed = config.get("status_feed")
@@ -812,13 +778,10 @@ def values(config, commands):
     }
 
 
-# Checks ----------------------------------------------------------------------
-
 ATTRIBUTE = re.compile(r'\s(href|src)="([^"]*)"')
 
 
 def check_output(dist):
-    """Fail the build on broken internal links, inline code or third-party resources."""
     problems = []
     pages = {path.name: path.read_text(encoding="utf-8") for path in dist.glob("*.html")}
     ids = {name: set(re.findall(r'\sid="([^"]+)"', text)) for name, text in pages.items()}

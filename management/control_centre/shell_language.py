@@ -1,15 +1,3 @@
-"""The shell's language: pipes, variables, aliases, $(...), saving to files, scripts and folders to move around.
-
-    logs @beta | filter ERROR | count          errors > report.txt
-    set TARGET=beta                            inspect $(instance current)
-    alias st="status all"                      run maintenance.ash
-
-Two rules keep this safe. Text that comes from a variable or $(...) is only ever a word, never read again
-as a command, so a log line can't run anything. And a command that changes a bot runs on its own: it is
-refused in a pipe, $(...) or a save, and one that needs a typed word (DEPLOY, STOP) is refused in scripts.
-Saved files, scripts and aliases all live in one folder, runtime/shell.
-"""
-
 from __future__ import annotations
 
 import json
@@ -54,18 +42,17 @@ EXAMPLES = {
 
 
 class ShellSyntax(ValueError):
-    """A line that can't be read, with the reason in plain English."""
+    pass
 
 
 @dataclass
 class Pipeline:
-    stages: list = field(default_factory=lambda: [[]])  # each stage is a list of words
-    target: list | None = None  # the word naming the file, for > and >>
+    stages: list = field(default_factory=lambda: [[]])
+    target: list | None = None
     append: bool = False
 
 
 def closing(line, start):
-    """Where the $( that opens before start closes. Brackets inside quotes don't count."""
     depth, quote, at = 1, None, start
     while at < len(line):
         char = line[at]
@@ -86,7 +73,6 @@ def closing(line, start):
 
 
 def dollar(line, at):
-    """(part, next position) for what follows a $. A $ on its own is just a $."""
     if line.startswith("$(", at):
         end = closing(line, at + 2)
         return ("run", line[at + 2:end]), end + 1
@@ -100,7 +86,6 @@ def dollar(line, at):
 
 
 def read_words(line):
-    """Split a line into words and the operators | ; > >>. A word is a list of (kind, value) parts."""
     out, word, quote, at = [], None, None, 0
 
     def text(value):
@@ -149,7 +134,6 @@ def read_words(line):
 
 
 def parse(line):
-    """The pipelines in a line, separated by semicolons."""
     pipelines, current = [], Pipeline()
 
     def finish():
@@ -182,15 +166,11 @@ def parse(line):
 
 
 class Language:
-    """Runs lines for the shell. Shell adds the commands and the host."""
-
     def start_language(self):
         self.variables, self.buffers, self.in_bot, self.place = {}, [], False, "/"
         self.depth, self.scripts, self.failed, self.cancelled = 0, 0, False, False
         self.home = self.runtime / "shell"
-        self.aliases = {}  # loaded once every command name is known
-
-    # Output ------------------------------------------------------------------------------------
+        self.aliases = {}
 
     def say(self, text="", style=TEXT):
         row = text if isinstance(text, Text) else Text(str(text), style=style)
@@ -200,17 +180,13 @@ class Language:
             self.host.write(row)
 
     def note(self, text, style=DIM):
-        """For the person reading, so it's never piped or saved."""
         self.host.write(text if isinstance(text, Text) else Text(str(text), style=style))
 
     def complain(self, text, style=AMBER):
         self.failed = True
         self.note(text, style)
 
-    # Running -----------------------------------------------------------------------------------
-
     def execute(self, line):
-        """Run a line. True if every part of it worked."""
         line = line.strip()
         if not line:
             return True
@@ -234,7 +210,6 @@ class Language:
 
     @staticmethod
     def reads_cleanly(line):
-        """Whether a line is complete, so an & after it isn't inside quotes."""
         try:
             return bool(parse(line))
         except ShellSyntax:
@@ -268,7 +243,6 @@ class Language:
         return "".join(out)
 
     def capture(self, line):
-        """What a $(...) prints, on one line."""
         if self.depth >= DEPTH:
             raise LookupError("That has too many $( ) inside each other.")
         self.depth += 1
@@ -324,10 +298,7 @@ class Language:
         self.note(f"{'Added' if append else 'Saved'} {len(rows)} line{'s' if len(rows) != 1 else ''} to {path}")
         return True
 
-    # Files and scripts ---------------------------------------------------------------------------
-
     def file_path(self, name):
-        """A file in the shell's own folder. Nothing outside it can be read or written."""
         name = name.removeprefix("/files/")
         if not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9 ._-]{0,79}", name) or name.endswith((".", " ")):
             raise LookupError(f"Use a plain file name, such as report.txt. Files are kept in {self.home}.")
@@ -370,8 +341,6 @@ class Language:
                     return self.complain(f"{args[0]} stopped at line {number}. The lines after it weren't run.")
         finally:
             self.scripts -= 1
-
-    # Variables and aliases -------------------------------------------------------------------------
 
     def set_variable(self, args):
         if not args:
@@ -442,8 +411,6 @@ class Language:
             return self.complain("Use: unalias <name>. Type alias to list them.")
         self.save_aliases()
 
-    # Working on another command's output ---------------------------------------------------------
-
     def filter_rows(self, args, rows):
         hide = args[:1] == ["-v"]
         words = [word.lower() for word in args[hide:]]
@@ -474,11 +441,8 @@ class Language:
                 seen.add(row.plain)
                 self.say(row)
 
-    # Places ------------------------------------------------------------------------------------
-
     @property
     def cwd(self):
-        # The eye can be moved with a key too, so a bot's folder always names the bot it's really on.
         return f"/instances/{self.host.selected()}" if self.in_bot else self.place
 
     def go_to(self, path):
@@ -568,7 +532,6 @@ class Language:
         self.say(" ".join(args))
 
     def places(self, last):
-        """Paths that complete a partly typed one, for Tab."""
         known = ["/", "/instances", "/modules", "/files", "/recordings",
                  *(f"/instances/{name}" for name in self.backend.instances)]
         return [path for path in known if path.startswith(last)]

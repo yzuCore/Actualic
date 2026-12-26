@@ -1,9 +1,3 @@
-"""Real backends: the bot on this PC and the deployed VPS instances.
-
-Both reuse the existing console operations unchanged, so permissions, release checks and typed
-confirmations stay where they already are. Nothing here writes bot data.
-"""
-
 from __future__ import annotations
 
 import importlib.util
@@ -26,7 +20,7 @@ from management.control_centre.backend import Action, Back, LogLine
 from management.control_centre.release_guard import prepare_update, release_version
 from management.control_centre.status import CONNECT_GRACE, FATAL_EVENTS, Snapshot
 
-WINDOW = 600  # seconds of errors and warnings that count towards the card's health
+WINDOW = 600
 LIFECYCLE = frozenset({"Starting", "Connected", "Disconnected", "Stopping", "Stopped", *FATAL_EVENTS})
 READ_TIMEOUT = 8
 LEGACY_FAILURES = "Recent failures (types only)"
@@ -38,8 +32,6 @@ def clock():
 
 
 class Recent:
-    """Errors and warnings seen in the last WINDOW seconds."""
-
     def __init__(self):
         self.events = {}
 
@@ -56,7 +48,6 @@ class Recent:
 
 
 def parse_line(line, instance):
-    """console.log lines look like '2026-12-12 05:11:01,123 INFO Connected'."""
     parts = line.split(maxsplit=3)
     if len(parts) != 4:
         return None, None
@@ -70,12 +61,10 @@ def parse_line(line, instance):
 
 
 class Jobs:
-    """What a running action is doing, so the eye shows it while the action works."""
-
     def __init__(self):
         self.lock = threading.Lock()
         self.steps = {}
-        self.started = {}  # instance -> when this console last started or restarted it
+        self.started = {}
 
     def run(self, instance, step, work, restarts=False):
         with self.lock:
@@ -104,14 +93,10 @@ class Jobs:
 
 
 def lines_of(text, emit):
-    """Stream a command's reply into the log and return its last line as the result."""
     rows = [row for row in (text or "").splitlines() if row.strip()]
     for row in rows[:-1]:
         emit(row)
     return rows[-1] if rows else None
-
-
-# This PC ------------------------------------------------------------------------------------------
 
 
 def test_command(args):
@@ -143,7 +128,7 @@ def local_regression_running(root):
 class LocalBackend:
     title = "management console"
     demo = False
-    keeps_readings = True  # for the shell's graph command
+    keeps_readings = True
     classic = True
     instances = ("local",)
     poll_interval = 2.0
@@ -205,7 +190,7 @@ class LocalBackend:
         identity = (process.pid, created)
         try:
             if self.process is None or self.process[0] != identity:
-                process.cpu_percent(None)  # prime the first reading for this process
+                process.cpu_percent(None)
                 self.process = (identity, process)
             else:
                 snap.cpu_percent = self.process[1].cpu_percent(None)
@@ -231,7 +216,7 @@ class LocalBackend:
                 start = stream.tell()
                 data = stream.read(size - start if start <= size else 0)
                 end = data.rfind(b"\n") + 1
-                data = data[:end]  # a half-written last line is read whole on the next poll
+                data = data[:end]
                 self.offset = start + end
                 self.log_identity = identity
         except OSError:
@@ -284,7 +269,7 @@ class LocalBackend:
             console.export_source()
 
         def release(instance, emit):
-            console.release_menu()  # keeps its own file selection, DEPLOY and RECOVER prompts
+            console.release_menu()
 
         def vps(instance, emit):
             subprocess.run([sys.executable, "-B", "-m", "management.control_centre", "--vps"],
@@ -320,17 +305,13 @@ class LocalBackend:
         return actions
 
 
-# VPS ----------------------------------------------------------------------------------------------
-
-
 REMOTE = {"production": "production", "beta": "development"}
 MAINTENANCE_UNSUPPORTED = ("The VPS helper couldn't switch maintenance. The bot may be stopped or on a release "
                            "from before 2026.12.12.9; use ?panel in Discord instead.")
-BADGES = ("developer", "contributor", "early-supporter", "legacy", "beta-tester")  # as in the VPS console
+BADGES = ("developer", "contributor", "early-supporter", "legacy", "beta-tester")
 
 
 def load_vps_console():
-    """Import the configured VPS console without changing it: its SSH settings stay in one place."""
     from management.console import vps_console_path
 
     path = vps_console_path()
@@ -360,16 +341,9 @@ def quiet_ssh(command, *, data=b"", timeout=READ_TIMEOUT, check=True):
 
 
 def quiet_remote(vps):
-    """The VPS console's remote(), run without access to this console.
-
-    ssh.exe that shares the console switches it out of the mode the interface needs and reads its
-    input, so mouse movement was echoed as text and keys could be swallowed. Same host, key, known
-    hosts file and command as the VPS console.
-    """
     def remote(instance, action, data=None):
         if instance not in REMOTE.values() or action not in vps.ACTIONS[:8]:
             raise ValueError("Unknown VPS action")
-        # Cutting SSH mid-release could leave the VPS half switched, so changes wait for the VPS to answer.
         timeout = {"status": READ_TIMEOUT, "logs": READ_TIMEOUT}.get(action)
         result = quiet_ssh(
             f"sudo -n {vps.COMMAND} {instance} {action}", data=data or b"", timeout=timeout,
@@ -380,11 +354,9 @@ def quiet_remote(vps):
 
 
 def process_ages():
-    """Seconds each VPS process has run, from a read-only ps; the status reply has no per-bot uptime."""
     def ages(pids):
-        listed = ",".join(str(int(pid)) for pid in pids)  # only integers reach the remote shell
+        listed = ",".join(str(int(pid)) for pid in pids)
         result = quiet_ssh(f"ps -o pid=,etimes= -p {listed}", check=False)
-        # ps exits 1 without diagnostics if the requested processes have gone.
         if result.returncode != 1 or result.stderr:
             result.check_returncode()
         return parse_ages(result.stdout.decode("utf-8", "replace"))
@@ -406,7 +378,6 @@ def parse_vps_regression_processes(text):
              "actualic-prod": ("production", "/srv/actualic-production/")}
     running = set()
     for row in text.splitlines():
-        # A release or rollback, wherever it was started, shows as "<name>:update" or "<name>:rollback".
         job = re.fullmatch(r"/opt/actualic-management/remote\.py (production|development) (update|rollback)",
                            row.strip())
         if job:
@@ -424,13 +395,11 @@ def parse_vps_regression_processes(text):
 
 
 def vps_regression_processes():
-    # Send only matching process identities, never unrelated command arguments.
     command = (
         "ps -ww -u ubuntu,actualic-prod -o user:32=,args= | "
         "awk '$2 ~ /^\\/(home\\/ubuntu\\/Actualic-development|srv\\/actualic-production)\\// "
         "{ for (i=3; i<NF; i++) if ($i == \"-m\" && $(i+1) ~ /^(unittest|pytest)$/) "
         "{ print $1, $2, $i, $(i+1); break } }'; "
-        # remote.py runs as root through sudo; grep -o returns only the script, bot and action.
         "ps -ww -eo args= | grep -oE '/opt/actualic-management/remote\\.py (production|development) "
         "(update|rollback)( |$)' || true"
     )
@@ -481,12 +450,12 @@ def github_regressions():
 class VpsBackend:
     title = "vps console"
     demo = False
-    keeps_readings = True  # for the shell's graph command
+    keeps_readings = True
     classic = True
     instances = ("production", "beta")
     poll_interval = 5.0
     github_checks = staticmethod(github_regressions)
-    LOG_EVERY = 3  # SSH round trips are slow; logs refresh every third status poll
+    LOG_EVERY = 3
 
     def __init__(self, vps=None, ages=None, regression_processes=None):
         self.vps = vps or load_vps_console()
@@ -494,7 +463,7 @@ class VpsBackend:
         self.remote = quiet_remote(self.vps) if self.quiet else self.vps.remote
         self.ages = ages or (process_ages() if self.quiet else None)
         self.regression_processes = regression_processes or (vps_regression_processes if self.quiet else None)
-        self.starts = {}  # pid -> when it started; a process start never changes, so each pid is asked once
+        self.starts = {}
         self.retry_ages_at = 0.0
         self.last = {name: Snapshot(name) for name in self.instances}
         self.seen_active = {}
@@ -507,7 +476,6 @@ class VpsBackend:
         self.action_status = self.jobs.apply
 
     def source_folder(self, instance):
-        """The folder Update uploads for this bot."""
         from core.paths import operator_path
 
         if REMOTE[instance] == "development":
@@ -550,7 +518,6 @@ class VpsBackend:
             pid = bot.get("pid")
             if isinstance(pid, int) and pid in self.starts and snap.service == "active":
                 snap.uptime = time.time() - self.starts[pid]
-            # The status reply has no per-bot uptime, so a start seen while watching gives Discord its grace period.
             with self.jobs.lock:
                 if snap.service != "active":
                     self.jobs.started.pop(name, None)
@@ -727,7 +694,6 @@ def host_summary(data):
 
 
 def split_failures(reply):
-    """Split the journal from the legacy or timestamped failure summary."""
     rows = [row for row in reply.splitlines() if row.strip()]
     for cut, row in enumerate(rows):
         if row in (LEGACY_FAILURES, TIMED_FAILURES):
@@ -754,14 +720,12 @@ def failure_times(rows, previous, now):
         if not re.fullmatch(r"[A-Za-z.]+(?:Error|Exception)", label):
             continue
         if when is None:
-            # A legacy label can stay in the journal indefinitely on a quiet bot.
             when = previous.get(label, now)
         failures[label] = max(when, failures.get(label, when))
     return failures
 
 
 def new_lines(previous, current):
-    """Keep the new tail of the journal, including repeats within that tail."""
     if len(current) < len(previous):
         for start in range(len(previous) - len(current) + 1):
             if previous[start:start + len(current)] == current:

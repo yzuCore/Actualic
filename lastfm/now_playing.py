@@ -1,8 +1,3 @@
-"""Your current track: /fm, outofsync, and linking an account from setfm or verifyfm.
-
-The card is drawn by LastFmFeatures.render_track. This file only gathers what goes on it.
-"""
-
 import asyncio
 
 import aiohttp
@@ -16,8 +11,6 @@ from lastfm.account_views import username_value
 
 
 def fm_reply_is_private(ctx, interaction):
-    # Keep /fm private wherever the server or channel denies external apps by
-    # default, for both install types.
     if interaction.guild_id is None:
         return False
     if not interaction.permissions.use_external_apps:
@@ -32,8 +25,6 @@ def fm_reply_is_private(ctx, interaction):
 
 
 class NowPlaying:
-    """request(method, **params) asks Last.fm. users() returns the linked accounts."""
-
     def __init__(self, features, request, users):
         self.features = features
         self.request = request

@@ -1,5 +1,3 @@
-"""Bounded word list parsing and private import confirmation."""
-
 import io
 import sqlite3
 from dataclasses import dataclass
@@ -40,7 +38,6 @@ def split_entries(text):
                 entry.clear()
             else:
                 entry.append(char)
-        # A legacy single trailing backslash is a line continuation marker.
         yield "".join(entry)
 
 
@@ -102,7 +99,6 @@ class ImportWords(discord.ui.Modal, title="Import restricted words"):
     )
 
     def __init__(self, panel):
-        # Long enough to find and upload a file; the submit still rechecks authority.
         super().__init__(timeout=FORM_TIMEOUT)
         self.panel = panel
         self.attachment = discord.ui.FileUpload(

@@ -1,4 +1,3 @@
-"""Taste battles, listening roasts and guess whose song."""
 from time import time
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock

@@ -1,5 +1,3 @@
-"""Private personal voice-music library stored in one record per user."""
-
 import asyncio
 import re
 from time import time
@@ -84,7 +82,6 @@ def record_play(path, user, title):
         ]
         return current
 
-    # An opt-in check avoids a write transaction on the common disabled path.
     if (get_record(path, user) or {}).get("keep_history"):
         update_record(path, user, change)
 

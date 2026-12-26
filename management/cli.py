@@ -1,17 +1,3 @@
-"""Actualic's command line: py -3.14 -m management.cli <command>. The control centre's shell grows from this.
-
-  module list               every module, and whether it would load on this machine
-  module check [name ...]   check modules load offline and are listed in the release manifest
-  module new <name>         start a module from a template (--into community for a built-in one)
-  module preview <name>     draw a module's sample embeds and check them against Discord's limits
-  maintenance on|off|status pause commands while the code is being changed (--on beta|production)
-  doctor                    check this machine's setup, with how to fix each problem
-  setup                     create a private configuration for a new self-hosted bot
-  diff <version>            commits and shipped files changed since a live version (--folder to check an upload)
-  release record <version>  after a production release: merge it into main, tag it (--folder, --push, --yes)
-  shell [--vps|--demo]    the control centre's shell, line by line (-c "status; logs 20" to script it)
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -32,7 +18,6 @@ def registry():
 
     from core.modules import Registry
 
-    # Needs such as env:LASTFM_API_KEY are judged against this machine's settings; values are never shown.
     load_dotenv(CONFIG / ".env")
     return Registry.discover()
 
@@ -58,7 +43,6 @@ def module_list(args, out):
 
 
 async def load_offline(modules):
-    """Add each module's cogs to a bot that never connects, as the website exporter does."""
     import discord
     from discord.ext import commands
 
@@ -68,7 +52,6 @@ async def load_offline(modules):
     for module in modules:
         bot = commands.Bot(command_prefix="?", intents=discord.Intents.none(), help_command=None)
         try:
-            # needs are skipped here: check that the code loads, not that this machine is configured.
             await Registry([module]).setup_all(bot, ROOT / "runtime", offline=True)
             found[module.name] = sorted(command.qualified_name for command in bot.walk_commands())
         except Exception as error:
@@ -100,7 +83,7 @@ def module_check(args, out):
             problems.append(f"help category {module.category!r} doesn't exist")
         if not module.files:
             problems.append("lists no files")
-        local = bool(module.files) and module.files[0].startswith("modules/")  # never released
+        local = bool(module.files) and module.files[0].startswith("modules/")
         for name in module.files:
             if not (ROOT / name).is_file():
                 problems.append(f"{name} is missing")
@@ -125,7 +108,6 @@ def module_check(args, out):
 
 
 def build_previews(module):
-    """The module's sample embeds, or an exception describing why they couldn't be built."""
     if module.previews is None:
         return []
     try:
@@ -311,7 +293,6 @@ def module_new(args, out):
 
 
 def vps_maintenance(instance, mode):
-    """Ask the VPS helper. Status reads the normal status reply; on and off need the helper's maintenance action."""
     import json
 
     from management.control_centre.live import MAINTENANCE_UNSUPPORTED, REMOTE, load_vps_console, quiet_ssh
@@ -370,7 +351,7 @@ def setup(args, out):
 def diff(args, out):
     try:
         from management.release_diff import build, describe
-    except ImportError:  # releases leave out developer tools
+    except ImportError:
         out.write("Release diffs need a git checkout of Actualic.\n")
         return 1
     out.write("\n".join(describe(build(args.version, folder=args.folder), limit=40)) + "\n")

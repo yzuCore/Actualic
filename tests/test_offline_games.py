@@ -1,4 +1,3 @@
-"""Hangman, memory, scramble and board games."""
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock
 

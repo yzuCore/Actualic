@@ -1,5 +1,3 @@
-"""Browser dashboard, migration, retention and export regression tests."""
-
 import json
 import tempfile
 import unittest
@@ -207,7 +205,6 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(bot.community.config(12), {})
 
     async def test_command_from_departed_owner_is_forbidden(self):
-        # Regression: a member who left the guild got a generic 503, not 403.
         import discord
         from discord.ext import commands
         from unittest.mock import AsyncMock
@@ -299,7 +296,6 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
 class DashboardScriptTests(unittest.TestCase):
     @unittest.skipUnless(__import__("shutil").which("node"), "Node.js not installed")
     def test_member_summary_handles_missing_discord_member_count(self):
-        # Regression: a null member_count crashed the server overview.
         import re
         import subprocess
 
@@ -395,18 +391,15 @@ class ListenerTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(response.headers["X-Content-Type-Options"], "nosniff")
                     self.assertEqual(response.headers["Cross-Origin-Opener-Policy"], "same-origin")
                     self.assertIn("camera=()", response.headers["Permissions-Policy"])
-                    # Plain-HTTP loopback must not pin HSTS on 127.0.0.1.
                     self.assertNotIn("Strict-Transport-Security", response.headers)
             async with http.get(base + "/") as response:
                 page = await response.text()
-            # Every same-origin file the page loads is one the server serves.
             import re
             from dashboard.server import ASSETS
             refs = re.findall(r'<(?:link|script|img)\b[^>]*?\b(?:src|href)="(/[^"]*)"', page)
             self.assertIn("/brand/tokens.css", refs)
             for ref in refs:
                 self.assertIn(ref, ASSETS)
-            # Only the allowlisted brand files are reachable, not the folder.
             for path in ("/brand/", "/brand/README.md", "/brand/../server.py", "/web/brand/tokens.css"):
                 async with http.get(base + path) as response:
                     self.assertEqual(response.status, 404, path)
@@ -427,7 +420,6 @@ class CloudDashboardTests(unittest.IsolatedAsyncioTestCase):
             "X-Actualic-Client-IP": "192.0.2.3"}
 
     async def edge_dashboard(self):
-        """Starts the dashboard with its Cloudflare address. Returns an HTTP client and the local address."""
         import os
 
         import aiohttp
@@ -448,7 +440,6 @@ class CloudDashboardTests(unittest.IsolatedAsyncioTestCase):
         return http, "http://127.0.0.1:" + str(runner.addresses[0][1])
 
     async def begin_login(self, http, base):
-        """Opens the sign-in link. Returns the address Discord sends people back to, and the login cookie."""
         from urllib.parse import parse_qs, urlsplit
 
         async with http.get(base + "/login", headers=self.EDGE, allow_redirects=False) as login:
@@ -458,7 +449,6 @@ class CloudDashboardTests(unittest.IsolatedAsyncioTestCase):
             return base + "/callback?code=synthetic&state=" + query["state"][0], login.cookies["actualic_login"]
 
     def discord_accepts_sign_in(self):
-        """Stands in for Discord, which says the visitor is user 42."""
         from unittest.mock import AsyncMock, MagicMock
 
         discord_http = MagicMock()
@@ -636,8 +626,6 @@ class FollowUpTests(unittest.IsolatedAsyncioTestCase):
 
 
 class FrontEndRulesTests(unittest.TestCase):
-    """The dashboard runs under a strict CSP; keep its pages and scripts inside it."""
-
     ROOT = Path(__file__).resolve().parents[1] / "dashboard"
 
     def test_page_has_no_inline_code_or_external_assets(self):
@@ -648,7 +636,6 @@ class FrontEndRulesTests(unittest.TestCase):
         self.assertNotRegex(page, r"<style\b|\sstyle=|\son[a-z]+=")
         for ref in re.findall(r'<(?:link|script|img)\b[^>]*?\b(?:src|href)="([^"]*)"', page):
             self.assertTrue(ref.startswith("/") and not ref.startswith("//"), ref)
-        # Page chrome links to the public legal pages.
         self.assertIn('href="https://actualic.net/terms"', page)
         self.assertIn('href="https://actualic.net/privacy"', page)
 
@@ -681,7 +668,6 @@ class FrontEndRulesTests(unittest.TestCase):
         self.assertEqual(sorted(placed), sorted({"Overview", *tools, *ACTIONS}))
 
     def test_the_logo_is_sized_without_stretching_its_artwork(self):
-        # The brand kit sets the logo's width, so a height as well squashes the picture.
         import re
 
         style = (self.ROOT / "style.css").read_text(encoding="utf-8")

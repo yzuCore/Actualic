@@ -1,5 +1,3 @@
-"""Signing in to the Control Centre: accounts, roles, the screen, and the plain terminal."""
-
 import asyncio
 import importlib.util
 import os
@@ -18,8 +16,6 @@ GOOD = "correct horse battery"
 
 
 class FakeLock:
-    """Stands in for Windows' DPAPI: only the same "Windows account" (the same salt) opens what it locked."""
-
     def __init__(self, salt=7):
         self.salt = salt
 
@@ -42,7 +38,7 @@ class Folder(unittest.TestCase):
         self.path = Path(folder.name) / "accounts.json"
         self.now = 1000.0
         self.accounts = Accounts(self.path, clock=lambda: self.now, lock=FakeLock())
-        quick = patch.object(module, "COST", 2**4)  # full-strength hashing is checked once, below
+        quick = patch.object(module, "COST", 2**4)
         quick.start()
         self.addCleanup(quick.stop)
 
@@ -124,7 +120,7 @@ class RememberTests(Folder):
         self.accounts.create("Yzu", GOOD)
         self.accounts.remember("Yzu")
         self.now += 29 * 86400
-        self.assertIsNotNone(self.accounts.recall())  # starts the thirty days again
+        self.assertIsNotNone(self.accounts.recall())
         self.now += 29 * 86400
         self.assertIsNotNone(self.accounts.recall())
         self.now += 31 * 86400

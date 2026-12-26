@@ -1,13 +1,3 @@
-"""Shared automatic punishments for detection features (scam links, honeypot).
-
-Every punishment is opt-in per server and rechecked against the member's current
-state immediately before it is applied: the server owner, administrators, members
-at or above Actualic's highest role, bots and protection exemptions are never
-punished automatically. Timeouts, kicks and bans go through the moderation
-intent journal, so they appear as cases and survive a restart; quarantine uses
-the existing quarantine records.
-"""
-
 import asyncio
 import logging
 import sqlite3
@@ -51,7 +41,6 @@ def choose(action, allowed=ACTIONS):
 
 
 def missing_permission(guild, action):
-    """The permission Actualic lacks for an action, as Discord names it, or None."""
     name = PERMISSIONS.get(action)
     if name and not getattr(guild.me.guild_permissions, name, False):
         return name.replace("_", " ").title()
@@ -59,7 +48,6 @@ def missing_permission(guild, action):
 
 
 def protected(guild, member, bot, *, owner_rule=False):
-    """Why a member can't be punished automatically, or None. A rule only the owner can set covers more people."""
     if member.bot:
         return "is a bot"
     if member.id == guild.owner_id:
@@ -89,9 +77,6 @@ async def journaled(guild, member, action, reason, counters, perform):
 
 async def punish(bot, guild, member_id, action, reason, *, seconds=TIMEOUT_DEFAULT, source="automatic",
                  still_authorized=None, channel=None, label=None, owner_rule=False):
-    """Apply one automatic punishment. Returns a short outcome for staff alerts.
-
-    With a channel and label, a mute or quarantine is also noted in that channel with an undo for staff."""
     if action == "alert":
         return "Alert only"
     missing = missing_permission(guild, action)

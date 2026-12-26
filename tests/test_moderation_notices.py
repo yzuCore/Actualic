@@ -1,4 +1,3 @@
-"""Direct messages and receipts sent after moderation actions."""
 import asyncio
 import unittest
 from types import SimpleNamespace as NS

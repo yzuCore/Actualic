@@ -1,13 +1,3 @@
-"""Fake permissions: the server owner lets a role or member moderate through Actualic, with limits.
-
-They never get the real Discord permission, so they can only act through Actualic's commands. Every
-command still checks role order, protected members and second approvals. Reaching a limit stops the
-action, ends the person's access at once, and then quarantines them.
-
-Someone who also has the real permission can act in Discord itself, where Actualic can't block anything. The
-audit log shows what they did, so it counts towards the same limits and they're quarantined all the same.
-"""
-
 import asyncio
 import logging
 import sqlite3
@@ -36,7 +26,6 @@ ACTIONS = {
     "nickname": Action("Change nicknames", "nickname", Limit(10, 60, 60)),
     "role": Action("Give and remove roles", "role", Limit(5, 60, 40)),
 }
-# Which access each command needs. Anything not listed here always needs the real permission.
 COMMANDS = {
     "ban": "ban", "unban": "ban", "kick": "kick", "mute": "timeout", "unmute": "timeout", "timeoutlist": "timeout",
     "warn": "warn", "mw": "warn", "cases": "warn", "casefind": "warn", "purge": "purge", "nickname": "nickname",
@@ -48,7 +37,6 @@ PERMISSIONS = {
 }
 STOPPED = ("You've reached the server's limit, so that wasn't done and your staff access has been stopped. "
            "Only the server owner can give it back.")
-# Undoing something or looking something up never counts towards a limit.
 UNCOUNTED = {"unban", "unmute", "timeoutlist", "cases", "casefind"}
 MAX_GRANTS = 50
 HOUR = 3600
@@ -109,7 +97,6 @@ def save_stop(root, guild, member, action):
 
 
 def forget_member(db, member):
-    # A stop stays, like other moderation records, so erasing a profile can't undo it.
     prepare(db)
     db.execute("DELETE FROM fake_permissions WHERE kind='member' AND target=?", (member,))
 
@@ -122,7 +109,6 @@ def forget_guild(root, guild):
 
 
 def parse_actions(words):
-    """Action names from what someone typed, such as "ban, kick" or "all"."""
     names = [word for word in " ".join(words).replace(",", " ").casefold().split()]
     if names == ["all"]:
         return frozenset(ACTIONS)
@@ -147,7 +133,6 @@ def describe_limit(limit):
 
 
 def target_problem(guild, target):
-    """Why a role or member can't be given access, or None."""
     if isinstance(target, discord.Role) or hasattr(target, "managed"):
         if target.id == guild.id:
             return "@everyone can't have staff access. Choose another role."
@@ -162,15 +147,10 @@ def target_problem(guild, target):
 
 
 def root_name(command):
-    """role for "role add" and "role remove" too, so a subcommand can't avoid the limit."""
     return (command.root_parent or command).name
 
 
 def counted(command, args, message=None):
-    """(action, what to count) for a command that counts towards a limit, or None.
-
-    Bans and kicks count people, so trying someone again after a mistake is one. Everything else counts each
-    use: five roles taken from one person is five."""
     name = root_name(command)
     if name not in COMMANDS or name in UNCOUNTED:
         return None
@@ -179,14 +159,13 @@ def counted(command, args, message=None):
     if first is None:
         return None
     action = COMMANDS[name]
-    if name == "mw":  # A severe warning bans, and the others time the member out.
+    if name == "mw":
         action = "ban" if str(given[1]).casefold() == "severe" else "timeout"
     person = str(getattr(first, "id", first)).strip("<@!>").casefold()
     return action, person, person if action in ("ban", "kick") else f"use {message}"
 
 
 def logged_actions(entry):
-    """(action, what to count) for each limited thing an audit log entry shows somebody doing in Discord."""
     kinds = discord.AuditLogAction
     target = getattr(entry.target, "id", None)
     if entry.action == kinds.ban:
@@ -212,8 +191,6 @@ def logged_actions(entry):
 
 
 class Panel(OwnedView):
-    """The owner's setup panel."""
-
     def __init__(self, cog, ctx):
         super().__init__(ctx)
         self.cog, self.target, self.note = cog, None, None
@@ -322,7 +299,6 @@ class FakePermissions(commands.Cog, name="Fake permissions"):
 
     async def cog_load(self):
         self.grants, self.limits, self.stops = await asyncio.to_thread(load, self.root)
-        # Commands find this through the bot. Without it, only real Discord permissions count.
         self.bot.fake_permissions = self
         self.bot.before_invoke(self.guard)
 
@@ -337,11 +313,9 @@ class FakePermissions(commands.Cog, name="Fake permissions"):
         return self.limits.get((guild_id, action), ACTIONS[action].limit)
 
     def granted(self, guild, member, action):
-        """Whether the owner has given this member this access, and it hasn't been stopped."""
         return (guild.id, member.id) not in self.stops and self.was_given(guild, member, action)
 
     def was_given(self, guild, member, action):
-        """Whether the owner gave them this access, even if it has since been stopped."""
         return action in self.grants.get((guild.id, "member", member.id), ()) or any(
             action in self.grants.get((guild.id, "role", role.id), ()) for role in member.roles)
 
@@ -355,7 +329,7 @@ class FakePermissions(commands.Cog, name="Fake permissions"):
         if actions and key not in self.grants and sum(1 for server, *_ in self.grants if server == guild.id) >= MAX_GRANTS:
             raise UsageError(f"Up to {MAX_GRANTS} roles and members can have access. Remove one first.")
         if not actions:
-            self.grants.pop(key, None)  # Access ends even if saving fails.
+            self.grants.pop(key, None)
         await asyncio.to_thread(save_grant, self.root, *key, actions)
         if actions:
             self.grants[key] = frozenset(actions)
@@ -373,9 +347,6 @@ class FakePermissions(commands.Cog, name="Fake permissions"):
         return found
 
     def reached(self, guild_id, member_id, action, target, now):
-        """Count one action. True when it reaches a limit, so it must not happen.
-
-        Nothing here waits, so commands sent together can't slip past."""
         limit = self.limit(guild_id, action)
         used = self.used.setdefault((guild_id, member_id, action), {})
         for old in [name for name, when in used.items() if now - when >= HOUR]:
@@ -384,12 +355,10 @@ class FakePermissions(commands.Cog, name="Fake permissions"):
         return sum(1 for when in used.values() if now - when < limit.seconds) >= limit.count or len(used) >= limit.hour
 
     async def guard(self, ctx):
-        """Runs before every command: counts what people with fake permissions do, and stops them at a limit."""
         guild, member = ctx.guild, ctx.author
         if guild is None or ctx.command is None or root_name(ctx.command) not in COMMANDS:
             return
         if (guild.id, member.id) in self.stops and not getattr(ctx.permissions, PERMISSIONS[COMMANDS[root_name(ctx.command)]]):
-            # Commands sent together can pass their first check before the stop lands.
             raise UsageError(STOPPED)
         start = 2 if ctx.command.cog is not None else 1
         given = [*ctx.args[start:], *ctx.kwargs.values()]
@@ -407,7 +376,6 @@ class FakePermissions(commands.Cog, name="Fake permissions"):
 
     @commands.Cog.listener()
     async def on_audit_log_entry_create(self, entry):
-        """Counts what people with access do in Discord itself, using a real permission they also have."""
         guild = entry.guild
         if entry.user_id in (None, guild.owner_id, self.bot.user and self.bot.user.id):
             return
@@ -424,7 +392,6 @@ class FakePermissions(commands.Cog, name="Fake permissions"):
             await self.stop_member(guild, member, tripped, blocked=False)
 
     def real_permissions(self, guild):
-        """Roles and members with access whose real Discord permissions let them skip Actualic."""
         found = []
         for (server, kind, target), actions in self.grants.items():
             item = None if server != guild.id else guild.get_role(target) if kind == "role" else guild.get_member(target)
@@ -436,7 +403,6 @@ class FakePermissions(commands.Cog, name="Fake permissions"):
         return found
 
     async def stop_member(self, guild, member, action, *, blocked=True):
-        """Save the stop, quarantine them and tell the owner. Their access has already ended."""
         from security.auto_actions import punish
 
         try:

@@ -1,5 +1,3 @@
-"""Building blocks for Last.fm profile commands: periods, artwork, charts and paged cards."""
-
 import asyncio
 import re
 from datetime import timedelta
@@ -108,7 +106,6 @@ async def choose_art(service, images):
 
 
 async def artist_art(service, artist, images):
-    """A picture for an artist. Last.fm only sends a placeholder for most, so use their top album's cover."""
     from lastfm.account_views import objects
 
     cover, colour = await choose_art(service, images)
@@ -129,7 +126,6 @@ def nth(number):
 
 
 def glyph(name):
-    """A custom emoji plus a space, or nothing when the bot can't use it."""
     from core.application_emojis import icon
 
     emoji = icon(name)
@@ -142,7 +138,6 @@ def link_text(value, limit):
 
 def milestone_card(*, position, total, track, artist, album, stamp, colour,
                    member, username=None, url=None, cover=None, indexed=False):
-    """Shared layout for the Last.fm and listening-index milestone cards."""
     if position == 1:
         title = "Your first indexed scrobble" if indexed else "Your first scrobble"
     else:
@@ -175,7 +170,6 @@ def milestone_card(*, position, total, track, artist, album, stamp, colour,
 
 
 async def track_cover(service, artist, track, album, images):
-    """Artwork for a scrobble: its own images, else the album's, else the track's album."""
     cover, colour = await choose_art(service, images)
     if cover:
         return cover, colour
@@ -358,7 +352,6 @@ class MusicDetailView(discord.ui.View):
     @discord.ui.button(label="Listeners")
     async def listeners(self, interaction, button):
         await interaction.response.defer(ephemeral=True)
-        # Use the same opted-in ranking and just-before-send consent checks as Who Knows.
         ctx = SimpleNamespace(
             author=interaction.user,
             guild=interaction.guild,
@@ -424,15 +417,11 @@ async def optional_data(service, method, **params):
         return {}
 
 
-PERIOD_PAGE_SIZES = (1000, 200)  # Last.fm honours up to 1,000 (tested live); 200 is documented.
-PERIOD_PAGES = 3  # Up to 3,000 scrobbles per report, so periods are counted exactly, not sampled.
+PERIOD_PAGE_SIZES = (1000, 200)
+PERIOD_PAGES = 3
 
 
 async def period_scrobbles(service, username, start, now, *, pages=PERIOD_PAGES):
-    """Fetch every scrobble in a period, up to pages x 1,000.
-
-    Returns (rows, total), where total is Last.fm's count for the period. Rows are
-    complete whenever len(rows) >= total; otherwise they are the latest scrobbles."""
     bounds = {"to": int(now.timestamp())}
     if start:
         bounds["from"] = int(start.timestamp())
@@ -455,7 +444,7 @@ async def period_scrobbles(service, username, start, now, *, pages=PERIOD_PAGES)
             total = number(attrs.get("total"))
             reported = number(attrs.get("perPage"))
             if reported and reported != size:
-                size = reported  # Page 1 holds the first `reported` scrobbles either way.
+                size = reported
         elif number(attrs.get("perPage")) not in (None, size):
             break
         from lastfm.account_views import objects
@@ -464,7 +453,7 @@ async def period_scrobbles(service, username, start, now, *, pages=PERIOD_PAGES)
         rows.extend(batch)
         last = number(attrs.get("totalPages"))
         if (
-            len(objects(payload.get("track"))) < size  # A short page is the last one.
+            len(objects(payload.get("track"))) < size
             or (last is not None and page >= last)
             or (total is not None and len(rows) >= total)
         ):

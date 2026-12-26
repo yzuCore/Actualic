@@ -1,4 +1,3 @@
-"""The eye's forms, the scenes behind it, named looks and how they're saved and changed."""
 import asyncio
 from importlib.util import find_spec
 from io import StringIO
@@ -15,8 +14,6 @@ HAS_NUMPY = bool(find_spec("numpy"))
 
 
 class SavedEye(unittest.TestCase):
-    """Each test gets its own preference file."""
-
     def setUp(self):
         folder = TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -32,7 +29,6 @@ class PreferenceTests(SavedEye):
         saved.save_theme("oracle")
         saved.save_scene("dragon", "embers")
         self.assertEqual(saved.load_scene(), ("dragon", "embers"))
-        # Versions from before forms existed read this file, so it must hold the theme and nothing else.
         self.assertEqual(self.file.read_text(encoding="utf-8").strip(), "oracle")
 
     def test_damaged_or_unknown_choices_fall_back_to_the_default(self):
@@ -113,7 +109,7 @@ class RendererTests(unittest.TestCase):
         from management.control_centre.eye_backgrounds import BACKGROUNDS
         from management.control_centre.eye_forms import FORMS
 
-        self.assertEqual(set(saved.FORMS), {*FORMS, "classic"})  # eye_classic.py draws that one by itself.
+        self.assertEqual(set(saved.FORMS), {*FORMS, "classic"})
         self.assertEqual(set(saved.BACKGROUNDS), {*BACKGROUNDS, "auto", "none"})
 
     def test_every_form_draws_differently_at_any_size(self):
@@ -286,8 +282,8 @@ class ControlCentreTests(SavedEye):
                 ticks = []
                 with patch.object(app.eye_view, "_strips", side_effect=ticks.append):
                     await pilot.pause(0.4)
-                self.assertEqual(ticks, [])  # only one view may move the eye
-                await pilot.press("s")  # Start, in the Control Centre
+                self.assertEqual(ticks, [])
+                await pilot.press("s")
                 self.assertFalse(app.working)
                 app.motion.set_mood(Mood.ERROR)
                 full.say()
@@ -319,7 +315,7 @@ class ControlCentreTests(SavedEye):
                 self.assertEqual((saved.load_theme(), *saved.load_scene()), saved.LOOKS["actualic"])
                 app.eye.shown_at -= 10
                 app.eye.captions()
-                self.assertFalse(app.eye.query_one("#eye-keys").display)  # nothing but the eye
+                self.assertFalse(app.eye.query_one("#eye-keys").display)
                 await pilot.press("escape")
                 await pilot.pause(0.2)
             self.assertFalse(app.is_running)
@@ -338,7 +334,7 @@ class ControlCentreTests(SavedEye):
                 await pilot.press("h")
                 await pilot.pause()
                 self.assertIsInstance(app.screen, EyeScreen)
-                await pilot.press("3")  # a room key behind it
+                await pilot.press("3")
                 self.assertEqual(app.room.key, "home")
                 await pilot.press("escape")
                 await pilot.pause()

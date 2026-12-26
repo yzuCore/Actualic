@@ -1,4 +1,3 @@
-"""Last.fm commands: charts, loved tracks, albums and artists."""
 import json
 from pathlib import Path
 import unittest

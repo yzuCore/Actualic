@@ -1,4 +1,3 @@
-"""Starboard posts: privacy, retries and recovery after a restart."""
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, Mock, patch
 

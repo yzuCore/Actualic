@@ -1,5 +1,3 @@
-"""Discord-first setup for staff and safety features."""
-
 import asyncio
 from datetime import datetime, timezone
 import os
@@ -432,7 +430,6 @@ class StaffCommands(commands.Cog):
         await self.configure(ctx, "scam", edit=update)
 
     async def scam_moderator(self, ctx):
-        """Fetch the moderator again and recheck the scam scope before any change."""
         if not self.ops.allowed(ctx.guild, ctx.author, "scam"):
             raise UsageError("Your role isn't allowed to change scam protection. Ask an administrator.")
         try:

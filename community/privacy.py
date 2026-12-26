@@ -25,7 +25,6 @@ from core.permissions import has_permission
 
 
 def can_snipe(member, access):
-    """access is "everyone" (also when unset, for servers that used snipe before), "mods", or role IDs."""
     if access in (None, "everyone"):
         return True
     permissions = member.guild_permissions
@@ -71,7 +70,6 @@ def erase_profile(root, uid):
                    ('user_data.json','.lastfm_sessions.json','lastfm_settings.json','music_library.json','passport.json','operator_badges.json','birthdays.json')""",
             (str(uid),),
         )
-        # Confessions stay posted, but the link to their author goes.
         db.execute(
             """UPDATE state SET value=json_set(value, '$.author', NULL)
                WHERE collection='confessions.json' AND record_key LIKE 'entry:%'
@@ -214,7 +212,6 @@ def export_profile(root, uid):
 
 
 def member_choices(root, guild, uid):
-    """What someone has agreed to or opted out of. Server choices are left out when guild is None."""
     with _connection(root) as db:
         prepare_message_recovery(db)
         prepare_chat_backup(db)
@@ -252,8 +249,6 @@ class ConfirmProfileDeletion(discord.ui.Modal, title="Delete your Actualic profi
 
 
 class DataView(OwnedView):
-    """What Actualic stores about one person, with their choices in the server they asked from."""
-
     def __init__(self, ctx, privacy):
         super().__init__(ctx)
         self.privacy = privacy
@@ -363,8 +358,6 @@ class DataView(OwnedView):
 
 
 class SnipeAccess(OwnedView):
-    """Administrators choose who can bring back a deleted message."""
-
     def __init__(self, ctx, cog):
         super().__init__(ctx)
         self.cog = cog
@@ -510,7 +503,6 @@ class Privacy(commands.Cog):
         )
 
     async def change_choice(self, guild, uid, choice):
-        """Apply one choice from the privacy panel and say what happened."""
         if choice == "stop_listening":
             await self.bot.lastfm_service.index.participation(uid, False)
             return "Your listening history was deleted and won't be collected."
@@ -592,7 +584,6 @@ class Privacy(commands.Cog):
     @commands.Cog.listener()
     async def on_guild_remove(self, guild):
         self.bot.clear_snipes(guild.id, None)
-        # Clear opt-in community configuration and activity; moderation evidence is retained.
         await self.bot.forget_snipe_policy(guild.id)
         for state in (
             self.bot.community.state,

@@ -1,4 +1,3 @@
-"""The operator console, its log filters and its Lavalink version check."""
 from contextlib import closing
 from datetime import date
 import logging
@@ -193,7 +192,6 @@ class LavalinkVersionPinTests(unittest.TestCase):
             "version": {"semver": semver}, "lavaplayer": lavaplayer,
             "sourceManagers": ["soundcloud"], "plugins": [{"name": "dizzybot-sources"}],
         }).encode()
-        # urlopen() is used as a context manager yielding a readable response.
         return patch(
             "management.audio_node.urllib.request.urlopen",
             side_effect=lambda *a, **k: io.BytesIO(body),

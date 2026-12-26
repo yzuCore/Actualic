@@ -1,9 +1,3 @@
-"""Birthdays: members save a day and month (no year) and servers can announce them.
-
-Birthdays are stored under the member's ID, so ?mydata shows them and profile
-deletion removes them. Server settings use "guild:<id>". Dates are UTC.
-"""
-
 import asyncio
 import calendar
 import logging
@@ -32,7 +26,6 @@ REMOVAL_BATCH = 25
 
 
 def parse_date(text):
-    """'14 March', 'March 14', '14/03' or '14-3' -> (month, day). Day first for numbers."""
     text = text.strip().casefold().replace(",", " ")
     words = re.findall(r"[a-z]+|[0-9]+", text)
     month = day = None
@@ -51,7 +44,6 @@ def is_today(record, today):
     month, day = record["month"], record["day"]
     if (month, day) == (today.month, today.day):
         return True
-    # 29 February birthdays are celebrated on 28 February outside leap years.
     return (month, day) == (2, 29) and (today.month, today.day) == (2, 28) and not calendar.isleap(today.year)
 
 
@@ -64,7 +56,6 @@ def guild_key(guild_id):
 
 
 def notice(text, *, icon="starboard_featured", colour=COMMUNITY):
-    """A one-line birthday confirmation."""
     return card(None, prefix(icon, text), colour=colour)
 
 
@@ -105,7 +96,7 @@ class Birthdays(commands.Cog, name="Birthdays"):
                     continue
                 await self.celebrate(guild, cfg, today)
                 await asyncio.to_thread(self.store.patch, key, {"done": stamp})
-            except Exception:  # noqa: BLE001 - one server must not stop the others
+            except Exception:  # noqa: BLE001
                 log.exception("Birthday run failed in guild %s", guild.id)
 
     async def remove_due_roles(self, guild, pending):
@@ -166,7 +157,6 @@ class Birthdays(commands.Cog, name="Birthdays"):
                     continue
                 if member.id not in holders:
                     holders.append(member.id)
-                    # Track the grant before contacting Discord, even if the outcome is uncertain.
                     await asyncio.to_thread(self.store.patch, key, {"holders": list(holders), "holder_role": role.id})
                 try:
                     await member.add_roles(role, reason="Birthday")

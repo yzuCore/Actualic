@@ -1,4 +1,3 @@
-"""What people see when a command goes wrong."""
 import unittest
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, patch

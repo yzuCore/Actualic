@@ -1,4 +1,3 @@
-"""The inspirations and credits menu."""
 import unittest
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock

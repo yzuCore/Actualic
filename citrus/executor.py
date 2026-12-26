@@ -1,12 +1,3 @@
-"""Citrus Executor: write a Lua script, attach it, and execute its commands, with the orange watching.
-
-    py -m citrus                 open the executor
-    py -m citrus open a.lua      open it with these scripts in the hub
-
-Needs textual and numpy (py -m pip install textual numpy). Every run goes through the same sandbox the
-bot uses, with a pretend server, channel and author. If bot.json links a bot (see citrus/GUIDE.md), a
-saved script of yours that runs without a problem is also put on the bot, ready to use on Discord.
-"""
 from pathlib import Path
 import shlex
 import time
@@ -27,7 +18,6 @@ from citrus.logo import PIXELS
 from citrus.orange import Orange
 
 EXAMPLES = Path(__file__).with_name("examples")
-# Amber on dark rind. PITH is for quiet text and still reads clearly on SURFACE; FAINT is only for decoration.
 ORANGE, AMBER, CREAM, LEAF, RED = "#ff9a2e", "#ffc46b", "#f7e7cf", "#86d96a", "#ff6b5e"
 PITH, FAINT, RIND = "#b09070", "#6e5238", "#3a2717"
 DARK, SURFACE, RAISED = "#0d0805", "#150d07", "#211409"
@@ -60,7 +50,6 @@ GREETINGS = ("freshly squeezed and ready.", "zest mode on.", "no pips, no proble
 
 
 def shown_path(path):
-    """A path as short as it can be told: from the Citrus folder for examples, else from here."""
     for base in (EXAMPLES.parent.parent, Path.cwd()):
         try:
             return str(Path(path).resolve().relative_to(base.resolve()))
@@ -70,7 +59,6 @@ def shown_path(path):
 
 
 def context(words):
-    """What a script sees as ctx when run here: you, in a pretend server."""
     return {"args": words, "text": " ".join(words), "prefix": "?",
             "author": {"id": "1", "name": "you", "display_name": "You", "mention": "@You"},
             "server": {"id": "1", "name": "Citrus test server", "member_count": 1,
@@ -79,7 +67,6 @@ def context(words):
 
 
 def embed(reply):
-    """One reply drawn like a Discord embed: a coloured bar down the side."""
     if reply.get("kind") == "text":
         return Text(reply.get("text", ""), style=CREAM)
     colour = reply.get("colour") or "neutral"
@@ -106,8 +93,6 @@ def embed(reply):
 
 
 class OrangeView(Static):
-    """The mascot. Redraws itself a dozen times a second."""
-
     def __init__(self, orange, **options):
         super().__init__(**options)
         self.orange = orange
@@ -122,7 +107,6 @@ class OrangeView(Static):
 
 
 def logo():
-    """The orange logo in half-block characters: each character is two pixels, one above the other."""
     rows = []
     for top, bottom in zip(PIXELS[0::2], PIXELS[1::2]):
         row = Text()
@@ -141,8 +125,6 @@ def logo():
 
 
 class Splash(Screen):
-    """The loader: the logo and a bar while the sandbox warms up. Any key or click skips it."""
-
     SECONDS = 1.6
     DEFAULT_CSS = f"""
     Splash {{ background: {DARK}; align: center middle; }}
@@ -169,7 +151,7 @@ class Splash(Screen):
 
     @work(thread=True)
     def warm_up(self):
-        try:  # loading Lua once now makes the first real run quick
+        try:
             if engine.available():
                 engine.load_script('command { name = "warm", run = function(ctx) end }', "warm.lua")
         finally:
@@ -199,8 +181,6 @@ class Splash(Screen):
 
 
 class Script:
-    """One script in the hub: where it lives, its text as edited, and the stores its runs have kept."""
-
     def __init__(self, path, text=None):
         self.path = Path(path)
         self.text = self.path.read_text(encoding="utf-8") if text is None else text
@@ -300,7 +280,7 @@ class Executor(App):
         super().__init__()
         self.splash = splash
         self.orange = Orange(reduced_motion)
-        self.link, self.link_problem, self.live = None, None, {}  # live: the text of each script on the bot
+        self.link, self.link_problem, self.live = None, None, {}
         try:
             self.link = Link.load()
         except LinkError as error:
@@ -365,7 +345,7 @@ class Executor(App):
         self._mood("hi! pick a script, then F5.")
         self._status()
         self._fit(self.size.width, self.size.height)
-        self.call_after_refresh(self._greet)  # once the output knows how wide it is
+        self.call_after_refresh(self._greet)
         if self.splash:
             self.push_screen(Splash())
 
@@ -386,8 +366,6 @@ class Executor(App):
                          else "Nothing reaches Discord."), style=PITH))
         if self.link_problem:
             self.say(Text.assemble(("✖ ", f"bold {RED}"), (self.link_problem, "#ffb8ad")))
-
-    # The hub ---------------------------------------------------------------------------------------
 
     def _add(self, path):
         path = Path(path)
@@ -427,7 +405,7 @@ class Executor(App):
         self._stores()
         self._status()
         if script.attached_text != script.text:
-            self._attach(script, then="quiet")  # so its commands are ready to pick straight away
+            self._attach(script, then="quiet")
 
     @on(TextArea.Changed, "#code")
     def edited(self, event):
@@ -441,11 +419,8 @@ class Executor(App):
         self._status()
 
     def _sync(self):
-        """Take the editor's text now, rather than waiting for its change event."""
         if self.current is not None:
             self.current.text = self.query_one("#code", TextArea).text
-
-    # Attaching and executing -----------------------------------------------------------------------
 
     def action_attach(self):
         self._sync()
@@ -534,10 +509,7 @@ class Executor(App):
         self._stores()
         self._offer(script)
 
-    # The bot -------------------------------------------------------------------------------------
-
     def _offer(self, script):
-        """Put a script that just ran well on the linked bot, once it's saved."""
         if self.link is None or script.path.parent == EXAMPLES or self.live.get(script) == script.attached_text:
             return
         if script.saved_text != script.attached_text:
@@ -592,14 +564,12 @@ class Executor(App):
             script.attached_text = None
         self._status()
 
-    # Files ---------------------------------------------------------------------------------------
-
     def action_save(self):
         self._sync()
         script = self.current
         if script is None:
             return
-        if script.path.parent == EXAMPLES:  # the examples stay as shipped; a saved copy becomes yours
+        if script.path.parent == EXAMPLES:
             target = Path("scripts") / script.name
             target.parent.mkdir(exist_ok=True)
             copy = next((s for s in self.scripts if s.path.resolve() == target.resolve()), None)
@@ -629,7 +599,7 @@ class Executor(App):
             number += 1
         path = folder / f"fresh-{number}.lua"
         script = Script(path, NEW_SCRIPT.format(name=path.name))
-        script.saved_text = ""  # not on disk until saved
+        script.saved_text = ""
         self.scripts.append(script)
         self._fill_hub()
         self._show(script)
@@ -679,8 +649,6 @@ class Executor(App):
             self.current.store, self.current.user_store = {}, {}
             self._stores()
             self.say(Text("  stores emptied", style=PITH))
-
-    # Showing -------------------------------------------------------------------------------------
 
     def say(self, renderable):
         self.query_one("#console", RichLog).write(renderable)

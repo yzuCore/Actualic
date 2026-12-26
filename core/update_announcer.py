@@ -20,7 +20,6 @@ class UpdateAnnouncer:
         config = load_json(self.config_dir / "update_config.json")
         self.channel_id = self._snowflake(config.get("channel_id"))
         self.guild_id = self._snowflake(config.get("guild_id"))
-        # Capture this process's release at startup; edits need a restart to go live.
         self.notes = load_json(self.config_dir / "release_notes.json")
         self.notes_hash = self._hash_json(self.notes)
         self.revision = self._fingerprint()
@@ -172,8 +171,6 @@ class UpdateAnnouncer:
         return channel
 
     async def _recover_pending(self, channel, pending):
-        # Recover an ambiguous send (e.g. connection loss after Discord accepted it)
-        # before attempting another send. History failure leaves pending intact.
         created = discord.utils.parse_time(pending["created_at"])
         if created is None:
             raise ValueError("Invalid pending update timestamp")
@@ -247,7 +244,6 @@ class UpdateAnnouncer:
                 TypeError,
                 asyncio.TimeoutError,
             ) as error:
-                # Never log request objects, tokens, state contents or exception URLs.
                 error_type = type(error).__name__
                 if error_type != last_error:
                     print(

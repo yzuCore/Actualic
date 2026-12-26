@@ -1,4 +1,3 @@
-"""Moderation case numbers, history and how they are saved."""
 import ast
 import tempfile
 import unittest
@@ -30,7 +29,7 @@ class CaseRecordTests(unittest.IsolatedAsyncioTestCase):
                 },
             ),
         ):
-            dm.save_data(dm.data)  # Existing legacy record on disk.
+            dm.save_data(dm.data)
             dm.add_case(8, "low", guild_id=100)
             dm.add_case(8, "high", guild_id=100)
             dm.add_case(8, "low", guild_id=101)

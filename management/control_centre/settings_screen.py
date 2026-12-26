@@ -1,8 +1,3 @@
-"""The Control Centre's settings page: your chat profile and picture, the chat, the eye, motion and sound.
-
-Nothing changes until Save.
-"""
-
 import json
 from pathlib import Path
 
@@ -49,8 +44,6 @@ def save_app_settings(values, home=None):
 
 
 class AvatarTile(Widget, can_focus=True):
-    """One picture to choose: click it or press Enter or Space."""
-
     DEFAULT_CSS = f"""
     AvatarTile {{ width: 12; height: 6; padding: 0 1; border: round {LINE}; background: {PANEL}; }}
     AvatarTile:focus {{ border: round {LINE_HI}; }}
@@ -76,8 +69,6 @@ class AvatarTile(Widget, can_focus=True):
 
 
 class SettingsScreen(ModalScreen):
-    """Returns a dict of what to change, or None if nothing was saved."""
-
     BINDINGS = [Binding("escape", "cancel", "Cancel"), Binding("ctrl+s", "save", "Save")]
     DEFAULT_CSS = f"""
     SettingsScreen {{ background: {BG} 85%; align: center middle; }}

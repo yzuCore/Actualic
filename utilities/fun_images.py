@@ -1,5 +1,3 @@
-"""Pictures for the fun commands: petpet, quote pictures, ship cards and colour swatches. No Discord code."""
-
 from io import BytesIO
 import re
 
@@ -8,10 +6,8 @@ from PIL import Image, ImageDraw, ImageEnhance, ImageOps
 from lastfm.wrapped_card import font
 
 MAX_PIXELS = 6_000_000
-# How far the avatar squashes and where the hand sits in each petpet frame.
 PATS = ((0.00, 0), (0.10, 9), (0.18, 17), (0.14, 12), (0.04, 3))
-HAND_ABOVE = 20  # Spare arm above the picture, so it never detaches from the top edge.
-# The built-in fonts have no emoji, so these would come out as empty boxes.
+HAND_ABOVE = 20
 NO_GLYPH = re.compile(r"<a?:(\w+):\d+>|[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F\u200D]")
 
 
@@ -23,7 +19,6 @@ def open_avatar(raw, size):
 
 
 def circle(image):
-    """The image cut to a circle, with smooth edges."""
     mask = Image.new("L", (image.width * 4, image.height * 4))
     ImageDraw.Draw(mask).ellipse((0, 0, mask.width - 1, mask.height - 1), fill=255)
     mask = mask.resize(image.size, Image.Resampling.LANCZOS)
@@ -40,7 +35,6 @@ def finish(image, format="PNG", **options):
 
 
 def hand(scale=4):
-    """A cartoon hand reaching in from the top right, drawn large and shrunk so its outline is smooth."""
     width, height = 140, 84 + HAND_ABOVE
     image = Image.new("RGBA", (width * scale, height * scale))
     draw = ImageDraw.Draw(image)
@@ -52,19 +46,18 @@ def hand(scale=4):
             draw.rounded_rectangle((x0 - edge, y0 - edge, x1 + edge, y1 + edge), radius * scale + edge, fill="#1d1a24")
         draw.rounded_rectangle((x0, y0, x1, y1), radius * scale, fill="#fdf1e3")
 
-    blob((92, -30, 126, 36), 14)  # arm
-    blob((80, 34, 96, 74), 8)  # thumb
+    blob((92, -30, 126, 36), 14)
+    blob((80, 34, 96, 74), 8)
     for finger in ((22, 16, 84, 29), (10, 28, 84, 41), (14, 40, 84, 53), (28, 52, 82, 64)):
         blob(finger, 6.5)
-    blob((66, 13, 124, 60), 18)  # palm
+    blob((66, 13, 124, 60), 18)
     blob((95, -30, 123, 36), 10, outline=False)
-    for y in (16, 28, 40):  # Join the fingers to the palm by hiding its outline where they meet.
+    for y in (16, 28, 40):
         blob((56, y + 1, 92, y + 11), 4, outline=False)
     return image.resize((width, height), Image.Resampling.LANCZOS)
 
 
 def petpet(raw):
-    """A looping GIF of a hand patting an avatar."""
     size, canvas = 112, 150
     face, palm, frames = circle(open_avatar(raw, size)), hand(), []
     for squash, drop in PATS:
@@ -98,12 +91,10 @@ def wrapped(text, face, width, limit):
 
 
 def drawable(text):
-    """Text the fonts can draw: custom emojis become :name:, and other emojis are left out."""
     return " ".join(NO_GLYPH.sub(lambda found: f":{found[1]}:" if found[1] else "", text).split())
 
 
 def quote_picture(raw, text, name, handle):
-    """A black and white picture: the avatar fading into the dark, with the quote beside it."""
     width, height = 1200, 630
     picture = Image.new("RGB", (width, height), "#000000")
     face = ImageEnhance.Contrast(open_avatar(raw, height).convert("L")).enhance(1.15)
@@ -130,7 +121,6 @@ def quote_picture(raw, text, name, handle):
 
 
 def ship_card(first, second, score):
-    """Two avatars with their score between them."""
     width, height, size = 760, 300, 200
     picture = Image.new("RGB", (width, height), "#14121a")
     for raw, x in ((first, 50), (second, width - size - 50)):
@@ -153,7 +143,6 @@ def ship_card(first, second, score):
 
 
 def swatches(colours):
-    """Numbered colour blocks for the colour guessing game."""
     picture = Image.new("RGB", (200 * len(colours), 200), "#14121a")
     draw = ImageDraw.Draw(picture)
     for index, colour in enumerate(colours):

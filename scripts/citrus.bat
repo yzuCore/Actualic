@@ -1,6 +1,4 @@
 @echo off
-rem The Citrus Executor, for writing and testing Citrus scripts. Extra words pass through to "python -m citrus",
-rem so "scripts\citrus.bat open citrus-scripts\mine.lua" opens that script.
 cd /d "%~dp0.."
 set "PY="
 if exist ".venv\Scripts\python.exe" set "PY=.venv\Scripts\python.exe"

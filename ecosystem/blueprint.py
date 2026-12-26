@@ -1,5 +1,3 @@
-"""Index source relationships without importing the bot or reading its runtime."""
-
 import ast
 from importlib.util import resolve_name
 import json

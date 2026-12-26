@@ -1,9 +1,3 @@
-"""Citrus: Lua scripts that self-hosters drop in a folder to add their own commands.
-
-Off unless ACTUALIC_CITRUS_SCRIPTS names a folder. Scripts run in citrus.engine's sandbox on a worker
-thread, as subcommands of ?citrus, and what they save lives in the citrus_store table, which backups, ?forgetprofile and leaving
-a server all cover.
-"""
 import asyncio
 import hashlib
 import json
@@ -21,8 +15,8 @@ from database.storage import _connection
 
 SETTING = "ACTUALIC_CITRUS_SCRIPTS"
 MAX_SCRIPTS = 50
-CHECK_EVERY = 3  # Seconds between looks at the folder. A saved script works without a reload.
-LOADED = ".loaded.json"  # What was loaded, for the Citrus app to read after it sends a script.
+CHECK_EVERY = 3
+LOADED = ".loaded.json"
 PROJECT = Path(__file__).resolve().parents[1]
 ORANGE = 0xFF8C1A
 COLOURS = {"info": theme.INFORMATION, "success": theme.SUCCESS, "warning": theme.WARNING, "danger": theme.ERROR,
@@ -43,7 +37,6 @@ def _prepare(db):
 
 
 def load_stores(root, guild, script, member):
-    """The server's store and the member's store for one script. Member 0 holds the server's."""
     stores = {0: {}, member: {}}
     with _connection(root) as db:
         if not _exists(db):
@@ -78,7 +71,6 @@ def forget_guild(root, guild):
 
 
 def folder():
-    """The scripts folder, or None when Citrus is off. A relative path starts at the bot's folder."""
     value = os.environ.get("ACTUALIC_CITRUS_SCRIPTS", "").strip()
     if not value:
         return None
@@ -87,7 +79,6 @@ def folder():
 
 
 def folder_state(where):
-    """The scripts in the folder and when each last changed, or None if it can't be read."""
     try:
         return [(path.name, stat.st_mtime_ns, stat.st_size, stat.st_ino)
                 for path in sorted(where.glob("*.lua")) for stat in (path.stat(),)]
@@ -96,7 +87,6 @@ def folder_state(where):
 
 
 def write_loaded(where, files):
-    """Leave a note of what was loaded. Citrus works the same without it."""
     try:
         fresh = where / f"{LOADED}.new"
         fresh.write_text(json.dumps({"files": files}), encoding="utf-8")
@@ -106,7 +96,6 @@ def write_loaded(where, files):
 
 
 def server_owner(guild):
-    """The owner's names are empty when Discord hasn't sent that member yet; the ID and mention always work."""
     member = getattr(guild, "owner", None)
     key = getattr(guild, "owner_id", None)
     return {"id": str(key or ""), "name": getattr(member, "name", ""), "display_name": getattr(member, "display_name", ""),
@@ -136,7 +125,7 @@ def build_embed(reply):
     if str(reply.get("image") or "").startswith("https://"):
         embed.set_image(url=reply["image"])
     if not (embed.title or embed.description or embed.fields or embed.footer.text or embed.image.url):
-        embed.title = "​"  # Discord refuses an embed with nothing in it.
+        embed.title = "​"
     return embed
 
 
@@ -149,8 +138,6 @@ class Citrus(commands.Cog, name="Citrus"):
     def __init__(self, bot, root):
         self.bot, self.root = bot, root
         self.slots = asyncio.Semaphore(2)
-        # One run at a time per server and script: each run loads the stores, changes them and saves them
-        # whole, so two overlapping runs would otherwise lose one run's changes.
         self.locks = {}
         self.scripts, self.problems, self.registered = {}, [], []
         self.loading, self.state, self.watcher = asyncio.Lock(), None, None
@@ -166,7 +153,6 @@ class Citrus(commands.Cog, name="Citrus"):
         self.unregister()
 
     async def watch(self):
-        """Load scripts again whenever one is added, changed or removed."""
         while True:
             await asyncio.sleep(CHECK_EVERY)
             try:
@@ -193,7 +179,6 @@ class Citrus(commands.Cog, name="Citrus"):
             self.problems = [("folder", "The scripts folder doesn't exist.")] if missing else []
             self.state = None
             return
-        # Noted before reading, so a script saved while these load is picked up on the next look.
         self.state = await asyncio.to_thread(folder_state, where)
         ready, problems, files = [], [], {}
         for path in sorted(where.glob("*.lua"))[:MAX_SCRIPTS]:
@@ -208,7 +193,6 @@ class Citrus(commands.Cog, name="Citrus"):
                 problems.append((path.name, str(error)))
             else:
                 ready.append((path, source, found))
-        # Swapped in one go, so commands that didn't change never go missing.
         self.unregister()
         for path, source, found in ready:
             for command in found:
@@ -229,7 +213,6 @@ class Citrus(commands.Cog, name="Citrus"):
             await self.run(ctx, script, text)
 
         callback = commands.guild_only()(commands.cooldown(3, 10, commands.BucketType.user)(callback))
-        # Hidden: scripts aren't Actualic's own commands, so help and the command count leave them out. ?citrus lists them.
         command = commands.Command(callback, name=script.command.name, hidden=True,
                                    help=script.command.description or "A Citrus script command.",
                                    usage=script.command.usage.removeprefix(script.command.name).strip() or None)

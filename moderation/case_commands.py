@@ -1,5 +1,3 @@
-"""Commands that look up, search and annotate moderation cases."""
-
 import asyncio
 from datetime import datetime, timedelta, timezone
 import re
@@ -39,7 +37,7 @@ async def cases(ctx, user: str, before: int = None, *, action: str = None):
     if before is not None and not 0 < before < 2**63:
         raise UsageError("Choose a case number of 1 or more.")
     if action is None and (ctx.invoked_with or "").casefold() == "warns":
-        action = "warn"  # Matches warn, mute-and-warn and image scan warn cases.
+        action = "warn"
     if action:
         action = action.strip().casefold()
         if not action or len(action) > 40:
@@ -133,7 +131,7 @@ async def casereason(ctx, reference: str, *, reason: str):
         try:
             target = await ctx.guild.fetch_member(member)
         except discord.NotFound:
-            pass  # Historical cases can belong to members who left.
+            pass
     if target and not await check_target(ctx, target):
         return
     changed = await asyncio.to_thread(
@@ -173,7 +171,6 @@ async def casehistory(ctx, reference: str):
     history = await asyncio.to_thread(
         read_edit_history, BASE_DIR, ctx.guild.id, member, number, before
     )
-    # Recheck Discord authority after reading sensitive history.
     actor = await confirm_permission(ctx.guild, ctx.author.id, "administrator", commands.CheckFailure())
     embed = card(
         f"Case edit history · {reference}",

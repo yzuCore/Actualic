@@ -1,4 +1,3 @@
-"""What people can export, what they can choose, and what stays private."""
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, patch
 
@@ -53,8 +52,6 @@ class PersonalDataTests(TempFolderCase):
 
 
 class PrivacyPanelTests(TempFolderCase):
-    """?mydata, also ?privacy: one place to see and change every choice."""
-
     def setUp(self):
         super().setUp()
         self.backup = chat_backup.ChatBackup(None, self.root)

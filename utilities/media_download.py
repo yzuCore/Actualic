@@ -1,15 +1,3 @@
-"""Media downloads through a private Cobalt instance (opt-in, off by default).
-
-Members share a public TikTok or Instagram post; Actualic asks Cobalt for the
-file and posts it with a link back to the original. Actualic never visits the
-link itself: Cobalt fetches it, and Actualic only downloads from Cobalt's own
-tunnel URLs. This module is separate from SoundCloud playback.
-
-It is disabled unless the host sets ACTUALIC_COBALT_URL and ACTUALIC_COBALT_KEY
-(server-side, in config/.env), and each server's owner turns on the
-"downloads" module.
-"""
-
 import asyncio
 import json
 import logging
@@ -30,7 +18,7 @@ log = logging.getLogger(__name__)
 
 MODULE = "downloads"
 MAX_LINK = 300
-HARD_CAP = 25 * 1024 * 1024  # Never hold more than this per job, whatever the server allows.
+HARD_CAP = 25 * 1024 * 1024
 CONCURRENT_JOBS = 2
 QUEUE_WAIT = 5.0
 JOB_TIMEOUT = 60.0
@@ -47,7 +35,6 @@ TIKTOK_SHORT = re.compile(r"/(?:t/)?[A-Za-z0-9]{5,16}/?")
 INSTAGRAM_PATH = re.compile(r"/(?:[\w.]{1,30}/)?(?:p|reel|reels|tv)/[A-Za-z0-9_\-]{5,40}/?")
 LINK_IN_TEXT = re.compile(r"https://[^\s<>()\"']{8,300}")
 
-# Cobalt error codes → what the member can do about it. Unknown codes get a generic reply.
 ERRORS = (
     ("content.post.private", "That post is private. Only public posts can be downloaded."),
     ("content.post.age", "That post is age-restricted, so it can't be downloaded."),
@@ -68,7 +55,6 @@ class DownloadError(BriefUsageError):
 
 
 def configured():
-    """The Cobalt endpoint and key, or None. Only http on loopback is allowed without TLS."""
     base, key = os.getenv("ACTUALIC_COBALT_URL", "").strip(), os.getenv("ACTUALIC_COBALT_KEY", "").strip()
     if not base or not key:
         return None
@@ -84,7 +70,6 @@ def configured():
 
 
 def canonical_link(text):
-    """A public TikTok or Instagram post link without tracking parameters, or an error."""
     link = (text or "").strip().strip("<>")
     if len(link) > MAX_LINK or any(c.isspace() for c in link):
         raise DownloadError("Share one TikTok or Instagram post link.")
@@ -136,7 +121,6 @@ class MediaDownloads(commands.Cog, name="Media downloads"):
         self.slots = asyncio.Semaphore(CONCURRENT_JOBS)
         self.recent = {}
         self.http = None
-        # Server installs only, in servers: a user install would bypass each owner's opt-in.
         self.menu = app_commands.ContextMenu(
             name="Download media", callback=self.context_download,
             allowed_contexts=app_commands.AppCommandContext(guild=True),
@@ -180,7 +164,6 @@ class MediaDownloads(commands.Cog, name="Media downloads"):
         self.recent[user.id] = now
 
     async def fetch(self, link, limit):
-        """Ask Cobalt for the post, then download only from Cobalt's own tunnel URLs."""
         base, key = configured()
         origin = urlsplit(base)
         http = self.session()
@@ -213,8 +196,6 @@ class MediaDownloads(commands.Cog, name="Media downloads"):
         files, total = [], 0
         for index, (url, name, kind) in enumerate(items):
             parts = urlsplit(url if isinstance(url, str) else "")
-            # alwaysProxy means every file comes through Cobalt. Anything else is refused,
-            # so a reply can never point Actualic at another host.
             if (parts.scheme, parts.netloc) != (origin.scheme, origin.netloc) or parts.username or parts.password:
                 raise DownloadError("The download server sent an unexpected reply.")
             data = await self.stream(http, url, limit - total)

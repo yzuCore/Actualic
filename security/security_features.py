@@ -83,10 +83,6 @@ class Protection:
         self.reset_bursts(guild_id, changes)
 
     async def change(self, guild_id, changes):
-        """Save settings off the event loop, as one step.
-
-        changes is a dict, or a function that gets the settings saved at that moment and returns one.
-        """
         applied = {}
 
         def commit(current):
@@ -407,7 +403,6 @@ class Protection:
                                        entry.id, stamp, now, notices, rename=rename)
 
     async def guard_integration(self, guild, action, actor, target):
-        """Contain a bot or webhook added by a non-exempt member, and the member when anti-nuke quarantines."""
         policy = self.policy(guild.id)
         still_authorized = lambda: self.policy(guild.id) == policy  # noqa: E731
         is_bot = action == discord.AuditLogAction.bot_add
@@ -439,7 +434,6 @@ class Protection:
             return "**Bot:** it had already left the server."
         if not member.bot:
             return "**Bot:** that account isn't a bot, so nothing was changed."
-        # A bot's own (managed) role can't be removed, so its permissions are cleared instead and kept for release.
         stripped = {}
         for role in member.roles:
             if role.managed and role != guild.default_role and role.permissions.value:
@@ -486,9 +480,6 @@ class Protection:
         return f"**Webhook:** deleted **{name}** in {where}."
 
     async def attribute(self, guild, actor, label, target, name, reference):
-        """Count an action Actualic carried out for a member, such as ?nuke, as that member's.
-
-        Discord's audit log names Actualic for these, and Actualic is always exempt."""
         cfg = self.config(guild.id)
         if cfg["antinuke"] == "off" or self.exempt(guild, actor):
             return None
@@ -727,7 +718,6 @@ class Protection:
             guild, message.author.id, message.author
         ):
             return False
-        # Human moderators are checked through audit events, not ordinary spam rules.
         if (
             has_permission(message.author, "manage_messages")
             or has_permission(message.author, "administrator")
@@ -842,7 +832,6 @@ class Protection:
         await self.change(guild_id, changes)
 
     async def set_spam_response(self, guild, mode, seconds=0):
-        """off, alerts, delete, or timeout (which also deletes the message)."""
         if mode != "off":
             self.validate_alert_channel(guild)
         missing = [flag for flag, modes in (("manage_messages", ("delete", "timeout")), ("moderate_members", ("timeout",)))
