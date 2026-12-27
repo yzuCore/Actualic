@@ -139,7 +139,7 @@ class Battle(discord.ui.View):
         winner = self.first if first > second else self.second if second > first else None
         embed = self.message.embeds[0]
         embed.description = None
-        field(embed, "Result", (f"**{safe(winner.display_name, 60)}** has the better taste" if winner else "It's a draw")
+        field(embed, "Result", (f"{winner.mention} has the better taste" if winner else "It's a draw")
               + f" · {max(first, second)} to {min(first, second)}", inline=False)
         try:
             await self.message.edit(embed=embed, view=None)
@@ -201,7 +201,7 @@ class WhoseSong(discord.ui.View):
 
     def result(self, embed):
         field(embed, "Answer", f"**{safe(self.answer.display_name, 60)}** · " + (
-            f"**{safe(self.winner.display_name, 60)}** got it!" if self.winner else "Nobody got it."), inline=False)
+            f"{self.winner.mention} got it!" if self.winner else "Nobody got it."), inline=False)
         return embed
 
     async def on_timeout(self):
@@ -244,7 +244,7 @@ def register_music_games(register, service):
         view = Battle(first, second, load)
         view.message = await ctx.send(
             member.mention, view=view, allowed_mentions=discord.AllowedMentions(everyone=False, roles=False, users=[member]),
-            embed=card("⚔️ Taste battle", f"**{safe(first.display_name, 60)}** challenges **{safe(second.display_name, 60)}**. "
+            embed=card("⚔️ Taste battle", f"{first.mention} challenges {second.mention}. "
                        "Accepting shows your top Last.fm artists from the last month here.", colour=theme.MUSIC))
 
     @register("fmroast", "Get your last week of listening roasted")

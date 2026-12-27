@@ -33,7 +33,7 @@ async def ui(ctx, member: MemberReference = None):
     await send_profile(ctx, member)
 
 
-@commands.command(aliases=["passport"], help="View a member’s server profile, badges, roles and avatar.")
+@commands.command(aliases=["passport", "whois"], help="View a member’s server profile, badges, roles and avatar.")
 @commands.guild_only()
 async def userinfo(ctx, member: MemberReference = None):
     await send_profile(ctx, member)

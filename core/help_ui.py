@@ -2,6 +2,7 @@ import discord
 from discord.ext import commands
 
 from core import application_emojis as icons
+from core.aliases import find, names_here, other_names
 from core.command_ui import (
     usage_text,
     command_usage,
@@ -24,17 +25,16 @@ def command_detail(ctx, command):
     embed = card(prefix + command.qualified_name, command_description(ctx, command))
     use = type("CommandExample", (), {"command": command, "clean_prefix": prefix})()
     field(embed, "How to run it", command_usage(use), inline=False)
-    if command.aliases:
-        names = [
-            f"{command.parent.qualified_name} {alias}" if command.parent else alias
-            for alias in command.aliases
-        ]
+    if names := other_names(command):
         field(
             embed,
             "Also works",
             " · ".join(f"`{prefix}{name}`" for name in names),
             inline=False,
         )
+    guild = getattr(ctx, "guild", None)
+    if guild is not None and (names := names_here(ctx.bot, guild.id, command)):
+        field(embed, "In this server", " · ".join(f"`{prefix}{name}`" for name in names), inline=False)
     if isinstance(command, commands.Group):
         children = sorted(
             (child for child in command.commands if public_command(child)),
@@ -63,7 +63,7 @@ def argument_legend(prefix):
 
 
 def search_text(command, description):
-    return " ".join((command.qualified_name, *command.aliases, description, command.help or "")).casefold()
+    return " ".join((command.qualified_name, *other_names(command), description, command.help or "")).casefold()
 
 
 def search_help_pages(ctx, bot, query):
@@ -74,7 +74,8 @@ def search_help_pages(ctx, bot, query):
     else:
         typed = typed.removeprefix("/")
     query = " ".join(typed.split())
-    exact = bot.get_command(query)
+    guild = getattr(ctx, "guild", None)
+    exact = find(bot, guild.id if guild else None, query)
     if exact and public_command(exact):
         return [command_detail(ctx, exact)]
     words = query.split()
@@ -83,7 +84,7 @@ def search_help_pages(ctx, bot, query):
         for command in bot.walk_commands():
             if not public_command(command):
                 continue
-            names = " ".join((command.qualified_name, *command.aliases)).casefold()
+            names = " ".join((command.qualified_name, *other_names(command))).casefold()
             description = command_description(ctx, command)
             body = search_text(command, description)
             if all(word in body for word in words):

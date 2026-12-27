@@ -15,7 +15,8 @@ SEND = ('umask 077; cd "$1" || exit 3; cat > ".$2.new" && mv -f ".$2.new" "$2" |
         'while [ $i -lt "$4" ] && ! grep -qF "$3" .loaded.json 2>/dev/null; do sleep 0.5; i=$((i+1)); done; '
         'cat .loaded.json 2>/dev/null || true')
 REMOVE = ('cd "$1" || exit 3; rm -f -- "$2" || exit 4; i=0; '
-          'while [ $i -lt "$4" ] && grep -qF "$3" .loaded.json 2>/dev/null; do sleep 0.5; i=$((i+1)); done; '
+          'while [ $i -lt "$4" ] && { [ ! -s .loaded.json ] || grep -qF "$3" .loaded.json 2>/dev/null; }; '
+          'do sleep 0.5; i=$((i+1)); done; '
           'cat .loaded.json 2>/dev/null || true')
 
 
@@ -51,8 +52,8 @@ class Link:
         self._check(name)
         data = text.encode("utf-8")
         digest = hashlib.sha256(data).hexdigest()
-        loaded = self._change(SEND, name, f'"{name}": {{"sha256": "{digest}"', data).get(name)
-        if loaded is None or loaded.get("sha256") != digest:
+        loaded = (self._change(SEND, name, f'"{name}": {{"sha256": "{digest}"', data) or {}).get(name)
+        if not isinstance(loaded, dict) or loaded.get("sha256") != digest:
             raise LinkError(f"It's saved on {self.name}, but {self.name} hasn't loaded it. "
                             "Check that the bot is running and up to date.")
         if loaded.get("problems"):
@@ -61,7 +62,11 @@ class Link:
 
     def remove(self, name):
         self._check(name)
-        if name in self._change(REMOVE, name, f'"{name}": {{', b""):
+        files = self._change(REMOVE, name, f'"{name}": {{', b"")
+        if files is None:
+            raise LinkError(f"It's deleted from {self.name}, but {self.name} hasn't confirmed that its commands are gone. "
+                            "Check that the bot is running and up to date.")
+        if name in files:
             raise LinkError(f"It's deleted from {self.name}, but its commands are still loaded.")
 
     @staticmethod
@@ -70,12 +75,15 @@ class Link:
             raise LinkError("Name the file with letters, numbers, - and _ only, like my-script.lua.")
 
     def _change(self, action, name, marker, data):
-        text = (self._remote if self.host else self._local)(action, name, marker, data)
+        return self._files((self._remote if self.host else self._local)(action, name, marker, data))
+
+    @staticmethod
+    def _files(text):
         try:
-            files = json.loads(text or "{}").get("files", {})
+            files = json.loads(text).get("files")
         except (ValueError, AttributeError):
-            files = {}
-        return files if isinstance(files, dict) else {}
+            return None
+        return files if isinstance(files, dict) else None
 
     def _local(self, action, name, marker, data):
         folder = Path(self.folder).expanduser()
@@ -95,7 +103,8 @@ class Link:
                 text = report.read_text(encoding="utf-8")
             except OSError:
                 text = ""
-            if (marker in text) == (action is SEND) or time.monotonic() > end:
+            settled = marker in text if action is SEND else marker not in text and self._files(text) is not None
+            if settled or time.monotonic() > end:
                 return text
             time.sleep(0.2)
 

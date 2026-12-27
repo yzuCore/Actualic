@@ -101,6 +101,10 @@ def merge_and_tag(result, root, remote="origin", push=False):
     who = identity(root)
     if not push and checked_out(root):
         raise RuntimeError("main is checked out here, so it can't be moved underneath you. Add --push, or switch branch.")
+    local = git(root, "rev-parse", "refs/heads/main").strip() if has_ref(root, "refs/heads/main") else ""
+    if not push and local and git(root, "merge-base", "--is-ancestor", local, f"{remote}/main", check=False).returncode:
+        raise RuntimeError(f"Local main has commits that aren't on {remote}/main, and moving it would drop them. "
+                           "Nothing was changed. Push or move them to another branch first, or add --push, which leaves local main alone.")
     with tempfile.TemporaryDirectory(prefix="actualic-release-") as scratch:
         tree = Path(scratch) / "main"
         git(root, "worktree", "add", "--quiet", "--detach", str(tree), f"{remote}/main")
@@ -117,14 +121,19 @@ def merge_and_tag(result, root, remote="origin", push=False):
             if extra:
                 raise RuntimeError("main would differ from the release in " + ", ".join(extra[:5])
                                    + ". It may hold production fixes; nothing was pushed.")
-            if not has_ref(tree, f"refs/tags/{result.tag}"):
+            tagged = not has_ref(tree, f"refs/tags/{result.tag}")
+            if tagged:
                 git(tree, *who, "tag", "-a", result.tag, "-m", f"Production release {result.version}", "HEAD")
             head = git(tree, "rev-parse", "HEAD").strip()
-            if push:
-                git(tree, "push", remote, "HEAD:main")
-                git(tree, "push", remote, f"refs/tags/{result.tag}")
-            else:
-                git(root, "update-ref", "refs/heads/main", head)
+            try:
+                if push:
+                    git(tree, "push", "--atomic", remote, "HEAD:refs/heads/main", f"refs/tags/{result.tag}")
+                else:
+                    git(root, "update-ref", "refs/heads/main", head, local or "0" * len(head))
+            except (RuntimeError, subprocess.TimeoutExpired):
+                if tagged:
+                    git(root, "tag", "-d", result.tag, check=False)
+                raise
             return head
         finally:
             git(root, "worktree", "remove", "--force", str(tree), check=False)

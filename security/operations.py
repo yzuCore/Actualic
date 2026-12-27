@@ -153,14 +153,14 @@ class Operations:
 
                 problem = role_problem(guild, None, role, access=getattr(self.bot, "fake_permissions", None))
                 if problem or staff_role:
-                    raise UsageError(problem or f"@{role.name} is a staff role, so it can't be the verified role.")
+                    raise UsageError(problem or f"{role.mention} is a staff role, so it can't be the verified role.")
                 protected = self.protected_channels(guild)
                 for channel in guild.channels:
                     if (channel.overwrites_for(role).view_channel is True
                             and (channel.id in protected or getattr(channel, "category_id", None) in protected)
                             and not channel.permissions_for(guild.default_role).view_channel):
                         raise UsageError(
-                            f"@{role.name} can open {channel.mention}, which is a staff, log, ticket or quarantine "
+                            f"{role.mention} can open {channel.mention}, which is a staff, log, ticket or quarantine "
                             "channel. Remove the role from that channel's permissions first."
                         )
                 return role
@@ -224,7 +224,7 @@ class Operations:
         if (role.id in staff or str(role.id) in self.config(guild).get("delegation", {}).get("grants", {})
                 or (verification_role is not None and role.id == int(verification_role))
                 or str(role.id) == self.config(guild).get("verification", {}).get("unverified")):
-            return f"@{role.name} is a staff or verification role, so it can't be an extra role."
+            return f"{role.mention} is a staff or verification role, so it can't be an extra role."
         return None
 
     def unverified_problem(self, guild, role, cfg):
@@ -235,9 +235,9 @@ class Operations:
             return problem
         staff = set(self.bot.protection.config(guild.id)["staff_roles"]) | self.bot.protection.exemption_ids(guild.id, "roles")
         if role.id in staff or str(role.id) in self.config(guild).get("delegation", {}).get("grants", {}):
-            return f"@{role.name} is a staff role, so it can't be the Unverified role."
+            return f"{role.mention} is a staff role, so it can't be the Unverified role."
         if str(role.id) == cfg.get("role") or str(role.id) in cfg.get("extra", []):
-            return f"Members get @{role.name} when they verify, so it can't be the Unverified role too."
+            return f"Members get {role.mention} when they verify, so it can't be the Unverified role too."
         return None
 
     def verification_roles(self, guild, role, cfg):
@@ -366,6 +366,8 @@ class Operations:
                             "The verified role can't be given staff access."
                         )
             if section == "automation":
+                from core.aliases import find
+
                 existing_names = {
                     rule["match"]
                     for rule in current.get("automation", {}).get("rules", ())
@@ -375,7 +377,7 @@ class Operations:
                     if (
                         rule["trigger"] == "command"
                         and rule["match"] not in existing_names
-                        and self.bot.get_command(rule["match"])
+                        and find(self.bot, guild.id, rule["match"])
                     ):
                         raise UsageError(
                             "Actualic already has a command with that name. Choose another name."

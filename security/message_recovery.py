@@ -460,7 +460,7 @@ class MessageRecovery(commands.Cog):
                     channel is not None
                     and channel.permissions_for(ctx.guild.default_role).view_channel
                 ):
-                    lines.append(f"{safe(channel.name, 60)} · {retention_text(days)}")
+                    lines.append(f"{channel.mention} · {retention_text(days)}")
         if admin:
             lines.append("Use the channel picker for private overrides.")
         recoverable = 0

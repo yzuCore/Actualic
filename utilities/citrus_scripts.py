@@ -105,7 +105,7 @@ def server_owner(guild):
 def context(ctx, text):
     guild, channel = ctx.guild, ctx.channel
     return {
-        "args": text.split(), "text": text, "prefix": f"{ctx.clean_prefix}citrus ",
+        "args": engine.split_words(text), "text": text, "prefix": f"{ctx.clean_prefix}citrus ",
         "author": {"id": str(ctx.author.id), "name": ctx.author.name, "display_name": ctx.author.display_name,
                    "mention": ctx.author.mention},
         "server": {"id": str(guild.id), "name": guild.name, "member_count": guild.member_count or 0,

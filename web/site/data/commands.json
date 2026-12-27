@@ -11,7 +11,7 @@
     "Fun",
     "Utilities"
   ],
-  "total": 443,
+  "total": 459,
   "commands": [
     {
       "name": "about",
@@ -78,6 +78,61 @@
       "context": "server",
       "slash": false,
       "category": "Utilities"
+    },
+    {
+      "name": "alias",
+      "description": "See this server's own names for commands. Administrators can add more.",
+      "usage": "?alias",
+      "example": null,
+      "aliases": [
+        "aliases"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "subcommands": [
+        {
+          "name": "alias add",
+          "description": "Give a command another name here: ?alias add gone disconnect. Its permissions stay the same.",
+          "usage": "?alias add <name> <command>",
+          "example": "?alias add gone disconnect",
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "alias list",
+          "description": "See this server's own names for commands.",
+          "usage": "?alias list",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "alias remove",
+          "description": "Take away one of this server's own names for a command.",
+          "usage": "?alias remove <name>",
+          "example": "?alias remove gone",
+          "aliases": [
+            "alias delete"
+          ],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        }
+      ],
+      "category": "Server tools"
     },
     {
       "name": "antinuke",
@@ -466,7 +521,10 @@
       "description": "See someone's profile picture at full size.",
       "usage": "?avatar [user]",
       "example": "?avatar @Member",
-      "aliases": [],
+      "aliases": [
+        "av",
+        "pfp"
+      ],
       "permissions": [],
       "owner_only": false,
       "context": "any",
@@ -540,6 +598,18 @@
       "context": "any",
       "slash": false,
       "category": "Utilities"
+    },
+    {
+      "name": "billboard",
+      "description": "Put a picture on a city billboard. Attach one, reply to one, or mention a member.",
+      "usage": "?billboard [text]",
+      "example": "?billboard @Alex",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Fun"
     },
     {
       "name": "birthday",
@@ -616,6 +686,18 @@
       "permissions": [],
       "owner_only": false,
       "context": "server",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
+      "name": "blur",
+      "description": "Blur a picture. Attach one, reply to one, or mention a member.",
+      "usage": "?blur [text]",
+      "example": "?blur",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
       "slash": false,
       "category": "Fun"
     },
@@ -730,7 +812,9 @@
       "description": "See a channel's topic, slowmode and when it was made.",
       "usage": "?channelinfo [channel]",
       "example": "?channelinfo #general",
-      "aliases": [],
+      "aliases": [
+        "ci"
+      ],
       "permissions": [],
       "owner_only": false,
       "context": "server",
@@ -897,7 +981,9 @@
       "description": "Empty the queue. The song playing now carries on.",
       "usage": "?clearqueue",
       "example": null,
-      "aliases": [],
+      "aliases": [
+        "cq"
+      ],
       "permissions": [],
       "owner_only": false,
       "context": "server",
@@ -1136,6 +1222,8 @@
       "usage": "?disconnect",
       "example": null,
       "aliases": [
+        "dc",
+        "leave",
         "leavevoice"
       ],
       "permissions": [],
@@ -1435,6 +1523,18 @@
       "permissions": [],
       "owner_only": false,
       "context": "server",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
+      "name": "fisheye",
+      "description": "Bulge a picture out from the middle. Attach one, reply to one, or mention a member.",
+      "usage": "?fisheye [text]",
+      "example": "?fisheye",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
       "slash": false,
       "category": "Fun"
     },
@@ -1776,6 +1876,20 @@
       "category": "Last.fm"
     },
     {
+      "name": "grayscale",
+      "description": "Make a picture black and white. Attach one, reply to one, or mention a member.",
+      "usage": "?grayscale [text]",
+      "example": "?grayscale",
+      "aliases": [
+        "greyscale"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
       "name": "greeting",
       "description": "Server owner: ?greeting welcome|goodbye #channel text|embed Your message with {user} and {server}.",
       "usage": "?greeting <event> <channel> <style> <message>",
@@ -1855,7 +1969,10 @@
       "description": "Find a command and see how to use it.",
       "usage": "?help [name]",
       "example": "?help mute",
-      "aliases": [],
+      "aliases": [
+        "cmds",
+        "commands"
+      ],
       "permissions": [],
       "owner_only": false,
       "context": "any",
@@ -2088,6 +2205,7 @@
       "usage": "?join",
       "example": null,
       "aliases": [
+        "connect",
         "joinvoice"
       ],
       "permissions": [],
@@ -2348,6 +2466,18 @@
       "category": "Last.fm"
     },
     {
+      "name": "magik",
+      "description": "Squash and stretch a picture until it looks wrong. Attach one, reply to one, or mention a member.",
+      "usage": "?magik [text]",
+      "example": "?magik @Alex",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
       "name": "marry",
       "description": "Propose to someone. They have to accept.",
       "usage": "?marry <member>",
@@ -2501,6 +2631,34 @@
       "category": "Community"
     },
     {
+      "name": "motherboard",
+      "description": "Put a picture on a computer chip. Attach one, reply to one, or mention a member.",
+      "usage": "?motherboard [text]",
+      "example": "?motherboard",
+      "aliases": [
+        "circuitboard"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
+      "name": "motivate",
+      "description": "Make a motivational poster. Add a title, and a smaller line after |.",
+      "usage": "?motivate [text]",
+      "example": "?motivate Teamwork | We all break it together",
+      "aliases": [
+        "poster"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
       "name": "movequeue",
       "description": "Move a song in the queue: ?movequeue 3 1 moves song 3 to the front.",
       "usage": "?movequeue [query]",
@@ -2617,6 +2775,18 @@
       "context": "any",
       "slash": true,
       "category": "Utilities"
+    },
+    {
+      "name": "neon",
+      "description": "Turn a picture's outlines into neon lights. Attach one, reply to one, or mention a member.",
+      "usage": "?neon [text]",
+      "example": "?neon",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Fun"
     },
     {
       "name": "newyear",
@@ -2909,7 +3079,9 @@
       "description": "Play a song: title by artist, or a SoundCloud link. It joins the queue if one is playing.",
       "usage": "?play <song title> [by artist]",
       "example": "?play Stay by Rihanna",
-      "aliases": [],
+      "aliases": [
+        "p"
+      ],
       "permissions": [],
       "owner_only": false,
       "context": "server",
@@ -3141,7 +3313,9 @@
       "description": "Delete the last 1–1,000 messages in this channel.",
       "usage": "?purge <count>",
       "example": "?purge 20",
-      "aliases": [],
+      "aliases": [
+        "clear"
+      ],
       "permissions": [
         "Manage Messages",
         "Read Message History"
@@ -3153,10 +3327,11 @@
     },
     {
       "name": "quarantine",
-      "description": "Cut a member off from the server while you look into it: ?q @member [reason]. Use it again to let them out.",
+      "description": "Cut a member off from the server while you look into it: ?q @member [reason]. Careful: using it again on the same member lets them out.",
       "usage": "?quarantine <@member> <reason>",
       "example": "?q @member repeated role deletions",
       "aliases": [
+        "jail",
         "q"
       ],
       "permissions": [
@@ -3181,10 +3356,12 @@
         },
         {
           "name": "quarantine release",
-          "description": "Let a member out of quarantine and give their roles back.",
+          "description": "Let a member out of quarantine and give their roles back. ?unjail @member does the same.",
           "usage": "?quarantine release <@member, name or ID>",
           "example": "?q release @Member",
-          "aliases": [],
+          "aliases": [
+            "unjail"
+          ],
           "permissions": [
             "Administrator"
           ],
@@ -3282,6 +3459,18 @@
       "context": "any",
       "slash": false,
       "category": "Utilities"
+    },
+    {
+      "name": "rainbow",
+      "description": "Make a picture cycle through every colour. Attach one, reply to one, or mention a member.",
+      "usage": "?rainbow [text]",
+      "example": "?rainbow",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Fun"
     },
     {
       "name": "randomwiki",
@@ -3633,7 +3822,9 @@
       "description": "See a role's colour, position and permissions.",
       "usage": "?roleinfo <role>",
       "example": "?roleinfo @Events",
-      "aliases": [],
+      "aliases": [
+        "ri"
+      ],
       "permissions": [],
       "owner_only": false,
       "context": "server",
@@ -4033,7 +4224,9 @@
       "description": "See when this server was made, and its member and channel counts.",
       "usage": "?serverinfo",
       "example": null,
-      "aliases": [],
+      "aliases": [
+        "si"
+      ],
       "permissions": [],
       "owner_only": false,
       "context": "server",
@@ -4147,7 +4340,9 @@
       "description": "Skip to the next song.",
       "usage": "?skip",
       "example": null,
-      "aliases": [],
+      "aliases": [
+        "next"
+      ],
       "permissions": [],
       "owner_only": false,
       "context": "server",
@@ -4262,6 +4457,32 @@
         }
       ],
       "category": "Community"
+    },
+    {
+      "name": "speechbubble",
+      "description": "Cut a speech bubble out of the top of a picture. Attach one, reply to one, or mention a member.",
+      "usage": "?speechbubble [text]",
+      "example": "?speechbubble",
+      "aliases": [
+        "bubble"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
+      "name": "spin",
+      "description": "Turn a picture into a spinning disc. Attach one, reply to one, or mention a member.",
+      "usage": "?spin [text]",
+      "example": "?spin @Alex",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Fun"
     },
     {
       "name": "staff",
@@ -4596,6 +4817,18 @@
       "category": "Community"
     },
     {
+      "name": "swirl",
+      "description": "Twist a picture around its middle. Attach one, reply to one, or mention a member.",
+      "usage": "?swirl [text]",
+      "example": "?swirl",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
       "name": "tastebattle",
       "description": "Put your top artists against someone else's and let the server vote: ?tastebattle @member",
       "usage": "?tastebattle <member>",
@@ -4660,7 +4893,9 @@
       "description": "See which members are timed out and when they can talk again.",
       "usage": "?timeoutlist",
       "example": null,
-      "aliases": [],
+      "aliases": [
+        "mutelist"
+      ],
       "permissions": [
         "Timeout Members"
       ],
@@ -4855,7 +5090,8 @@
       "usage": "?userinfo [member]",
       "example": "?userinfo @Member",
       "aliases": [
-        "passport"
+        "passport",
+        "whois"
       ],
       "permissions": [],
       "owner_only": false,
@@ -5236,7 +5472,9 @@
           "description": "Disconnect a member from your room.",
           "usage": "?voice disconnect <member>",
           "example": "?voice disconnect @Member",
-          "aliases": [],
+          "aliases": [
+            "voice kick"
+          ],
           "permissions": [],
           "owner_only": false,
           "context": "server",
@@ -5280,7 +5518,9 @@
           "description": "Let a member see and join your room, even when it's locked or hidden.",
           "usage": "?voice permit <member>",
           "example": "?voice permit @Member",
-          "aliases": [],
+          "aliases": [
+            "voice allow"
+          ],
           "permissions": [],
           "owner_only": false,
           "context": "server",
@@ -5360,7 +5600,9 @@
       "description": "Set the volume, from 0 to 100.",
       "usage": "?volume [query]",
       "example": "?volume 50",
-      "aliases": [],
+      "aliases": [
+        "vol"
+      ],
       "permissions": [],
       "owner_only": false,
       "context": "server",

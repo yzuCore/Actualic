@@ -1,5 +1,6 @@
 import asyncio
 import hmac
+import logging
 from ipaddress import ip_address
 import os
 from pathlib import Path
@@ -11,11 +12,14 @@ from aiohttp import web
 from discord.ext import commands
 from discord.ext.commands.view import StringView
 
+from dashboard import settings
 from dashboard.auth import DashboardAuth
 from database import cases
 from core.paths import RUNTIME
+from core.command_input import OwnerSettingsRequired, typing_problem
 from core.command_ui import UsageError, usage_text
 
+log = logging.getLogger("actualic.dashboard")
 ROOT = Path(__file__).parent
 BRAND = ROOT.parent / "web" / "brand"
 ASSETS = {
@@ -102,23 +106,6 @@ def connection(bot):
     return {"online": up, "latency": round(bot.latency * 1000) if up else None}
 
 
-def readable(guild, value):
-    if isinstance(value, dict):
-        return {key: readable(guild, item) for key, item in value.items()}
-    if isinstance(value, (list, tuple, set)):
-        return [readable(guild, item) for item in value]
-    digits = str(value)
-    if isinstance(value, bool) or not (digits.isascii() and digits.isdecimal() and 17 <= len(digits) <= 20):
-        return value
-    number = int(digits)
-    if channel := guild.get_channel(number):
-        return "#" + channel.name
-    if role := guild.get_role(number):
-        return "@" + role.name
-    member = guild.get_member(number)
-    return member.display_name if member else digits
-
-
 def staff_dashboard_access(ops, guild, actor):
     return actor is not None and (
         ops.delegated(guild, actor) or any(
@@ -132,7 +119,7 @@ class Dashboard(DashboardAuth):
     async def api(self, req):
         _, uid, csrf = self.session(req)
         write = req.method == "POST"
-        self.limit((uid, write), 12 if write else 90)
+        self.limit((uid, write), 30 if write else 90)
         if write and (
             req.headers.get("Origin") != self.origin
             or not hmac.compare_digest(
@@ -230,39 +217,6 @@ class Dashboard(DashboardAuth):
                         if self.bot.community.enabled(guild.id, "prefix")
                         else "?"
                     ),
-                    settings={
-                        k: readable(guild, v)
-                        for k, v in config.items()
-                        if k
-                        in {
-                            "responses",
-                            "welcome",
-                            "goodbye",
-                            "eventlog",
-                            "starboard",
-                            "clownboard",
-                            "rewards",
-                            "level_message",
-                            "xp_cooldown",
-                            "snipe_seconds",
-                            "snipe_exclusions",
-                            "activity_days",
-                            "panels",
-                        }
-                    },
-                    capture=self.bot.snipe_enabled(guild.id),
-                    protection=readable(guild, {
-                        **{
-                            key: value
-                            for key, value in self.bot.protection.config(guild.id).items()
-                            if key != "badwords" and not key.startswith("revoked_legacy_")
-                        },
-                        **{
-                            f"exempt_{kind}": sorted(self.bot.protection.exemption_ids(guild.id, kind))
-                            for kind in ("users", "roles")
-                        },
-                    }),
-                    panic=(self.bot.panic_service.summary(guild.id, markdown=False) if vars(self.bot).get("panic_service") is not None else "Unavailable"),
                     cases=history,
                     activity=activity,
                     levels_enabled=self.bot.community.enabled(guild.id, "levels"),
@@ -279,30 +233,19 @@ class Dashboard(DashboardAuth):
                         for c in guild.text_channels
                         if c.permissions_for(guild.me).send_messages
                     ],
-                    guidance={
-                        name: self.bot.get_command(name).help or ""
-                        for names in ACTIONS.values()
-                        for name in names
-                        if self.bot.get_command(name)
-                    },
-                    actions={
-                        group: {
-                            name: self.bot.get_command(name).signature
-                            for name in names
-                            if self.bot.get_command(name)
-                        }
-                        for group, names in ACTIONS.items()
-                    },
+                    cards=settings.described(self.bot, guild),
                 )
             )
         if self.bot.feature_state.data.get("maintenance"):
-            raise web.HTTPServiceUnavailable()
+            raise web.HTTPServiceUnavailable(text="Actualic is being worked on, so changes are paused. Try again soon.")
         try:
             data = await req.json()
         except (ValueError, TypeError):
             raise web.HTTPBadRequest(text="Send a valid JSON object.") from None
         if not isinstance(data, dict):
             raise web.HTTPBadRequest()
+        if "setting" in data:
+            return await self.save_setting(guild, uid, data)
         name = data.get("command")
         if not isinstance(name, str) or not any(
             name in names for names in ACTIONS.values()
@@ -332,6 +275,18 @@ class Dashboard(DashboardAuth):
         args = data.get("arguments", "")
         if not isinstance(args, str) or len(args) > 1800 or "\x00" in args:
             raise web.HTTPBadRequest()
+        replies = await self.run(guild, member, channel, name, args)
+        return web.json_response(
+            dict(
+                message=(
+                    " · ".join(replies)[:600]
+                    if replies
+                    else "Request completed. Check the selected Discord channel for the result or any required confirmation."
+                )
+            )
+        )
+
+    async def run(self, guild, member, channel, name, args, *, quiet=False):
         cmd = self.bot.get_command(name)
         if cmd is None or isinstance(cmd, commands.Group):
             raise web.HTTPBadRequest(text="This action is unavailable.")
@@ -353,8 +308,11 @@ class Dashboard(DashboardAuth):
 
         class DashboardContext(ActualicContext):
             async def send(self, content=None, **kwargs):
-                sent = await super().send(content, **kwargs)
                 embed = kwargs.get("embed")
+                if quiet:
+                    replies.append(settings.plain(guild, content, embed))
+                    return settings.Unposted()
+                sent = await super().send(content, **kwargs)
                 summary = content or (embed.title if embed else None)
                 if summary:
                     replies.append(str(summary))
@@ -371,21 +329,92 @@ class Dashboard(DashboardAuth):
             raise web.HTTPTooManyRequests(
                 text=f"Try again in {int(exc.retry_after)+1} seconds."
             ) from None
-        except UsageError as exc:
-            raise web.HTTPBadRequest(text=usage_text(ctx, str(exc))) from None
-        except commands.CommandError:
-            raise web.HTTPBadRequest(
-                text="Command failed. Check the arguments, channel permissions and cooldown."
-            ) from None
-        return web.json_response(
-            dict(
-                message=(
-                    " · ".join(replies)[:600]
-                    if replies
-                    else "Request completed. Check the selected Discord channel for the result or any required confirmation."
-                )
-            )
-        )
+        except commands.CommandError as exc:
+            raise web.HTTPBadRequest(text=problem(ctx, exc)) from None
+        return replies
+
+    async def save_setting(self, guild, uid, data):
+        card = settings.BY_KEY.get(data.get("setting")) if isinstance(data.get("setting"), str) else None
+        if card is None or card.run is None:
+            raise web.HTTPBadRequest(text="This setting is unavailable.")
+        try:
+            values = settings.checked(card, data.get("values"))
+        except UsageError as error:
+            raise web.HTTPBadRequest(text=str(error)) from None
+        try:
+            member = await guild.fetch_member(uid)
+        except discord.NotFound:
+            raise web.HTTPForbidden() from None
+        if (guild.owner_id != uid or not self.bot.is_ready() or guild.unavailable
+                or self.bot.get_guild(guild.id) is not guild):
+            raise web.HTTPForbidden()
+
+        def usable(channel):
+            return (isinstance(channel, discord.TextChannel) and channel.permissions_for(member).view_channel
+                    and channel.permissions_for(guild.me).send_messages)
+
+        posting = card.in_discord(values)
+        if posting:
+            chosen = str(data.get("channel") or "")
+            channel = guild.get_channel(int(chosen)) if settings.ID.fullmatch(chosen) else None
+            if not usable(channel):
+                raise web.HTTPBadRequest(text="Choose a channel where Actualic can post.")
+        else:
+            channel = next(filter(usable, guild.text_channels), None)
+            if channel is None:
+                raise web.HTTPBadRequest(text="Actualic can't post in any channel here. Give it Send Messages in one, then try again.")
+
+        def answered(message, saved):
+            return web.json_response(dict(message=message, saved=saved, cards=settings.described(self.bot, guild)))
+
+        before = card.read(settings.Current(self.bot, guild)) if card.read else {}
+        try:
+            steps = card.run(values, before)
+        except UsageError as error:
+            raise web.HTTPBadRequest(text=str(error)) from None
+        if not steps:
+            return answered("Nothing to change.", True)
+        replies = []
+        for done, (name, args) in enumerate(steps):
+            try:
+                replies += await self.run(guild, member, channel, name, args, quiet=not posting)
+            except web.HTTPException as error:
+                if done:
+                    error.text = f"Part of this was saved, then: {error.text}"
+                raise
+        if posting:
+            return answered(f"Sent to #{channel.name}. Finish there if Actualic asks you to confirm.", True)
+        answer = next((reply for reply in reversed(replies) if reply), "Done.")
+        if card.read is None:
+            return answered(answer, True)
+        saved = settings.kept(card, values, card.read(settings.Current(self.bot, guild)))
+        return answered("Saved." if saved else answer, saved)
+
+
+HERE_INSTEAD = {
+    "nowhere private to send alerts": "Choose where alerts go first. It's the first setting under Protection.",
+    "voice setup": "Turn on voice rooms first.",
+}
+
+
+def problem(ctx, error):
+    if isinstance(error, UsageError):
+        for words, instead in HERE_INSTEAD.items():
+            if words in str(error):
+                return instead
+    if isinstance(error, UsageError):
+        return settings.plain(ctx.guild, usage_text(ctx, str(error)))
+    if isinstance(error, (commands.BotMissingPermissions, commands.MissingPermissions)):
+        names = ", ".join(name.replace("_", " ").title() for name in error.missing_permissions)
+        return f"{'Actualic needs' if isinstance(error, commands.BotMissingPermissions) else 'You need'} the {names} permission for that."
+    if isinstance(error, OwnerSettingsRequired):
+        return str(error)
+    if isinstance(error, commands.UserInputError):
+        return settings.plain(ctx.guild, typing_problem(ctx, error)[1])
+    if isinstance(getattr(error, "original", None), discord.Forbidden):
+        return "Discord didn't let Actualic do that. Check that its role is high enough and has the permissions it needs."
+    log.warning("A dashboard change failed: %s", type(getattr(error, "original", error)).__name__)
+    return "That didn't work. Check that Actualic can see and use the channel or role you chose, then try again."
 
 
 async def start_dashboard(bot):

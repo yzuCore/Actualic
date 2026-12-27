@@ -12,6 +12,27 @@ Staff commands below need Manage Server.
 - `?confessions channel #channel` turns confessions on and posts a Confess button. Staff can add `reports #channel`, `threads on`, `block <number> 1|7|30|forever`, `unblock <number>` and `delete <number>`. Nobody can see who wrote a confession.
 - `?social add bluesky name.bsky.social #news @Role` posts new activity. YouTube takes the channel ID (starting `UC`), Twitch the username. `?social remove <platform> <account>` and `?social` to list feeds.
 
+## Command aliases
+
+Many commands have shorter names. `?help <command>` lists them under **Also works**.
+
+| Command | Also works |
+|---|---|
+| `?play` · `?join` · `?disconnect` | `?p` · `?connect` · `?leave`, `?dc` |
+| `?volume` · `?skip` · `?clearqueue` | `?vol` · `?next` · `?cq` |
+| `?avatar` · `?userinfo` · `?serverinfo` | `?av`, `?pfp` · `?whois` · `?si` |
+| `?channelinfo` · `?roleinfo` · `?timeoutlist` | `?ci` · `?ri` · `?mutelist` |
+| `?purge` · `?help` | `?clear` · `?cmds`, `?commands` |
+| `?quarantine` · `?quarantine release` | `?jail` · `?unjail` |
+| `?voice permit` · `?voice disconnect` | `?voice allow` · `?voice kick` |
+
+Administrators can add up to 40 more for their own server:
+
+- `?alias add gone disconnect` makes `?gone` work like `?disconnect`. Subcommands work too: `?alias add cell quarantine status`.
+- `?alias list` shows them, and `?alias remove gone` takes one away.
+- An alias stands for the command's name only. The command keeps its own permissions and cooldown, so an alias never lets anyone do more than before.
+- A name Actualic already uses, or one of your own automation commands, can't be replaced. If your server already had an automation command with one of the names above, yours still runs.
+
 ## Development additions
 
 - Revoking a legacy exemption removes it from the old storage as well as the effective list. Source rollback retains the live database. Restoring an older database backup can restore historical policy and requires reviewing exemptions before starting the bot.
@@ -26,7 +47,7 @@ Staff commands below need Manage Server.
 - Development source archives include `source-export.json` with the release, source commit when known and UTC export time. A standalone untracked source can report an unknown commit.
 - On the VPS-managed Windows development installation, **Export** uses the configured VPS Console and reads the running development service’s source. The ZIP filename includes the deployed release version. A failed VPS export reports an error. Standalone installations export their own local source.
 - Use `?discoverydate Artist` (`?dd`), `?lastlistened Artist`, `?discoveries`, `?milestone`, and `?artistmilestone Artist` with the free, opt-in listening index. These show indexed history, which can be incomplete.
-- Use `?q @Member reason` to quarantine. Use `?q @Member` again to release a member with a saved quarantine record. The release subcommand remains available.
+- Use `?q @Member reason` or `?jail @Member reason` to quarantine. It works as a switch: **using either again on a member who is already quarantined lets them out**, even if you add a reason. To let someone out on purpose, `?unjail @Member` or `?q release @Member` never quarantines anyone, so it's the safer habit. `?q status` shows who is in quarantine.
 - `?nick @YourName New name` uses your Change Nickname permission. Actualic still needs Manage Nicknames and must be above you. Discord does not support member timeouts on bots.
 - Only the server owner can assign Administrator roles through `?role @Member @Role`. Review the confirmation before granting. Actualic still checks both role hierarchies.
 
@@ -69,7 +90,7 @@ Three features sound alike. **Channel recovery** puts a deleted channel back. **
 | Quick setup | `?autosetup` (server owner; pick a kind of server, check the changes, then apply. It fills in only what's missing: a private alerts channel, anti-nuke and raid alerts, word filter, scam-link alerts and music, plus welcomes, levels, starboard, suggestions, voice rooms, tickets and a server log if you choose them. Afterwards it can post a guide for members. Automatic quarantine is a separate confirmation). Mention Actualic or run `?about` for its prefix and links |
 | Community modules and prefix | `?modules`, `?prefix !` |
 | Command responses | `?response warn fields case,reason` |
-| Welcome and goodbye | `?greeting welcome #arrivals embed Welcome {user}!` |
+| Welcome and goodbye | `?greeting welcome #arrivals embed Welcome {user}!` (`{user}` mentions the member in a welcome, and is their name in a goodbye) |
 | Levels | `?levelmessage {user} reached level {level}!`, `?levelreward 5 @Regular`, `?levelrewards` (XP roles and what to fix), `?levelbackfill 5` (preview, then confirm) |
 | Personas | `?persona` (pick a look), `?persona custom` (your own name, name font and colours, picture, banner and bio), `?persona cute`, `?persona preview y2k`, `?persona default`, `?persona seasonal on` (Christmas, Halloween, New Year and April Fools on their dates, then back) (server owner; changes Actualic's name, avatar, banner and bio in this server only) |
 | Reaction roles and tickets | `?rolepanel button @Events`, `?ticketpanel "Support Tickets" @Support Open a ticket below.` |
@@ -246,6 +267,7 @@ See [Privacy & support](https://actualic.net/privacy) for data controls and repo
 
 - Use `?uwuify`, `?brainrot`, `?mock`, `?quote`, or `?achievement` with supplied text or a reply. Quoted messages carry an attribution and jump link. Transforms suppress mentions and leave the original intact.
 - Use `?deepfry`, `?pixelate`, `?invert` or `?caption your text` on a GIF, PNG, JPEG or WebP. Attach it, or reply to a message with one: an attachment, a forwarded message, a linked picture or a GIF from Discord's GIF picker. `?uncaption` crops a plain caption bar off the top or bottom. GIFs keep moving. The limits are 8 MiB and 300 frames, and large GIFs are made smaller. **Apps → Quote message** gives you a private preview.
+- More picture commands: `?magik`, `?fisheye`, `?swirl`, `?billboard`, `?motherboard` (or `?circuitboard`), `?spin`, `?rainbow`, `?neon`, `?speechbubble` (or `?bubble`), `?grayscale` and `?blur`. They take a picture the same way, or a member, such as `?magik @Alex` for their avatar. `?motivate Teamwork | We all break it together` makes a poster. Long GIFs use fewer frames. Everything is drawn by the bot and no picture is sent to another service. `?magik` needs `numpy`, which is in `config/requirements-image.txt`.
 - Staff activity continues through `?staff leaderboard`. Old shift records remain governed by their original expiry and no longer appear in staff records or statistics.
 - Who Knows puts names and indexed play counts first. The footer identifies scope, opt-in coverage and incomplete imports.
 

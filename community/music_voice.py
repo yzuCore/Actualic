@@ -15,14 +15,25 @@ class Voice(discord.VoiceProtocol):
         self.connected = asyncio.Event()
         self.server = False
         self.state = False
+        self.failed = asyncio.Event()
         self.inactive = None
 
     async def connect(self, *, timeout, reconnect, self_deaf=False, self_mute=False):
+        guild = self.channel.guild
         try:
-            await self.channel.guild.change_voice_state(
+            if getattr(getattr(guild, "me", None), "voice", None):
+                await guild.change_voice_state(channel=None)
+            await guild.change_voice_state(
                 channel=self.channel, self_deaf=True, self_mute=False
             )
-            await asyncio.wait_for(self.connected.wait(), timeout)
+            waits = [asyncio.create_task(event.wait()) for event in (self.connected, self.failed)]
+            try:
+                await asyncio.wait(waits, timeout=timeout, return_when=asyncio.FIRST_COMPLETED)
+            finally:
+                for wait in waits:
+                    wait.cancel()
+            if self.failed.is_set() or not self.connected.is_set():
+                raise TimeoutError("Voice didn't connect")
         except (Exception, asyncio.CancelledError):
             await self.disconnect(force=True)
             raise
@@ -31,15 +42,21 @@ class Voice(discord.VoiceProtocol):
         if not data.get("endpoint"):
             self.server = False
             self.connected.clear()
-        await self.client.audio.voice_update_handler(
-            {"t": "VOICE_SERVER_UPDATE", "d": data}
-        )
+        try:
+            await self.client.audio.voice_update_handler(
+                {"t": "VOICE_SERVER_UPDATE", "d": data}
+            )
+        except Exception:
+            self.failed.set()
+            raise
         self.server = bool(data.get("endpoint"))
         if self.server and self.state:
             self.connected.set()
 
     async def on_voice_state_update(self, data):
         if not data.get("channel_id"):
+            if not self.state and not self.connected.is_set():
+                return
             from lavalink.errors import ClientError, RequestError
 
             self.state = self.server = False
@@ -68,6 +85,7 @@ class Voice(discord.VoiceProtocol):
         from lavalink.errors import ClientError, RequestError
 
         self.cleanup()
+        self.failed.set()
         try:
             await self.client.audio.player_manager.destroy(self.channel.guild.id)
         except (ClientError, RequestError, aiohttp.ClientError, TimeoutError):

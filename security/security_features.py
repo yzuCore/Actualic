@@ -767,7 +767,7 @@ class Protection:
         await self.alert(
             guild,
             "Automoderation",
-            f"Member `{message.author.id}` in {message.channel.mention}: {reason}\n{outcome}",
+            f"{message.author.mention} · `{message.author.id}` in {message.channel.mention}: {reason}\n{outcome}",
             key=("spam", message.author.id),
         )
         now = time.monotonic()

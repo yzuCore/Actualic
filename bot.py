@@ -143,7 +143,9 @@ class ActualicBot(commands.Bot):
                 metrics.observe("command", perf_counter() - started)
 
     async def get_context(self, origin, /, *, cls=ActualicContext):
-        return await super().get_context(origin, cls=cls)
+        from core.aliases import apply
+
+        return apply(await super().get_context(origin, cls=cls))
 
     async def setup_features(self, runtime=BASE_DIR, *, offline=False):
         if getattr(self, "module_registry", None) is None:

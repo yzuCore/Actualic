@@ -285,7 +285,7 @@ class ColourGame(discord.ui.View):
         return self
 
     def result(self, embed):
-        text = (f"**{safe(self.winner.display_name, 60)}** got it!" if self.winner else "Nobody got it.")
+        text = (f"{self.winner.mention} got it!" if self.winner else "Nobody got it.")
         field(embed, "Answer", f"Number {self.answer + 1}. {text}", inline=False)
         return embed
 
@@ -305,7 +305,7 @@ class Lobby(discord.ui.View):
         self.players = [host]
 
     def embed(self):
-        names = "\n".join(f"🔫 {safe(player.display_name, 60)}" for player in self.players)
+        names = "\n".join(f"🔫 {player.mention}" for player in self.players)
         embed = card("Russian roulette", "One chamber is loaded. Whoever gets it is timed out for **1 minute**.\n\n" + names,
                      colour=theme.WARNING)
         embed.set_footer(text=f"Starts in {LOBBY_SECONDS} seconds · 2 to {MAX_PLAYERS} players")
@@ -326,7 +326,7 @@ class TeaLobby(Lobby):
     limit = TEA_PLAYERS
 
     def embed(self):
-        names = "\n".join(f"🍵 {safe(player.display_name, 60)}" for player in self.players)
+        names = "\n".join(f"🍵 {player.mention}" for player in self.players)
         embed = card("Blacktea", "Each round, type a word with the three letters before time runs out. "
                      "Last one standing wins.\n\n" + names, colour=theme.COMMUNITY)
         embed.set_footer(text=f"Starts in {LOBBY_SECONDS} seconds · 2 to {TEA_PLAYERS} players")
@@ -380,7 +380,7 @@ class FunGames(commands.Cog, name="Fun games"):
         won = guesses[-1] == answer
         _, _, streak, _ = await asyncio.to_thread(read_stats, self.root, user.id, day)
         score = f"{len(guesses)}/{TRIES}" if won else f"X/{TRIES}"
-        embed = card(f"Daily word {day_number(day)} · {score}", f"**{safe(user.display_name, 60)}**\n"
+        embed = card(f"Daily word {day_number(day)} · {score}", f"{user.mention}\n"
                      + board(guesses, answer, letters=False), colour=theme.SUCCESS if won else theme.NEUTRAL)
         if streak > 1:
             embed.set_footer(text=f"🔥 {streak} days in a row")
@@ -472,7 +472,7 @@ class FunGames(commands.Cog, name="Fun games"):
         lines, message = [], None
         for player in order:
             hit = player.id == loser.id
-            lines.append(f"**{safe(player.display_name, 60)}** pulls the trigger... " + ("💥 **BANG!**" if hit else "*click*"))
+            lines.append(f"{player.mention} pulls the trigger... " + ("💥 **BANG!**" if hit else "*click*"))
             embed = card("Russian roulette", "\n".join(lines), colour=theme.ERROR if hit else theme.WARNING)
             if hit:
                 field(embed, "Result", await self.time_out(ctx.guild, loser), inline=False)
@@ -485,7 +485,7 @@ class FunGames(commands.Cog, name="Fun games"):
             await asyncio.sleep(self.pause)
 
     async def time_out(self, guild, loser):
-        name = safe(loser.display_name, 60)
+        name = loser.mention
         member = guild.get_member(loser.id)
         if member is None:
             return f"{name} left before the timeout."
@@ -560,9 +560,9 @@ class FunGames(commands.Cog, name="Fun games"):
             out = [player for player in players if player.id not in tea.safe]
             players = [player for player in players if player.id in tea.safe]
             if out and len(players) > 1:
-                await ctx.send(embed=card("Out of tea", "\n".join(f"☕ {safe(player.display_name, 60)}" for player in out),
+                await ctx.send(embed=card("Out of tea", "\n".join(f"☕ {player.mention}" for player in out),
                                           colour=theme.ERROR))
-        await ctx.send(embed=card("Blacktea", f"🏆 **{safe(players[0].display_name, 60)}** wins after {number} "
+        await ctx.send(embed=card("Blacktea", f"🏆 {players[0].mention} wins after {number} "
                                   f"round{'s' * (number != 1)}!", colour=theme.SUCCESS))
 
     async def switch(self, ctx, on):

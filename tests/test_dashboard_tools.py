@@ -14,12 +14,17 @@ class DashboardToolTests(TempFolderCase):
         from core.command_ui import UsageError
         from dashboard.studio import message_payload, template
 
-        member = NS(display_name="@everyone", guild=NS(name="Fixture", member_count=5))
+        member = NS(display_name="@everyone", mention="<@7>", guild=NS(name="Fixture", member_count=5))
         settings = template({"text": "Welcome {user} to {server} ({count})", "colour": 0})
         embed = message_payload(settings, member)["embed"]
         self.assertIn("Fixture (5)", embed.description)
         self.assertNotIn("@everyone", embed.description)
         self.assertEqual(embed.colour.value, 0)
+        settings.update(title="Hi {user}", text="{user} <@8>")
+        embed = message_payload(settings, member, mention=True)["embed"]
+        self.assertTrue(embed.description.startswith("<@7> "))
+        self.assertNotIn("<@8>", embed.description)
+        self.assertNotIn("<@7>", embed.title)
         view = message_payload(dict(settings, layout="components"), member)["view"]
         self.assertEqual(len(view.children), 1)
         with self.assertRaises(UsageError):

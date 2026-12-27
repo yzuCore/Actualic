@@ -1,4 +1,5 @@
 from dataclasses import dataclass, field
+import re
 
 INSTRUCTION_LIMIT = 5_000_000
 SECONDS_LIMIT = 2.0
@@ -7,6 +8,13 @@ MAX_SOURCE = 64 * 1024
 COLOURS = ("info", "success", "warning", "danger", "community", "music", "neutral")
 PERMISSIONS = ("manage_messages", "manage_guild", "manage_roles", "moderate_members", "kick_members",
                "ban_members", "administrator")
+
+
+WORDS = re.compile(r'(?<!\S)["\u201c\u201d]([^"\u201c\u201d]*)["\u201c\u201d](?!\S)|(\S+)')
+
+
+def split_words(text):
+    return [word or quoted or "" for quoted, word in WORDS.findall(text)]
 
 
 class ScriptError(Exception):

@@ -48,7 +48,7 @@ def role_problems(guild, role, svc):
         problems.append(f"Turn off this role's permissions ({shown}). Rewards must be cosmetic.")
     overrides = [ch for ch in guild.channels if ch.overwrites_for(role).pair()[0].value]
     if overrides:
-        names = ", ".join("#" + ch.name for ch in overrides[:3]) + (" and others" if len(overrides) > 3 else "")
+        names = ", ".join(ch.mention for ch in overrides[:3]) + (" and others" if len(overrides) > 3 else "")
         problems.append(f"Remove the channel overrides that grant this role permissions in {names}.")
     return problems
 

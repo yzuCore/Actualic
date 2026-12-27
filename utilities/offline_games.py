@@ -5,7 +5,7 @@ import discord
 from discord.ext import commands
 
 from core.command_input import MemberReference
-from core.command_ui import UsageError, card, safe
+from core.command_ui import UsageError, card
 from core.theme import COMMUNITY
 from core import application_emojis
 
@@ -163,7 +163,7 @@ class Game(discord.ui.View):
         if len(self.players) == 2:
             self.state = "invite"
             self.description = (
-                f"{safe(self.players[1].display_name, 60)}, accept to start."
+                f"{self.players[1].mention}, accept to start."
             )
             self.add_control("Accept", "accept")
             self.add_control("Decline", "decline")

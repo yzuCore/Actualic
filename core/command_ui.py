@@ -52,6 +52,15 @@ def no_pings(text):
     return MENTION.sub("@\u200b", text)
 
 
+def with_names(guild, text):
+    def name(match):
+        kind, number = match.groups()
+        find, sign = {"#": ("get_channel", "#"), "@&": ("get_role", "@")}.get(kind, ("get_member", ""))
+        found = getattr(guild, find)(int(number))
+        return sign + str(getattr(found, "display_name", getattr(found, "name", "someone")))
+    return re.sub(r"<(#|@&|@!?)(\d+)>", name, text)
+
+
 def clipped(value, limit=1024):
     value = str("Not available" if value is None or value == "" else value)
     return value if len(value) <= limit else value[: limit - 1] + "…"

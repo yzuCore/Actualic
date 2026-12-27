@@ -257,6 +257,7 @@ def add_shortcuts(bot, music):
     add_shortcut(
         "play",
         "Search by song and artist and add a track to the queue.",
+        ("p",),
         takes_query=True,
     )
     add_shortcut(
@@ -269,7 +270,7 @@ def add_shortcuts(bot, music):
         "Jump to a point in the current track, for example 1:30.",
         takes_query=True,
     )
-    add_shortcut("volume", "Set playback volume from 0 to 100.", takes_query=True)
+    add_shortcut("volume", "Set playback volume from 0 to 100.", ("vol",), takes_query=True)
     add_shortcut(
         "musicfilter", "Set the audio preset to flat or bass.", takes_query=True
     )
@@ -280,15 +281,15 @@ def add_shortcuts(bot, music):
     add_shortcut(
         "movequeue", "Move a queued track, for example movequeue 3 1.", takes_query=True
     )
-    add_shortcut("clearqueue", "Remove queued tracks while keeping the current track.")
-    add_shortcut("skip", "Skip the current track.")
+    add_shortcut("clearqueue", "Remove queued tracks while keeping the current track.", ("cq",))
+    add_shortcut("skip", "Skip the current track.", ("next",))
     add_shortcut("pause", "Pause playback.")
     add_shortcut("resume", "Resume playback.")
     add_shortcut("loop", "Set repeat mode to off, track, or queue.", takes_query=True)
     add_shortcut(
-        "disconnect", "Disconnect Actualic from your voice channel.", ("leavevoice",)
+        "disconnect", "Disconnect Actualic from your voice channel.", ("leavevoice", "leave", "dc")
     )
-    add_shortcut("join", "Connect Actualic to your voice channel.", ("joinvoice",))
+    add_shortcut("join", "Connect Actualic to your voice channel.", ("joinvoice", "connect"))
 
 
 def add_vote_skip(bot, locks, validate_voice):

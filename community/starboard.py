@@ -89,7 +89,7 @@ def register_clownboard(bot, svc):
             raise UsageError("Choose one emoji.")
         allowed = channel.permissions_for(ctx.guild.me)
         if not (allowed.view_channel and allowed.send_messages and allowed.embed_links and allowed.read_message_history):
-            raise UsageError(f"Actualic needs View Channel, Send Messages, Embed Links and Read Message History in #{channel.name}.")
+            raise UsageError(f"Actualic needs View Channel, Send Messages, Embed Links and Read Message History in {channel.mention}.")
         await asyncio.to_thread(svc.change, ctx.guild.id, clownboard=dict(channel=channel.id, emoji=emoji, count=count))
         await asyncio.to_thread(svc.set_module, ctx.guild.id, CLOWNS.name, True)
         await ctx.send(embed=card(None, f"🤡 Messages with {count} {emoji} now end up in {channel.mention}.",

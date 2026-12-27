@@ -521,7 +521,7 @@ def add_tickets(bot, svc, persist):
                     if assignee is None:
                         suspended = set(record.get("suspended_view", ()))
                         review = [
-                            f"**{safe(target.display_name, 48)}** · `{target.id}`"
+                            f"{target.mention} · `{target.id}`"
                             for uid in sorted(suspended)
                             if (target := ctx.guild.get_member(int(uid))) is not None
                             and not target.bot

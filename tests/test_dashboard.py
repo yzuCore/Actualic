@@ -625,6 +625,48 @@ class FollowUpTests(unittest.IsolatedAsyncioTestCase):
         )
 
 
+class SavingScriptTests(unittest.TestCase):
+    @unittest.skipUnless(__import__("shutil").which("node"), "Node.js not installed")
+    def test_the_page_asks_before_saving_only_when_a_card_says_to(self):
+        import subprocess
+        from dashboard import settings
+
+        source = (Path(__file__).resolve().parents[1] / "dashboard/fields.js").read_text(encoding="utf-8")
+        ask = source[source.index("function questionFor("):source.index("function drawCard(")]
+        warn = {key: card.warn for key, card in settings.BY_KEY.items()}
+        tries = [["spam", {"mode": "off"}], ["voice-remove", {}], ["snipe", {"on": False}], ["snipe", {"on": True}],
+                 ["saved-length", {"length": " OFF "}], ["saved-length", {"length": "7d"}]]
+        script = ask + f"process.stdout.write(JSON.stringify({json.dumps(tries)}.map(([key, values]) => questionFor({json.dumps(warn)}[key], values))));"
+        result = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([bool(answer) for answer in json.loads(result.stdout)], [False, True, True, False, True, False])
+
+
+class StaffPageTests(unittest.TestCase):
+    def test_every_staff_setting_and_permission_has_a_plain_name(self):
+        import re
+        from security.operations import RECORDS
+        from security.ops_policy import FIELDS, SCOPES
+
+        source = (Path(__file__).resolve().parents[1] / "dashboard/staff.js").read_text(encoding="utf-8")
+
+        def block(start):
+            return source[source.index(start):].split("\n};" if start.startswith("const staff") else "\n  };", 1)[0]
+
+        for name in FIELDS:
+            self.assertRegex(block("const staffPages"), rf"\b{name}: \[")
+        for name in SCOPES:
+            self.assertRegex(block("const staffScopes"), rf'\b{name}: "')
+        for name in RECORDS:
+            self.assertRegex(block("const staffHistory"), rf'\b{name}: "')
+        controls = block("  const controls = {")
+        for section, fields in FIELDS.items():
+            drawn = re.search(rf"^    {section}: \{{(.*?)(?=^    \w+: \{{|\Z)", controls, re.S | re.M)[1]
+            for field in fields - {"posted", "server"}:
+                with self.subTest(section=section, field=field):
+                    self.assertRegex(drawn, rf"\b{field}: ")
+
+
 class FrontEndRulesTests(unittest.TestCase):
     ROOT = Path(__file__).resolve().parents[1] / "dashboard"
 
@@ -678,17 +720,45 @@ class FrontEndRulesTests(unittest.TestCase):
             self.assertNotRegex(rule, r"(?<![\w-])(?:height|width):")
 
 
-class ReadableSettingsTests(unittest.TestCase):
-    def test_settings_name_channels_and_roles_instead_of_rounded_numbers(self):
-        from dashboard.server import readable
+class SettingCardTests(unittest.TestCase):
+    def test_every_setting_saves_through_the_real_bots_commands(self):
+        import subprocess
+        import sys
 
-        channel, role, member, gone = (700000000000000001, 700000000000000002, 700000000000000003, 700000000000000005)
-        guild = NS(
-            get_channel=lambda number: NS(name="mod-log") if number == channel else None,
-            get_role=lambda number: NS(name="DJ") if number == role else None,
-            get_member=lambda number: NS(display_name="Robin") if number == member else None,
-        )
-        shown = readable(guild, {"alerts": channel, "rewards": {"10": str(role)}, "who": [member, gone],
-                                 "count": 8, "on": True, "text": "hi", "none": None})
-        self.assertEqual(shown, {"alerts": "#mod-log", "rewards": {"10": "@DJ"}, "who": ["Robin", str(gone)],
-                                 "count": 8, "on": True, "text": "hi", "none": None})
+        done = subprocess.run([sys.executable, "-B", "-m", "unittest", "tests.dashboard_checks"], capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", cwd=Path(__file__).resolve().parents[1], timeout=120)
+        self.assertEqual(done.returncode, 0, done.stderr[-6000:])
+
+    def test_a_card_only_accepts_values_its_fields_allow(self):
+        from core.command_ui import UsageError
+        from dashboard import settings
+
+        spam, raid = settings.BY_KEY["spam"], settings.BY_KEY["raid"]
+        self.assertEqual(settings.checked(spam, {"mode": "off", "length": "\x00", "extra": 1}), {"mode": "off"})
+        for card, sent in ((spam, {}), (spam, []), (spam, {"mode": ["off"]}), (spam, {"mode": "timeout", "length": ""}),
+                           (raid, {"mode": "alerts", "count": True, "seconds": 30}), (raid, {"mode": "alerts", "count": 101, "seconds": 30}),
+                           (raid, {"mode": "alerts", "count": "8", "seconds": 30}), (settings.BY_KEY["alerts"], {"channel": "general"}),
+                           (settings.BY_KEY["event-log"], {"on": True, "channel": "1" * 18, "events": ["ban", "everything"]}),
+                           (settings.BY_KEY["prefix"], {"prefix": "x" * 9})):
+            with self.subTest(card=card.key, sent=sent), self.assertRaises(UsageError):
+                settings.checked(card, sent)
+
+    def test_every_card_is_described_in_a_way_the_page_can_draw(self):
+        from dashboard import settings
+        from dashboard.server import ACTIONS
+
+        self.assertEqual(len(settings.BY_KEY), len(settings.CARDS))
+        for card in settings.CARDS:
+            with self.subTest(card=card.key):
+                self.assertIn(card.page, {*ACTIONS, "Insights"})
+                keys = [field.key for field in card.fields]
+                self.assertEqual(len(set(keys)), len(keys))
+                for index, field in enumerate(card.fields):
+                    self.assertIn(field.kind, settings.KINDS)
+                    self.assertEqual(bool(field.options), field.kind in {"choice", "checks"})
+                    if field.when:
+                        self.assertIn(field.when[0], keys[:index])
+                    if field.kind == "number":
+                        self.assertGreater(field.high, field.low)
+                for named in (card.discord if isinstance(card.discord, tuple) else (), card.warn if len(card.warn) == 3 else ()):
+                    self.assertTrue(not named or named[0] in keys)

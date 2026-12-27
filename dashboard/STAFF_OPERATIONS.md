@@ -1,10 +1,10 @@
 # Actualic staff operations
 
-These features are available on the development bot. Each module starts disabled for each server. Use your server’s prefix in the examples. In DMs, use `?` or mention Actualic.
+Each module starts disabled for each server. Use your server’s prefix in the examples. In DMs, use `?` or mention Actualic.
 
 ## Setup
 
-Open **Staff operations** in the authenticated dashboard or run `?ops` in Discord. Use Discord Developer Mode to copy role, channel, server and member IDs. When configuring JSON, quote Discord IDs so JavaScript does not round them.
+Open **Staff and safety** in the dashboard, under Safety, and choose what to see from **Show**. Or run `?ops` in Discord. Use Discord Developer Mode to copy role, channel, server and member IDs. When configuring JSON, quote Discord IDs so JavaScript does not round them.
 
 | Feature | Command or dashboard setting |
 |---|---|
@@ -33,7 +33,7 @@ The server owner controls delegation, retention, and record deletion. Discord ad
 - `staff_write` requires Moderate Members.
 - `staff_read`, `incidents` and `audit` require View Audit Log.
 
-Delegated dashboard users get only the Staff operations pages they can access. Existing dashboard configuration and moderation history remain owner-only. Dashboard identity is checked against current guild membership; subsequent requests recheck access. Assign delegated roles with care and keep them out of self-service panels.
+Delegated dashboard users get only the parts of Staff and safety they can access. Existing dashboard configuration and moderation history remain owner-only. Dashboard identity is checked against current guild membership; subsequent requests recheck access. Assign delegated roles with care and keep them out of self-service panels.
 
 ### Staff records and appeals
 

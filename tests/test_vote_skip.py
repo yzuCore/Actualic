@@ -113,7 +113,7 @@ class VoteSkipCommandTests(unittest.IsolatedAsyncioTestCase):
             await self.command(self.ctx(1))
 
     async def test_queue_search_lists_positions_and_next_steps(self):
-        self.bot.audio.node_manager.available_nodes = [object()]
+        self.bot.audio.node_manager.available_nodes = [NS(session_id="fixture")]
         self.bot.audio.player_manager.create.return_value = self.player
         self.player.queue = [NS(title="Creep", author="Radiohead", duration=1000, uri="a", requester=1),
                              NS(title="Hysteria", author="Muse", duration=1000, uri="b", requester=1)]

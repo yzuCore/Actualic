@@ -188,7 +188,7 @@ class FunCommands(commands.Cog, name="Fun extras"):
         score = 100 if same else percent("ship", *sorted((first.id, second.id)))
         output = await self.picture(lambda a, b: ship_card(a, b, score), (first, second))
         embed = card(f"💞 {safe(ship_name(first.display_name, second.display_name), 80)}",
-                     f"**{safe(first.display_name, 60)}** and **{safe(second.display_name, 60)}** are "
+                     f"{first.mention} and {second.mention} are "
                      f"**{score}%** compatible.\n{'Self-love is important.' if same else ship_verdict(score)}",
                      colour=theme.COMMUNITY)
         embed.set_image(url="attachment://ship.png")
@@ -246,13 +246,13 @@ class FunCommands(commands.Cog, name="Fun extras"):
 
     async def act(self, ctx, kind, member):
         done, emoji, lines = ACTIONS[kind]
-        actor = safe(ctx.author.display_name, 60)
+        actor = ctx.author.mention
         if member.id == ctx.author.id:
-            text = f"{emoji} **{actor}** {ALONE[kind]}"
+            text = f"{emoji} {actor} {ALONE[kind]}"
         else:
             count = await asyncio.to_thread(count_action, self.root, ctx.guild.id, kind, ctx.author.id, member.id)
             times = "for the first time" if count == 1 else f"{count:,} times"
-            text = (f"{emoji} **{actor}** has {done} **{safe(member.display_name, 60)}** {times}.\n"
+            text = (f"{emoji} {actor} has {done} {member.mention} {times}.\n"
                     f"-# {random.choice(lines)}")
         await ctx.send(embed=card(None, text, colour=theme.COMMUNITY))
 
@@ -313,7 +313,7 @@ class FunCommands(commands.Cog, name="Fun extras"):
         holder = await asyncio.to_thread(take_vape, self.root, ctx.guild.id, ctx.author.id,
                                          lambda member: ctx.guild.get_member(member) is not None, int(time()))
         source = f"from **{name_in(ctx.guild, holder)}**" if holder else "off the floor"
-        await ctx.send(embed=card(None, f"💨 Yoink. **{safe(ctx.author.display_name, 60)}** took the vape {source}.",
+        await ctx.send(embed=card(None, f"💨 Yoink. {ctx.author.mention} took the vape {source}.",
                                   colour=theme.COMMUNITY))
 
     @vape.command(aliases=["puff"])
@@ -325,7 +325,7 @@ class FunCommands(commands.Cog, name="Fun extras"):
         if result is None:
             raise BriefUsageError(f"You don't have the vape. Try `{ctx.clean_prefix}vape steal`.")
         flavour, mine, total = result
-        embed = card(None, f"💨 **{safe(ctx.author.display_name, 60)}** blew a huge cloud of **{flavour}**.",
+        embed = card(None, f"💨 {ctx.author.mention} blew a huge cloud of **{flavour}**.",
                      colour=theme.COMMUNITY)
         embed.set_footer(text=f"{mine:,} of your puffs · {total:,} in this server")
         await ctx.send(embed=embed)

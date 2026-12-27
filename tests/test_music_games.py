@@ -109,7 +109,7 @@ class MusicGameTests(LastFmCase):
             await choice.callback(press(voter))
         self.assertEqual(view.score(), (0, 2))
         await view.finish()
-        self.assertIn("**Sam** has the better taste · 2 to 0", sent.embeds[0].fields[-1].value)
+        self.assertIn("<@2> has the better taste · 2 to 0", sent.embeds[0].fields[-1].value)
 
     async def test_battle_needs_two_linked_people(self):
         for target in (person(1), person(2), person(9, bot=True)):

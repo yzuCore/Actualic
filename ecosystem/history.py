@@ -35,7 +35,14 @@ def listening_rows(payload=None):
     return rows
 
 
-def archive_store(path, rows=None):
+MAX_PLAYS = 100_000
+
+
+def too_many(limit):
+    return ValueError(f"This Archive view supports up to {limit:,} plays per file.")
+
+
+def archive_store(path, rows=None, limit=MAX_PLAYS):
     path = Path(path).absolute()
     mode = "ro" if rows is None else "rwc"
     with closing(sqlite3.connect(f"{path.as_uri()}?mode={mode}", uri=True, timeout=2)) as db, db:
@@ -52,15 +59,16 @@ def archive_store(path, rows=None):
         if rows:
             db.executemany("INSERT OR IGNORE INTO plays VALUES (?, ?, ?, ?, ?)",
                            ((*row, ordinal) for row, n in Counter(rows).items() for ordinal in range(n)))
-        result = db.execute("SELECT stamp, artist, album, track FROM plays ORDER BY stamp, artist, track LIMIT 100001").fetchall()
-        if len(result) > 100_000:
-            raise ValueError("This Archive view supports up to 100,000 plays per file.")
+        result = db.execute("SELECT stamp, artist, album, track FROM plays ORDER BY stamp, artist, track LIMIT ?",
+                            (-1 if limit is None else limit + 1,)).fetchall()
+        if limit is not None and len(result) > limit:
+            raise too_many(limit)
         return result
 
 
-def listening_summary(rows):
-    if len(rows) > 100_000:
-        raise ValueError("This Archive view supports up to 100,000 plays per file.")
+def listening_summary(rows, limit=MAX_PLAYS):
+    if limit is not None and len(rows) > limit:
+        raise too_many(limit)
     artists, albums, tracks, days, discovery = Counter(), Counter(), Counter(), Counter(), {}
     hours = defaultdict(Counter)
     for stamp, artist, album, track in rows:

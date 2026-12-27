@@ -1,19 +1,31 @@
 {
-  "version": "2026.12.23.4",
-  "title": "Tidier help, current map",
-  "description": "Commands in ?help are in the right sections, and the Fortnite map stays up to date.",
+  "version": "2026.12.27.5",
+  "title": "New dashboard, picture commands and your own aliases",
+  "description": "The dashboard is redesigned, there are 12 new picture commands, and servers can add their own names for commands.",
   "sections": [
     {
-      "name": "Help",
-      "value": "Birthday, role and voice commands no longer turn up under Music, and other sections are tidied the same way."
+      "name": "Mentions",
+      "value": "Replies link to the channel, role or person instead of only naming them. In welcome messages, `{user}` mentions the new member. Nothing else pings anyone."
     },
     {
-      "name": "Fortnite map",
-      "value": "?fortnite map and ?fortnite drop show the current map instead of an old saved copy."
+      "name": "Dashboard",
+      "value": "One menu with search, a switch or box for each setting, a layout that fits phones, and clearer messages when something goes wrong."
     },
     {
-      "name": "Citrus",
-      "value": "Script commands no longer show in ?help or count as Actualic's commands. ?citrus still lists them."
+      "name": "Picture commands",
+      "value": "`?magik`, `?fisheye`, `?billboard`, `?motherboard`, `?swirl`, `?spin`, `?rainbow`, `?neon`, `?speechbubble`, `?motivate`, `?grayscale` and `?blur`. Attach a picture or GIF, reply to one, or mention a member for their avatar."
+    },
+    {
+      "name": "Your own aliases",
+      "value": "Administrators can use `?alias add gone disconnect`, `?alias list` and `?alias remove gone`. An alias keeps the command's permissions and cooldown."
+    },
+    {
+      "name": "New short names",
+      "value": "`?dc`, `?p`, `?vol`, `?jail`, `?av`, `?whois`, `?cmds` and more. `?jail` works like `?quarantine`: using it on someone already quarantined releases them."
+    },
+    {
+      "name": "Discord GIFs",
+      "value": "Captions and picture effects work on GIFs whose Discord link has expired."
     }
   ]
 }

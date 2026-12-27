@@ -30,7 +30,7 @@ Run `?help` for categories and search, or `?help verification setup` for a comma
 | Automation | `?automation reply rules Read the server rules.`, `?automation template welcome #arrivals`, `?automation list` |
 | Staff retention and audit | `?staff retention 90`, `?staff expiry 30`, `?staff audit`, `?staff incidents` |
 
-The staff setup panel summarises settings and lets authorised users enable or disable each module. The verification form uses Discord role and channel selectors. Existing gates must meet the verification role's permission rules. See [staff operations](dashboard/STAFF_OPERATIONS.md) for requirements, privacy, and retention.
+The staff setup panel summarises settings and lets authorised users enable or disable each module. The verification form uses Discord role and channel selectors. Existing gates must meet the verification role's permission rules. See [staff operations](../dashboard/STAFF_OPERATIONS.md) for requirements, privacy, and retention.
 
 Review staff records, audit history, appeals and the staff leaderboard in DMs. Notes and appeal decisions still require a restricted staff channel. The older `?ops` interface remains available. Set advanced automation rule age and cooldown with `?automation options RULE_NUMBER DAYS SECONDS`. Change a rule destination with `?automation action RULE_NUMBER send #channel`. If a saved custom command shares a name with a new built-in, use `?automation run NAME`. The dashboard uses the same staff settings and can also edit the full rule list.
 

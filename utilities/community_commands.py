@@ -242,9 +242,8 @@ class CommunityCommands(commands.Cog, name="Community"):
             self.away_notices.move_to_end(notice)
             while len(self.away_notices) > 2048:
                 self.away_notices.popitem(last=False)
-            name = discord.utils.escape_mentions(safe(member.display_name, 80))
             reason = discord.utils.escape_mentions(safe(reason, 100)) if reason else ""
-            lines.append(f"{name} is away" + (f" · {reason}" if reason else "") + f" · <t:{since}:R>")
+            lines.append(f"{member.mention} is away" + (f" · {reason}" if reason else "") + f" · <t:{since}:R>")
             if len(lines) == 3:
                 break
         if lines:
@@ -469,7 +468,7 @@ class CommunityCommands(commands.Cog, name="Community"):
         """Get a random dog photo."""
         await self.animal(ctx, "dog")
 
-    @commands.command()
+    @commands.command(aliases=["av", "pfp"])
     async def avatar(self, ctx, user: MemberReference = None):
         """View a member's avatar at full size."""
         user = user or ctx.author

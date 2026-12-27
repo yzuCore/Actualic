@@ -74,7 +74,8 @@ function addTools() {
     }));
     if (!rows.length) {
       const item = document.createElement("li");
-      item.textContent = "Queue is empty.";
+      item.className = "none";
+      item.textContent = "Nothing queued.";
       el("player-queue").append(item);
     }
   }
@@ -348,7 +349,7 @@ function addTools() {
     wrapped.replaceChildren();
     busiest.textContent = "";
     el("insights-wrapped").textContent = wrap?.awards
-      ? wrap.month + " · Month to date" : "No qualifying Levels activity this month.";
+      ? wrap.month + " · Month to date" : "Nothing to show for this month yet. It needs Levels turned on.";
     if (wrap?.awards) {
       for (const [label, value] of [["Active members", wrap.members], ["XP awards", wrap.awards],
           ["Active days", wrap.active_days], ["XP awards last month", wrap.previous]]) {
@@ -366,7 +367,7 @@ function addTools() {
     const stats = result.insights, summary = el("insights-details");
     el("insights-table").hidden = !stats;
     if (!stats) {
-      summary.textContent = "Enable Insights to collect aggregate activity.";
+      summary.textContent = "Turn on Collect activity below to compare weeks.";
       return;
     }
     const rows = Object.entries({messages:"Public messages", joins:"Members joined", leaves:"Members left",

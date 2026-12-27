@@ -14,7 +14,7 @@ DAY = date(2026, 12, 20)
 
 
 def person(number, **changes):
-    values = dict(id=number, display_name=f"P{number}", top_role=1, guild_permissions=discord.Permissions.none(),
+    values = dict(id=number, display_name=f"P{number}", mention=f"<@{number}>", top_role=1, guild_permissions=discord.Permissions.none(),
                   is_timed_out=lambda: False, timeout=AsyncMock())
     return NS(**{**values, **changes})
 
@@ -200,7 +200,7 @@ class BlackteaTests(CommunityCase):
         with patch.object(games, "pick_letters", return_value="ing"), patch.multiple(games, TEA_SECONDS=0.05, TEA_FASTEST=0.05):
             await asyncio.gather(self.cog.pour(self.ctx, [person(1), person(2)]), play())
         self.assertEqual(self.titles(), ["Round 1 · ING", "Blacktea"])
-        self.assertIn("P1", self.ctx.send.await_args.kwargs["embed"].description)
+        self.assertIn("<@1>", self.ctx.send.await_args.kwargs["embed"].description)
         self.assertEqual(self.cog.rounds, {})
 
     async def test_two_silent_rounds_end_the_game_without_a_winner(self):

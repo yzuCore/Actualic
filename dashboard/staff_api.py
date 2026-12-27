@@ -5,7 +5,7 @@ import os
 from aiohttp import web
 import discord
 
-from core.command_ui import UsageError
+from core.command_ui import UsageError, with_names
 from security.operations import RECORDS
 from security.ops_policy import (
     FIELDS,
@@ -73,7 +73,13 @@ async def staff_api(req, guild, actor, service):
             result = await service.list_records(guild, actor, page)
             if not service.allowed(guild, actor, RECORDS[page][0]):
                 raise web.HTTPForbidden()
-            return web.json_response({"records": result})
+
+            def named(number):
+                member = guild.get_member(int(number)) if str(number or "").isdigit() else None
+                return member.display_name if member else None
+
+            return web.json_response({"records": [
+                {**row, "actor_name": named(row.get("actor")), "subject_name": named(row.get("subject"))} for row in result]})
         config = service.config(guild)
         modules = {
             name: {"enabled": False, **config.get(name, {})} for name in permitted
@@ -197,6 +203,6 @@ async def staff_api(req, guild, actor, service):
         ) from None
     except (UsageError, ValueError, TypeError) as exc:
         raise web.HTTPBadRequest(
-            text=str(exc) if not isinstance(exc, TypeError) else "Invalid request."
+            text=with_names(guild, str(exc)) if not isinstance(exc, TypeError) else "Invalid request."
         ) from None
     return web.json_response({"message": "Saved."})

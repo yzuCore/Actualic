@@ -7,17 +7,47 @@ let csrf,
   page = "Overview",
   generation = 0;
 let sessionExpired = false;
-let formRevision = 0;
 let refreshing = false, overviewFailed = false;
-const tools = ["Studio", "Timeline", "Insights", "Music", "Mixtapes", "Personas", "Chat backup", "Permission doctor", "Passport", "Sandbox"];
+const tools = ["Studio", "Timeline", "Insights", "Music", "Mixtapes", "Personas", "Chat backup", "Permission doctor", "Passport", "Sandbox", "Staff and safety"];
 const navigation = [
   ["", ["Overview"]],
-  ["Safety", ["Protection", "Moderation", "Permission doctor", "Honeypot", "Recovery", "Chat backup", "Sandbox"]],
+  ["Safety", ["Protection", "Moderation", "Permission doctor", "Honeypot", "Recovery", "Chat backup", "Sandbox", "Staff and safety"]],
   ["Members", ["Greetings", "Levels", "Reaction roles", "Tickets", "Applications", "Starboard", "Passport"]],
   ["Messages", ["Studio", "Custom responses", "Sticky messages"]],
   ["Music and voice", ["Music", "Mixtapes", "Voice rooms"]],
   ["Server", ["Setup", "Modules", "Logging", "Timeline", "Insights", "Personas", "Privacy"]],
 ];
+const about = {
+  "Overview": "How your server is set up, and what's been happening.",
+  "Protection": "Stop raids, spam and people wrecking your server.",
+  "Moderation": "Block words you don't want in your server.",
+  "Permission doctor": "Find risky roles and channel permissions, and fix them.",
+  "Honeypot": "Catch spam bots with a channel nobody should post in.",
+  "Recovery": "Bring back channels, roles and messages that get deleted.",
+  "Chat backup": "Keep a private copy of your channels, so they can be restored.",
+  "Sandbox": "Try a message against your filters. Nothing is posted.",
+  "Staff and safety": "Staff access, appeals, scam links, verification and automation.",
+  "Greetings": "Messages for people joining and leaving.",
+  "Levels": "Members earn XP by chatting, and can unlock roles.",
+  "Reaction roles": "Let members pick their own roles.",
+  "Tickets": "Private channels where members can talk to your staff.",
+  "Applications": "Ask people questions before they join your staff.",
+  "Starboard": "Save the messages your members react to most.",
+  "Passport": "Look up a member's profile, or edit your own.",
+  "Studio": "Design a welcome, goodbye or announcement and see how it looks.",
+  "Custom responses": "Change what Actualic says.",
+  "Sticky messages": "Keep one message at the bottom of a channel.",
+  "Music": "See what's playing and control it.",
+  "Mixtapes": "Songs your members have saved together.",
+  "Voice rooms": "Give members a voice room of their own.",
+  "Setup": "Get Actualic to walk you through it in Discord.",
+  "Modules": "Every feature you can turn on or off, in one place.",
+  "Logging": "Keep a record of what happens in your server.",
+  "Timeline": "What staff did, security alerts and setting changes.",
+  "Insights": "How busy your server is.",
+  "Personas": "Change how Actualic looks in your server.",
+  "Privacy": "What Actualic keeps, and for how long.",
+};
 const icons = {
   "Overview": [["path",{"d":"M3 12h4l3-8 4 16 3-8h4"}]],
   "Studio": [["path",{"d":"M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"}],["path",{"d":"M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"}]],
@@ -28,6 +58,7 @@ const icons = {
   "Personas": [["circle",{"cx":"12","cy":"8","r":"4"}],["path",{"d":"M4 21c1-4 4.2-6 8-6s7 2 8 6"}],["path",{"d":"M18 3l.7 1.6L20.3 5l-1.6.7L18 7.3l-.7-1.6L15.7 5l1.6-.4z"}]],
   "Chat backup": [["path",{"d":"M4 5h16v10H8l-4 4z"}],["path",{"d":"M9 9h6"}],["path",{"d":"M9 12h4"}]],
   "Permission doctor": [["path",{"d":"M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"}],["path",{"d":"M12 9v6"}],["path",{"d":"M9 12h6"}]],
+  "Staff and safety": [["circle",{"cx":"9","cy":"8","r":"3.5"}],["path",{"d":"M3 20c.8-3.4 3.2-5 6-5 1.3 0 2.5.3 3.5 1"}],["path",{"d":"m15 18 2 2 4-4"}]],
   "Passport": [["rect",{"x":"3","y":"5","width":"18","height":"14","rx":"2"}],["circle",{"cx":"9","cy":"11","r":"2"}],["path",{"d":"M6 16c.6-1.5 1.8-2 3-2s2.4.5 3 2M14 10h4M14 14h3"}]],
   "Sandbox": [["path",{"d":"M9 3h6M10 3v6L4.5 18.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3"}],["path",{"d":"M7 15h10"}]],
   "Applications": [["rect",{"x":"3","y":"5","width":"18","height":"14","rx":"2"}],["path",{"d":"m3 7 9 6 9-6"}]],
@@ -50,37 +81,44 @@ const icons = {
 };
 async function api(path, body) {
   const requestGeneration = generation;
-  const response = await fetch(
-    path,
-    body === undefined
-      ? {signal: AbortSignal.timeout(12000)}
-      : {
-          method: "POST",
-          signal: AbortSignal.timeout(body instanceof Blob ? 60000 : 20000),
-          headers: { "Content-Type": body instanceof Blob ? body.type : "application/json", "X-CSRF": csrf },
-          body: body instanceof Blob ? body : JSON.stringify(body),
-        },
-  );
+  let response;
+  try {
+    response = await fetch(
+      path,
+      body === undefined
+        ? {signal: AbortSignal.timeout(12000)}
+        : {
+            method: "POST",
+            signal: AbortSignal.timeout(body instanceof Blob ? 60000 : 20000),
+            headers: { "Content-Type": body instanceof Blob ? body.type : "application/json", "X-CSRF": csrf },
+            body: body instanceof Blob ? body : JSON.stringify(body),
+          },
+    );
+  } catch (failure) {
+    if (failure.name !== "TimeoutError") throw Error("Can't reach Actualic. Check your internet connection, then try again.");
+    throw Error(body === undefined ? "Actualic is taking too long to answer. Try again in a moment."
+      : "Actualic is taking too long to answer. Your change may still go through, so reload before trying again.");
+  }
   if (response.status === 401) {
     if (requestGeneration === generation) {
       sessionExpired = true;
       el("workspace").hidden = true;
+      el("no-servers").hidden = true;
       el("logout").hidden = true;
       el("signin").hidden = false;
       el("retry").hidden = true;
     }
-    throw Error("Sign in with your Discord account.");
+    throw Error("You've been signed out. Sign in with Discord to carry on.");
   }
   if (!response.ok) {
-    const error = Error(
-      [400, 409].includes(response.status)
-        ? (await response.text()).slice(0, 300)
-        : {
-            403: "Access denied.",
-            429: "Too many requests. Try again in a minute.",
-            503: "Bot unavailable. Try again shortly.",
-          }[response.status] || "Request failed.",
-    );
+    const said = (await response.text()).trim().slice(0, 300);
+    const explained = said && response.status !== 500 && !/^\d{3}\b|^</.test(said);
+    const error = Error(explained ? said : {
+      403: "You can't do that in this server. Only its owner can, or staff they've given access to.",
+      413: "That's too long to save. Try something shorter.",
+      429: "That's a lot at once. Wait a minute, then try again.",
+      503: "Actualic is offline or restarting. Try again in a minute.",
+    }[response.status] || "Something went wrong at Actualic's end, and nothing was changed. Try again in a moment.");
     error.status = response.status;
     throw error;
   }
@@ -100,14 +138,17 @@ function remember(key, value) {
   }
 }
 const slug = (name) => name.toLowerCase().replaceAll(" ", "-");
-const everyPage = () => [...new Set(["Overview", ...tools, ...Object.keys(data?.actions || {})])];
+const everyPage = () => [...new Set(["Overview", ...tools, ...(data?.cards || []).map((card) => card.page)])];
 const pageInAddress = () => everyPage().find((name) => "#" + slug(name) === location.hash);
-function openPage(next) {
+function openPage(next, setting) {
   if (location.hash !== "#" + slug(next)) history.pushState(null, "", "#" + slug(next));
   showMenu(false);
   note("");
   selectPage(next);
-  focusPage();
+  const card = setting && el("setting-" + setting);
+  if (!card) return focusPage();
+  card.scrollIntoView({block: "start"});
+  card.querySelector("input, select, textarea, button")?.focus({preventScroll: true});
 }
 function focusPage() {
   const heading = document.querySelector(".pages section:not([hidden]) h2, .pages article:not([hidden]) h2");
@@ -129,7 +170,7 @@ document.querySelector(".sidebar").addEventListener("keydown", (event) => {
   el("nav-toggle").focus();
 });
 addEventListener("popstate", () => {
-  if (!data || el("usual").hidden) return;
+  if (!data || el("usual").dataset.delegated) return;
   const next = location.hash ? pageInAddress() : "Overview";
   if (!next || next === page) return;
   selectPage(next);
@@ -138,190 +179,89 @@ addEventListener("popstate", () => {
 function options(id, rows) {
   el(id).replaceChildren(...rows.map(([key, label]) => new Option(label, key)));
 }
+const cardsOn = (name) => data.cards.filter((card) => card.page === name || (name === "Modules" && card.key.startsWith("module-")));
+function showHeading(name) {
+  el("heading").textContent = name;
+  el("about").textContent = about[name] || "";
+  el("page-head").hidden = false;
+}
 function selectPage(next) {
   page = next;
   document.title = next + " · " + data.name + " · Actualic";
   el("nav-current").textContent = next;
-  el("heading").textContent = next;
-  el("glance").hidden = next !== "Overview";
-  el("overview").hidden = next !== "Overview";
-  el("configuration").hidden = next === "Overview" || tools.includes(next);
-  el("recent-cases").hidden = next !== "Overview";
-  el("tool-panels").hidden = !tools.includes(next);
+  showHeading(next);
+  const overview = next === "Overview", staff = next === "Staff and safety", cards = cardsOn(next);
+  el("glance").hidden = !overview;
+  el("activity-panel").hidden = !overview;
+  el("recent-cases").hidden = !overview;
+  el("configuration").hidden = !cards.length;
+  el("tool-panels").hidden = !tools.includes(next) || staff;
   for (const panel of el("tool-panels").querySelectorAll("[data-page]"))
     panel.hidden = panel.dataset.page !== next;
-  for (const b of el("nav").querySelectorAll("button[data-page]"))
-    markCurrent(b);
+  el("staff-panel").hidden = !staff;
+  drawCards(cards);
+  renderNavigation();
+  if (staff) openStaff(el("server").value, api, note).catch(staffError);
   document.dispatchEvent(new CustomEvent("actualic:page", {detail: next}));
-  if (next === "Overview" || tools.includes(next)) return;
-  options("command", Object.keys(data.actions[page]).map(k => [k, k]));
-  renderSettings();
-  syntax();
+}
+function staffError(error) {
+  el("staff-panel").replaceChildren();
+  note(error.message);
 }
 function markCurrent(button) {
   if (button.dataset.page === page) button.setAttribute("aria-current", "page");
   else button.removeAttribute("aria-current");
 }
-const settingNames = {
-  eventlog: "Event log", xp_cooldown: "Seconds between XP awards", level_message: "Level-up message",
-  rewards: "Roles for levels", snipe_seconds: "Seconds a deleted message can be sniped",
-  snipe_exclusions: "Channels without snipe", activity_days: "Days before inactive XP expires", antinuke: "Anti-nuke",
-};
-function renderSettings() {
-  if (!data?.actions[page]) return;
-  const keys = {
-    Tickets: ["panels"],
-    "Reaction roles": ["panels"],
-    "Custom responses": ["responses"],
-    Logging: ["eventlog"],
-    Levels: ["rewards", "level_message", "xp_cooldown"],
-    Greetings: ["welcome", "goodbye"],
-    Starboard: ["starboard", "clownboard"],
-    Privacy: ["snipe_seconds", "snipe_exclusions", "activity_days"],
-  };
-  const settings =
-    page === "Protection"
-      ? {...data.protection, panic: data.panic}
-      : page === "Modules"
-        ? { prefix: data.prefix }
-        : Object.fromEntries(
-            (keys[page] || [])
-              .filter((k) => k in data.settings)
-              .map((k) => [k, data.settings[k]]),
-          );
-  el("values").closest("section").hidden = !keys[page] && !["Protection", "Modules"].includes(page);
-  if (page === "Privacy")
-    settings.capture = data.capture ? "Enabled" : "Disabled";
-  const describe = (value) =>
-    value == null
-      ? "Unset"
-      : typeof value === "boolean"
-        ? value ? "On" : "Off"
-        : Array.isArray(value)
-        ? value.join(", ") || "None"
-        : typeof value === "object"
-          ? Object.entries(value)
-              .map(([k, v]) => k.replaceAll("_", " ") + ": " + describe(v))
-              .join(" · ")
-          : String(value);
-  const rows = Object.entries(settings)
-    .filter(([k]) => page !== "Modules" || k === "prefix")
-    .map(([k, v]) => {
-      const p = document.createElement("p");
-      const title = document.createElement("strong");
-      title.textContent = (settingNames[k] || k.replaceAll("_", " ")) + " ";
-      p.append(title, document.createTextNode(describe(v)));
-      return p;
-    });
-  el("values").replaceChildren(...rows);
-  el("toggles").replaceChildren(
-    ...(page === "Modules"
-      ? Object.entries(data.modules).map(([key, on]) => {
-          const b = document.createElement("button");
-          b.textContent = key + " · " + (on ? "On" : "Off");
-          b.setAttribute("aria-pressed", String(on));
-          b.onclick = async () => {
-            const gid = el("workspace").dataset.guild;
-            if (!gid) return;
-            if (!el("channel").value) {
-              note("Choose a Discord channel for the confirmation first.");
-              el("channel").focus();
-              return;
-            }
-            const version = generation;
-            b.disabled = true;
-            try {
-              await api("/api/guild/" + gid, {
-                command: "modules",
-                arguments: key + " " + (on ? "off" : "on"),
-                channel: el("channel").value,
-              });
-              if (version === generation) await refreshOverview();
-            } catch (e) {
-              if (version === generation) note(e.message);
-            } finally {
-              b.disabled = false;
-            }
-          };
-          return b;
-        })
-      : []),
-  );
-}
-function syntax() {
-  buildFields(el("command").value, data, page);
-  el("guide").textContent = data.guidance[el("command").value] || "";
-  el("syntax").textContent =
-    data.prefix +
-    el("command").value +
-    " " +
-    data.actions[page][el("command").value];
-  el("args").value = "";
-  el("form").dataset.edited = "";
-  ++formRevision;
-}
 async function selectServer() {
   remember("server", el("server").value);
-  el("staff-open").setAttribute("aria-expanded", "false");
+  drafts.clear();
+  el("retry").hidden = true;
   const entry = serverDirectory.find((item) => item.id === el("server").value);
   document.dispatchEvent(new Event("actualic:server-loading"));
-  el("staff-panel").hidden = true;
-  el("usual").hidden = Boolean(entry?.delegated);
-  if (entry?.delegated) {
-    ++generation;
-    el("workspace").dataset.guild = "";
-    el("name").textContent = entry.name;
-    el("stats").textContent = "Delegated staff access";
-    el("stats").dataset.state = "";
-    await openStaff(entry.id, api, note);
-  } else {
+  if (!entry?.delegated) {
+    delete el("usual").dataset.delegated;
     await load();
-  }
-}
-el("staff-open").onclick = () => {
-  const panel = el("staff-panel");
-  if (!panel.hidden && !el("usual").hidden) {
-    panel.hidden = true;
-    el("staff-open").setAttribute("aria-expanded", "false");
     return;
   }
-  el("staff-open").setAttribute("aria-expanded", "true");
-  openStaff(el("server").value, api, note).then(() => panel.focus()).catch((error) => note(error.message));
-};
+  ++generation;
+  data = undefined;
+  el("usual").dataset.delegated = "yes";
+  el("workspace").dataset.guild = "";
+  el("name").textContent = entry.name;
+  el("stats").textContent = "You help run this server";
+  el("stats").dataset.state = "";
+  for (const id of ["skeleton", "glance", "activity-panel", "configuration", "tool-panels", "recent-cases"]) el(id).hidden = true;
+  showHeading("Staff and safety");
+  note("");
+  await openStaff(entry.id, api, note);
+}
 async function load() {
   const seq = ++generation;
   const guild = el("server").value;
   overviewFailed = false;
   el("workspace").dataset.guild = "";
   el("cases").replaceChildren();
-  el("toggles").replaceChildren();
-  el("values").replaceChildren();
+  el("cards").replaceChildren();
   el("nav").replaceChildren();
   el("name").textContent = "";
   el("stats").textContent = "";
-  el("form").hidden = true;
-  el("glance").hidden = true;
-  el("overview").hidden = true;
-  el("configuration").hidden = true;
-  note("Loading settings…");
+  for (const id of ["page-head", "glance", "activity-panel", "configuration", "tool-panels", "recent-cases", "staff-panel"]) el(id).hidden = true;
+  el("skeleton").hidden = false;
+  note("Loading your server…", "busy");
   let payload;
   try {
     payload = await api("/api/guild/" + guild);
   } catch (error) {
     if (seq !== generation) return;
+    el("skeleton").hidden = true;
     throw error;
   }
   if (seq !== generation) return;
   data = payload;
+  el("skeleton").hidden = true;
   el("workspace").dataset.guild = guild;
   el("name").textContent = data.name;
   showStats(data);
-  options("channel", [
-    ["", "Choose a channel"],
-    ...data.channels.map((c) => [c.id, "#" + c.name]),
-  ]);
-  const channel = remember("channel");
-  if (data.channels.some((item) => item.id === channel)) el("channel").value = channel;
   el("nav-search").value = "";
   el("case-search").value = "";
   renderNavigation();
@@ -329,9 +269,8 @@ async function load() {
   renderActivity();
   renderGlance();
   page = pageInAddress() || page;
-  if (page !== "Overview" && !tools.includes(page) && !Object.hasOwn(data.actions, page)) page = "Overview";
+  if (page !== "Overview" && !everyPage().includes(page)) page = "Overview";
   selectPage(page);
-  el("form").hidden = false;
   document.dispatchEvent(new Event("actualic:server-loaded"));
   note("");
 }
@@ -340,49 +279,55 @@ function showStats(payload) {
     (payload.online ? "Bot online" + (Number.isInteger(payload.latency) ? " · " + payload.latency + " ms" : "") : "Bot reconnecting to Discord");
   el("stats").dataset.state = payload.online ? "online" : "connecting";
 }
+function navButton(name, label, setting, detail) {
+  const button = document.createElement("button");
+  const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  icon.setAttribute("class", "ac-icon nav-icon");
+  icon.setAttribute("viewBox", "0 0 24 24");
+  icon.setAttribute("aria-hidden", "true");
+  for (const [tag, attributes] of icons[name] || [["circle", {cx: "12", cy: "12", r: "3"}]]) {
+    const shape = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [key, value] of Object.entries(attributes)) shape.setAttribute(key, value);
+    icon.append(shape);
+  }
+  const text = make("span", label);
+  if (detail) text.append(make("small", " " + detail));
+  button.type = "button";
+  button.append(icon, text);
+  if (!setting) {
+    button.dataset.page = name;
+    markCurrent(button);
+  }
+  button.onclick = () => openPage(name, setting);
+  return button;
+}
+const openGroups = new Set();
 function renderNavigation() {
   const query = el("nav-search").value.trim().toLowerCase();
-  const matches = (name) => [name, ...Object.keys(data.actions[name] || {})].join(" ").toLowerCase().includes(query);
   const pages = everyPage(), placed = navigation.flatMap(([, names]) => names);
+  if (query) {
+    const has = (...words) => words.join(" ").toLowerCase().includes(query);
+    const found = [
+      ...pages.filter((name) => has(name, about[name] || "")).map((name) => navButton(name, name)),
+      ...data.cards.filter((card) => !card.key.startsWith("module-") && has(card.title, card.text, ...(card.fields || []).map((field) => field.label)))
+        .map((card) => navButton(card.page, card.title, card.key, "in " + card.page)),
+    ].slice(0, 14);
+    el("nav").replaceChildren(...(found.length ? found : [make("p", "Nothing matches. Try another word.", "muted")]));
+    return;
+  }
   const groups = [
     ...navigation.map(([title, names]) => [title, names.filter((name) => pages.includes(name))]),
     ["More", pages.filter((name) => !placed.includes(name))],
   ];
-  const items = [];
-  for (const [title, names] of groups) {
-    const shown = names.filter(matches);
-    if (!shown.length) continue;
-    if (title) {
-      const heading = document.createElement("p");
-      heading.className = "nav-group";
-      heading.textContent = title;
-      items.push(heading);
-    }
-    for (const name of shown) {
-      const button = document.createElement("button");
-      const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-      icon.setAttribute("class", "ac-icon nav-icon");
-      icon.setAttribute("viewBox", "0 0 24 24");
-      icon.setAttribute("aria-hidden", "true");
-      for (const [tag, attributes] of icons[name] || [["circle", {cx: "12", cy: "12", r: "3"}]]) {
-        const shape = document.createElementNS("http://www.w3.org/2000/svg", tag);
-        for (const [key, value] of Object.entries(attributes)) shape.setAttribute(key, value);
-        icon.append(shape);
-      }
-      button.append(icon, document.createTextNode(name));
-      button.dataset.page = name;
-      markCurrent(button);
-      button.onclick = () => openPage(name);
-      items.push(button);
-    }
-  }
-  if (!items.length) {
-    const empty = document.createElement("p");
-    empty.className = "nav-group";
-    empty.textContent = "No pages match.";
-    items.push(empty);
-  }
-  el("nav").replaceChildren(...items);
+  el("nav").replaceChildren(...groups.filter(([, names]) => names.length).flatMap(([title, names]) => {
+    const buttons = names.map((name) => navButton(name, name));
+    if (!title) return buttons;
+    const group = make("details"), summary = make("summary", title);
+    group.open = names.includes(page) || openGroups.has(title);
+    summary.onclick = () => group.open ? openGroups.delete(title) : openGroups.add(title);
+    group.append(summary, ...buttons);
+    return [group];
+  }));
 }
 function renderCases() {
   const query = el("case-search").value.trim().toLowerCase();
@@ -400,28 +345,23 @@ function renderCases() {
   el("case-status").textContent = matches.length ? matches.length + " matching records" : "No matching records.";
 }
 function renderGlance() {
-  const modules = Object.values(data.modules || {}), settings = data.settings || {}, protection = data.protection || {};
-  const isSet = (value) => Boolean(value && (typeof value !== "object" || Object.keys(value).length));
-  const word = (value) => {
-    const text = String(value || "off");
-    return text[0].toUpperCase() + text.slice(1);
-  };
-  const cards = [
-    ["Modules", "Modules on", modules.filter(Boolean).length + " of " + modules.length, true],
-    ["Protection", "Anti-nuke", word(protection.antinuke), (protection.antinuke || "off") !== "off"],
-    ["Protection", "Spam filter", word(protection.automod), (protection.automod || "off") !== "off"],
-    ["Logging", "Event log", isSet(settings.eventlog) ? "On" : "Not set up", isSet(settings.eventlog)],
-    ["Greetings", "Welcome message", isSet(settings.welcome) ? "On" : "Not set up", isSet(settings.welcome)],
-  ];
-  el("glance-cards").replaceChildren(...cards.map(([target, label, value, on]) => {
+  const value = (key) => data.cards.find((card) => card.key === key)?.values;
+  const steps = [
+    ["Protection", "alerts", "Choose where alerts go", "Protection needs a private staff channel", value("alerts")?.channel],
+    ["Protection", "antinuke", "Turn on anti-nuke", "Stops someone deleting your server", value("antinuke") && value("antinuke").mode !== "off"],
+    ["Protection", "spam", "Turn on the spam filter", "Handles mass mentions and repeats", value("spam") && value("spam").mode !== "off"],
+    ["Greetings", "welcome", "Welcome new members", "Say hello when someone joins", value("welcome")?.on],
+    ["Logging", "event-log", "Keep a server log", "See what was deleted, and who was banned", value("event-log")?.on],
+  ].filter(([, key]) => value(key));
+  const left = steps.filter((step) => !step[4]).length;
+  el("glance-title").textContent = left ? "Good things to set up" : "The basics are set up";
+  el("glance-about").textContent = left ? (steps.length - left) + " of " + steps.length + " done. They're all optional, and nothing turns on until you choose it." : "";
+  el("glance-cards").replaceChildren(...steps.map(([target, key, title, detail, done]) => {
     const card = document.createElement("button");
     card.type = "button";
-    card.dataset.on = on ? "yes" : "";
-    const name = document.createElement("span"), state = document.createElement("strong");
-    name.textContent = label + " ";
-    state.textContent = value;
-    card.append(name, state);
-    card.onclick = () => openPage(target);
+    card.dataset.on = done ? "yes" : "";
+    card.append(make("strong", title), make("span", done ? "Done" : detail));
+    card.onclick = () => openPage(target, key);
     return card;
   }));
 }
@@ -439,8 +379,9 @@ function renderActivity() {
     card.append(headline, document.createTextNode(label));
     return card;
   }));
-  el("activity-status").textContent = data.levels_enabled ? "Qualifying XP activity by day in UTC." : "Enable Levels to begin collecting activity.";
+  el("activity-status").textContent = data.levels_enabled ? "How much XP members earned each day, in UTC." : "Turn on Levels to see how active your members are.";
   el("activity-point").textContent = "";
+  el("activity-chart").hidden = el("activity-days").hidden = !values.some((row) => row.awards);
   const bars = [], rows = [];
   for (const row of values) {
     const label = new Date(row.day * 86400000).toISOString().slice(0, 10) + " · " + row.awards + " awards";
@@ -461,32 +402,15 @@ function renderActivity() {
 el("nav-search").oninput = () => data && renderNavigation();
 el("case-search").oninput = () => data && renderCases();
 el("activity-range").onchange = () => data && renderActivity();
-el("command").onchange = syntax;
-el("channel").onchange = () => remember("channel", el("channel").value);
-el("server").onchange = () => selectServer().catch((e) => note(e.message));
-el("form").onsubmit = async (e) => {
-  e.preventDefault();
-  const gid = el("workspace").dataset.guild, version = generation;
-  if (!gid || gid !== el("server").value) return;
-  const revision = formRevision;
-  const button = e.submitter || el("form").querySelector("button");
-  if (button.disabled) return;
-  button.disabled = true;
-  try {
-    const result = await api("/api/guild/" + gid, {
-      command: el("command").value,
-      arguments: argumentsFor(el("command").value),
-      channel: el("channel").value,
-    });
-    if (version !== generation || sessionExpired) return;
-    if (revision === formRevision) el("form").dataset.edited = "";
-    await refreshOverview();
-    if (version === generation && !sessionExpired) note(result.message, "done");
-  } catch (error) {
-    if (version === generation && !sessionExpired) note(error.message);
-  } finally {
-    button.disabled = false;
+let shownServer = "";
+el("server").onfocus = () => { shownServer = el("server").value; };
+el("server").onchange = () => {
+  if (drafts.size && !window.confirm("You have changes you haven't saved. Switch server without them?")) {
+    el("server").value = shownServer;
+    return;
   }
+  shownServer = el("server").value;
+  selectServer().catch(connectError);
 };
 el("logout").onclick = () =>
   api("/api/logout", {})
@@ -501,7 +425,9 @@ async function connect() {
   serverDirectory = result.servers;
   el("logout").hidden = false;
   if (!result.servers.length) {
-    note("No connected servers you can manage.");
+    el("workspace").hidden = true;
+    el("no-servers").hidden = false;
+    note("");
     return;
   }
   options(
@@ -510,6 +436,7 @@ async function connect() {
   );
   const last = remember("server");
   if (result.servers.some((g) => g.id === last)) el("server").value = last;
+  el("no-servers").hidden = true;
   el("workspace").hidden = false;
   await selectServer();
 }
@@ -517,13 +444,11 @@ function connectError(error) {
   note(error.message);
   if (!sessionExpired) el("retry").hidden = false;
 }
-el("retry").onclick = () => connect().catch(connectError);
+el("retry").onclick = el("check-again").onclick = () => {
+  note("Connecting…", "busy");
+  connect().catch(connectError);
+};
 connect().catch(connectError);
-
-el("form").addEventListener("input", () => {
-  el("form").dataset.edited = "yes";
-  ++formRevision;
-});
 async function refreshOverview() {
   const gid = el("workspace").dataset.guild;
   if (!gid || document.hidden || refreshing || sessionExpired) return;
@@ -538,9 +463,9 @@ async function refreshOverview() {
     if (JSON.stringify(previous.cases) !== JSON.stringify(incoming.cases)) renderCases();
     if (JSON.stringify(previous.activity) !== JSON.stringify(incoming.activity) || previous.members !== incoming.members || previous.levels_enabled !== incoming.levels_enabled) renderActivity();
     renderGlance();
-    if (!el("form").dataset.edited && !el("form").contains(document.activeElement) &&
-        ["settings","protection","modules","panic","capture","prefix"].some(key =>
-          JSON.stringify(previous[key]) !== JSON.stringify(incoming[key]))) renderSettings();
+    const lists = (from) => [from.channels, from.categories, from.roles];
+    if (same(lists(previous), lists(incoming)) || drawn.some((item) => item.busy())) updateCards();
+    else drawCards(cardsOn(page));
     if (overviewFailed) { note("Connection restored.", "done"); overviewFailed = false; }
   } catch (error) {
     if (version !== generation || sessionExpired) return;

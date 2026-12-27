@@ -16,14 +16,14 @@ def role_problem(guild, actor, role, *, access=None):
     if role is None or role == guild.default_role or role.managed:
         return "Choose a normal role from this server."
     if role.position >= guild.me.top_role.position:
-        return f"@{role.name} is above Actualic's highest role. Move Actualic's role above it."
+        return f"{role.mention} is above Actualic's highest role. Move Actualic's role above it."
     if actor is not None and actor.id != guild.owner_id and role.position >= actor.top_role.position:
-        return f"@{role.name} is above your highest role."
+        return f"{role.mention} is above your highest role."
     risky = granted(role.permissions, POWERFUL + ("mention_everyone",))
     if access is not None and role.id in access.role_ids(guild.id):
-        return f"@{role.name} carries fake permissions, so it can't be given to everyone who joins."
+        return f"{role.mention} carries fake permissions, so it can't be given to everyone who joins."
     if risky:
-        return f"@{role.name} has powerful permissions, so it can't be given to everyone who joins."
+        return f"{role.mention} has powerful permissions, so it can't be given to everyone who joins."
     return None
 
 
@@ -61,16 +61,16 @@ class AutoRole(commands.Cog):
 
             def adding(roles):
                 if role.id in roles:
-                    return roles, f"@{role.name} is already given to new members."
+                    return roles, f"{role.mention} is already given to new members."
                 if len(roles) >= ROLE_LIMIT:
                     raise UsageError(f"Choose up to {ROLE_LIMIT} auto roles.")
-                return roles + [role.id], f"New members will get @{role.name} when they join."
+                return roles + [role.id], f"New members will get {role.mention} when they join."
             return await self.edit(guild, adding)
 
         def removing(roles):
             if role.id not in roles:
-                return roles, f"@{role.name} isn't an auto role."
-            return [r for r in roles if r != role.id], f"New members won't get @{role.name} any more."
+                return roles, f"{role.mention} isn't an auto role."
+            return [r for r in roles if r != role.id], f"New members won't get {role.mention} any more."
         return await self.edit(guild, removing)
 
     @commands.group(name="autorole", aliases=["joinrole"], invoke_without_command=True)

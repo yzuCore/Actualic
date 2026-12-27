@@ -132,7 +132,7 @@ class TicketTests(CommunityCase):
         ctx.clean_prefix = "."
         await callback(ctx, "access")
         review = ctx.author.send.await_args.kwargs["embed"]
-        self.assertIn(opener.display_name, review.description)
+        self.assertIn(opener.mention, review.description)
         self.assertIn(".ticket access", review.fields[0].value)
         await callback(ctx, "access", opener, guest)
         self.assertTrue(room.overwrites[opener].view_channel)

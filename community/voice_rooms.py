@@ -275,7 +275,7 @@ class VoiceRooms(commands.Cog):
         owner_id = self.rooms(room.guild.id).get(room.id)
         everyone = room.overwrites_for(room.guild.default_role)
         embed = card("Voice room", ctx=None, colour=COMMUNITY)
-        embed.description = icons.prefix("voice_room", safe(room.name, 100))
+        embed.description = icons.prefix("voice_room", room.mention)
         field(embed, "Owner", f"<@{owner_id}>" if owner_id else "Unknown")
         field(embed, "Members", f"{len(room.members)}" + (f" of {room.user_limit}" if room.user_limit else ""))
         field(embed, "Access", ", ".join(filter(None, (
@@ -561,7 +561,7 @@ class VoiceRooms(commands.Cog):
         """Set how many members can join your room, from 0 (no limit) to 99."""
         await self.member_action(ctx, "limit", count)
 
-    @voice.command()
+    @voice.command(aliases=["allow"])
     @commands.guild_only()
     @app_commands.describe(member="Who to let in")
     async def permit(self, ctx, member: MemberReference):
@@ -575,7 +575,7 @@ class VoiceRooms(commands.Cog):
         """Stop a member seeing or joining your room, and disconnect them."""
         await self.member_action(ctx, "block", member)
 
-    @voice.command()
+    @voice.command(aliases=["kick"])
     @commands.guild_only()
     @app_commands.describe(member="Someone in your room")
     async def disconnect(self, ctx, member: MemberReference):

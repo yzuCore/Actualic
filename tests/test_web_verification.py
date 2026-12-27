@@ -409,10 +409,10 @@ class ExtraRoleAndLobbyTests(unittest.IsolatedAsyncioTestCase):
         await self.ops.store.start()
         everyone = NS(id=1, position=0, name="everyone", managed=False, permissions=discord.Permissions.none())
         self.roles = {
-            50: NS(id=50, position=2, name="Verified", managed=False, permissions=discord.Permissions.none()),
-            60: NS(id=60, position=3, name="Member", managed=False, permissions=discord.Permissions(send_messages=True)),
-            61: NS(id=61, position=4, name="Admins", managed=False, permissions=discord.Permissions(administrator=True)),
-            70: NS(id=70, position=5, name="Mods", managed=False, permissions=discord.Permissions.none()),
+            50: NS(id=50, position=2, name="Verified", mention="<@&50>", managed=False, permissions=discord.Permissions.none()),
+            60: NS(id=60, position=3, name="Member", mention="<@&60>", managed=False, permissions=discord.Permissions(send_messages=True)),
+            61: NS(id=61, position=4, name="Admins", mention="<@&61>", managed=False, permissions=discord.Permissions(administrator=True)),
+            70: NS(id=70, position=5, name="Mods", mention="<@&70>", managed=False, permissions=discord.Permissions.none()),
         }
         self.guild = NS(id=1, owner_id=42, default_role=everyone, me=NS(id=5, top_role=NS(position=10)),
                         get_role=self.roles.get)

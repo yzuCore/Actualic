@@ -42,13 +42,15 @@ def template(value):
     return result
 
 
-def message_payload(settings, member):
-    from community.settings import render
+def message_payload(settings, member, *, mention=False):
+    from community.settings import render, render_mention
 
     def text(key, limit):
         return no_pings(render(settings.get(key, ""), member)[:limit])
 
     title, body, footer = text("title", 256), text("text", 1800), text("footer", 256)
+    if mention:
+        body = render_mention(settings.get("text", ""), member, no_pings)[:1800]
     button = settings.get("button")
     if settings.get("layout") == "components":
         view = discord.ui.LayoutView(timeout=None)

@@ -417,7 +417,7 @@ class WebVerification(commands.Cog):
         ops = self.ops_cog.ops
         given = {int(r) for r in self.bot.community.config(guild.id).get("autorole", {}).get("roles", [])}
         if verified is not None and verified.id in given:
-            raise UsageError(f"@{verified.name} is given to everyone who joins, so nobody would need to verify. "
+            raise UsageError(f"{verified.mention} is given to everyone who joins, so nobody would need to verify. "
                              "Take it out of `?autorole` first.")
         if channel is not None and channel.id in ops.protected_channels(guild):
             raise UsageError(f"{channel.mention} is a staff, log or ticket channel. Choose another one for verifying.")

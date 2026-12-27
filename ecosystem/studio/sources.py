@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import sqlite3
 import time
 import urllib.error
@@ -10,6 +11,7 @@ import urllib.parse
 import urllib.request
 
 from ecosystem.history import archive_store, listening_rows
+from ecosystem.simulation import atlas
 from .reader import bot_events, bot_rules
 from .server import BOTS, Server, connection
 
@@ -229,7 +231,7 @@ class Sources:
         if not path.is_file():
             return None
         try:
-            return archive_store(path)
+            return archive_store(path, limit=None)
         except (sqlite3.Error, ValueError):
             return None
 
@@ -244,9 +246,9 @@ class Sources:
         finished = store.with_suffix(".complete")
         existing = self.cached_plays(user) or []
         since = existing[-1][0] + 1 if existing and finished.exists() else None
-        room = MAX_PLAYS - (len(existing) if since else 0)
+        room = None if since else MAX_PLAYS
         page, pages, batch, total = 1, 1, [], len(existing)
-        while room > 0:
+        while room is None or room > 0:
             query = {"method": "user.getrecenttracks", "user": user, "api_key": key, "format": "json",
                      "limit": 200, "page": page}
             if since:
@@ -263,18 +265,19 @@ class Sources:
                 pages = 1
             rows = listening_rows({"recenttracks": {"track": tracks}})[:room]
             batch += rows
-            room -= len(rows)
+            if room is not None:
+                room -= len(rows)
             total += len(rows)
             if progress:
                 progress(page, pages, total)
-            if len(batch) >= 5_000:
-                archive_store(store, batch)
+            if not since and len(batch) >= 5_000:
+                archive_store(store, batch, limit=None)
                 batch = []
             if page >= pages or not tracks:
                 break
             page += 1
             time.sleep(pause)
-        rows = archive_store(store, batch)
+        rows = archive_store(store, batch, limit=None)
         finished.touch()
         return rows
 
@@ -306,11 +309,28 @@ class Sources:
         return self.home / f"atlas-{int(guild)}.json"
 
     def saved_snapshots(self, guild):
+        name, kept, _ = self.read_snapshots(guild)
+        return name, kept
+
+    def read_snapshots(self, guild):
         try:
             data = json.loads(self.atlas_file(guild).read_text(encoding="utf-8"))
-        except (OSError, ValueError, TypeError):
-            return None, []
-        return data.get("name"), data.get("snapshots", [])
+        except FileNotFoundError:
+            return None, [], False
+        except (OSError, ValueError, RecursionError):
+            return None, [], True
+        found = data.get("snapshots") if isinstance(data, dict) else None
+        if not isinstance(found, list):
+            return None, [], True
+        kept = []
+        for snapshot in found:
+            try:
+                atlas([snapshot])
+            except (ValueError, TypeError):
+                continue
+            kept.append(snapshot)
+        name = data.get("name")
+        return name if isinstance(name, str) else None, kept[-12:], len(kept) != len(found)
 
     def snapshot_guild(self, guild, now=None):
         guild = str(int(guild))
@@ -327,7 +347,9 @@ class Sources:
                 continue
         snapshot, notes = discord_plan(info.get("name"), roles, channels, members,
                                        now or datetime.now().astimezone())
-        _, kept = self.saved_snapshots(guild)
+        _, kept, odd = self.read_snapshots(guild)
+        if odd:
+            shutil.copyfile(self.atlas_file(guild), self.atlas_file(guild).with_suffix(".unreadable.json"))
         kept = [old for old in kept if old.get("name") != snapshot["name"]] + [snapshot]
         self.home.mkdir(parents=True, exist_ok=True)
         temporary = self.atlas_file(guild).with_suffix(".tmp")

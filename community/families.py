@@ -207,9 +207,9 @@ class Families(commands.Cog):
     @commands.cooldown(2, 30, commands.BucketType.user)
     async def marry(self, ctx, member: MemberReference):
         """Propose to someone. They have to accept."""
-        me, them = safe(ctx.author.display_name, 60), safe(member.display_name, 60)
-        await self.propose(ctx, member, "marriage", "💍 A proposal", f"**{them}**, will you marry **{me}**?",
-                           f"**{me}** and **{them}** are married. Congratulations!", f"**{them}** said no to **{me}**.")
+        me, them = ctx.author.mention, member.mention
+        await self.propose(ctx, member, "marriage", "💍 A proposal", f"{them}, will you marry {me}?",
+                           f"{me} and {them} are married. Congratulations!", f"{them} said no to {me}.")
 
     @commands.command()
     @commands.guild_only()
@@ -236,10 +236,10 @@ class Families(commands.Cog):
     @commands.cooldown(2, 30, commands.BucketType.user)
     async def adopt(self, ctx, member: MemberReference):
         """Ask to adopt someone. They have to accept."""
-        me, them = safe(ctx.author.display_name, 60), safe(member.display_name, 60)
+        me, them = ctx.author.mention, member.mention
         await self.propose(ctx, member, "adoption", "🍼 Adoption papers",
-                           f"**{them}**, would you like **{me}** to adopt you?", f"**{me}** adopted **{them}**.",
-                           f"**{them}** turned down **{me}**'s adoption papers.")
+                           f"{them}, would you like {me} to adopt you?", f"{me} adopted {them}.",
+                           f"{them} turned down {me}'s adoption papers.")
 
     @commands.command()
     @commands.guild_only()
@@ -247,7 +247,7 @@ class Families(commands.Cog):
         """Remove a child you adopted."""
         if not await asyncio.to_thread(leave_family, self.root, ctx.guild.id, "adoption", ctx.author.id, member.id):
             raise BriefUsageError("You haven't adopted them.")
-        await ctx.send(embed=card("Disowned", f"**{safe(member.display_name, 60)}** is out of the will.",
+        await ctx.send(embed=card("Disowned", f"{member.mention} is out of the will.",
                                   colour=theme.NEUTRAL))
 
     @commands.command()
@@ -258,7 +258,7 @@ class Families(commands.Cog):
         if parent is None:
             raise BriefUsageError("Nobody has adopted you here.")
         await asyncio.to_thread(leave_family, self.root, ctx.guild.id, "adoption", parent, ctx.author.id)
-        await ctx.send(embed=card("Ran away", f"**{safe(ctx.author.display_name, 60)}** packed a bag and left.",
+        await ctx.send(embed=card("Ran away", f"{ctx.author.mention} packed a bag and left.",
                                   colour=theme.NEUTRAL))
 
     @commands.command(aliases=["family"])

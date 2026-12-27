@@ -40,7 +40,7 @@ async def suggest_help(interaction, current):
     return help_suggestions(bot, current, bot.community.guild_prefix(interaction.guild_id))
 
 
-@commands.hybrid_command(description="Find a command, or browse everything Actualic can do.")
+@commands.hybrid_command(aliases=["commands", "cmds"], description="Find a command, or browse everything Actualic can do.")
 @app_commands.describe(name="A command, or a word such as music or timeout")
 @app_commands.autocomplete(name=suggest_help)
 async def help(ctx, *, name: str = ""):

@@ -11,6 +11,7 @@ from discord.ext import commands
 from core import application_emojis, theme
 from core.command_ui import BriefUsageError, card, safe
 from utilities import linked_images
+from utilities.picture_effects import EFFECTS as PICTURES, NeedsNumpy
 
 MAX_INPUT = linked_images.MAX_BYTES
 MAX_PIXELS = 6_000_000
@@ -20,6 +21,7 @@ MAX_TOTAL_PIXELS = 90_000_000
 MAX_KEPT_PIXELS = 24_000_000
 MAX_GIF_SIDE = 480
 MAX_OUTPUT = 8 * 1024 * 1024
+OTHER_NAMES = {"motherboard": ("circuitboard",), "speechbubble": ("bubble",), "grayscale": ("greyscale",), "motivate": ("poster",)}
 PLAIN = ("uwuify", "reverse", "clap", "zalgo")
 
 
@@ -230,7 +232,7 @@ def read_frames(incoming, count, top=0, bottom=0, side=None):
 
 def save_gif(frames, durations, loop, output):
     frames[0].save(output, format="GIF", save_all=True, append_images=frames[1:], duration=durations,
-                   loop=loop, disposal=2)
+                   loop=loop, disposal=2 if frames[0].mode == "RGBA" else 1)
 
 
 def remove_caption(raw):
@@ -275,6 +277,38 @@ def apply_effect(original, effect):
         original = ImageEnhance.Contrast(original).enhance(1.7).filter(ImageFilter.SHARPEN)
         return ImageOps.posterize(original, 4)
     raise ValueError("Unknown image effect")
+
+
+def render_picture(raw, effect, words=""):
+    from PIL import Image, ImageOps
+
+    from utilities import picture_effects
+
+    if len(raw) > MAX_INPUT:
+        raise ValueError("Image exceeds the byte limit")
+    with Image.open(BytesIO(raw), formats=FORMATS) as incoming:
+        count, loop = check_size(incoming), incoming.info.get("loop", 0)
+        if count == 1:
+            image = ImageOps.exif_transpose(incoming).convert("RGBA")
+            image.thumbnail((900, 900), Image.Resampling.LANCZOS)
+            frames, durations = [image], [100]
+        else:
+            frames, durations = read_frames(incoming, count, side=MAX_GIF_SIDE)
+    for index, frame in enumerate(frames):
+        frames[index] = Image.new("RGB", frame.size, "#ffffff")
+        frames[index].paste(frame, mask=frame)
+    frames, durations = picture_effects.apply(effect, frames, durations, words)
+    output = BytesIO()
+    if len(frames) > 1 or effect == "speechbubble":
+        save_gif(frames, durations, loop, output)
+        name = "actualic-effect.gif"
+    else:
+        frames[0].save(output, format="PNG")
+        name = "actualic-effect.png"
+    if output.tell() > MAX_OUTPUT:
+        raise ResultTooLarge
+    output.seek(0)
+    return output, name
 
 
 def render_image(raw, effect, caption=""):
@@ -352,19 +386,22 @@ class MessageEffects(commands.Cog, name="Message effects"):
             embed = card(None, safe(transform_text(kind, text), 1300), colour=theme.COMMUNITY)
         await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
 
-    async def image_effect(self, ctx, effect, caption=""):
-        if len(caption) > 160 or (effect == "caption" and not caption.strip()):
+    async def image_effect(self, ctx, effect, caption="", member=None):
+        if len(caption) > 160 or (effect in ("caption", "motivate") and not caption.strip(" |")):
             raise BriefUsageError("Write a caption of 1–160 characters and attach or reply to an image.")
-        file = await self.edited(ctx, render_image, effect, caption)
-        if effect == "caption":
+        make = render_picture if effect in PICTURES else render_image
+        file = await self.edited(ctx, make, effect, caption, member=member)
+        if effect in ("caption", "motivate", "speechbubble"):
             await ctx.send(file=file, allowed_mentions=discord.AllowedMentions.none())
             return
         embed = card(None, colour=theme.COMMUNITY)
         embed.set_image(url=f"attachment://{file.filename}")
         await ctx.send(embed=embed, file=file, allowed_mentions=discord.AllowedMentions.none())
 
-    async def edited(self, ctx, make, *details):
-        message = ctx.message if ctx.message.attachments else await reply_message(ctx)
+    async def edited(self, ctx, make, *details, member=None):
+        message = None
+        if member is None:
+            message = ctx.message if ctx.message.attachments else await reply_message(ctx)
         if self.image_slots.locked():
             raise BriefUsageError("Two other images are being made. Try again in a moment.")
         async with self.image_slots:
@@ -372,11 +409,13 @@ class MessageEffects(commands.Cog, name="Message effects"):
 
             try:
                 async with asyncio.timeout(12):
-                    data = await linked_images.read(message)
+                    data = await (member.display_avatar.with_size(512).read() if member else linked_images.read(message))
                 output, name = await asyncio.to_thread(make, data, *details)
             except CaptionNotFound:
                 raise BriefUsageError("I couldn't find a caption bar on that image. Uncaption removes a plain "
                                       "bar of text above or below the picture.") from None
+            except NeedsNumpy:
+                raise BriefUsageError("Magik isn't set up on this copy of Actualic. It needs numpy.") from None
             except ResultTooLarge:
                 raise BriefUsageError("The result is too big to send. Try a shorter or smaller GIF.") from None
             except (discord.HTTPException, TimeoutError, ValueError, OSError, Image.DecompressionBombError):
@@ -393,22 +432,28 @@ def install_effects(cog):
     def register(kind, image=False):
         async def callback(ctx, *, text: str = ""):
             if image:
-                if text and kind != "caption":
-                    raise BriefUsageError("Attach an image or reply to one.")
-                await cog.image_effect(ctx, kind, text)
+                member = None
+                if text and kind not in ("caption", "motivate"):
+                    try:
+                        member = await commands.MemberConverter().convert(ctx, text)
+                    except commands.BadArgument:
+                        raise BriefUsageError("Attach an image, reply to one, or mention a member.") from None
+                await cog.image_effect(ctx, kind, "" if member else text, member)
             else:
                 await cog.text_effect(ctx, kind, text)
         callback = commands.cooldown(2, 12, commands.BucketType.user)(callback)
-        help_text = "Attach a picture or GIF, or reply to one." if image else "Add text or reply to a message."
+        help_text = "Attach a picture or GIF, reply to one, or mention a member." if image else "Add text or reply to a message."
         if kind == "caption":
             help_text = "Add a caption and attach a picture or GIF, or reply to one."
-        command = commands.Command(callback, name=kind, help=help_text)
+        elif kind == "motivate":
+            help_text = "Add a title, and a smaller line after | if you like. Attach a picture or GIF, or reply to one."
+        command = commands.Command(callback, name=kind, help=help_text, aliases=OTHER_NAMES.get(kind, ()))
         cog.bot.add_command(command)
         cog.registered.append(command)
 
     for kind in (*PLAIN, "brainrot", "mock", "quote", "achievement"):
         register(kind)
-    for kind in ("deepfry", "pixelate", "invert", "caption"):
+    for kind in ("deepfry", "pixelate", "invert", "caption", *PICTURES):
         register(kind, image=True)
 
     async def uncaption(ctx):

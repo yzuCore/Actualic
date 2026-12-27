@@ -4,7 +4,7 @@ Actualic's buttons and replies use its own application emojis, never standard Di
 
 The icons are from Phosphor (MIT licence, see `ACTUALIC_EMOJI_LICENSE.md`): the fill weight, or bold for line icons. Each is drawn in one flat accent colour from `ACCENTS`, with enclosed details such as keyholes filled `#282538`, on a transparent 128 × 128 canvas.
 
-This folder holds the Voice rooms set. `render.py` rebuilt it from the Phosphor SVGs with headless Chrome:
+This folder holds the Voice rooms set and the Last.fm icon (`lastfm_brand.png`). `render.py` rebuilt the Voice rooms set from the Phosphor SVGs with headless Chrome:
 
 ```
 py -3.14 assets/application-emojis/render.py <folder of Phosphor SVGs> <output folder>

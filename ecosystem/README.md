@@ -2,7 +2,7 @@
 
 Actualic Studio is one terminal app with eight rooms of tools for running and understanding Actualic. Rooms read live data where Studio can reach it (the bot's database, your Last.fm history, the Lavalink node and your Discord server) and say so plainly where it can't. Made-up sample data appears only with `--sample`; the Laboratory's rehearsals are always synthetic, so nothing real breaks. You can also open your own file in any room that reads one. Studio only ever reads: it never changes the bot, its database or your server.
 
-Install the base and optional console requirements described in [self-hosting](../SELF_HOSTING.md), then run Studio from the source checkout. On Windows you can double-click `apps\Studio.bat` or `apps\Museum.bat` instead:
+Install the base and optional console requirements described in [self-hosting](https://github.com/yzuCore/Actualic/blob/main/SELF_HOSTING.md), then run Studio from the source checkout. On Windows you can double-click `apps\Studio.bat` or `apps\Museum.bat` instead:
 
 ~~~sh
 python -m ecosystem            # the start screen

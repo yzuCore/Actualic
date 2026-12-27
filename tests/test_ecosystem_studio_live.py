@@ -4,12 +4,13 @@ from datetime import datetime
 import json
 import sqlite3
 import unittest
+from unittest import mock
 from importlib.util import find_spec
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import parse_qs, urlparse
 
-from ecosystem.history import event_rows
+from ecosystem.history import archive_store, event_rows, listening_summary
 from ecosystem.simulation import atlas
 from ecosystem.studio.sources import RemoteError, Sources, bot_events, bot_rules, discord_plan
 
@@ -265,6 +266,29 @@ class DiscordTests(unittest.TestCase):
             self.assertTrue(all(url.startswith("https://discord.com/api/v10/") for url, _ in web.asked))
 
 
+    def test_odd_snapshot_files_never_stop_studio(self):
+        answers = {
+            "https://discord.com/api/v10/guilds/5/roles": [{"id": "5", "name": "@everyone", "permissions": "1024"}],
+            "https://discord.com/api/v10/guilds/5/channels": [{"id": "6", "type": 0, "name": "general"}],
+            "https://discord.com/api/v10/guilds/5": {"id": "5", "name": "Home"},
+        }
+        good = {"name": "Kept", "roles": {"@everyone": ["view_channel"]}, "channels": [{"name": "a", "category": "b", "kind": "text"}]}
+        for data, names in (([], []), (None, []), (7, []), ("text", []), ({}, []), ({"snapshots": None}, []),
+                            ({"snapshots": {"a": 1}}, []), ({"name": [], "snapshots": [None, 3, {}, good]}, ["Kept"]),
+                            ({"snapshots": [{**good, "channels": [{"name": "a", "category": "b", "kind": []}]}, good]}, ["Kept"])):
+            with self.subTest(data=data), TemporaryDirectory() as folder:
+                found = sources(folder, FakeWeb(answers), keys="DISCORD_TOKEN=secret\n", guild="5")
+                found.home.mkdir(parents=True, exist_ok=True)
+                text = json.dumps(data)
+                found.atlas_file("5").write_text(text, encoding="utf-8")
+                name, kept = found.saved_snapshots("5")
+                self.assertIsNone(name)
+                self.assertEqual([snapshot["name"] for snapshot in kept], names)
+                _, saved, _ = found.snapshot_guild("5", now=datetime(2026, 12, 15, 9))
+                self.assertEqual([snapshot["name"] for snapshot in saved], [*names, "15 Dec 2026 09:00"])
+                self.assertEqual(found.atlas_file("5").with_suffix(".unreadable.json").read_text(encoding="utf-8"), text)
+
+
 class LastfmTests(unittest.TestCase):
     @staticmethod
     def page(stamps, pages):
@@ -311,6 +335,54 @@ class LastfmTests(unittest.TestCase):
             rows = found.lastfm_sync("listener", pause=0)
             self.assertEqual(len(rows), 2)
             self.assertNotIn(True, calls)
+
+    def test_a_full_cache_still_fetches_new_plays(self):
+        newest = 1_800_000_000
+
+        def answer(url):
+            self.assertEqual(parse_qs(urlparse(url).query)["from"], [str(newest + 1)])
+            return self.page([newest + 60, newest + 30], 1)
+
+        with TemporaryDirectory() as folder, mock.patch("ecosystem.studio.sources.MAX_PLAYS", 5):
+            found = sources(folder, FakeWeb({"https://ws.audioscrobbler.com/": answer}), keys="LASTFM_API_KEY=key\n")
+            found.home.mkdir(parents=True, exist_ok=True)
+            archive_store(found.lastfm_cache("listener"), [(newest - n, "Band", "LP", f"Song {n}") for n in range(8)], limit=None)
+            found.lastfm_cache("listener").with_suffix(".complete").touch()
+            rows = found.lastfm_sync("listener", pause=0)
+            self.assertEqual((len(rows), rows[-1][0]), (10, newest + 60))
+            self.assertEqual(found.cached_plays("listener"), rows)
+
+    def test_more_than_a_hundred_thousand_plays_are_kept_and_shown(self):
+        plays = [(1_500_000_000 + n, "Band", "LP", "Song") for n in range(100_002)]
+        with TemporaryDirectory() as folder:
+            found = sources(folder)
+            found.home.mkdir(parents=True, exist_ok=True)
+            store = found.lastfm_cache("listener")
+            self.assertEqual(len(archive_store(store, plays, limit=None)), 100_002)
+            self.assertEqual(len(found.cached_plays("listener")), 100_002)
+            self.assertEqual(listening_summary(plays, limit=None)[0]["Band"], 100_002)
+            for refused in (lambda: archive_store(store), lambda: listening_summary(plays)):
+                with self.assertRaisesRegex(ValueError, "100,000"):
+                    refused()
+
+    def test_a_later_sync_that_drops_out_leaves_no_gap(self):
+        first, answers = 1_800_000_000, []
+
+        def answer(url):
+            page = int(parse_qs(urlparse(url).query)["page"][0])
+            answers.append(page)
+            if len(answers) == 2:
+                return RemoteError("dropped")
+            return self.page([first + 5_000 - n for n in range(5_000)] if page == 1 else [first + 1], 2)
+
+        with TemporaryDirectory() as folder:
+            found = sources(folder, FakeWeb({"https://ws.audioscrobbler.com/": answer}), keys="LASTFM_API_KEY=key\n")
+            found.home.mkdir(parents=True, exist_ok=True)
+            archive_store(found.lastfm_cache("listener"), [(first, "Band", "LP", "Song")])
+            found.lastfm_cache("listener").with_suffix(".complete").touch()
+            with self.assertRaises(RemoteError):
+                found.lastfm_sync("listener", pause=0)
+            self.assertEqual(len(found.cached_plays("listener")), 1)
 
     def test_bad_usernames_and_missing_keys_are_explained(self):
         with TemporaryDirectory() as folder:

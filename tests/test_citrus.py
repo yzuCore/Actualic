@@ -57,6 +57,16 @@ def _catch(function):
 
 
 @unittest.skipUnless(engine.available(), "lupa isn't installed")
+class WordTests(unittest.TestCase):
+    def test_quoted_words_stay_together_and_apostrophes_are_ordinary(self):
+        for text, words in ((" add  5 ", ["add", "5"]), ('say "hello there" now', ["say", "hello there", "now"]),
+                            ("\u201chello there\u201d", ["hello there"]), ("don't say it's bob's", ["don't", "say", "it's", "bob's"]),
+                            ('"unfinished quote', ['"unfinished', "quote"]), ('5" tall', ['5"', "tall"]),
+                            (r"C:\new folder", [r"C:\new", "folder"]), ('set ""', ["set", ""]), ("", [])):
+            with self.subTest(text=text):
+                self.assertEqual(engine.split_words(text), words)
+
+
 class SandboxTests(unittest.TestCase):
     def test_example_scripts_load_and_reply(self):
         names = {path.name: [c.name for c in engine.load_script(path.read_text(encoding="utf-8"), path.name)]

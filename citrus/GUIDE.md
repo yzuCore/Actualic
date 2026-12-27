@@ -75,7 +75,7 @@ One file can define several commands. A name used by another script, or `reload`
 | Value | Example |
 | --- | --- |
 | `ctx.text` | Everything typed after the command: `"will it rain?"` |
-| `ctx.args` | The same, split into words: `{ "will", "it", "rain?" }` |
+| `ctx.args` | The same, split into words: `{ "will", "it", "rain?" }`. Words in double quotes stay together, so `"will it" rain?` is two. The quotes themselves are left out, but are still in `ctx.text` |
 | `ctx.prefix` | What goes in front of a script command's name, such as `"?citrus "` |
 | `ctx.author.id`, `.name`, `.display_name`, `.mention` | The person who ran it. IDs are text. |
 | `ctx.server.id`, `.name`, `.member_count` | The server. |

@@ -287,7 +287,7 @@ async def mute_error(ctx, error):
     await send_command_error(ctx, error)
 
 
-@commands.command(name="purge", help="Delete 1–1,000 messages posted before this command.")
+@commands.command(name="purge", aliases=["clear"], help="Delete 1–1,000 messages posted before this command.")
 @commands.guild_only()
 @staff_permissions("purge", manage_messages=True, read_message_history=True)
 @commands.bot_has_permissions(manage_messages=True, read_message_history=True)
@@ -448,7 +448,7 @@ async def unban_error(ctx, error):
     await send_command_error(ctx, error)
 
 
-@commands.command(name="timeoutlist", help="See which members are timed out and when they can talk again.")
+@commands.command(name="timeoutlist", aliases=["mutelist"], help="See which members are timed out and when they can talk again.")
 @staff_permissions("timeout", moderate_members=True)
 async def timeoutlist(ctx):
     members = sorted(

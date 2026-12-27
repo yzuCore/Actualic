@@ -92,10 +92,10 @@ def wider(channel, original, since=None):
     extra = {m for m in set(now["viewers"]) - set(original["viewers"]) if not newcomer(channel, m, since)}
     if (set(now["roles"]) - set(original["roles"]) or extra
             or set(now["viewers"]) & set(original.get("denied", ()))):
-        return (f"#{channel.name} is visible to roles or members who couldn't see the original channel. "
+        return (f"{channel.mention} is visible to roles or members who couldn't see the original channel. "
                 "Match its permissions to the original first.")
     if original["nsfw"] and not now["nsfw"]:
-        return f"The original channel was age-restricted. Mark #{channel.name} age-restricted first."
+        return f"The original channel was age-restricted. Mark {channel.mention} age-restricted first."
     return None
 
 
@@ -270,24 +270,24 @@ class ChatBackup(commands.Cog):
         key = (guild.id, channel.id)
         if on:
             if key not in self.exempt:
-                return f"#{channel.name} isn't backed up." if channel.nsfw else f"#{channel.name} is already backed up.", False
+                return f"{channel.mention} isn't backed up." if channel.nsfw else f"{channel.mention} is already backed up.", False
             if channel.nsfw:
                 raise UsageError("Server-wide backup doesn't cover age-restricted channels.")
             try:
                 await channel.send(self.notice(prefix), allowed_mentions=discord.AllowedMentions.none())
             except discord.HTTPException:
-                raise UsageError(f"Actualic couldn't post the notice in #{channel.name}, so it stays left out.") from None
+                raise UsageError(f"Actualic couldn't post the notice in {channel.mention}, so it stays left out.") from None
             await asyncio.to_thread(set_exempt, self.root, guild.id, channel.id, False)
             self.exempt.discard(key)
-            return f"#{channel.name} is backed up again. New messages from now on are kept.", True
+            return f"{channel.mention} is backed up again. New messages from now on are kept.", True
         async with self.writing:
             self.exempt.add(key)
             for item in [item for item in self.pending if item[:2] == key]:
                 del self.pending[item]
             changed = await asyncio.to_thread(set_exempt, self.root, guild.id, channel.id, True)
             self.enabled.discard(key)
-        return (f"#{channel.name} is left out of backups and its copies are deleted." if changed
-                else f"#{channel.name} is already left out."), changed
+        return (f"{channel.mention} is left out of backups and its copies are deleted." if changed
+                else f"{channel.mention} is already left out."), changed
 
     async def change_channel(self, guild, actor, channel, on, prefix="?"):
         require_server_owner(guild, actor)
@@ -297,24 +297,24 @@ class ChatBackup(commands.Cog):
             self.need_cipher()
             perms = channel.permissions_for(guild.me)
             if not (perms.view_channel and perms.send_messages):
-                raise UsageError(f"Actualic needs View Channel and Send Messages in #{channel.name} to tell members "
+                raise UsageError(f"Actualic needs View Channel and Send Messages in {channel.mention} to tell members "
                                  "before backup starts.")
             changed = await asyncio.to_thread(enable, self.root, guild.id, channel.id, channel.name, int(time()))
             if not changed:
-                return f"#{channel.name} is already backed up.", False
+                return f"{channel.mention} is already backed up.", False
             try:
                 await channel.send(self.notice(prefix), allowed_mentions=discord.AllowedMentions.none())
             except discord.HTTPException:
                 await asyncio.to_thread(disable, self.root, guild.id, channel.id)
-                raise UsageError(f"Actualic couldn't post the notice in #{channel.name}, so chat backup stays off. "
+                raise UsageError(f"Actualic couldn't post the notice in {channel.mention}, so chat backup stays off. "
                                  "Check it can send messages there.") from None
             self.enabled.add((guild.id, channel.id))
-            return f"Chat backup is on for #{channel.name}. New messages from now on are kept.", True
+            return f"Chat backup is on for {channel.mention}. New messages from now on are kept.", True
         async with self.writing:
             found = await asyncio.to_thread(disable, self.root, guild.id, channel.id)
         self.enabled.discard((guild.id, channel.id))
-        return (f"Chat backup is off for #{channel.name} and its copies are deleted." if found
-                else f"#{channel.name} wasn't backed up."), found
+        return (f"Chat backup is off for {channel.mention} and its copies are deleted." if found
+                else f"{channel.mention} wasn't backed up."), found
 
     async def overview(self, guild):
         channels, _, _ = await asyncio.to_thread(status, self.root, guild.id, 0)
@@ -346,7 +346,7 @@ class ChatBackup(commands.Cog):
         if problem:
             raise UsageError(problem)
         if not channel.permissions_for(guild.me).manage_webhooks:
-            raise UsageError(f"Actualic needs Manage Webhooks in #{channel.name} to repost messages.")
+            raise UsageError(f"Actualic needs Manage Webhooks in {channel.mention} to repost messages.")
         if not rows and not found["pending_post"]:
             raise UsageError("That backup has no messages left to repost.")
         if guild.id in self.restoring:
@@ -365,7 +365,7 @@ class ChatBackup(commands.Cog):
         task = asyncio.create_task(self.auto_restore(guild, old_id, channel, rows, found, tell, uid))
         self.auto_tasks.add(task)
         task.add_done_callback(self.auto_tasks.discard)
-        return f"Reposting {len(rows)} messages in #{channel.name}. The alert channel says when it's done."
+        return f"Reposting {len(rows)} messages in {channel.mention}. The alert channel says when it's done."
 
     @tasks.loop(minutes=30)
     async def sweep(self):

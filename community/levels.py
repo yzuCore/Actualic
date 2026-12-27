@@ -10,7 +10,7 @@ from core.theme import COMMUNITY, WARNING
 from core.command_input import MemberReference, RoleReference
 from core.command_ui import OwnedView, PagesView, safe, avatar_url, card, UsageError
 from database.storage import _connection
-from community.settings import owner, render, validate
+from community.settings import owner, render_mention, validate
 from community.roles import role_problems, safe_role
 from community.activity_insights import install_insights
 
@@ -452,7 +452,7 @@ def install(bot, root):
         if xp % 100:
             return
         await message.channel.send(
-            render(
+            render_mention(
                 cfg.get("level_message", "{user} reached level {level}!"),
                 user,
                 level=level,
@@ -517,7 +517,7 @@ def install(bot, root):
             if role is not None:
                 problems = role_problems(guild, role, svc)
                 if problems:
-                    raise UsageError("Actualic can't give " + role.name + " yet. " + " ".join(problems))
+                    raise UsageError("Actualic can't give " + role.mention + " yet. " + " ".join(problems))
                 if key not in current and len(current) >= MAX_REWARDS:
                     raise UsageError(f"Servers can have up to {MAX_REWARDS} XP roles. Remove one first.")
             self.require(guild, actor_id)
@@ -530,7 +530,7 @@ def install(bot, root):
             await asyncio.to_thread(store.retarget_level, guild.id, level, role.id if role else 0)
             self.previews.pop(guild.id, None)
             return (
-                f"Members who reach level {level} will get {role.name}."
+                f"Members who reach level {level} will get {role.mention}."
                 if role else f"Removed the XP role for level {level}."
             )
 

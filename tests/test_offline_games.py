@@ -41,7 +41,7 @@ class OfflineGameTests(TempFolderCase):
 
     async def test_board_turn_and_multiplayer_consent(self):
         game = Game(
-            "tictactoe", [NS(id=1, display_name="Host"), NS(id=2, display_name="Guest")]
+            "tictactoe", [NS(id=1, mention="<@1>"), NS(id=2, mention="<@2>")]
         )
 
         def click(user):

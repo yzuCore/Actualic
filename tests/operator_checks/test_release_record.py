@@ -79,6 +79,38 @@ class ReleaseRecordTests(unittest.TestCase):
         again, _ = release_record.plan("2026.12.02.1", root=self.repo)
         self.assertEqual(again.steps, [])
 
+    def test_a_local_record_never_drops_unpublished_commits_from_main(self):
+        run(self.repo, "checkout", "--quiet", "main")
+        kept = self.write({"notes.txt": "not pushed yet\n"}, "2026.12.01.1", "Unpublished work")
+        run(self.repo, "checkout", "--quiet", "development")
+        result, root = release_record.plan("2026.12.02.1", root=self.repo)
+        with self.assertRaisesRegex(RuntimeError, "would drop them"):
+            release_record.merge_and_tag(result, root)
+        self.assertEqual(run(self.repo, "rev-parse", "main"), kept)
+        self.assertEqual(run(self.repo, "tag"), "")
+        head = release_record.merge_and_tag(result, root, push=True)
+        self.assertEqual(run(self.remote, "rev-parse", "main"), head)
+        self.assertEqual(run(self.repo, "rev-parse", "main"), kept)
+
+    def test_a_local_record_moves_main_forward(self):
+        result, root = release_record.plan("2026.12.02.1", root=self.repo)
+        before = run(self.repo, "rev-parse", "main")
+        head = release_record.merge_and_tag(result, root)
+        self.assertEqual(run(self.repo, "rev-parse", "main"), head)
+        run(self.repo, "merge-base", "--is-ancestor", before, head)
+
+    def test_a_refused_push_leaves_no_tag_behind(self):
+        result, root = release_record.plan("2026.12.02.1", root=self.repo)
+        hook = self.remote / "hooks" / "pre-receive"
+        hook.parent.mkdir(exist_ok=True)
+        hook.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8", newline="\n")
+        hook.chmod(0o755)
+        before = run(self.remote, "rev-parse", "main")
+        with self.assertRaises(RuntimeError):
+            release_record.merge_and_tag(result, root, push=True)
+        self.assertEqual(run(self.remote, "rev-parse", "main"), before)
+        self.assertEqual(run(self.repo, "tag"), "")
+
     def test_refuses_development_versions_and_unknown_ones(self):
         self.assertIn("isn't a production version", release_record.plan("2026.12.02.2-dev", root=self.repo)[0].problem)
         self.assertIn("No commit", release_record.plan("2026.12.09.1", root=self.repo)[0].problem)

@@ -92,7 +92,7 @@ class Archive(Room):
 
     def set_rows(self, rows):
         self.rows = sorted(rows)
-        self.summary_data = listening_summary(self.rows)
+        self.summary_data = listening_summary(self.rows, limit=None)
 
     def compose(self):
         with Horizontal(classes="stats"):

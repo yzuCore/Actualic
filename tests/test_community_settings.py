@@ -33,7 +33,7 @@ class CommunitySettingsTests(CommunityCase):
         channel.send = AsyncMock()
         self.guild.get_channel = lambda cid: channel if cid == 123 else None
         self.guild.member_count = 3
-        member = NS(guild=self.guild, display_name="Visitor")
+        member = NS(guild=self.guild, display_name="Visitor", id=7, mention="<@7>")
         self.svc.change(
             self.guild.id, welcome=dict(channel=123, style="embed", text="Hello {user}")
         )
@@ -42,8 +42,25 @@ class CommunitySettingsTests(CommunityCase):
         self.svc.change(self.guild.id, modules={"welcome": True})
         await self.svc.greeting(member, "welcome")
         self.assertEqual(
-            channel.send.await_args.kwargs["embed"].description, "Hello Visitor"
+            channel.send.await_args.kwargs["embed"].description, "Hello <@7>"
         )
+
+    async def test_welcomes_mention_only_the_new_member_and_goodbyes_use_the_name(self):
+        channel = Mock(spec=discord.TextChannel)
+        channel.send = AsyncMock()
+        self.guild.get_channel = lambda _: channel
+        self.guild.member_count = 3
+        member = NS(guild=self.guild, display_name="Visitor", id=7, mention="<@7>")
+        saved = dict(channel=123, style="text", text="{user} @everyone")
+        self.svc.change(self.guild.id, welcome=saved, goodbye=saved, modules={"welcome": True, "goodbye": True})
+        await self.svc.greeting(member, "welcome")
+        sent = channel.send.await_args.kwargs
+        self.assertEqual(sent["content"], "<@7> @everyone")
+        self.assertEqual(sent["allowed_mentions"].to_dict(), {"parse": [], "users": [7]})
+        await self.svc.greeting(member, "goodbye")
+        sent = channel.send.await_args.kwargs
+        self.assertEqual(sent["content"], "Visitor @everyone")
+        self.assertEqual(sent["allowed_mentions"].to_dict(), {"parse": []})
 
 
 class SettingsWriterTests(TempFolderCase):

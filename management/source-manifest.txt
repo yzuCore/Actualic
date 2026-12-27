@@ -22,6 +22,11 @@ config/requirements-dev.txt
 config/requirements-music.txt
 config/requirements.txt
 core/__init__.py
+core/aliases.py
+tests/test_aliases.py
+tests/alias_checks.py
+tests/dashboard_checks.py
+tests/sample_server.py
 core/clear_errors.py
 core/command_examples.py
 core/command_ui.py
@@ -40,6 +45,7 @@ dashboard/app.js
 dashboard/index.html
 dashboard/README.md
 dashboard/server.py
+dashboard/settings.py
 dashboard/style.css
 database/__init__.py
 database/cases.py
@@ -66,6 +72,7 @@ management/cli.py
 management/setup.py
 tests/test_cli.py
 tests/test_maintenance.py
+tests/test_mentions.py
 tests/test_doctor.py
 scripts/actualic.bat
 tests/test_crowns.py
@@ -254,6 +261,7 @@ dashboard/verify_web.py
 config/release_notes.json
 utilities/linked_images.py
 utilities/message_effects.py
+utilities/picture_effects.py
 security/applications.py
 moderation/member_roles.py
 utilities/fortnite.py

@@ -611,7 +611,7 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
-        self.gen = NS(id=20, name="gen", send=AsyncMock(),
+        self.gen = NS(id=20, name="gen", mention="<#20>", send=AsyncMock(),
                       permissions_for=lambda _: discord.Permissions(view_channel=True, send_messages=True,
                                                                     manage_webhooks=True))
         self.guild = NS(id=10, owner_id=1, me=NS(), unavailable=False, text_channels=[self.gen],
@@ -638,7 +638,8 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
         data = await self.call("GET")
         self.assertEqual(data["channels"], [{"id": "20", "name": "gen", "on": False, "count": 0}])
         self.assertFalse(data["autorestore"])
-        await self.call("POST", {"op": "channel", "channel": "20", "on": True})
+        reply = await self.call("POST", {"op": "channel", "channel": "20", "on": True})
+        self.assertIn("on for #gen.", reply["message"])
         self.assertIn("optout", self.gen.send.await_args.args[0])
         await self.call("POST", {"op": "autorestore", "on": True})
         data = await self.call("GET")

@@ -477,7 +477,7 @@ def install_utility_commands(bot, root):
     bot.poll_expiry = expire_polls
 
     @bot.command(
-        help="View this server’s creation date, membership and channel counts."
+        aliases=["si"], help="View this server’s creation date, membership and channel counts."
     )
     @commands.guild_only()
     async def serverinfo(ctx):
@@ -510,7 +510,7 @@ def install_utility_commands(bot, root):
             colour=theme.INFORMATION,
         ), view=view)
 
-    @bot.command(help="View a text channel’s topic, slowmode and creation date.")
+    @bot.command(aliases=["ci"], help="View a text channel’s topic, slowmode and creation date.")
     @commands.guild_only()
     async def channelinfo(ctx, channel: TextChannelReference = None):
         channel = channel or ctx.channel
@@ -561,7 +561,7 @@ def install_utility_commands(bot, root):
         embed.timestamp = None
         await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
 
-    @bot.command(help="View a role’s colour, position and granted permissions.")
+    @bot.command(aliases=["ri"], help="View a role’s colour, position and granted permissions.")
     @commands.guild_only()
     async def roleinfo(ctx, *, role: RoleReference):
         traits = ["Integration managed" if role.managed else "Server managed",

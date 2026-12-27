@@ -1,5 +1,4 @@
 from pathlib import Path
-import shlex
 import time
 
 from rich.style import Style
@@ -58,8 +57,8 @@ def shown_path(path):
     return str(path)
 
 
-def context(words):
-    return {"args": words, "text": " ".join(words), "prefix": "?",
+def context(text):
+    return {"args": engine.split_words(text), "text": text, "prefix": "?",
             "author": {"id": "1", "name": "you", "display_name": "You", "mention": "@You"},
             "server": {"id": "1", "name": "Citrus test server", "member_count": 1,
                        "owner": {"id": "1", "name": "tester", "display_name": "Tester", "mention": "@Tester"}},
@@ -471,24 +470,21 @@ class Executor(App):
             self._oops("This script has no commands to execute. Add one with command { ... }.")
             return
         name = chosen if chosen in names else names[0]
-        try:
-            words = shlex.split(self.query_one("#words", Input).value)
-        except ValueError:
-            words = self.query_one("#words", Input).value.split()
+        text = self.query_one("#words", Input).value.strip()
         command = script.commands[names.index(name)]
-        shown = " ".join(["?citrus", name, *words])
+        shown = f"?citrus {name} {text}".rstrip()
         self.say(Text.assemble(("▶ ", f"bold {ORANGE}"), (shown, f"bold {CREAM}")))
         if command.permission:
             self.say(Text(f"  on Discord, only people with {command.permission} can run this", style=PITH))
         self.orange.feel("busy", time.monotonic())
         self._mood("squeezing...")
-        self._run(script, name, words)
+        self._run(script, name, text)
 
     @work(thread=True, exclusive=True, group="sandbox")
-    def _run(self, script, name, words):
+    def _run(self, script, name, text):
         started = time.perf_counter()
         try:
-            result = engine.run_command(script.attached_text, script.name, name, context(words),
+            result = engine.run_command(script.attached_text, script.name, name, context(text),
                                         script.store, script.user_store)
         except engine.ScriptError as error:
             self.call_from_thread(self._oops, str(error), script)
@@ -546,12 +542,12 @@ class Executor(App):
 
     @work(thread=True, group="bot")
     def _remove(self, script):
+        self.live.pop(script, None)
         try:
             self.link.remove(script.name)
         except LinkError as error:
             self.call_from_thread(self._oops, str(error))
             return
-        self.live.pop(script, None)
         self.call_from_thread(self.say, Text.assemble(
             ("🍊 off ", f"bold {LEAF}"), (self.link.name, f"bold {CREAM}"),
             (f"  {script.name} is still on this computer", PITH)))

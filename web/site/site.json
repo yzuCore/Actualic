@@ -5,12 +5,12 @@
   "dashboard": {
     "url": "https://dashboard.actualic.net",
     "badge": "Beta",
-    "note": "The dashboard is in beta. For now it works with servers that use Actualic's beta bot."
+    "note": "The dashboard is in beta, so some things may still change."
   },
   "support_server": "https://discord.gg/MzY8UuR2RN",
   "source_code": "https://github.com/yzuCore/Actualic",
   "email": "actualic@proton.me",
-  "legal_updated": "2026-12-22",
+  "legal_updated": "2026-12-27",
   "status_feed": "https://actualic-pulse-prod.actualic-pulse-cloud.workers.dev/pulse.json",
   "theme_colour": "#7a27ec",
   "year": 2026

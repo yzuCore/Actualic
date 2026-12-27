@@ -75,6 +75,7 @@ def _usage(command):
 
 def _entry(command, slash_names):
     from core import command_ui as ui
+    from core.aliases import other_names
 
     use = type("CommandHelp", (), {"clean_prefix": "?"})()
     usage, example = _usage(command)
@@ -83,9 +84,7 @@ def _entry(command, slash_names):
         "description": ui.command_description(use, command),
         "usage": usage,
         "example": example,
-        "aliases": sorted(
-            f"{command.parent.qualified_name} {alias}" if command.parent else alias for alias in command.aliases
-        ),
+        "aliases": sorted(other_names(command)),
         "permissions": _check_permissions(command),
         "owner_only": _owner_only(command),
         "context": _context(command),

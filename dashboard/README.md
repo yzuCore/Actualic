@@ -1,14 +1,16 @@
 # Actualic development dashboard
 
-The dashboard runs inside the development bot, on 127.0.0.1 port 8765. Use the Discord application that owns the development bot. Account owners can manage servers they own while the bot is connected.
+The dashboard runs inside the bot, on 127.0.0.1 port 8765. [dashboard.actualic.net](https://dashboard.actualic.net) is the production bot's, for servers with the normal Actualic in them. Server owners can manage servers they own while the bot is connected.
+
+To run the development bot's own dashboard on your computer:
 
 1. In the Discord Developer Portal, open the development application. Under OAuth2, register the exact redirect URI `http://127.0.0.1:8765/callback` and save.
 2. In the development project's `config/.env`, set `ACTUALIC_DASHBOARD_SECRET` to that application's OAuth2 client secret. Keep the existing bot token in its own setting. The dashboard gets its client ID from the connected application.
 3. Start the development bot normally. Open `http://127.0.0.1:8765/` and choose **Sign in with Discord**. Select your server. A server must share this development bot and list your Discord account as its owner.
-4. Choose a settings page, a configuration action and its fields. The destination channel receives confirmations and any Discord-native interactive setup or role panels. Choose a private staff channel for security configuration. Module changes apply to the running bot.
+4. Pick a page from the menu, or search for a setting. A switch saves as soon as you flip it. Anything with more to fill in has **Save** and **Undo**. Settings that post something, or need confirming in Discord, ask which channel to use. Changes apply to the running bot straight away.
 5. Sign out to revoke this browser session. Sessions expire after one hour and are cleared when the bot restarts. Removing the dashboard secret and restarting disables the web listener.
 
-For a future hosting trial, put a TLS reverse proxy on the same machine, set `ACTUALIC_DASHBOARD_ORIGIN` to the exact HTTPS origin, preserve its Host header, and register that origin plus `/callback` in Discord. Keep port 8765 private. Exclude the OAuth callback query from proxy logs. Browser sessions and rate limits are local to one bot process. Test owner transfers, refused writes, channel permissions and interactive panels with the development bot before exposing the service.
+To host your own copy, put a TLS reverse proxy on the same machine, set `ACTUALIC_DASHBOARD_ORIGIN` to the exact HTTPS origin, preserve its Host header, and register that origin plus `/callback` in Discord. Keep port 8765 private. Exclude the OAuth callback query from proxy logs. Browser sessions and rate limits are local to one bot process. Test owner transfers, refused writes, channel permissions and interactive panels with the development bot before exposing the service.
 
 ## Look and front-end files
 
@@ -16,7 +18,18 @@ The dashboard uses the shared brand kit in `web/brand/`: colours, type, the ligh
 
 Every response carries the existing Content-Security-Policy plus `X-Frame-Options`, `X-Content-Type-Options`, `Cross-Origin-Opener-Policy`, `Permissions-Policy` and `Referrer-Policy`. HSTS is sent only for HTTPS and edge-key traffic, never on plain loopback. Scripts never parse markup (`innerHTML` and similar are banned by `tests/test_dashboard.py`), and pages contain no inline code.
 
-`theme.js` applies the visitor's saved theme before the page draws. It uses the same `ac-theme` storage key as actualic.net, but the two sites are separate origins, so each remembers its own choice. Navigation icons in `app.js` are the same line icons as the public site, stored as data. Every page in `ACTIONS` needs an icon, and a test checks this.
+`theme.js` applies the visitor's saved theme before the page draws. It uses the same `ac-theme` storage key as actualic.net, but the two sites are separate origins, so each remembers its own choice. Navigation icons in `app.js` are the same line icons as the public site, stored as data. Every page needs an icon and a place in the menu, and tests check both.
+
+- `app.js`: signing in, the menu, search, the overview, loading and error messages.
+- `fields.js`: draws each setting and saves it.
+- `staff.js`: the Staff and safety page.
+- `tools.js`: Studio, Timeline, Insights, Music, Mixtapes, Personas, Passport and Sandbox.
+
+## Adding a setting
+
+`settings.py` describes every setting as a `Card`: its page, name, one-line explanation, fields, current values and the Discord command that changes it. The page draws whatever is listed there, so a new setting needs no JavaScript.
+
+Saving runs the real command as the signed-in owner, so permissions, limits and checks are the same as in Discord. The server then reads the setting back and only answers "Saved." if it held. Add the new card to `tests/dashboard_checks.py`, which saves every setting through the real bot and fails if one is missing.
 
 The top bar, sign-in screen and footer link to actualic.net, its Terms of Service and Privacy Policy, and the support server.
 
@@ -42,8 +55,8 @@ Use the development dashboard's **Actualic Studio** panel to save one reusable t
 
 ## Live dashboard
 
-Use the settings search to jump to Studio, Timeline, Insights, Music, Mixtapes, Personas, Passport or Sandbox. Personas previews each look's avatar and banner without applying it; applying one and the seasonal switch use the same checks and cooldown as `?persona`. Studio drafts stay in the tab while you browse or switch servers. Reloading or closing the tab discards that unsaved work. Recent moderation records and Timeline have independent search controls. Timeline refreshes while open and rechecks staff access on every load.
+Use the search to jump to Studio, Timeline, Insights, Music, Mixtapes, Personas, Passport or Sandbox. Personas previews each look's avatar and banner without applying it; applying one and the seasonal switch use the same checks and cooldown as `?persona`. Studio drafts stay in the tab while you browse or switch servers. Reloading or closing the tab discards that unsaved work. Unsaved settings are kept while you move between pages, and you're warned before leaving with any left. Recent moderation records and Timeline have independent search controls. Timeline refreshes while open and rechecks staff access on every load.
 
 The Music page reads the selected server's SoundCloud playback. The server owner needs access to Actualic's current voice channel and the normal DJ permissions to use pause, skip or queue controls. Passport editing changes your own profile. Hide custom details to keep your bio, artwork preferences and optional Last.fm statistics private.
 
-For the hosted development bot, use the existing SSH dashboard launcher and the same Discord callback. Pulse has its own public address and shares only uptime, latency and published notices.
+The beta bot's dashboard has no public address. Reach it with the SSH dashboard launcher and the callback above. Pulse has its own public address and shares only uptime, latency and published notices.

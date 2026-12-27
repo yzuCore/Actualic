@@ -76,7 +76,7 @@ def add_listeners(bot, service):
             await service.alert(
                 channel.guild,
                 "Quarantine access review needed",
-                f"Could not restrict channel `{channel.id}` for active quarantines.",
+                f"Could not restrict {channel.mention} (`{channel.id}`) for active quarantines.",
                 key="access-failed",
             )
 
@@ -223,7 +223,7 @@ def add_quarantine_check(service, protection):
             )
             await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
             return
-        listed = ", ".join(safe(ch.name, 70) for ch in visible[:8])
+        listed = ", ".join(ch.mention for ch in visible[:8])
         issue = f"Visible outside quarantine: {listed}." if visible else "No other server channels are visible."
         if len(visible) > 8:
             issue += f" Plus {len(visible) - 8} more."
@@ -423,9 +423,9 @@ def add_modes(bot, service):
 def add_quarantine(bot, service):
     @bot.group(
         case_insensitive=True,
-        aliases=["q"],
+        aliases=["q", "jail"],
         invoke_without_command=True,
-        help="Quarantine with ?q @member [reason]. Use ?q @member again or ?q release @member to release.",
+        help="Quarantine with ?q @member [reason]. Using it again on the same member releases them, as does ?unjail @member.",
     )
     @commands.guild_only()
     @commands.has_permissions(administrator=True)

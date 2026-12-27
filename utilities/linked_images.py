@@ -1,8 +1,10 @@
 import html
 import re
-from urllib.parse import urljoin, urlsplit
+import time
+from urllib.parse import parse_qs, urljoin, urlsplit
 
 import aiohttp
+import discord
 
 from core.command_ui import BriefUsageError
 
@@ -18,6 +20,10 @@ DISCORD_FILES = re.compile(r"cdn\.discordapp\.com|media\.discordapp\.net|images-
 LINK = re.compile(r"https://[^\s<>]+")
 PREVIEW = re.compile(r"<meta\b[^>]*\bproperty=[\"']og:image[\"'][^>]*>", re.I)
 CONTENT = re.compile(r"\bcontent=[\"']([^\"']+)[\"']", re.I)
+
+
+class Unavailable(BriefUsageError):
+    pass
 
 
 def host(url):
@@ -47,34 +53,39 @@ def is_webp_file(url):
     return bool(GIF_FILES.fullmatch(host(url) or "")) and urlsplit(url).path.lower().endswith(".webp")
 
 
+def expired(url):
+    parts = urlsplit(url)
+    if parts.hostname not in ("cdn.discordapp.com", "media.discordapp.net") or "attachments/" not in parts.path:
+        return False
+    try:
+        return int(parse_qs(parts.query)["ex"][0], 16) <= time.time()
+    except (KeyError, ValueError):
+        return True
+
+
 def linked(message):
     embeds = getattr(message, "embeds", None) or []
     links = [embed.url for embed in embeds] + LINK.findall(getattr(message, "content", None) or "")
     for embed in embeds:
         links += [embed.image.url, embed.thumbnail.url]
-    for wanted in (is_gif_file, is_page, is_webp_file):
-        found = next(filter(wanted, links), None)
-        if found:
-            return found
+    found = [link for wanted in (is_gif_file, is_page, is_webp_file) for link in filter(wanted, links)]
     for embed in embeds:
         if embed.type != "gifv":
-            for picture in (embed.image, embed.thumbnail):
-                if is_file(picture.proxy_url):
-                    return picture.proxy_url
-    return None
+            found += [picture.proxy_url for picture in (embed.image, embed.thumbnail) if is_file(picture.proxy_url)]
+    return sorted(dict.fromkeys(found), key=expired)
 
 
 def find(message):
     if message is None:
-        return None, None
+        return None, []
     for item in (message, *(getattr(message, "message_snapshots", None) or ())):
         attachment = next((file for file in item.attachments if file.content_type in IMAGE_TYPES), None)
         if attachment is not None:
-            return attachment, None
-        url = linked(item)
-        if url:
-            return None, url
-    return None, None
+            return attachment, []
+        links = linked(item)
+        if links:
+            return None, links
+    return None, []
 
 
 async def fetch(session, url, allowed, limit):
@@ -93,7 +104,7 @@ async def fetch(session, url, allowed, limit):
                 if len(data) > limit:
                     raise BriefUsageError("That GIF is over 8 MB. Try a shorter or smaller one.")
             return url, bytes(data)
-    raise BriefUsageError("I couldn't get that GIF from its website. Download it, then attach the file.")
+    raise Unavailable("I couldn't get that GIF from its website. Download it, then attach the file.")
 
 
 def gif_on(page):
@@ -115,18 +126,36 @@ async def download(url):
             _, data = await fetch(session, url, is_file, MAX_BYTES)
             return data
     except (aiohttp.ClientError, TimeoutError):
-        raise BriefUsageError("I couldn't get that GIF from its website. Try again in a moment, "
-                              "or attach the file.") from None
+        raise Unavailable("I couldn't get that GIF from its website. Try again in a moment, "
+                          "or attach the file.") from None
 
 
 async def read(message):
-    attachment, url = find(message)
+    try:
+        return await picture(message)
+    except (Unavailable, discord.NotFound, discord.Forbidden) as problem:
+        try:
+            message = await message.fetch()
+        except (AttributeError, discord.HTTPException):
+            raise problem from None
+    return await picture(message)
+
+
+async def picture(message):
+    attachment, links = find(message)
     if attachment is not None:
         if attachment.size > MAX_BYTES:
             raise BriefUsageError("That file is over 8 MB. Try a smaller one.")
         return await attachment.read()
-    if url is None:
+    if not links:
         if any(embed.type == "gifv" for embed in getattr(message, "embeds", None) or ()):
             raise BriefUsageError("I couldn't get that GIF from its website. Download it, then attach the file.")
         raise BriefUsageError("Attach a GIF, PNG, JPEG or WebP, or reply to one. GIFs from Discord's GIF picker work too.")
-    return await download(url)
+    for url in links[:4]:
+        try:
+            return await download(url)
+        except Unavailable as error:
+            problem = error
+    if all(map(expired, links)):
+        raise Unavailable("That Discord link has expired. Save the GIF, then attach the file.")
+    raise problem

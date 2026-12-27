@@ -56,6 +56,39 @@ class LinkTests(unittest.TestCase):
         self.assertEqual(parts[11:13], ["/srv/it's here", "done.lua"])
         self.assertEqual(run.call_args.kwargs["input"], DONE.encode())
 
+    def test_taking_off_needs_the_bot_to_say_so(self):
+        far = Link("/bot", "Actualic", "me@example.com")
+        gone = json.dumps({"files": {"other.lua": {}}}).encode()
+        still = json.dumps({"files": {"done.lua": {}}}).encode()
+        for reply, words in ((b"", "hasn't confirmed"), (b"{", "hasn't confirmed"), (b"[]", "hasn't confirmed"),
+                             (b'{"files": []}', "hasn't confirmed"), (still, "still loaded"), (gone, None)):
+            done = subprocess.CompletedProcess([], 0, reply, b"")
+            with self.subTest(reply=reply), mock.patch.object(link.subprocess, "run", return_value=done):
+                if words is None:
+                    far.remove("done.lua")
+                else:
+                    with self.assertRaisesRegex(LinkError, words):
+                        far.remove("done.lua")
+
+    def test_taking_off_a_bot_on_this_computer_waits_for_its_report(self):
+        (self.root / "done.lua").write_text(DONE, encoding="utf-8")
+        near = Link(str(self.root), "Actualic")
+        with mock.patch.object(link, "WAIT", 0.3), self.assertRaisesRegex(LinkError, "hasn't confirmed"):
+            near.remove("done.lua")
+        self.assertFalse((self.root / "done.lua").exists())
+        report = threading.Timer(0.3, (self.root / link.LOADED).write_text, ('{"files": {}}',))
+        report.start()
+        self.addCleanup(report.join)
+        near.remove("done.lua")
+
+    @unittest.skipIf(os.name == "nt", "the server side is a shell script for Linux")
+    def test_the_server_waits_for_a_missing_report(self):
+        report = threading.Timer(0.7, (self.root / link.LOADED).write_text, ('{"files": {}}',))
+        report.start()
+        self.addCleanup(report.join)
+        done = subprocess.run(["sh", "-c", link.REMOVE, "sh", str(self.root), "done.lua", '"done.lua": {', "8"], capture_output=True, timeout=10)
+        self.assertEqual((done.returncode, done.stdout), (0, b'{"files": {}}'))
+
     def test_server_problems_are_explained_in_plain_words(self):
         far = Link("/bot", "Actualic", "me@example.com")
         for outcome, words in ((subprocess.CompletedProcess([], 255, b"", b"secret detail"), "sign in"),

@@ -197,7 +197,7 @@ def install(bot, root):
                                          UsageError("You need Administrator to view this incident."))
         state = "Resolved" if incident.get("resolved") else "Open"
         summary = "\n".join(
-            f"**{item['decision'].title()}** · `{author}`\n{safe(item['note'], 300)}"
+            f"**{item['decision'].title()}** · <@{author}>\n{safe(item['note'], 300)}"
             for author, item in reviews
         )
         embed = card(
@@ -238,7 +238,7 @@ def install(bot, root):
                 rows.append(
                     (
                         row.get("timestamp", ""),
-                        f"Case **#{row['case_id']}** · {safe(row.get('action', 'Moderation'), 30)} · member `{row['member']}`",
+                        f"Case **#{row['case_id']}** · {safe(row.get('action', 'Moderation'), 30)} · <@{row['member']}> `{row['member']}`",
                     )
                 )
         if scope in {"all", "pending"}:
@@ -257,7 +257,7 @@ def install(bot, root):
                     row["created"], timezone.utc
                 ).strftime("%Y-%m-%d %H:%M:%S UTC")
                 data = row["details"]
-                actor_ref = f" · actor `{row['actor']}`" if row["actor"] else ""
+                actor_ref = f" · by <@{row['actor']}> `{row['actor']}`" if row["actor"] else ""
                 subject = f" · target `{row['subject']}`" if row["subject"] else ""
                 evidence = str(data.get("audit_entry", ""))
                 proof = (
@@ -291,7 +291,7 @@ def install(bot, root):
             ):
                 status = safe(item.get("status", "pending"), 30)
                 rows.append(
-                    ("", f"Current quarantine · member `{subject}` · **{status}**")
+                    ("", f"Current quarantine · <@{subject}> `{subject}` · **{status}**")
                 )
         await confirm_permission(ctx.guild, ctx.author.id, "administrator",
                                  UsageError("You need Administrator to view this timeline."))

@@ -337,6 +337,9 @@ def suggestions(bot, entered):
         if public_command(command)
         for alias in (command.name, *command.aliases)
     }
+    from core.aliases import SHORTCUTS
+
+    names |= SHORTCUTS
     return list(
         dict.fromkeys(
             names[alias]

@@ -44,6 +44,9 @@ from community.music_controls import (
 )
 
 
+JOIN_TIMEOUT = 10
+
+
 def connect_audio(bot, library_path, track_changed):
     async def backend():
         if not hasattr(bot, "audio"):
@@ -107,7 +110,7 @@ def connect_audio(bot, library_path, track_changed):
                 "Actualic",
             )
         for _ in range(20):
-            if bot.audio.node_manager.available_nodes:
+            if any(node.session_id for node in bot.audio.node_manager.available_nodes):
                 return bot.audio
             await asyncio.sleep(0.1)
         raise ServiceError("Music isn't working right now. Try again in a minute.")
@@ -227,6 +230,13 @@ def install(bot):
                 refreshes.pop(guild.id, None)
 
         task.add_done_callback(finished)
+
+    async def on_guild_channel_delete(channel):
+        vc = channel.guild.voice_client
+        if isinstance(vc, Voice) and vc.channel.id == channel.id:
+            await vc.disconnect(force=True)
+
+    bot.add_listener(on_guild_channel_delete)
 
     backend, sweep = connect_audio(bot, library_path, track_changed)
 
@@ -426,6 +436,13 @@ def install(bot):
             else:
                 member = ctx.author
             vc = validate_voice(guild, member, voice)
+            if action == "disconnect" and not vc and guild.me.voice:
+                if guild.me.voice.channel != voice:
+                    raise UsageError("Join the voice channel Actualic is in, then try again.")
+                require_dj(guild, ctx.author)
+                await guild.change_voice_state(channel=None)
+                await ctx.send("👋 Disconnected.")
+                return
             if action not in (
                 "join",
                 "play",
@@ -475,7 +492,10 @@ def install(bot):
                     raise UsageError("Actualic can't join that voice channel. Ask staff to give it **Connect** and **Speak** there.")
             player = client.player_manager.create(guild.id)
             if not vc:
-                vc = await voice.connect(cls=Voice, self_deaf=True, self_mute=False)
+                try:
+                    vc = await voice.connect(cls=Voice, timeout=JOIN_TIMEOUT, self_deaf=True, self_mute=False)
+                except TimeoutError:
+                    raise ServiceError("Discord didn't let Actualic into that voice channel in time. Try again.") from None
                 if not sweep.is_running():
                     sweep.start()
             if action == "play":
@@ -587,7 +607,7 @@ def install(bot):
                 player.set_loop(modes[query])
                 message = f"Loop: {query}"
             else:
-                message = f"Connected to {voice.name}."
+                message = f"Connected to {voice.mention}."
             if action in {"play", "pause", "resume", "seek", "skip", "remove", "movequeue", "clearqueue"}:
                 signal_player(player)
             if action == "queue" and query.strip():

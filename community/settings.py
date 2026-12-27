@@ -109,6 +109,10 @@ def render(text, member, *, level="", command="", result="", target="", reason="
     return TOKEN.sub(lambda match: str(values[match.group(1)]), text)[:2000]
 
 
+def render_mention(text, member, clean=str, **values):
+    return member.mention.join(clean(render(part, member, **values)) for part in text.split("{user}"))[:2000]
+
+
 def owner(ctx):
     return ctx.guild is not None and ctx.author.id == ctx.guild.owner_id
 
@@ -172,11 +176,12 @@ class Community:
             return
         channel = member.guild.get_channel(cfg["channel"])
         if isinstance(channel, discord.TextChannel):
-            text = render(cfg["text"], member)
+            joining = event == "welcome"
+            text = (render_mention if joining else render)(cfg["text"], member)
             if cfg.get("studio"):
                 from dashboard.studio import message_payload
 
-                payload = message_payload(cfg["studio"], member)
+                payload = message_payload(cfg["studio"], member, mention=joining)
             else:
                 payload = (
                 {"content": text}
@@ -189,7 +194,10 @@ class Community:
             if "embed" in payload and not permissions.embed_links:
                 payload = {"content": text}
             await channel.send(
-                **payload, allowed_mentions=discord.AllowedMentions.none()
+                **payload,
+                allowed_mentions=discord.AllowedMentions(
+                    everyone=False, roles=False, replied_user=False, users=[member] if joining else False
+                ),
             )
 
 

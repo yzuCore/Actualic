@@ -2,6 +2,21 @@
   "source": "Production release notes (config/release_notes.json) for each production release. Add the new entry at the top when a production release ships.",
   "releases": [
     {
+      "version": "2026.12.27.5",
+      "title": "Mentions instead of names",
+      "description": "Replies mention the channel, role or person they're about instead of only writing the name, so you can open it from the message. For example, ?join links the voice channel. {user} in welcome messages mentions the new member."
+    },
+    {
+      "version": "2026.12.27.4",
+      "title": "New dashboard, picture commands and your own aliases",
+      "description": "The dashboard is redesigned, with search, simple switches and a phone layout. There are 12 new picture commands, such as ?magik, ?billboard and ?motherboard. Administrators can add their own command names with ?alias, and picture commands work on Discord GIFs whose link has expired."
+    },
+    {
+      "version": "2026.12.27.1",
+      "title": "Music joins and leaves properly",
+      "description": "Fixes ?join, ?play and ?disconnect getting stuck, including in Join to create rooms."
+    },
+    {
       "version": "2026.12.23.4",
       "title": "Citrus scripts stay out of help",
       "description": "Script commands no longer show in ?help or count as Actualic's own commands. ?citrus still lists them."

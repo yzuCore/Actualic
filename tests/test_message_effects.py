@@ -1,4 +1,5 @@
 import unittest
+from importlib.util import find_spec
 from io import BytesIO
 from types import SimpleNamespace
 
@@ -8,10 +9,10 @@ import discord
 from PIL import Image, ImageDraw
 
 from core.command_ui import BriefUsageError
-from utilities import linked_images
+from utilities import linked_images, picture_effects
 
 from utilities.message_effects import (
-    CaptionNotFound, MessageEffects, caption_bar, remove_caption, render_image, transform_text,
+    CaptionNotFound, MessageEffects, caption_bar, install_effects, remove_caption, render_image, render_picture, transform_text,
 )
 
 
@@ -192,14 +193,39 @@ class LinkedImageTests(unittest.IsolatedAsyncioTestCase):
             ("still of an unknown gif", posted(embed("gifv", url="https://example.com/a", thumbnail=still)), None),
         ):
             with self.subTest(name=name):
-                self.assertEqual(linked_images.find(message), (None, wanted))
+                self.assertEqual(linked_images.find(message), (None, [wanted] if wanted else []))
 
     def test_attached_files_come_first(self):
         file = SimpleNamespace(content_type="image/gif")
         message = posted(content="https://tenor.com/view/a-1", attachments=[SimpleNamespace(content_type="video/mp4"), file])
-        self.assertEqual(linked_images.find(message), (file, None))
-        self.assertEqual(linked_images.find(posted(forwarded=[posted(attachments=[file])])), (file, None))
-        self.assertEqual(linked_images.find(None), (None, None))
+        self.assertEqual(linked_images.find(message), (file, []))
+        self.assertEqual(linked_images.find(posted(forwarded=[posted(attachments=[file])])), (file, []))
+        self.assertEqual(linked_images.find(None), (None, []))
+
+    async def test_an_expired_discord_link_uses_the_copy_discord_renewed(self):
+        file = "https://cdn.discordapp.com/attachments/1/2/cat.gif"
+        old, new = f"{file}?ex=65d903de&is=65c68ede&hm=aa&", f"{file}?ex=7fffffff&is=65c68ede&hm=bb&"
+        asked = []
+
+        async def download(url):
+            asked.append(url)
+            if url != new:
+                raise linked_images.Unavailable("gone")
+            return b"GIF"
+
+        renewed = posted(embed("image", url=old, thumbnail={"url": new, "proxy_url": PROXY}), content=old)
+        early = posted(content=old)
+        early.fetch = lambda: _value(renewed)
+        with patch("utilities.linked_images.download", download):
+            for name, message, tried in (("renewed", renewed, [new]), ("no preview yet", early, [old, new])):
+                asked.clear()
+                with self.subTest(name=name):
+                    self.assertEqual(await linked_images.read(message), b"GIF")
+                    self.assertEqual(asked, tried)
+            for link in (old, file):
+                with self.subTest(link=link), self.assertRaisesRegex(BriefUsageError, "Discord link has expired"):
+                    await linked_images.read(posted(content=link))
+        self.assertFalse(linked_images.expired("https://cdn.discordapp.com/emojis/1.gif"))
 
     def test_only_the_gif_sites_and_discord_are_allowed(self):
         for url in ("http://media.tenor.com/a.gif", "https://media.tenor.com.evil.example/a.gif", "https://user@media.tenor.com/a.gif",
@@ -270,6 +296,56 @@ class LinkedImageTests(unittest.IsolatedAsyncioTestCase):
             reply = posted(embed("gifv", url="https://klipy.com/gifs/cat"))
             with self.assertRaisesRegex(BriefUsageError, "Download it"):
                 await cog.uncaption(ctx)
+
+
+class PictureEffectTests(unittest.IsolatedAsyncioTestCase):
+    def test_every_effect_works_on_a_picture_and_keeps_a_gif_moving(self):
+        raw = BytesIO()
+        frames = [colourful(200, 120, shift) for shift in (0, 60, 120)]
+        frames[0].save(raw, format="GIF", save_all=True, append_images=frames[1:], duration=[50, 80, 120], loop=0)
+        for effect in picture_effects.EFFECTS:
+            if effect == "magik" and not find_spec("numpy"):
+                continue
+            with self.subTest(effect=effect):
+                still = Image.open(render_picture(png(frames[0]), effect, "Hi | there")[0])
+                moving = Image.open(render_picture(raw.getvalue(), effect, "Hi | there")[0])
+                self.assertEqual(still.format, "GIF" if effect in ("spin", "rainbow", "speechbubble") else "PNG")
+                self.assertEqual((moving.format, moving.n_frames), ("GIF", 3))
+                self.assertNotEqual(still.convert("RGB").tobytes(), frames[0].tobytes())
+
+    def test_scenes_show_the_picture_where_the_screen_is(self):
+        red = Image.new("RGB", (300, 300), (250, 0, 0))
+        for effect, inside, outside in (("billboard", ((110, 110), (680, 70), (680, 335), (110, 325)), ((60, 60), (730, 380))),
+                                        ("motherboard", ((262, 142), (538, 418)), ((200, 80), (600, 480)))):
+            image = picture_effects.placed([red], effect)[0]
+            with self.subTest(effect=effect):
+                self.assertTrue(all(image.getpixel(at) == (250, 0, 0) for at in inside))
+                self.assertFalse(any(image.getpixel(at) == (250, 0, 0) for at in outside))
+
+    def test_long_gifs_use_fewer_frames_but_last_as_long(self):
+        frames, durations = picture_effects.thinned(list(range(100)), [40] * 100, 24)
+        self.assertEqual((len(frames), len(durations), sum(durations), frames[0]), (24, 24, 4000, 0))
+
+    async def test_a_member_can_be_named_instead_of_attaching_a_picture(self):
+        cog = MessageEffects.__new__(MessageEffects)
+        cog.image_slots = __import__("asyncio").Semaphore(2)
+        cog.registered, added = [], {}
+        cog.bot = SimpleNamespace(add_command=lambda command: added.update({command.name: command}))
+        install_effects(cog)
+        sent = {}
+
+        async def send(**kwargs):
+            sent.update(kwargs)
+
+        avatar = SimpleNamespace(with_size=lambda size: SimpleNamespace(read=lambda: _value(png(colourful(size, size)))))
+        ctx = SimpleNamespace(message=posted(), send=send)
+        with patch("discord.ext.commands.MemberConverter.convert", lambda self, ctx, text: _value(SimpleNamespace(display_avatar=avatar))):
+            await added["billboard"].callback(ctx, text="@Alex")
+        self.assertEqual(Image.open(sent["file"].fp).size, picture_effects.SCENE)
+        with patch("utilities.picture_effects.magik", side_effect=picture_effects.NeedsNumpy), \
+                patch("discord.ext.commands.MemberConverter.convert", lambda self, ctx, text: _value(SimpleNamespace(display_avatar=avatar))), \
+                self.assertRaisesRegex(BriefUsageError, "numpy"):
+            await added["magik"].callback(ctx, text="@Alex")
 
 
 async def _value(value):

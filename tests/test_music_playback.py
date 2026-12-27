@@ -1,3 +1,4 @@
+import asyncio
 import unittest
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, Mock, patch
@@ -5,6 +6,7 @@ from unittest.mock import AsyncMock, Mock, patch
 import discord
 
 from community.music import Voice, search_player_type
+from core.command_input import ServiceError
 from core.command_ui import UsageError
 from tests.fixtures import CommunityCase
 
@@ -97,6 +99,54 @@ class VoiceTests(CommunityCase):
         vc.cleanup.assert_called_once_with()
         audio.player_manager.destroy.assert_awaited_once_with(guild.id)
 
+    def joining(self, **audio):
+        guild = self.guild
+        guild.change_voice_state = AsyncMock()
+        guild.me.voice = None
+        client = NS(audio=NS(**{"voice_update_handler": AsyncMock(), "player_manager": NS(destroy=AsyncMock()), **audio}))
+        vc = guild.voice_client = Voice(client, guild.channel())
+        vc.cleanup = lambda: setattr(guild, "voice_client", None)
+        return vc
+
+    async def test_the_end_of_an_earlier_call_does_not_break_a_new_join(self):
+        vc = self.joining()
+        join = asyncio.create_task(vc.connect(timeout=5, reconnect=False))
+        await asyncio.sleep(0)
+        await vc.on_voice_state_update({"channel_id": None})
+        await vc.on_voice_state_update({"channel_id": str(vc.channel.id)})
+        await vc.on_voice_server_update({"endpoint": "voice.invalid"})
+        await asyncio.wait_for(join, 1)
+        self.assertIs(self.guild.voice_client, vc)
+
+    async def test_a_join_that_is_cut_short_fails_at_once(self):
+        vc = self.joining()
+        join = asyncio.create_task(vc.connect(timeout=60, reconnect=False))
+        await asyncio.sleep(0)
+        await vc.on_voice_state_update({"channel_id": str(vc.channel.id)})
+        await vc.on_voice_state_update({"channel_id": None})
+        with self.assertRaises(TimeoutError):
+            await asyncio.wait_for(asyncio.shield(join), 1)
+        self.assertTrue(join.done())
+        self.assertIsNone(self.guild.voice_client)
+
+    async def test_a_join_the_music_server_refuses_fails_at_once(self):
+        vc = self.joining(voice_update_handler=AsyncMock(side_effect=RuntimeError("not ready")))
+        join = asyncio.create_task(vc.connect(timeout=60, reconnect=False))
+        await asyncio.sleep(0)
+        with self.assertRaises(RuntimeError):
+            await vc.on_voice_server_update({"endpoint": "voice.invalid"})
+        with self.assertRaises(TimeoutError):
+            await asyncio.wait_for(asyncio.shield(join), 1)
+        self.assertTrue(join.done())
+
+    async def test_joining_first_leaves_a_call_the_bot_lost_track_of(self):
+        vc = self.joining()
+        self.guild.me.voice = NS(channel=vc.channel)
+        vc.connected.set()
+        await vc.connect(timeout=1, reconnect=False)
+        self.assertEqual([call.kwargs["channel"] for call in self.guild.change_voice_state.await_args_list],
+                         [None, vc.channel])
+
 
 class PlaybackTests(CommunityCase):
     def test_music_module_imports_safe_helper(self):
@@ -149,7 +199,7 @@ class PlaybackTests(CommunityCase):
         player.skip = AsyncMock()
         player.set_pause = AsyncMock()
         audio = self.bot.audio = Mock()
-        audio.node_manager.available_nodes = [object()]
+        audio.node_manager.available_nodes = [NS(session_id="fixture")]
         audio.get_tracks = AsyncMock(
             return_value=NS(
                 tracks=[NS(source_name="soundcloud", title="Song", author="Artist")]
@@ -218,6 +268,44 @@ class PlaybackTests(CommunityCase):
         with self.assertRaisesRegex(UsageError, "music was turned off"):
             await command(ctx, "play", query="song")
         player.play.assert_not_awaited()
+
+    async def test_joining_waits_until_the_music_server_is_ready(self):
+        command, ctx, _, audio, _ = self.connected_player()
+        node = audio.node_manager.available_nodes[0]
+        node.session_id = None
+        join = asyncio.create_task(command(ctx, "join"))
+        await asyncio.sleep(0.05)
+        audio.player_manager.create.assert_not_called()
+        node.session_id = "ready"
+        await asyncio.wait_for(join, 2)
+        audio.player_manager.create.assert_called_once()
+
+    async def test_closing_a_voice_room_ends_its_call_and_no_other(self):
+        _, _, _, _, vc = self.connected_player()
+        closed = self.bot.extra_events["on_guild_channel_delete"][-1]
+        await closed(self.guild.channel())
+        vc.disconnect.assert_not_awaited()
+        await closed(vc.channel)
+        vc.disconnect.assert_awaited_once_with(force=True)
+
+    async def test_disconnect_works_when_the_bot_lost_track_of_the_call(self):
+        command, ctx, _, _, vc = self.connected_player()
+        self.guild.voice_client = None
+        self.guild.change_voice_state = AsyncMock()
+        self.guild.me.voice = NS(channel=Mock(spec=discord.VoiceChannel))
+        with self.assertRaises(UsageError):
+            await command(ctx, "disconnect")
+        self.guild.change_voice_state.assert_not_awaited()
+        self.guild.me.voice.channel = vc.channel
+        await command(ctx, "disconnect")
+        self.guild.change_voice_state.assert_awaited_once_with(channel=None)
+
+    async def test_a_failed_join_says_so(self):
+        command, ctx, _, _, vc = self.connected_player()
+        self.guild.voice_client = None
+        vc.channel.connect = AsyncMock(side_effect=TimeoutError)
+        with self.assertRaisesRegex(ServiceError, "in time"):
+            await command(ctx, "join")
 
     async def test_someone_in_another_voice_channel_cannot_disconnect_the_bot(self):
         command, ctx, _, _, _ = self.connected_player()

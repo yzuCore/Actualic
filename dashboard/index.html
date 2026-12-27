@@ -34,18 +34,18 @@
     </header>
     <main id="main" tabindex="-1">
       <div class="notice-bar">
-        <p id="status" class="notice" role="status">Connecting…</p>
+        <p id="status" class="notice" role="status" data-kind="busy">Connecting…</p>
         <button id="status-close" class="icon-button" type="button" aria-label="Dismiss message"><svg class="ac-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
       </div>
       <section id="signin" class="signin" hidden aria-labelledby="signin-title">
         <div class="signin-copy">
           <span class="ac-logo ac-logo--once ac-logo--glow signin__logo" role="img" aria-label="Actualic"><span class="ac-logo__icon"></span><span class="ac-logo__clip ac-logo__clip--1"><span class="ac-logo__glyph ac-logo__glyph--1"></span></span><span class="ac-logo__clip ac-logo__clip--2"><span class="ac-logo__glyph ac-logo__glyph--2"></span></span><span class="ac-logo__clip ac-logo__clip--3"><span class="ac-logo__glyph ac-logo__glyph--3"></span></span><span class="ac-logo__clip ac-logo__clip--4"><span class="ac-logo__glyph ac-logo__glyph--4"></span></span><span class="ac-logo__clip ac-logo__clip--5"><span class="ac-logo__glyph ac-logo__glyph--5"></span></span><span class="ac-logo__clip ac-logo__clip--6"><span class="ac-logo__glyph ac-logo__glyph--6"></span></span><span class="ac-logo__clip ac-logo__clip--7"><span class="ac-logo__glyph ac-logo__glyph--7"></span></span></span>
           <h1 id="signin-title">Your server, in one place.</h1>
-          <p>Settings, moderation records, Studio messages, music and insights for the servers you run with Actualic. Sign in with Discord to see the servers you can manage.</p>
+          <p>Set up Actualic without typing a command. Sign in with Discord, choose your server and change what you like.</p>
           <a id="login" class="primary" href="/login">Sign in with Discord</a>
           <ul class="signin-facts">
             <li><svg class="ac-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Actualic only asks Discord who you are. It never sees your password.</span></li>
-            <li><svg class="ac-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v6L4.5 18.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3"/><path d="M7 15h10"/></svg><span>The dashboard is in beta. For now it works with servers that use Actualic's beta bot.</span></li>
+            <li><svg class="ac-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v6L4.5 18.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3"/><path d="M7 15h10"/></svg><span>The dashboard is in beta, so some things may still change.</span></li>
           </ul>
           <p class="signin-legal">By signing in, you agree to the <a href="https://actualic.net/terms">Terms of Service</a> and <a href="https://actualic.net/privacy">Privacy Policy</a>.</p>
         </div>
@@ -53,7 +53,12 @@
           <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
         </div>
       </section>
-      <button id="retry" type="button" hidden>Retry connection</button>
+      <button id="retry" type="button" hidden>Try again</button>
+      <section id="no-servers" class="panel empty" hidden aria-labelledby="no-servers-title">
+        <h1 id="no-servers-title">No servers here yet</h1>
+        <p>You'll see the servers you own that Actualic is in, and any where the owner has given you staff access.</p>
+        <p class="actions"><a class="primary" href="https://actualic.net/">Add Actualic to a server</a> <button id="check-again" type="button" class="quiet">Check again</button></p>
+      </section>
       <section id="workspace" hidden>
         <div class="guild-bar">
           <div class="guild-identity">
@@ -62,26 +67,31 @@
           </div>
           <div class="guild-controls">
             <label>Server<select id="server"></select></label>
-            <button id="staff-open" type="button" class="quiet" aria-expanded="false" aria-controls="staff-panel">Staff &amp; safety</button>
           </div>
         </div>
-        <section id="staff-panel" class="panel" aria-label="Staff &amp; safety" tabindex="-1" hidden></section>
         <section id="usual">
           <aside class="sidebar">
             <button id="nav-toggle" class="quiet" type="button" aria-expanded="false" aria-controls="nav-body"><svg class="ac-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span id="nav-current">Pages</span><svg class="ac-icon nav-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
             <div id="nav-body">
-              <label class="search">Find a setting<input id="nav-search" type="search" placeholder="Search pages and commands" /></label>
+              <label class="search">Find a setting<input id="nav-search" type="search" placeholder="Such as welcome or spam" /></label>
               <nav id="nav" aria-label="Dashboard pages"></nav>
             </div>
           </aside>
           <div class="pages">
-            <section id="glance" aria-labelledby="glance-title">
-              <h2 id="glance-title">At a glance</h2>
+            <div id="skeleton" class="skeleton" aria-hidden="true" hidden><i></i><i></i><i></i><i></i></div>
+            <header id="page-head" hidden>
+              <h2 id="heading"></h2>
+              <p id="about" class="muted"></p>
+            </header>
+            <section id="staff-panel" class="panel" aria-label="Staff and safety" hidden></section>
+            <section id="glance" class="panel" aria-labelledby="glance-title">
+              <h3 id="glance-title"></h3>
+              <p id="glance-about" class="muted"></p>
               <div id="glance-cards" class="glance"></div>
             </section>
-            <section id="overview" class="panel" aria-labelledby="overview-title">
+            <section id="activity-panel" class="panel" aria-labelledby="overview-title">
               <div class="section-heading">
-                <h2 id="overview-title">Server activity</h2>
+                <h3 id="overview-title">Server activity</h3>
                 <label>Time range<select id="activity-range">
                   <option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option>
                 </select></label>
@@ -92,10 +102,10 @@
                 <p id="activity-status" class="muted"></p>
                 <output id="activity-point"></output>
               </div>
-              <details class="inline"><summary>Daily values</summary><ol id="activity-table"></ol></details>
+              <details id="activity-days" class="inline"><summary>Daily values</summary><ol id="activity-table"></ol></details>
             </section>
             <section id="tool-panels" hidden>
-              <article id="player-panel" class="panel" data-page="Music" hidden><h2>Live player</h2>
+              <article id="player-panel" class="panel" data-page="Music" hidden><h3>Now playing</h3>
                 <div class="now-playing">
                   <p id="player-title"></p>
                   <progress id="player-position" aria-label="Playback progress" hidden></progress>
@@ -107,7 +117,7 @@
                 <p id="player-hint" class="muted"></p><h3>Up next</h3><ol id="player-queue" class="track-list"></ol>
               </article>
               <article class="panel" data-page="Insights" hidden>
-                <h2>Server Wrapped</h2>
+                <h3>Server Wrapped</h3>
                 <p id="insights-wrapped" class="muted"></p>
                 <div id="wrapped-stats" class="stat-grid"></div>
                 <p id="wrapped-busiest" class="muted"></p>
@@ -118,7 +128,7 @@
                 </div>
                 <p id="insights-details" class="muted"></p>
               </article>
-              <article id="studio-panel" class="panel" data-page="Studio" hidden><h2>Studio</h2>
+              <article id="studio-panel" class="panel" data-page="Studio" hidden aria-labelledby="heading">
                 <form id="studio-form" class="studio-layout">
                   <div>
                     <label>Message type<select id="studio-kind"><option value="welcome">Welcome</option><option value="goodbye">Goodbye</option><option value="announcement">Announcement</option></select></label>
@@ -126,7 +136,7 @@
                     <label>Layout<select id="studio-layout"><option value="embed">Embed</option><option value="components">Components V2</option></select></label>
                     <label>Title<input id="studio-title" maxlength="150"></label>
                     <label>Message<textarea id="studio-text" maxlength="1500" required></textarea></label>
-                    <p class="muted">Use {user}, {server} or {count} for the member name, server name or member count.</p>
+                    <p class="muted">Use {user}, {server} or {count} for the member name, server name or member count. In a welcome message, {user} mentions the new member.</p>
                     <details class="inline"><summary>Appearance and link</summary>
                       <label>Accent<input type="color" id="studio-colour" value="#2bbbad"></label>
                       <label>Thumbnail URL<input id="studio-thumbnail" type="url" maxlength="400"></label>
@@ -145,7 +155,7 @@
                   </div>
                 </form>
               </article>
-              <article id="timeline-panel" class="panel" data-page="Timeline" hidden><h2>Timeline</h2>
+              <article id="timeline-panel" class="panel" data-page="Timeline" hidden aria-labelledby="heading">
                 <div class="filters">
                   <label>Find events<input id="timeline-search" type="search" placeholder="Member, moderator or event"></label>
                   <label>Type<select id="timeline-type"><option value="">All events</option><option value="moderation">Moderation</option><option value="incident">Security incidents</option><option value="audit">Configuration history</option></select></label>
@@ -153,8 +163,8 @@
                 </div>
                 <p id="timeline-count" class="muted"></p><div id="timeline-results"></div>
               </article>
-              <article class="panel" data-page="Mixtapes" hidden><h2>Community mixtape</h2><p id="mixtape-state" class="muted"></p><ol id="mixtape-tracks" class="track-list"></ol><p id="mixtape-hint" class="muted"></p></article>
-              <article class="panel" data-page="Personas" hidden aria-labelledby="persona-title"><h2 id="persona-title">Personas</h2>
+              <article class="panel" data-page="Mixtapes" hidden><h3>Community mixtape</h3><p id="mixtape-state" class="muted"></p><ol id="mixtape-tracks" class="track-list"></ol><p id="mixtape-hint" class="muted"></p></article>
+              <article class="panel" data-page="Personas" hidden aria-labelledby="heading">
                 <p id="persona-state" class="muted" aria-live="polite"></p>
                 <div class="persona-preview">
                   <div class="persona-banner"><img id="persona-banner" alt="" width="1360" height="480" hidden></div>
@@ -186,7 +196,7 @@
                 <label class="device-toggle"><input id="persona-seasonal" type="checkbox"> Switch to each seasonal look on its dates, then back</label>
                 <ul id="persona-seasons" class="persona-seasons"></ul>
               </article>
-              <article class="panel" data-page="Chat backup" hidden aria-labelledby="backup-title"><h2 id="backup-title">Chat backup</h2>
+              <article class="panel" data-page="Chat backup" hidden aria-labelledby="heading">
                 <p id="backup-state" class="muted" aria-live="polite"></p>
                 <label class="device-toggle"><input id="backup-server" type="checkbox"> Back up every text channel</label>
 <label class="device-toggle"><input id="backup-auto" type="checkbox"> Bring backed-up channels and their messages back automatically, whoever deletes them</label>
@@ -196,7 +206,7 @@
                 <h3>Deleted channels</h3>
                 <ul id="backup-deleted" class="backup-list"></ul>
               </article>
-              <article class="panel" data-page="Permission doctor" hidden aria-labelledby="doctor-title"><h2 id="doctor-title">Permission doctor</h2>
+              <article class="panel" data-page="Permission doctor" hidden aria-labelledby="heading">
                 <p class="muted">Checks roles, channel overrides and safety settings for risky permissions. Nothing is changed.</p>
                 <p id="doctor-summary" aria-live="polite"></p>
                 <button id="doctor-refresh" type="button">Scan again</button>
@@ -211,7 +221,7 @@
                 <section id="doctor-result" hidden aria-live="polite"><h3>Changes made</h3><ul id="doctor-result-list" class="backup-list"></ul></section>
                 <ul id="doctor-findings" class="doctor-list"></ul>
               </article>
-              <article class="panel" data-page="Passport" hidden><h2>Passport</h2>
+              <article class="panel" data-page="Passport" hidden aria-labelledby="heading">
                 <form id="passport-form" class="inline-form"><label>Find a member<input id="passport-member" placeholder="Name or Discord ID" maxlength="100"></label><button>Search</button><button id="passport-self" type="button" class="quiet">My profile</button></form>
                 <div id="passport-matches" class="actions"></div><div id="passport-result" aria-live="polite"></div>
                 <form id="passport-edit" hidden>
@@ -223,7 +233,7 @@
                   <button>Save profile</button>
                 </form>
               </article>
-              <article class="panel" data-page="Sandbox" hidden><h2>Sandbox</h2>
+              <article class="panel" data-page="Sandbox" hidden aria-labelledby="heading">
                 <p class="muted">Test a message against your filters without posting anything or taking action.</p>
                 <form id="sandbox-form">
                   <label>Test message<textarea maxlength="1500" id="sandbox-text" required></textarea></label>
@@ -233,27 +243,8 @@
                 <output id="sandbox-result" aria-live="polite"></output>
               </article>
             </section>
-            <article id="configuration">
-              <h2 id="heading"></h2>
-              <div class="config-grid">
-                <section class="panel current" aria-labelledby="current-title">
-                  <h3 id="current-title">Current settings</h3>
-                  <div id="toggles"></div>
-                  <div id="values"></div>
-                </section>
-                <section class="panel change" aria-labelledby="change-title">
-                  <h3 id="change-title">Make a change</h3>
-                  <form id="form">
-                    <label>Action<select id="command"></select></label>
-                    <div id="parameters"></div>
-                    <label id="raw">Arguments<input id="args" maxlength="1800" autocomplete="off" /></label>
-                    <small id="syntax"></small>
-                    <p id="guide"></p>
-                    <label>Post the result in<select id="channel" required></select></label>
-                    <button class="primary">Run command</button>
-                  </form>
-                </section>
-              </div>
+            <article id="configuration" aria-labelledby="heading">
+              <div id="cards"></div>
               <section id="xp-roles" class="panel" hidden aria-labelledby="xp-roles-title">
                 <h3 id="xp-roles-title">XP roles</h3>
                 <p id="xp-roles-state" class="muted"></p>

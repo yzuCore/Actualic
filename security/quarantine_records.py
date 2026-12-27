@@ -135,7 +135,7 @@ class QuarantineRecords(OwnedView):
             elif state == "release_partial":
                 state = "Release incomplete · retry available"
             display.append(
-                f"**{safe(name, 65)}** · {safe(room_name, 65)}\n{safe(state.replace('_', ' '), 65).capitalize()}"
+                f"**{safe(name, 65)}** · {room.mention if room else room_name}\n{safe(state.replace('_', ' '), 65).capitalize()}"
             )
             self.pick.append_option(
                 discord.SelectOption(

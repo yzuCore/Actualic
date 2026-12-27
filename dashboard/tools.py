@@ -11,7 +11,7 @@ from community.music_library import soundcloud_track
 from community.player_controls import player_revision
 from database.storage import get_record, update_record
 from core.command_input import OwnerSettingsRequired
-from core.command_ui import UsageError
+from core.command_ui import UsageError, with_names
 from core.paths import RUNTIME
 from dashboard.studio import message_payload, template
 from database import cases
@@ -214,7 +214,7 @@ async def dashboard_tools(bot, req, guild, uid, ops):
                 raise UsageError("Choose a private channel for test delivery.")
             if data["mode"] == "publish" and (kind != "announcement" or data.get("confirm") != "PUBLISH"):
                 raise UsageError("Confirm publishing the announcement.")
-            await channel.send(**message_payload(settings, member), allowed_mentions=discord.AllowedMentions.none())
+            await channel.send(**message_payload(settings, member, mention=kind == "welcome"), allowed_mentions=discord.AllowedMentions.none())
             return web.json_response({"message": "Message sent."})
         current = bot.community.config(guild.id).get(kind, {})
         if data.get("expected") != current:
@@ -240,7 +240,7 @@ async def dashboard_tools(bot, req, guild, uid, ops):
     except (RewardAccessError, OwnerSettingsRequired, discord.NotFound):
         raise web.HTTPForbidden() from None
     except (UsageError, ValueError, TypeError) as error:
-        raise web.HTTPBadRequest(text=str(error) if isinstance(error, UsageError) else "Check the supplied settings.") from None
+        raise web.HTTPBadRequest(text=with_names(guild, str(error)) if isinstance(error, UsageError) else "Check the supplied settings.") from None
 
 
 async def passport_response(bot, guild, uid, reference):
@@ -335,14 +335,18 @@ async def xp_roles_response(bot, guild, uid):
     service = vars(bot).get("level_rewards")
     if service is None:
         raise web.HTTPServiceUnavailable()
+
+    def named(rows):
+        return [dict(row, problems=[with_names(guild, problem) for problem in row["problems"]]) for row in rows]
+
     try:
         rows = await service.rows(guild, uid)
     except RewardAccessError:
         raise web.HTTPForbidden() from None
     return web.json_response({
         "enabled": bot.community.enabled(guild.id, "levels"),
-        "rewards": rows,
-        "roles": service.choices(guild),
+        "rewards": named(rows),
+        "roles": named(service.choices(guild)),
         "max_level": MAX_REWARD_LEVEL,
     })
 
@@ -370,7 +374,7 @@ async def xp_roles_change(bot, guild, uid, data, ops):
         if role is None:
             raise UsageError("Choose a role from this server.")
     before = bot.community.config(guild.id).get("rewards", {}).get(str(level))
-    message = await service.set(guild, uid, level, role)
+    message = with_names(guild, await service.set(guild, uid, level, role))
     if ops:
         try:
             await ops.store.write(lambda db: event(db, guild.id, "audit", uid, None, {
@@ -424,7 +428,7 @@ async def chat_backup_change(bot, guild, uid, data, ops):
             await ops.store.write(lambda db: event(db, guild.id, "audit", uid, None, audit, 90))
         except (OSError, RuntimeError, sqlite3.Error):
             message += " The history entry could not be recorded."
-    return web.json_response({"message": message})
+    return web.json_response({"message": with_names(guild, message)})
 
 
 def personas_cog(bot):
