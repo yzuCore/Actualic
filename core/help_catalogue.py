@@ -236,6 +236,7 @@ CATEGORIES = {
     "Utilities": {
         "citrus",
         "download",
+        "screenshot",
         "mydata",
         "ui",
         "userinfo",

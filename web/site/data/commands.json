@@ -11,7 +11,7 @@
     "Fun",
     "Utilities"
   ],
-  "total": 459,
+  "total": 460,
   "commands": [
     {
       "name": "about",
@@ -4112,6 +4112,20 @@
       "context": "any",
       "slash": false,
       "category": "Fun"
+    },
+    {
+      "name": "screenshot",
+      "description": "Take a screenshot of a public website.",
+      "usage": "?screenshot <link>",
+      "example": "?screenshot example.com",
+      "aliases": [
+        "ss"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Utilities"
     },
     {
       "name": "search",

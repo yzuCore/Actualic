@@ -2,6 +2,16 @@
   "source": "Production release notes (config/release_notes.json) for each production release. Add the new entry at the top when a production release ships.",
   "releases": [
     {
+      "version": "2026.12.27.8",
+      "title": "Website screenshots",
+      "description": "?screenshot posts a picture of a public website. Adult and unsafe sites are blocked. It's off until the server owner turns on the screenshots module."
+    },
+    {
+      "version": "2026.12.27.7",
+      "title": "A better petpet",
+      "description": "?petpet has a redrawn hand with fingers that bend, and no stray dots around the picture."
+    },
+    {
       "version": "2026.12.27.5",
       "title": "Mentions instead of names",
       "description": "Replies mention the channel, role or person they're about instead of only writing the name, so you can open it from the message. For example, ?join links the voice channel. {user} in welcome messages mentions the new member."

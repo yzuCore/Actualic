@@ -1,8 +1,16 @@
 {
-  "version": "2026.12.27.5",
+  "version": "2026.12.27.9",
   "title": "New dashboard, picture commands and your own aliases",
   "description": "The dashboard is redesigned, there are 12 new picture commands, and servers can add their own names for commands.",
   "sections": [
+    {
+      "name": "Website screenshots",
+      "value": "`?screenshot example.com` posts a picture of a public website, with how long it took and the picture's size. Adult and unsafe sites are blocked. Off until the server owner turns on the screenshots module."
+    },
+    {
+      "name": "Petpet",
+      "value": "`?petpet` has a redrawn hand with fingers that bend, and no stray dots around the picture."
+    },
     {
       "name": "Mentions",
       "value": "Replies link to the channel, role or person instead of only naming them. In welcome messages, `{user}` mentions the new member. Nothing else pings anyone."

@@ -82,6 +82,7 @@
           <tr><th scope="row">Music</th><td data-label="What's stored">Your playlists and favourites. Your playback history, if you turn it on. Tracks added to a server's shared mixtape.</td><td data-label="When">When you save them. History is off until you turn it on.</td></tr>
           <tr><th scope="row">Passport</th><td data-label="What's stored">The bio, colour, banner, favourites and privacy choices you set on your profile.</td><td data-label="When">When you edit your passport.</td></tr>
           <tr><th scope="row">Media downloads</th><td data-label="What's stored">Nothing. The video passes through Actualic's own download server on its way to Discord and isn't kept. The reply links the original post and names who shared it.</td><td data-label="When">When the server has downloads turned on and you use <code>/download</code> on a public TikTok or Instagram link.</td></tr>
+          <tr><th scope="row">Website screenshots</th><td data-label="What's stored">Nothing. Cloudflare opens the page and sends back a picture, which Actualic posts and doesn't keep.</td><td data-label="When">When the server has screenshots turned on and you use {{ cmd:screenshot }}.</td></tr>
           <tr><th scope="row">Scam link reports</th><td data-label="What's stored">The link you reported, your user ID and the time, and the moderator's decision. Links that moderators flag or allow are kept with the moderator's ID. Actualic never opens reported links.</td><td data-label="When">When you report a link, or staff review one. Reports are deleted after 90 days. Flagged links lapse after 90 days unless staff confirm them again; allowed links stay until staff remove them.</td></tr>
           <tr><th scope="row">Away status</th><td data-label="What's stored">That you're away in a server, your away message if you wrote one, and when you set it.</td><td data-label="When">When you use {{ cmd:afk }}.</td></tr>
           <tr><th scope="row">Giveaways</th><td data-label="What's stored">Who entered and who won.</td><td data-label="When">When you press Enter on a giveaway.</td></tr>
@@ -143,6 +144,7 @@
       <li><strong>SoundCloud</strong>, which receives your music searches and the tracks you play, through Actualic's own audio server.</li>
       <li><strong>TikTok and Instagram</strong>, which receive the public link you ask Actualic to download, through Actualic's own download server.</li>
       <li><strong>Tenor, Klipy and Giphy</strong>, which receive a request for the GIF when you ask Actualic to edit one of theirs. They don't receive who asked.</li>
+      <li><strong>Cloudflare</strong>, which receives the link you ask Actualic to screenshot, checks the site and opens it.</li>
       <li><strong>YouTube, Bluesky and Twitch</strong>, which receive the names of the accounts a server follows, when Actualic checks them for new posts.</li>
       <li><strong>AudD</strong>, which receives the link to the clip when you ask Actualic to recognise a song.</li>
       <li><strong>Lookup services</strong> such as Wikipedia, Fortnite-API, trivia, Bible and Quran services. These only receive the text you look up.</li>

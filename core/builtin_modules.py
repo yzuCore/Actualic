@@ -96,6 +96,7 @@ BUILTIN = (
     cog("retention", "Retention", "community.retention", "Retention", args=("bot", "root"), background=True),
     cog("voice-rooms", "Voice rooms", "community.voice_rooms", "VoiceRooms", background=True),
     cog("media-downloads", "Media downloads", "utilities.media_download", "MediaDownloads", background=True, optional=True),
+    cog("web-screenshots", "Website screenshots", "utilities.web_screenshot", "WebScreenshots", optional=True),
     cog("image-safety", "Image safety", "security.image_safety", "ImageSafety", background=True),
     cog("onboarding", "Onboarding", "community.onboarding", "Onboarding"),
     cog("personas", "Personas", "community.personas", "Personas", args=("bot", "root"), forgets=True),

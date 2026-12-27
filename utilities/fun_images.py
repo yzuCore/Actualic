@@ -6,8 +6,13 @@ from PIL import Image, ImageDraw, ImageEnhance, ImageOps
 from lastfm.wrapped_card import font
 
 MAX_PIXELS = 6_000_000
-PATS = ((0.00, 0), (0.10, 9), (0.18, 17), (0.14, 12), (0.04, 3))
-HAND_ABOVE = 20
+PATS = ((0.00, 3, 0), (0.10, 13, 3), (0.18, 22, 8), (0.14, 18, 6), (0.04, 7, 1))
+SKIN, SKIN_SHADE, SLEEVE, HAND_EDGE = "#ffe3cf", "#f3bfa6", "#8b7cf6", "#1d1a24"
+FINGERS = (((88, 12), (68, 1), (47, 10), 8, 6.5), ((84, 19), (54, 9), (33, 27), 8.5, 7),
+           ((84, 26), (54, 18), (32, 38), 8.5, 7), ((88, 33), (64, 28), (45, 47), 8, 6.5))
+THUMB = ((104, 34), (98, 47), (83, 51), 8, 6.5)
+ARM = ((102, 22), (122, 12), (150, -34), 17, 15)
+SLEEVE_SHAPE = ((114, -16), (150, 6), (190, -60), (154, -82))
 NO_GLYPH = re.compile(r"<a?:(\w+):\d+>|[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F\u200D]")
 
 
@@ -34,38 +39,49 @@ def finish(image, format="PNG", **options):
     return output
 
 
-def hand(scale=4):
-    width, height = 140, 84 + HAND_ABOVE
-    image = Image.new("RGBA", (width * scale, height * scale))
+def hand(drop, bend, size, scale=4):
+    image = Image.new("RGBA", (size * scale, size * scale))
     draw = ImageDraw.Draw(image)
 
-    def blob(box, radius, outline=True):
-        x0, y0, x1, y1 = (value * scale for value in (box[0], box[1] + HAND_ABOVE, box[2], box[3] + HAND_ABOVE))
-        edge = 3 * scale
-        if outline:
-            draw.rounded_rectangle((x0 - edge, y0 - edge, x1 + edge, y1 + edge), radius * scale + edge, fill="#1d1a24")
-        draw.rounded_rectangle((x0, y0, x1, y1), radius * scale, fill="#fdf1e3")
+    def stroke(shape, colour, grow=0, lift=0, down=0):
+        (x0, y0), (x1, y1), (x2, y2), start, end = shape
+        for step in range(41):
+            t = step / 40
+            x = (1 - t) ** 2 * x0 + 2 * t * (1 - t) * x1 + t * t * x2
+            y = (1 - t) ** 2 * y0 + 2 * t * (1 - t) * y1 + t * t * (y2 - lift) + drop + down
+            radius = start + (end - start) * t + grow
+            draw.ellipse([value * scale for value in (x - radius, y - radius, x + radius, y + radius)], fill=colour)
 
-    blob((92, -30, 126, 36), 14)
-    blob((80, 34, 96, 74), 8)
-    for finger in ((22, 16, 84, 29), (10, 28, 84, 41), (14, 40, 84, 53), (28, 52, 82, 64)):
-        blob(finger, 6.5)
-    blob((66, 13, 124, 60), 18)
-    blob((95, -30, 123, 36), 10, outline=False)
-    for y in (16, 28, 40):
-        blob((56, y + 1, 92, y + 11), 4, outline=False)
-    return image.resize((width, height), Image.Resampling.LANCZOS)
+    def outlined(shape, colour, lift=0):
+        stroke(shape, HAND_EDGE, 2.5, lift)
+        stroke(shape, colour, 0, lift)
+
+    palm = ((88, 24), (96, 23), (106, 23), 16, 17)
+    outlined(palm, SKIN)
+    outlined(ARM, SKIN)
+    for finger in FINGERS:
+        outlined(finger, SKIN_SHADE, bend)
+        stroke(finger, SKIN, -1.5, bend, -1.5)
+    outlined(THUMB, SKIN_SHADE)
+    stroke(THUMB, SKIN, -1.5, 0, -1.5)
+    stroke(palm, SKIN, -1)
+    stroke(ARM, SKIN)
+    corners = [(x * scale, (y + drop) * scale) for x, y in SLEEVE_SHAPE]
+    draw.polygon(corners, fill=SLEEVE)
+    draw.line([*corners, *corners[:2]], fill=HAND_EDGE, width=round(2.5 * scale), joint="curve")
+    return image.resize((size, size), Image.Resampling.LANCZOS)
 
 
 def petpet(raw):
     size, canvas = 112, 150
-    face, palm, frames = circle(open_avatar(raw, size)), hand(), []
-    for squash, drop in PATS:
+    face, frames = circle(open_avatar(raw, size)), []
+    for squash, drop, bend in PATS:
         width, height = round(size * (1 + squash * 0.7)), round(size * (1 - squash))
         frame = Image.new("RGBA", (canvas, canvas))
         frame.alpha_composite(face.resize((width, height), Image.Resampling.LANCZOS),
                               (max(0, (canvas - width) // 2 + 6), canvas - height - 2))
-        frame.alpha_composite(palm, (2, 0), (0, HAND_ABOVE - drop))
+        frame.alpha_composite(hand(drop, bend, canvas))
+        frame.putalpha(frame.getchannel("A").point(lambda alpha: 255 if alpha >= 128 else 0))
         frames.append(frame)
     return finish(frames[0], "GIF", save_all=True, append_images=frames[1:], duration=60, loop=0, disposal=2)
 

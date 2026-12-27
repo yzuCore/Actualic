@@ -287,6 +287,8 @@ tests/test_wrapped.py
 tests/test_xp_roles.py
 utilities/media_download.py
 tests/test_media_download.py
+utilities/web_screenshot.py
+tests/test_web_screenshot.py
 security/image_safety.py
 security/image_classifier.py
 tests/test_image_safety.py

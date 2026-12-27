@@ -73,6 +73,7 @@ MODULES = (
     "music",
     "voicerooms",
     "downloads",
+    "screenshots",
 )
 VARIABLES = {
     "user",
@@ -215,6 +216,7 @@ EXAMPLES = {
     "music": "play Stay by Rihanna",
     "voicerooms": "voice setup #voice-controls",
     "downloads": "download https://www.tiktok.com/@creator/video/7300000000000000000",
+    "screenshots": "screenshot example.com",
 }
 
 

@@ -160,7 +160,7 @@ class ActualicContext(commands.Context):
             return super().clean_prefix
         return community.guild_prefix(self.guild.id if self.guild else None)
 
-    async def send(self, content=None, *, classic=None, **kwargs):
+    async def send(self, content=None, *, classic=None, as_written=False, **kwargs):
         can_embed = True
         if getattr(self, "interaction", None) is not None:
             can_embed = self.interaction.app_permissions.embed_links
@@ -193,7 +193,7 @@ class ActualicContext(commands.Context):
             and (self.command.extras.get("lastfm") or self.command.name == "fm")
         ):
             embed = discord.Embed.from_dict(deepcopy(kwargs["embed"].to_dict()))
-            if embed.colour is None:
+            if embed.colour is None and not as_written:
                 embed.colour = PRIMARY
             for index, item in enumerate(embed.fields):
                 if not item.name:
@@ -297,7 +297,7 @@ class ActualicContext(commands.Context):
         display = kwargs.get("embed")
         if display is not None:
             root = getattr(getattr(self.command, "root_parent", None), "name", None) or name
-            as_written = cfg or root == "citrus"
+            as_written = as_written or cfg or root == "citrus"
             if not as_written:
                 display = kwargs["embed"] = icons.lead(display, root, done=receipt and not recovery_notice)
             if not as_written and not (

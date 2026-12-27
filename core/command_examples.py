@@ -299,6 +299,7 @@ EXAMPLES = {
     "starboard": "starboard #highlights ⭐ 3",
     "ship": "ship @Alex @Sam",
     "petpet": "petpet @Alex",
+    "screenshot": "screenshot example.com",
     "howcooked": "howcooked @Alex",
     "rate": "rate pineapple on pizza",
     "hug": "hug @Alex",
