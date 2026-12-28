@@ -313,6 +313,7 @@ def add_settings(service, protection):
     )
     @commands.has_permissions(administrator=True)
     async def staff(ctx, action: str, role: RoleReference):
+        action = action.casefold()
         if action not in ("add", "remove") or role == ctx.guild.default_role:
             raise UsageError("Use add/remove with a staff role, not @everyone.")
         values = set(service.config(ctx.guild.id)["staff_roles"])

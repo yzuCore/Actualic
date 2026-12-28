@@ -190,16 +190,20 @@ def check_runtime(runtime=RUNTIME, root=ROOT):
         out.append(Finding(WARN, "runtime", f"Only {free / 2**20:.0f} MB free on this drive.",
                            "Backups and SQLite need room to write. Free some space."))
     try:
-        from security.image_classifier import MODEL_PATH, MODEL_SIZE
+        from security.image_classifier import models
+
+        first, second = models()
     except Exception:
-        MODEL_PATH = MODEL_SIZE = None
-    if MODEL_PATH is not None:
-        if not MODEL_PATH.is_file():
-            out.append(Finding(INFO, "runtime", "The ImageScan model isn't downloaded here.",
-                               "It downloads on first use after ?imagescan is turned on."))
-        elif MODEL_PATH.stat().st_size != MODEL_SIZE:
-            out.append(Finding(WARN, "runtime", "The ImageScan model is the wrong size; it'll be refused.",
-                               f"Delete {MODEL_PATH.name} from runtime/models so it downloads again."))
+        first, second = None, []
+    install = "Run: python -m security.image_safety install"
+    if first is not None and not first.path.is_file():
+        out.append(Finding(INFO, "runtime", "The ImageScan model isn't installed here.", install))
+    elif missing := [model.spec.name for model in second if not model.path.is_file()]:
+        out.append(Finding(INFO, "runtime", f"ImageScan has no second opinion from: {', '.join(missing)}.", install))
+    for model in filter(None, (first, *second)):
+        if model.path.is_file() and model.path.stat().st_size != model.spec.size:
+            out.append(Finding(WARN, "runtime", f"The ImageScan model {model.path.name} is the wrong size; it'll be refused.",
+                               install))
     leftovers = [path for path in root.glob("tmp*") if path.is_dir()]
     if leftovers:
         out.append(Finding(INFO, "runtime", f"{len(leftovers)} leftover tmp* folders in the repository.",

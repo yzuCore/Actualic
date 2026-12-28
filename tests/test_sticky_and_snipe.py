@@ -86,6 +86,22 @@ class StickyMoveTests(CommunityCase):
         self.assertEqual(self.calls, [("send", True), ("delete", 101)])
         self.assertEqual(self.sticky.records[50]["message_id"], 10)
 
+    async def test_a_purge_that_takes_the_sticky_puts_it_back(self):
+        purged = self.bot.extra_events["on_raw_bulk_message_delete"][-1]
+        self.bot.get_channel = lambda number: self.channel if number == 50 else None
+        await purged(NS(channel_id=50, message_ids={7, 8}))
+        self.assertEqual(self.calls, [])
+        await purged(NS(channel_id=50, message_ids={9, 10}))
+        self.assertEqual(self.calls, [("send", True)])
+        self.assertEqual(self.sticky.records[50]["message_id"], 101)
+
+    async def test_a_refused_repost_after_a_purge_is_only_logged(self):
+        purged = self.bot.extra_events["on_raw_bulk_message_delete"][-1]
+        self.bot.get_channel = lambda number: self.channel
+        self.channel.send.side_effect = discord.Forbidden(NS(status=403, reason="no"), "no")
+        with self.assertLogs("moderation.sticky", "WARNING"):
+            await purged(NS(channel_id=50, message_ids={10}))
+
     async def test_nothing_happens_without_permission_or_after_it_is_cleared(self):
         self.channel.permissions_for.return_value.send_messages = False
         await self.say(20)

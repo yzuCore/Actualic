@@ -20,35 +20,76 @@ def picture(size=(320, 240), fmt="PNG", colour=(40, 120, 200)):
     return out.getvalue()
 
 
+def outcome(scores, nsfw=s.NSFW, graphic=s.GRAPHIC):
+    found = {"nsfw": scores["NSFW"], "gore": scores["NSFL"]}
+    category = "nsfw" if found["nsfw"] >= nsfw else "gore" if found["gore"] >= graphic else None
+    return NS(decision="flagged" if category else "clear", category=category, confidence=found.get(category), scores=found,
+              second_scores=None, frame=0 if category else None, frames=1, frames_checked=1, complete=True, id=None)
+
+
+class Checker:
+    def __init__(self, case):
+        self.case, self.totals = case, {}
+
+    def available(self):
+        return True
+
+    def scan(self, data, scope=None, nsfw=s.NSFW, graphic=s.GRAPHIC):
+        self.count(scope, scanned=1)
+        return outcome(self.case.scores, nsfw, graphic)
+
+    def review(self, scope, picture, correct):
+        self.count(scope, **{"confirmed" if correct else "dismissed": 1})
+        return False
+
+    def count(self, scope, **changes):
+        kept = self.totals.setdefault(scope, {})
+        for name, amount in changes.items():
+            kept[name] = kept.get(name, 0) + amount
+
+    def stats(self, scope):
+        return self.totals.get(scope, {})
+
+
 class PrepareTests(unittest.TestCase):
     @unittest.skipUnless(importlib.util.find_spec("numpy"), "numpy (config/requirements-image.txt) isn't installed here.")
     def test_common_image_formats_are_prepared_at_the_model_size(self):
-        for fmt in ("PNG", "JPEG", "WEBP", "GIF"):
-            self.assertEqual(s.prepare(picture(fmt=fmt)).shape, (1, 3, 224, 224))
+        from security.federal import pictures
 
+        for fmt in ("PNG", "JPEG", "WEBP", "GIF"):
+            frame, = pictures.read(picture(fmt=fmt), {224, 384}).frames
+            self.assertEqual({side: view.size for side, view in frame.views.items()}, {224: (224, 224), 384: (384, 384)})
+
+    @unittest.skipUnless(importlib.util.find_spec("numpy"), "numpy (config/requirements-image.txt) isn't installed here.")
     def test_refuses_oversized_and_unsupported_images(self):
+        from security.federal import pictures
+
         with self.assertRaisesRegex(ValueError, "too large"):
-            s.prepare(b"x" * (s.MAX_BYTES + 1))
+            pictures.read(b"x" * (pictures.MAX_BYTES + 1))
         bomb = io.BytesIO()
         Image.new("1", (20000, 20000)).save(bomb, "PNG")
         with self.assertRaisesRegex(ValueError, "too many pixels"):
-            s.prepare(bomb.getvalue())
+            pictures.read(bomb.getvalue())
         bmp = io.BytesIO()
         Image.new("RGB", (10, 10)).save(bmp, "BMP")
         with self.assertRaises((ValueError, OSError)):
-            s.prepare(bmp.getvalue())
+            pictures.read(bmp.getvalue())
 
     def test_image_verdict_needs_a_high_enough_score(self):
-        self.assertEqual(s.verdict({"NSFW": 0.9, "NSFL": 0.0, "SFW": 0.1}, 0.85), ("Possible NSFW", 0.9))
-        self.assertIsNone(s.verdict({"NSFW": 0.8, "NSFL": 0.0, "SFW": 0.2}, 0.85))
-        self.assertIsNone(s.verdict({"NSFW": 0.0, "NSFL": 0.87, "SFW": 0.13}, 0.85))
-        self.assertEqual(s.verdict({"NSFW": 0.0, "NSFL": 0.95, "SFW": 0.05}, 0.85)[0], "Possible graphic violence")
+        told = lambda decision, category, confidence: s.concerning(  # noqa: E731
+            NS(decision=decision, category=category, confidence=confidence))
+        self.assertTrue(told("flagged", "nsfw", 0.9))
+        self.assertFalse(told("review", "nsfw", 0.8))
+        self.assertFalse(told("review", "gore", 0.87))
+        self.assertTrue(told("review", "gore", 0.95))
+        self.assertTrue(told("flagged", "gore", None))
+        self.assertFalse(told("clear", None, None))
 
     def test_missing_model_is_unavailable(self):
         classifier = s.Classifier("does-not-exist.onnx")
         self.assertFalse(classifier.available())
         with self.assertRaises(s.ImageSafetyUnavailable):
-            classifier.load()
+            classifier.scan(picture())
 
 
 class Channel:
@@ -78,9 +119,8 @@ class PilotTests(unittest.IsolatedAsyncioTestCase):
                         get_channel=self.channels.get, get_member=lambda uid: NS(id=uid, staff=uid == 50, mention=f"<@{uid}>"),
                         fetch_member=AsyncMock(side_effect=lambda uid: NS(id=uid)))
         self.scores = {"NSFL": 0.01, "NSFW": 0.02, "SFW": 0.97}
-        classifier = NS(classify=lambda data: self.scores, available=lambda: True)
         self.bot = NS(community=self.community, add_view=Mock())
-        self.cog = s.ImageSafety(self.bot, classifier)
+        self.cog = s.ImageSafety(self.bot, Checker(self))
         self.settings[10] = {s.CONFIG: {"enabled": True, "review": 2, "channels": [1]}}
 
     def message(self, channel=None, *, attachments=1, kind="image/png", size=1000, bot=False):
@@ -155,7 +195,7 @@ class PilotTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("files", sent)
         self.assertIsNone(embed.image.url)
         message.delete.assert_not_awaited()
-        self.assertEqual(self.cog.stats[10], {"scanned": 1, "flagged": 1})
+        self.assertEqual(self.cog.classifier.totals["10"], {"scanned": 1, "alerts": 1})
 
     async def test_benign_public_review_and_changed_settings_send_nothing(self):
         await self.cog.on_message(self.message())
@@ -174,10 +214,10 @@ class PilotTests(unittest.IsolatedAsyncioTestCase):
         self.review.send.assert_not_awaited()
 
     async def test_failures_skip_one_image_without_stopping(self):
-        self.cog.classifier = NS(classify=Mock(side_effect=s.ImageSafetyUnavailable("missing")))
+        self.cog.classifier = NS(scan=Mock(side_effect=s.ImageSafetyUnavailable("missing")), available=lambda: True)
         await self.cog.on_message(self.message())
         await self.drain()
-        self.assertEqual(self.cog.stats[10], {"skipped": 1})
+        self.assertEqual(self.cog.missed, {"10": 1})
 
     async def test_only_authorised_reviewers_record_outcomes(self):
         view = s.ReviewView(self.cog)
@@ -188,10 +228,10 @@ class PilotTests(unittest.IsolatedAsyncioTestCase):
         outsider = interaction(5)
         await view.record(outsider, "dismissed")
         outsider.response.send_message.assert_awaited()
-        self.assertNotIn(10, self.cog.stats)
+        self.assertEqual(self.cog.classifier.totals, {})
         reviewer = interaction(50)
         await view.record(reviewer, "dismissed")
-        self.assertEqual(self.cog.stats[10], {"dismissed": 1})
+        self.assertEqual(self.cog.classifier.totals["10"], {"dismissed": 1})
         self.assertIn("Not a problem", reviewer.response.edit_message.await_args.kwargs["embed"].fields[-1].value)
 
     async def test_owner_setup_checks_and_monitoring_notice(self):
@@ -224,6 +264,8 @@ class ReliabilityTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(s.preview_url(small), small.proxy_url)
         self.assertIsNone(s.preview_url(NS(proxy_url="https://evil.example.test/x.png", width=900, height=900)))
         self.assertIsNone(s.preview_url(NS(proxy_url=None, width=900, height=900)))
+        for moving in ({"content_type": "image/gif"}, {"content_type": "image/webp"}, {"flags": NS(animated=True)}):
+            self.assertIsNone(s.preview_url(NS(proxy_url=small.proxy_url, width=300, height=200, **moving)))
 
     async def test_preview_is_used_and_falls_back_to_the_original(self):
         self.bot.http = NS(get_from_cdn=AsyncMock(return_value=b"small"))
@@ -235,7 +277,7 @@ class ReliabilityTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.cog.fetch(attachment), b"original")
 
     async def test_nothing_is_downloaded_when_the_model_is_missing(self):
-        self.cog.classifier = NS(available=lambda: False, classify=Mock())
+        self.cog.classifier = NS(available=lambda: False, scan=Mock())
         message = self.message()
         await self.cog.on_message(message)
         self.assertEqual(self.cog.queue.qsize(), 0)
@@ -256,11 +298,11 @@ class ReliabilityTests(unittest.IsolatedAsyncioTestCase):
         self.cog.worker.cancel()
 
     async def test_status_shows_setup_progress_and_timing(self):
-        self.cog.timing[10] = (2, 0.2)
-        self.cog.stats[10] = {"scanned": 2}
-        embed = self.cog.status(self.guild)
+        self.cog.classifier.totals["10"] = {"scanned": 1200, "average_ms": 100.0}
+        self.cog.missed["10"] = 3
+        embed = await self.cog.overview(self.guild)
         self.assertEqual((embed.fields[0].name, embed.fields[0].value), ("Staff channel", "<#2>"))
-        self.assertIn("100 ms average", next(f.value for f in embed.fields if f.name == "Since restart"))
+        self.assertEqual(next(f.value for f in embed.fields if f.name == "So far"), "1,200 checked · 3 skipped · 100 ms average")
         self.settings[10][s.CONFIG]["enabled"] = False
         setup = self.cog.status(self.guild).fields[0].value
         self.assertIn("✓ Private review channel · <#2>", setup)
@@ -294,8 +336,8 @@ class InstalledModelTests(unittest.TestCase):
     def test_benign_synthetic_images_are_not_flagged(self):
         classifier = s.Classifier()
         for colour in ((240, 200, 170), (30, 30, 30), (90, 160, 90)):
-            scores = classifier.classify(picture(colour=colour))
-            self.assertIsNone(s.verdict(scores, s.DEFAULT_THRESHOLD), scores)
+            result = classifier.scan(picture(colour=colour))
+            self.assertFalse(s.concerning(result), result)
 
 
 if __name__ == "__main__":
@@ -323,7 +365,7 @@ class TestChannelTests(unittest.IsolatedAsyncioTestCase):
         card = self.review.send.await_args.kwargs["embed"]
         self.assertTrue(card.title.startswith("Test check"))
         self.assertIn("Wouldn't be flagged", card.description)
-        self.assertIn("SFW `97%`", message.reply.await_args.args[0])
+        self.assertIn("NSFW `2%` · Graphic `1%`", message.reply.await_args.args[0])
         message.delete.assert_not_awaited()
 
     async def test_production_never_runs_test_channels(self):

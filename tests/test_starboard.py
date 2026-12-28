@@ -5,6 +5,7 @@ import discord
 
 from community import events, starboard
 from community.settings import Community
+from core.command_ui import UsageError
 from tests.fixtures import CommunityCase
 
 
@@ -25,6 +26,15 @@ class StarboardTests(CommunityCase):
         channel.overwrites = {}
         channel.permissions_for.return_value = discord.Permissions.none()
         self.assertFalse(starboard.public_source(channel))
+
+    async def test_starboard_only_accepts_one_real_emoji(self):
+        events.install(self.bot)
+        channel = self.guild.channel()
+        ctx = NS(guild=self.guild, send=AsyncMock())
+        with self.assertRaisesRegex(UsageError, "one emoji"):
+            await self.bot.get_command("starboard").callback(ctx, channel, "star", 3)
+        await self.bot.get_command("starboard").callback(ctx, channel, "⭐", 3)
+        self.assertEqual(self.svc.config(self.guild.id)["starboard"]["emoji"], "⭐")
 
     async def test_starboard_duplicate_events_send_once(self):
         events.install(self.bot)

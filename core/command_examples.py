@@ -156,7 +156,7 @@ EXAMPLES = {
     "imagescan remove": "imagescan remove #general",
     "imagescan server": "imagescan server on #general",
     "imagescan test": "imagescan test #image-test",
-    "imagescan threshold": "imagescan threshold 90",
+    "imagescan threshold": "imagescan threshold 90 graphic",
     "incidentreview": "incidentreview 12 resolve Checked with the team",
     "incidents": "incidents security 1",
     "insights": "insights on",

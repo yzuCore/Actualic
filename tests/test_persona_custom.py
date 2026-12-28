@@ -118,15 +118,16 @@ class LookTests(CustomLookCase):
         self.assertEqual(pc.load(self.root, 11)["nick"], "Other")
 
     async def test_unsuitable_and_uncheckable_pictures_are_refused(self):
-        classifier = NS(available=lambda: True, classify=Mock(return_value={"NSFW": 0.99, "NSFL": 0, "SFW": 0.01}))
+        answer = lambda decision, sure: NS(decision=decision, category="nsfw", confidence=sure)  # noqa: E731
+        classifier = NS(available=lambda: True, scan=Mock(return_value=answer("flagged", 0.99)))
         self.bot.get_cog = lambda name: NS(classifier=classifier) if name == "Image moderation" else None
         with self.assertRaisesRegex(UsageError, "unsuitable"):
             await self.cog.update_look(self.guild, 1, pictures={"avatar": picture()})
-        classifier.classify.side_effect = RuntimeError
+        classifier.scan.side_effect = RuntimeError
         with self.assertRaisesRegex(UsageError, "couldn't check"):
             await self.cog.update_look(self.guild, 1, pictures={"avatar": picture()})
         self.assertIsNone(await self.cog.look(10))
-        classifier.classify = Mock(return_value={"NSFW": 0.01, "NSFL": 0, "SFW": 0.99})
+        classifier.scan = Mock(return_value=answer("clear", None))
         self.assertTrue((await self.cog.update_look(self.guild, 1, pictures={"avatar": picture()}))["avatar"])
 
 

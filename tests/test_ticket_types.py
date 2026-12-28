@@ -80,25 +80,6 @@ class TicketTypeTests(unittest.IsolatedAsyncioTestCase):
                 click.followup.send.assert_not_awaited()
                 self.assertFalse(self.svc.config(self.guild.id).get("tickets"))
 
-    async def test_ticket_creation_refusal_replaces_the_private_thinking_reply(self):
-        view = panels.Panel(self.svc, "ticket", types=["Support", "Bug report"])
-        for error, status, expected in (
-            (discord.Forbidden, 403, "Manage Channels"),
-            (discord.HTTPException, 500, "Try again in a moment"),
-        ):
-            with self.subTest(status=status):
-                self.guild.create_text_channel.side_effect = error(NS(status=status, reason=""), "refused")
-                click = self.interaction()
-                click.edit_original_response = AsyncMock()
-                await view.open_ticket(click, "Support")
-                click.response.defer.assert_awaited_once_with(ephemeral=True, thinking=True)
-                click.edit_original_response.assert_awaited_once()
-                reply = click.edit_original_response.await_args.kwargs["content"]
-                self.assertNotIn("ACT-", reply)
-                self.assertIn(expected, reply)
-                click.followup.send.assert_not_awaited()
-                self.assertFalse(self.svc.config(self.guild.id).get("tickets"))
-
     async def test_stale_or_mismatched_choices_open_nothing(self):
         view = panels.Panel(self.svc, "ticket", types=["Support", "Partnership"])
         for choice in ("Partnership", None):

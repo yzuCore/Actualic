@@ -77,7 +77,7 @@ class ImageNoticeTests(CommunityCase):
         self.sticky.records[self.rules.id] = {"message": "Discord Guidelines", "message_id": 5, "guild_id": self.guild.id}
         self.svc.change(self.guild.id, **{image_safety.CONFIG: {
             "enabled": True, "review": self.staff.id, "channels": [self.general.id]}})
-        self.cog = image_safety.ImageSafety(self.bot, NS(classify=Mock(), available=lambda: True))
+        self.cog = image_safety.ImageSafety(self.bot, NS(scan=Mock(), available=lambda: True))
         for name, value in (("QUIET", 0.01), ("LONGEST", 0.05)):
             patcher = patch.object(sticky_module, name, value)
             patcher.start()

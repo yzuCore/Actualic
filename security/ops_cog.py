@@ -18,6 +18,7 @@ from core import theme
 from core.command_ui import BriefUsageError, PagesView, UsageError, card, field, safe
 from core.command_input import MemberReference
 from security.operations import PRIVATE_ACTIONS, RECORDS, Operations
+from security.link_checks import CREDIT, LinkChecks, feed_health, switched_on
 from security.ops_policy import MODULES, automation_matches, automation_rule_id, snowflake
 from security.staff_commands import PRIVATE_TITLES, staff_record_card, STAFF_ACTION_STYLE
 from security.scam_links import ScamLinkStore, links
@@ -56,6 +57,7 @@ class StaffOperations(commands.Cog):
         self.ops.feed = self.feed
         self.links = ScamLinkStore(root)
         self.ops.links = self.links
+        self.link_checks = self.ops.link_checks = LinkChecks(root)
         self.cooldowns = OrderedDict()
         self.scam_recent = OrderedDict()
         self.verifying = set()
@@ -86,13 +88,21 @@ class StaffOperations(commands.Cog):
         self.retention_task.cancel()
         if self.edit_worker is not None:
             self.edit_worker.cancel()
+        self.link_checks.close()
 
     @tasks.loop(minutes=5)
     async def feed_task(self):
-        if os.getenv("ACTUALIC_OPENPHISH") != "1" or not any(
+        if not any(
             record.get("scam", {}).get("enabled")
             for record in self.ops.store.settings.values()
         ):
+            return
+        if switched_on():
+            before = self.link_checks.state.get("tried")
+            problem = await asyncio.to_thread(self.link_checks.refresh)
+            if problem and self.link_checks.state.get("tried") != before:
+                LOG.warning("PhishTank's list wasn't updated: %s", problem)
+        if os.getenv("ACTUALIC_OPENPHISH") != "1":
             return
         now = datetime.now(timezone.utc)
         if not self.feed.refresh_due(now):
@@ -163,6 +173,25 @@ class StaffOperations(commands.Cog):
         self.scam_recent[key] = now + SCAM_RECENT_SECONDS
         return True
 
+    async def traced(self, guild, content, cfg):
+        checks, store = vars(self).get("link_checks"), vars(self).get("links")
+        if checks is None or not switched_on() or not content:
+            return None
+        trusted = set(cfg.get("trusted", ()))
+
+        def work():
+            for found in checks.check(content):
+                try:
+                    if found[1] not in trusted and not (
+                        store is not None and guild.id in store.allowing and store.allowlisted(guild.id, found[2])
+                    ):
+                        return found
+                except (OSError, sqlite3.Error):
+                    return None
+            return None
+
+        return await asyncio.to_thread(work)
+
     async def scan(self, message):
         guild = message.guild
         if not guild or message.author.bot or message.webhook_id:
@@ -187,6 +216,9 @@ class StaffOperations(commands.Cog):
                     host = urlsplit(remaining[0]).hostname if remaining else None
                 except (OSError, sqlite3.Error):
                     pass
+        traced = None if host else await self.traced(guild, message.content, cfg)
+        if traced and traced[0]:
+            host = traced[1]
         if not host and store is not None and guild.id in store.guilds:
             found = links(message.content)
             try:
@@ -194,11 +226,13 @@ class StaffOperations(commands.Cog):
             except (OSError, sqlite3.Error):
                 hit = None
             if hit and hit["host"] not in cfg.get("trusted", ()):
-                host, source = hit["host"], "reviewed " + hit["kind"]
+                host, source, traced = hit["host"], "reviewed " + hit["kind"], None
+        if not host and traced:
+            host, source = traced[1], "suspicious"
         if not host or not self.first_scam_match((guild.id, message.id)):
             return False
         deleted = False
-        punish = cfg.get("punish", "alert")
+        punish = "alert" if source == "suspicious" else cfg.get("punish", "alert")
         if (
             (source == "feed" or punish != "alert")
             and cfg.get("mode", "alert") == "delete"
@@ -229,7 +263,7 @@ class StaffOperations(commands.Cog):
             "punishment": outcome,
         }
         await self.ops.incident(
-            guild, "Phishing feed match" if source == "feed" else "Reviewed scam link",
+            guild, {"feed": "Phishing feed match", "suspicious": "Suspicious link"}.get(source, "Reviewed scam link"),
             subject=message.author.id, context=context
         )
         await self.ops.optional_record(
@@ -249,8 +283,9 @@ class StaffOperations(commands.Cog):
 
                 mark = icon("security_panic")
                 embed = card(
-                    (f"{mark} " if mark else "") + "Potential scam link",
-                    (f"`{host}` is a known scam link." if source == "feed" else
+                    (f"{mark} " if mark else "") + ("Suspicious link" if source == "suspicious" else "Potential scam link"),
+                    (f"`{host}`\n{safe(traced[3], 900)}" if traced else
+                     f"`{host}` is a known scam link." if source == "feed" else
                      f"`{host}` was flagged by your moderators ({source.split()[-1]})."),
                     colour=theme.SECURITY,
                 )
@@ -260,6 +295,8 @@ class StaffOperations(commands.Cog):
                 field(embed, "Message", "Removed" if deleted else
                       f"[Jump to message](https://discord.com/channels/{guild.id}/{message.channel.id}/{message.id})")
                 field(embed, "Action", outcome, inline=False)
+                if traced:
+                    embed.set_footer(text=CREDIT)
 
                 await channel.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
             except (discord.HTTPException, UsageError):
@@ -282,15 +319,16 @@ class StaffOperations(commands.Cog):
         ):
             return
         guild = self.bot.get_guild(payload.guild_id)
-        if guild is None or os.getenv("ACTUALIC_OPENPHISH") != "1":
+        if guild is None:
             return
         cfg = self.ops.config(guild).get("scam", {})
         content = payload.data.get("content")
         if not cfg.get("enabled") or not isinstance(content, str):
             return
-        if not self.feed.match(
+        known = os.getenv("ACTUALIC_OPENPHISH") == "1" and self.feed.match(
             content, cfg.get("trusted", ()), datetime.now(timezone.utc)
-        ):
+        )
+        if not known and not await self.traced(guild, content, cfg):
             return
         key = (guild.id, payload.channel_id, payload.message_id)
         if key in self.pending_edits:
@@ -317,8 +355,7 @@ class StaffOperations(commands.Cog):
                 not guild
                 or self.bot.feature_state.data.get("maintenance")
                 or not self.ops.enabled(guild, "scam")
-                or os.getenv("ACTUALIC_OPENPHISH") != "1"
-                or not self.feed.ready(datetime.now(timezone.utc))
+                or not (switched_on() or os.getenv("ACTUALIC_OPENPHISH") == "1")
             ):
                 return
             channel = guild.get_channel_or_thread(channel_id)
@@ -679,12 +716,10 @@ class StaffOperations(commands.Cog):
         if action == "feed":
             if not self.ops.allowed(guild, actor, "scam"):
                 raise UsageError("Your role isn't allowed to change scam protection. Ask an administrator.")
-            health = self.feed.health(
-                datetime.now(timezone.utc), os.getenv("ACTUALIC_OPENPHISH") == "1",
-                guild_enabled=bool(self.ops.config(guild).get("scam", {}).get("enabled")),
-            )
+            health = feed_health(self.ops, datetime.now(timezone.utc),
+                                 bool(self.ops.config(guild).get("scam", {}).get("enabled")))
             return (
-                f"OpenPhish Community Feed · {health['status'].title()}\n"
+                f"{'PhishTank' if switched_on() else 'OpenPhish Community Feed'} · {health['status'].title()}\n"
                 f"{health['reason']}\n"
                 f"Last success: {health['last_success'] or 'Never'}\n"
                 f"Last attempt: {health['last_attempt'] or 'Never'}"

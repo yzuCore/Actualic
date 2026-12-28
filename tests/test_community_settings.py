@@ -3,7 +3,7 @@ from unittest.mock import AsyncMock, Mock
 
 import discord
 
-from community.settings import Community, ModuleView, render, require_module_access, validate
+from community.settings import Community, ModuleView, install, render, require_module_access, validate
 from core.command_input import OwnerSettingsRequired
 from core.command_ui import UsageError
 from tests.fixtures import CommunityCase, TempFolderCase
@@ -61,6 +61,26 @@ class CommunitySettingsTests(CommunityCase):
         sent = channel.send.await_args.kwargs
         self.assertEqual(sent["content"], "Visitor @everyone")
         self.assertEqual(sent["allowed_mentions"].to_dict(), {"parse": []})
+
+
+    async def test_reply_and_greeting_settings_ignore_capital_letters(self):
+        ctx = NS(guild=self.guild, send=AsyncMock(), clean_prefix="?")
+        install(self.bot, self.root)
+        channel = self.guild.channel()
+        await self.bot.get_command("greeting").callback(ctx, "Welcome", channel, "Text", message="Hello {user}")
+        await self.bot.get_command("response").callback(ctx, "BAN", "Title", value="Gone")
+        saved = Community(self.root).config(self.guild.id)
+        self.assertEqual((saved["welcome"]["style"], saved["responses"]["ban"]["title"]), ("text", "Gone"))
+
+    async def test_reply_reaction_has_to_be_one_emoji(self):
+        ctx = NS(guild=self.guild, send=AsyncMock())
+        install(self.bot, self.root)
+        response = self.bot.get_command("response").callback
+        with self.assertRaisesRegex(UsageError, "one emoji"):
+            await response(ctx, "ban", "reaction", value="thumbs up")
+        await response(ctx, "ban", "reaction", value=" 👍 ")
+        self.assertEqual(Community(self.root).config(self.guild.id)["responses"]["ban"]["reaction"], "👍")
+
 
 
 class SettingsWriterTests(TempFolderCase):

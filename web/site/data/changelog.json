@@ -2,6 +2,16 @@
   "source": "Production release notes (config/release_notes.json) for each production release. Add the new entry at the top when a production release ships.",
   "releases": [
     {
+      "version": "2026.12.27.11",
+      "title": "Steadier image checks",
+      "description": "If an image takes too long or can't be checked, ?imagescan skips it and carries on with the rest. A long GIF that couldn't be fully checked no longer counts as clear, and staff are told when a flagged frame had no second opinion. Still off until the server owner turns it on."
+    },
+    {
+      "version": "2026.12.27.10",
+      "title": "Better scam link checks",
+      "description": "Servers with scam protection on now check links against PhishTank's list of confirmed phishing pages. Links made to look like another site, such as a misspelt Discord, only alert staff. Links are never opened. Still off until staff turn on ?scam."
+    },
+    {
       "version": "2026.12.27.8",
       "title": "Website screenshots",
       "description": "?screenshot posts a picture of a public website. Adult and unsafe sites are blocked. It's off until the server owner turns on the screenshots module."
@@ -10,6 +20,11 @@
       "version": "2026.12.27.7",
       "title": "A better petpet",
       "description": "?petpet has a redrawn hand with fingers that bend, and no stray dots around the picture."
+    },
+    {
+      "version": "2026.12.27.6",
+      "title": "Better image checks, by Federal",
+      "description": "?imagescan now runs on Federal, Actualic's own image scanner. It covers whole GIFs, gets a second opinion when it isn't sure, and doesn't flag an image again once staff mark it as not a problem. NSFW and graphic images have separate thresholds. It's still off until the server owner turns it on."
     },
     {
       "version": "2026.12.27.5",

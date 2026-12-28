@@ -268,7 +268,7 @@ class ScamLinkStore:
                 (guild, url, *hosts)).fetchone() is not None
 
 
-def doctor_row(summary, feed_enabled, guild_enabled, now):
+def doctor_row(summary, feed_enabled, guild_enabled, now, phishtank=None):
     if not guild_enabled:
         return "Off · Moderators can turn on scam protection from the staff setup."
     parts = [f"{summary['active']} reviewed link{'s' if summary['active'] != 1 else ''}"]
@@ -277,7 +277,11 @@ def doctor_row(summary, feed_enabled, guild_enabled, now):
     if summary["pending"]:
         parts.append(f"{summary['pending']} report{'s' if summary['pending'] != 1 else ''} waiting")
     feed = summary["feeds"].get("feed:openphish")
-    if not feed_enabled:
+    if phishtank and not feed_enabled:
+        parts.append("PhishTank: " + phishtank["reason"].rstrip(".")
+                     + (". The latest update failed" if phishtank["last_attempt_failed"] else ""))
+        state = "Healthy" if phishtank["status"] == "ready" and not phishtank["last_attempt_failed"] else "Degraded"
+    elif not feed_enabled:
         parts.append("OpenPhish off: its terms need written consent for this use")
         state = "Healthy"
     elif not feed or not feed["fetched"]:

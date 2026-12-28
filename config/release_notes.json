@@ -1,39 +1,27 @@
 {
-  "version": "2026.12.27.9",
-  "title": "New dashboard, picture commands and your own aliases",
-  "description": "The dashboard is redesigned, there are 12 new picture commands, and servers can add their own names for commands.",
+  "version": "2026.12.28.1",
+  "title": "Bug fixes for moderation, giveaways and the dashboard",
+  "description": "A full look through the bot for faults. Nothing new to turn on.",
   "sections": [
     {
-      "name": "Website screenshots",
-      "value": "`?screenshot example.com` posts a picture of a public website, with how long it took and the picture's size. Adult and unsafe sites are blocked. Off until the server owner turns on the screenshots module."
+      "name": "Moderation",
+      "value": "`?mw severe` no longer deletes a day of the member's messages. `?nuke` tidies up if Discord refuses, and an `?archive` that was cut short can be finished. `?unmute` uses your saved reasons, and a purge that takes a sticky message puts it back."
     },
     {
-      "name": "Petpet",
-      "value": "`?petpet` has a redrawn hand with fingers that bend, and no stray dots around the picture."
+      "name": "Giveaways and confessions",
+      "value": "Giveaways keep being drawn after a storage error instead of waiting for a restart. `?giveaway list` leaves out channels you can't see. `?confessions delete` only says it worked when the message is gone."
     },
     {
-      "name": "Mentions",
-      "value": "Replies link to the channel, role or person instead of only naming them. In welcome messages, `{user}` mentions the new member. Nothing else pings anyone."
+      "name": "Emoji and typing",
+      "value": "The starboard, reply reactions and reaction roles refuse text that isn't an emoji. Capital letters work in `?response`, `?greeting`, `?automation`, `?protection staff` and `?loop`."
     },
     {
       "name": "Dashboard",
-      "value": "One menu with search, a switch or box for each setting, a layout that fits phones, and clearer messages when something goes wrong."
+      "value": "Permission fixes you untick stay unticked, Studio saves again after you type during a save, and Music and Timeline load when you switch server."
     },
     {
-      "name": "Picture commands",
-      "value": "`?magik`, `?fisheye`, `?billboard`, `?motherboard`, `?swirl`, `?spin`, `?rainbow`, `?neon`, `?speechbubble`, `?motivate`, `?grayscale` and `?blur`. Attach a picture or GIF, reply to one, or mention a member for their avatar."
-    },
-    {
-      "name": "Your own aliases",
-      "value": "Administrators can use `?alias add gone disconnect`, `?alias list` and `?alias remove gone`. An alias keeps the command's permissions and cooldown."
-    },
-    {
-      "name": "New short names",
-      "value": "`?dc`, `?p`, `?vol`, `?jail`, `?av`, `?whois`, `?cmds` and more. `?jail` works like `?quarantine`: using it on someone already quarantined releases them."
-    },
-    {
-      "name": "Discord GIFs",
-      "value": "Captions and picture effects work on GIFs whose Discord link has expired."
+      "name": "Update posts",
+      "value": "These posts now show only what's new, so they don't repeat the last one."
     }
   ]
 }

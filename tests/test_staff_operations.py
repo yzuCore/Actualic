@@ -155,6 +155,7 @@ class OpsTests(unittest.IsolatedAsyncioTestCase):
     async def test_automation_ignores_bots_and_limits_repeated_events(self):
         self.bot.feature_state = NS(data={})
         cog = StaffOperations(self.bot, self.root)
+        self.addCleanup(cog.link_checks.close)
         cog.ops = self.ops
         channel = Mock(spec=discord.TextChannel)
         channel.permissions_for.return_value = discord.Permissions(
@@ -228,6 +229,7 @@ class OpsTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_delete_mode_skips_stale_or_disabled_feed(self):
         cog = StaffOperations(self.bot, self.root)
+        self.addCleanup(cog.link_checks.close)
         cog.ops = self.ops
         self.ops.store.settings[self.guild.id] = {
             "scam": {"enabled": True, "mode": "delete", "channel": "123"}
@@ -292,6 +294,7 @@ class OpsTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_raw_edit_fetches_only_when_uncached_and_exact_match(self):
         cog = StaffOperations(self.bot, self.root)
+        self.addCleanup(cog.link_checks.close)
         cog.ops = self.ops
         self.bot.get_guild.return_value = self.guild
         self.bot.feature_state = NS(data={})

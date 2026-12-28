@@ -184,7 +184,10 @@ class Confessions(commands.Cog, name="Confessions"):
 
     @tasks.loop(hours=1)
     async def expire_authors(self):
-        await asyncio.to_thread(self.forget_old_authors)
+        try:
+            await asyncio.to_thread(self.forget_old_authors)
+        except OSError:
+            log.warning("Old confession authors couldn't be forgotten. It will be tried again.")
 
     @commands.Cog.listener()
     async def on_ready(self):
@@ -209,7 +212,7 @@ class Confessions(commands.Cog, name="Confessions"):
 
     def entry(self, guild_id, number):
         number = number.lstrip("#")
-        record = self.store.data.get(entry_key(guild_id, number)) if number.isdigit() else None
+        record = self.store.data.get(entry_key(guild_id, number)) if number.isdecimal() else None
         if record is None:
             raise UsageError("No confession with that number in this server.")
         return number, record
@@ -314,7 +317,10 @@ class Confessions(commands.Cog, name="Confessions"):
         try:
             if channel:
                 await channel.get_partial_message(record["message"]).delete()
-        except discord.HTTPException:
+        except discord.NotFound:
             pass
+        except discord.HTTPException:
+            raise UsageError(f"Discord wouldn't let Actualic delete Confession #{number}. "
+                             f"Check it can use {channel.mention}, then try again.") from None
         await asyncio.to_thread(self.store.patch, entry_key(ctx.guild.id, number), {"message": None, "deleted": True})
         await ctx.send(f"✅ Deleted Confession #{number}.")

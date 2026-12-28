@@ -308,13 +308,15 @@ def install(bot, root, lastfm_client):
         ops = vars(bot).get("staff_ops")
         links = getattr(ops, "links", None)
         if links is not None:
+            from security.link_checks import feed_health, switched_on
             from security.scam_links import doctor_row
 
+            enabled = bool(ops.config(guild).get("scam", {}).get("enabled"))
             try:
                 summary = await asyncio.to_thread(links.summary, guild.id, now)
                 services.append(("Scam links", doctor_row(
                     summary, os.getenv("ACTUALIC_OPENPHISH") == "1",
-                    bool(ops.config(guild).get("scam", {}).get("enabled")), now)))
+                    enabled, now, feed_health(ops, None, enabled) if switched_on() else None)))
             except (OSError, sqlite3.Error):
                 services.append(("Scam links", "Degraded · The scam link store couldn't be read."))
         if detailed and recent.get("message_capture_busy"):

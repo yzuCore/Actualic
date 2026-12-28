@@ -184,7 +184,21 @@ def install(bot):
         if payload.cached_message is None and payload.channel_id in sticky.records:
             channel = bot.get_channel(payload.channel_id)
             if isinstance(channel, discord.TextChannel):
-                await sticky.repost(channel, payload.message_id)
+                await put_back(channel, payload.message_id)
+
+    async def bulk_delete(payload):
+        entry = sticky.records.get(payload.channel_id)
+        if entry is None or entry["message_id"] not in payload.message_ids:
+            return
+        channel = bot.get_channel(payload.channel_id)
+        if isinstance(channel, discord.TextChannel):
+            await put_back(channel, entry["message_id"])
+
+    async def put_back(channel, message_id):
+        try:
+            await sticky.repost(channel, message_id)
+        except (discord.HTTPException, OSError) as error:
+            log.warning("A deleted sticky message couldn't be put back (%s).", type(error).__name__)
 
     async def posted(message):
         if message.channel.id not in sticky.records or (message.author.bot and message.author != bot.user):
@@ -199,6 +213,7 @@ def install(bot):
 
     bot.add_listener(posted, "on_message")
     bot.add_listener(raw_delete, "on_raw_message_delete")
+    bot.add_listener(bulk_delete, "on_raw_bulk_message_delete")
     bot.add_listener(channel_deleted, "on_guild_channel_delete")
     bot.sticky_service = sticky
     return sticky

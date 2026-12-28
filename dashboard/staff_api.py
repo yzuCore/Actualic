@@ -1,11 +1,11 @@
 import asyncio
 from datetime import datetime, timezone
-import os
 
 from aiohttp import web
 import discord
 
 from core.command_ui import UsageError, with_names
+from security.link_checks import feed_health
 from security.operations import RECORDS
 from security.ops_policy import (
     FIELDS,
@@ -75,7 +75,7 @@ async def staff_api(req, guild, actor, service):
                 raise web.HTTPForbidden()
 
             def named(number):
-                member = guild.get_member(int(number)) if str(number or "").isdigit() else None
+                member = guild.get_member(int(number)) if str(number or "").isdecimal() else None
                 return member.display_name if member else None
 
             return web.json_response({"records": [
@@ -108,12 +108,8 @@ async def staff_api(req, guild, actor, service):
                     if role != guild.default_role and not role.managed
                 ],
                 "feed": (
-                    service.feed.health(
-                        datetime.now(timezone.utc),
-                        os.getenv("ACTUALIC_OPENPHISH") == "1",
-                        guild_enabled=bool(config.get("scam", {}).get("enabled")),
-                    )
-                    if "scam" in permitted and getattr(service, "feed", None)
+                    feed_health(service, datetime.now(timezone.utc), bool(config.get("scam", {}).get("enabled")))
+                    if "scam" in permitted
                     else None
                 ),
                 "timeline": any(service.allowed(guild, actor, scope) for scope in ("mod_cases", "incidents", "audit")),

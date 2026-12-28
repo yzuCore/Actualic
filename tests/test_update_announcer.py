@@ -106,6 +106,34 @@ class AnnouncerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.announcer().publish(), "sent")
         self.assertEqual(self.channel.messages[-1].embeds[0].title, "New release")
 
+    async def release(self, version, *sections, **changes):
+        notes = {**load_json(self.root / "release_notes.json"), "version": version, **changes,
+                 "sections": [{"name": name, "value": name + " works"} for name in sections]}
+        save_json(self.root / "release_notes.json", notes)
+        self.assertEqual(await self.announcer().publish(), "sent")
+        embed = self.channel.messages[-1].embeds[0]
+        return embed.title, [item.name for item in embed.fields]
+
+    async def test_notes_added_to_across_releases_only_post_what_is_new(self):
+        self.assertEqual(await self.release("1", "Aliases"), ("A release", ["Aliases"]))
+        self.assertEqual(await self.release("2", "Petpet", "Aliases"), ("Actualic | Bot update", ["Petpet"]))
+        self.assertEqual(await self.release("3", "Links", "Petpet", "Aliases"), ("Actualic | Bot update", ["Links"]))
+        self.assertEqual(await self.release("4", "Links", "Petpet", "Aliases"), ("Actualic | Bot update", []))
+        self.assertEqual(await self.release("5", "Links", title="Next"), ("Next", []))
+
+    async def test_updates_command_still_shows_the_whole_release(self):
+        await self.release("1", "Aliases")
+        await self.release("2", "Petpet", "Aliases")
+        shown = self.announcer().current_embed()
+        self.assertEqual((shown.title, [item.name for item in shown.fields]), ("A release", ["Petpet", "Aliases"]))
+
+    async def test_posts_saved_before_this_change_are_not_repeated(self):
+        await self.release("1", "Aliases")
+        state = load_json(self.root / "update_state.json")
+        del state["delivered"]["told"]
+        save_json(self.root / "update_state.json", state)
+        self.assertEqual(await self.release("2", "Petpet", "Aliases"), ("Actualic | Bot update", ["Petpet"]))
+
     async def test_secrets_state_and_tests_do_not_trigger_or_leak(self):
         a = self.announcer()
         await a.publish()

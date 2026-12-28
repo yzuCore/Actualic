@@ -83,6 +83,14 @@ class StaffToolTests(TempFolderCase):
         self.assertIn("access", interaction.response.send_message.await_args.args[0])
         view.stop()
 
+    async def test_automation_options_ignore_capital_letters(self):
+        cog = NS(append_rule=AsyncMock(), configure=AsyncMock())
+        await StaffCommands.automation_template.callback(cog, None, "Rules")
+        self.assertEqual(cog.append_rule.await_args.args[1], {"template": "rules"})
+        await StaffCommands.automation_action.callback(cog, None, "1", "ALERT")
+        changed = cog.configure.await_args.kwargs["edit"]({"rules": [{"trigger": "join", "action": "send", "text": "Hi"}]})
+        self.assertEqual(changed["rules"][0]["action"], "alert")
+
     async def test_staff_editor_rechecks_permission_and_merges_rule_edits(self):
         guild, owner, staff = fixtures()
         with tempfile.TemporaryDirectory(

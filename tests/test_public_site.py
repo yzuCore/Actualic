@@ -410,6 +410,7 @@ class LegalPagesTests(unittest.TestCase):
             "Server insights 31 days": ("community/activity_insights.py", "// 3600 - 744"),
             "From 1 to 60 minutes": ("community/privacy.py", "60 <= seconds <= 3600"),
             "up to 365 days, or with no time limit": ("security/recovery_store.py", "maximum=365"),
+            "they're deleted after 90 days, when Actualic leaves": ("security/federal/store.py", "KEEP_DAYS = 90"),
             "Automatic backups are kept for 7 days": ("database/database_backups.py", "group[:-7]"),
             "a sign-in session cookie that lasts an hour": ("dashboard/auth.py", 'cookie(response, "actualic", sid, 3600)'),
             'the basic "identify" permission': ("dashboard/auth.py", 'scope="identify"'),

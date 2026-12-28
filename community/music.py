@@ -602,6 +602,7 @@ def install(bot):
                 message = "Shuffle enabled." if player.shuffle else "Shuffle disabled."
             elif action == "loop":
                 modes = {"off": 0, "track": 1, "queue": 2}
+                query = query.strip().casefold()
                 if query not in modes:
                     raise UsageError("Choose off, track or queue.")
                 player.set_loop(modes[query])

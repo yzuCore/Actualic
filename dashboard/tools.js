@@ -189,12 +189,16 @@ function addTools() {
         template: values, expected: templates[kind.value] || {}, confirm: mode === "publish" ? "PUBLISH" : "" });
       if (!current(gid, version)) return;
       show(result);
-      if (mode === "save" && kind.value === submittedKind &&
+      if (mode !== "save") return;
+      if (kind.value === submittedKind &&
           JSON.stringify(values) === JSON.stringify({ ...Object.fromEntries(ids.map(name => [name, field(name).value])),
             colour: Number.parseInt(field("colour").value.slice(1),16) }) && submittedChannel === field("channel").value) {
         drafts.delete(draftKey());
         studioEdited = false;
         await loadStudio();
+      } else {
+        const saved = await api(base() + "studio");
+        if (current(gid, version)) templates = saved.templates;
       }
     } catch (err) { if (current(gid, version)) error(err); }
   };
@@ -504,6 +508,7 @@ function addTools() {
     el("studio-form").inert = true;
     el("studio-preview").replaceChildren();
     ++revision; ++profileRequest;
+    busy = timelineBusy = false;
     latest = null; events = []; studioGuild = ""; studioEdited = false; timelineKey = "";
     for (const id of ["timeline-results","timeline-count","sandbox-result","passport-result","passport-matches","insights-wrapped","insights-details","wrapped-stats","wrapped-busiest","insights-rows","mixtape-state","mixtape-tracks","mixtape-hint","player-title"])
       el(id).replaceChildren();
@@ -831,7 +836,7 @@ function addTools() {
   document.addEventListener("actualic:page", event => openPage(event.detail));
   setInterval(() => { if (!document.hidden && page === "Music" && !sessionExpired) paintPlayer(); }, 250);
   setInterval(player, 12000);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) openPage(page); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && page !== "Permission doctor") openPage(page); });
   setInterval(() => timeline().catch(error), 25000);
   setInterval(() => {
     if (!sessionExpired && !document.hidden && (page === "Insights" || page === "Mixtapes")) openPage(page);

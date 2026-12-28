@@ -56,6 +56,19 @@ class ChannelArchiveTests(ProtectionCase):
         self.channel.delete.assert_not_awaited()
         self.assertEqual(record["status"], "replacement_created")
 
+    async def test_archive_that_stopped_halfway_can_be_finished(self):
+        manager = ArchiveManager(self.root)
+        working = self.channel.edit.side_effect
+        self.channel.edit.side_effect = discord.Forbidden(NS(status=403, reason="denied"), "denied")
+        with self.assertRaises(discord.Forbidden):
+            await manager.run(self.ctx)
+        copy = manager.state.data["100"]["channels"][str(self.channel.id)]["new_id"]
+        self.channel.edit.side_effect = working
+        replacement, _ = await manager.run(self.ctx)
+        self.assertEqual(replacement.id, copy)
+        self.channel.clone.assert_awaited_once()
+        self.assertEqual(manager.state.data["100"]["channels"][str(self.channel.id)]["status"], "complete")
+
     async def test_archive_confirmation_cannot_be_replayed_or_used_by_someone_else(
         self,
     ):

@@ -259,9 +259,15 @@ class ListeningMilestones(commands.Cog):
 
     @tasks.loop(minutes=30)
     async def sweep(self):
-        await self.deliver_pending()
-        members = await asyncio.to_thread(due, self.root)
-        await asyncio.gather(*(self.check(member) for member in members))
+        try:
+            await self.deliver_pending()
+            members = await asyncio.to_thread(due, self.root)
+        except OSError:
+            log.warning("Listening milestones couldn't be read. They will be tried again.")
+            return
+        for result in await asyncio.gather(*(self.check(member) for member in members), return_exceptions=True):
+            if isinstance(result, Exception):
+                log.warning("A listening milestone check failed (%s).", type(result).__name__)
 
     @sweep.before_loop
     async def ready(self):

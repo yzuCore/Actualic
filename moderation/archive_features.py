@@ -34,10 +34,10 @@ class ArchiveManager:
                 raise commands.BadArgument("Use a normal server text channel.")
             saved = dict(self.state.data.get(str(guild.id), {}))
             records = dict(saved.get("channels", {}))
-            if str(channel.id) in records:
-                raise commands.BadArgument(
-                    "This channel already has an archive operation recorded. Review its saved status before retrying."
-                )
+            earlier = records.get(str(channel.id)) or {}
+            replacement = None
+            if earlier.get("status") == "replacement_created":
+                replacement = guild.get_channel(earlier.get("new_id") or 0)
             overwrites = private_overwrites(guild)
             category = guild.get_channel(saved.get("category_id", 0))
             if category is not None:
@@ -92,11 +92,12 @@ class ArchiveManager:
             records[str(channel.id)] = record
             saved.update(category_id=category.id, channels=records)
             await asyncio.to_thread(self.state.put, guild.id, saved)
-            replacement = await channel.clone(
-                name=channel.name,
-                category=channel.category,
-                reason=f"Actualic archive replacement requested by {actor.id}",
-            )
+            if replacement is None:
+                replacement = await channel.clone(
+                    name=channel.name,
+                    category=channel.category,
+                    reason=f"Actualic archive replacement requested by {actor.id}",
+                )
             record.update(new_id=replacement.id, status="replacement_created")
             await asyncio.to_thread(self.state.put, guild.id, saved)
             await replacement.edit(

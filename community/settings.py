@@ -385,6 +385,7 @@ def install(bot, root):
     async def greeting(
         ctx, event: str, channel: TextChannelReference, style: str, *, message: str
     ):
+        event, style = event.casefold(), style.casefold()
         if (
             channel.guild.id != ctx.guild.id
             or event not in ("welcome", "goodbye")
@@ -415,6 +416,7 @@ def install(bot, root):
     @commands.guild_only()
     @commands.check(owner)
     async def response(ctx, command: str, style: str, *, value: str = ""):
+        command, style = command.casefold(), style.casefold()
         allowed = MOD_RECEIPTS | COMMON_TITLES.keys()
         if command not in allowed:
             raise UsageError("You can change the reply for these commands: " + ", ".join(sorted(allowed)))
@@ -435,9 +437,9 @@ def install(bot, root):
                     raise UsageError("Choose one emoji.")
                 setting.update(style="emoji", text=value.strip())
             elif style == "reaction":
-                if len(value) > 100:
-                    raise UsageError("Choose a single emoji.")
-                setting["reaction"] = value
+                if not single_emoji(value.strip()):
+                    raise UsageError("Choose one emoji.")
+                setting["reaction"] = value.strip()
             elif style == "title":
                 setting["title"] = validate(value)[:256]
             elif style == "colour":

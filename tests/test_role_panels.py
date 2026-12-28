@@ -1,5 +1,5 @@
 from types import SimpleNamespace as NS
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import discord
 
@@ -18,6 +18,21 @@ class RolePanelTests(CommunityCase):
             interaction = NS(guild=NS(id=gid), message=NS(id=mid), response=AsyncMock())
             await view.open_ticket(interaction)
             interaction.response.send_message.assert_awaited_once()
+
+    async def test_reaction_panel_with_an_unusable_emoji_is_taken_down(self):
+        panels.install(self.bot)
+        self.bot.protection = NS(config=lambda _: {"exempt_roles": [], "staff_roles": []}, legacy=lambda: {},
+                                 exemption_ids=lambda *_: set(), quarantine=NS(state=NS(data={})))
+        role = self.guild.mod
+        role.guild, role.permissions = self.guild, discord.Permissions.none()
+        sent = NS(id=9, delete=AsyncMock(), add_reaction=AsyncMock(
+            side_effect=discord.HTTPException(NS(status=400, reason="bad"), "Unknown Emoji")))
+        ctx = NS(guild=self.guild, bot=self.bot, author=self.guild.members[1], send=AsyncMock(return_value=sent))
+        with (patch.object(panels.RoleReference, "convert", AsyncMock(return_value=role)),
+              self.assertRaisesRegex(panels.UsageError, "Choose an emoji")):
+            await self.bot.get_command("rolepanel").callback(ctx, "reaction", "nope", "@Mod")
+        sent.delete.assert_awaited_once()
+        self.assertFalse(self.svc.config(self.guild.id).get("panels"))
 
     def test_protection_exempt_role_not_assignable(self):
         self.bot.protection = NS(

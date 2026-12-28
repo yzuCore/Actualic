@@ -59,6 +59,28 @@ class GiveawayTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("30 days old", young.response.send_message.await_args.args[0])
         self.assertEqual(self.cog.store.data["1500000000000000500"]["entrants"], [])
 
+    async def test_list_leaves_out_channels_the_person_cannot_see(self):
+        self.add(ends=time.time() + 600)
+        ctx = NS(guild=self.guild, author=self.members[1], send=AsyncMock(), clean_prefix="?")
+        for visible, title_count in ((True, 1), (False, 0)):
+            self.channel.permissions_for = lambda _member, visible=visible: NS(view_channel=visible)
+            await g.Giveaways.list_giveaways.callback(self.cog, ctx)
+            self.assertEqual(str(ctx.send.await_args.kwargs["embed"].to_dict()).count("Nitro"), title_count)
+
+    async def test_odd_digits_in_a_requirement_are_explained(self):
+        self.add(ends=time.time() + 600)
+        self.cog.managed = AsyncMock(return_value=("1500000000000000500", {}))
+        with self.assertRaisesRegex(UsageError, "whole number"):
+            await g.Giveaways.require.callback(self.cog, NS(guild=self.guild), "1", "level", value="²")
+
+    async def test_failing_to_remove_an_old_giveaway_does_not_stop_the_draws(self):
+        self.add("1500000000000000400", ended=True, ended_at=1)
+        self.add()
+        self.cog.finish = AsyncMock()
+        with patch.object(self.cog.store, "remove", side_effect=OSError("busy")), self.assertLogs(g.log, "WARNING"):
+            await self.cog.expire.coro(self.cog)
+        self.cog.finish.assert_awaited_once_with("1500000000000000500")
+
     async def test_level_requirement_uses_the_member_level(self):
         record = self.add(ends=time.time() + 600, level=5)
         self.assertIsNotNone(g.unmet(record, self.members[1], 4))

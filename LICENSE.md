@@ -20,6 +20,9 @@ As long as you:
 3. Don't sell it. Actualic is free, so don't charge for a copy, for access to it, or for any of its
    features.
 
+Federal and linkTrace, in security/federal and security/linktrace, are Actualic's own projects under the
+Apache License 2.0. For those two folders, the LICENSE and NOTICE inside them apply instead of this one.
+
 Parts made by others keep their own licences, which also apply:
 
 - the SoundCloud audio plugin: audio/DizzyBot-LICENSE.txt

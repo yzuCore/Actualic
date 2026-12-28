@@ -2,7 +2,7 @@
 let staffRequest = 0;
 
 const staffPages = {
-  scam: ["Scam links", "Watches for links to known scam and phishing sites."],
+  scam: ["Scam links", "Watches for known phishing links, and links made to look like another site."],
   verification: ["Verification", "New members prove they're real before they see the rest of your server."],
   staff: ["Staff notes", "Private notes and infractions your staff keep about members."],
   appeals: ["Appeals", "Lets banned members ask for another chance."],
@@ -266,8 +266,8 @@ async function openStaff(guild, api, note) {
     scam: {
       enabled: onOff,
       channel: channel("Alert channel", "A channel only your staff can see."),
-      mode: pick("When a scam link is posted", [["alert", "Tell staff"], ["delete", "Delete it and tell staff"]], "alert"),
-      punish: pick("Also do this to whoever posted it", [["alert", "Nothing"], ["timeout", "Time them out"], ["kick", "Kick them"],
+      mode: pick("When a scam link is posted", [["alert", "Tell staff"], ["delete", "Delete it if it's confirmed, and tell staff"]], "alert"),
+      punish: pick("If it's a confirmed scam, also do this to whoever posted it", [["alert", "Nothing"], ["timeout", "Time them out"], ["kick", "Kick them"],
         ["ban", "Ban them"], ["quarantine", "Quarantine them"]], "alert"),
       punish_seconds: (form, value) => {
         const now = Number(value ?? 86400);

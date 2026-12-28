@@ -1,6 +1,5 @@
 import asyncio
 from datetime import datetime, timezone
-import os
 
 import discord
 from discord.ext import commands
@@ -347,7 +346,7 @@ class StaffCommands(commands.Cog):
     async def scam_channel(self, ctx, channel: TextChannelReference):
         await self.configure(ctx, "scam", {"channel": str(channel.id)})
 
-    @scam.command(name="mode", help="Choose alert only or remove exact feed matches.")
+    @scam.command(name="mode", help="Choose alert only, or also remove links that are confirmed scams.")
     async def scam_mode(self, ctx, mode: str):
         await self.configure(ctx, "scam", {"mode": mode.casefold()})
 
@@ -390,12 +389,9 @@ class StaffCommands(commands.Cog):
         sample = "https://actualic-test.invalid/check"
         simulation.entries, simulation.fetched = frozenset({sample}), now
         detected = simulation.match(sample, config.get("trusted", ()), now)
-        live = getattr(self.ops, "feed", None)
-        health = (
-            live.health(now, os.getenv("ACTUALIC_OPENPHISH") == "1", guild_enabled=bool(config.get("enabled")))
-            if live
-            else {"status": "unavailable"}
-        )
+        from security.link_checks import feed_health
+
+        health = feed_health(self.ops, now, bool(config.get("enabled"))) or {"status": "unavailable"}
         feed_status = health["status"].title()
         refreshed = health.get("last_success") or "Never"
         await ctx.send(
@@ -406,7 +402,7 @@ class StaffCommands(commands.Cog):
                     if detected
                     else "The test domain was excluded by your trusted domains."
                 )
-                + f" No moderation actions were taken.\n\nLive provider: {feed_status} · Last refresh: {refreshed}\n{health.get('reason', '')}",
+                + f" No moderation actions were taken.\n\nLive list: {feed_status} · Last refresh: {refreshed}\n{health.get('reason', '')}",
             )
         )
 
@@ -733,6 +729,7 @@ class StaffCommands(commands.Cog):
     async def automation_template(
         self, ctx, name: str, channel: TextChannelReference = None
     ):
+        name = name.casefold()
         if name not in TEMPLATES:
             raise UsageError("Choose rules or welcome.")
         rule = {"template": name}
@@ -807,7 +804,7 @@ class StaffCommands(commands.Cog):
             rules[index] = {
                 **rules[index],
                 "id": automation_rule_id(rules[index]),
-                "action": action,
+                "action": action.casefold(),
                 "channel": str(channel.id) if channel else None,
             }
             return {"rules": rules}

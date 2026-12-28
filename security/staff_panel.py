@@ -21,7 +21,8 @@ GUIDES = {
     "scam": (
         "Scam protection",
         "scam channel #staff-log",
-        "Choose an alert destination before enabling. Default mode is alert only.",
+        "Known phishing links, and links made to look like another site. Choose where alerts go before turning it on. "
+        "Staff are only alerted unless you choose more.",
     ),
     "verification": (
         "Verification",

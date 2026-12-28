@@ -15,7 +15,6 @@ from core.paths import RUNTIME
 log = logging.getLogger(__name__)
 CONFIG = "persona"
 COOLDOWN = 300
-PICTURE_THRESHOLD = 0.85
 TEST_COOLDOWN = 30
 DEVELOPMENT_APP = 1575483811410616351
 EDIT_TIMEOUT = 30
@@ -184,17 +183,17 @@ class Personas(commands.Cog, name="Personas"):
         return getattr(self.bot.community, "guild_prefix", lambda _: "?")(guild.id)
 
     async def picture(self, raw, kind):
-        from security.image_classifier import ImageSafetyUnavailable, verdict
+        from security.image_classifier import concerning, ImageSafetyUnavailable
 
         fitted = await asyncio.to_thread(persona_custom.fit, raw, kind)
         safety = getattr(self.bot, "get_cog", lambda _: None)("Image moderation")
         if safety is not None and safety.classifier.available():
             try:
-                scores = await asyncio.to_thread(safety.classifier.classify, fitted)
+                result = await asyncio.to_thread(safety.classifier.scan, fitted)
             except (ImageSafetyUnavailable, ValueError, OSError, RuntimeError):
                 log.warning("A persona picture couldn't be checked.")
                 raise UsageError("Actualic couldn't check that picture just now. Try again shortly.") from None
-            if verdict(scores, PICTURE_THRESHOLD):
+            if concerning(result):
                 raise UsageError("That picture looks unsuitable for a bot everyone here can see. Choose another one.")
         return fitted
 
@@ -383,6 +382,12 @@ class Personas(commands.Cog, name="Personas"):
 
     @tasks.loop(minutes=10)
     async def rotate(self):
+        try:
+            await self.rotate_due()
+        except OSError:
+            log.warning("Automatic persona changes couldn't be saved. They will be tried again.")
+
+    async def rotate_due(self):
         today = datetime.now(timezone.utc).date()
         season, season_id = season_on(today)
         done = 0

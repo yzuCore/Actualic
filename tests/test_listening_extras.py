@@ -71,6 +71,13 @@ class MilestoneTests(unittest.IsolatedAsyncioTestCase):
         await self.cog.check("5")
         self.assertEqual(self.channel.send.await_count, 1)
 
+    async def test_a_busy_database_does_not_stop_later_milestone_checks(self):
+        with unittest.mock.patch.object(ms, "due", side_effect=OSError("busy")), self.assertLogs(ms.log, "WARNING"):
+            await self.cog.sweep.coro(self.cog)
+        with (unittest.mock.patch.object(ms, "due", return_value=["5"]), self.assertLogs(ms.log, "WARNING"),
+              unittest.mock.patch.object(self.cog, "check", AsyncMock(side_effect=OSError("busy")))):
+            await self.cog.sweep.coro(self.cog)
+
     async def test_opting_out_everywhere_and_unlinking_remove_data(self):
         ms.set_channel(self.root, 10, 30)
         ms.set_member(self.root, 5, 10, True)

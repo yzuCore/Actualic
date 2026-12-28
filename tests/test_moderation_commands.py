@@ -8,7 +8,7 @@ from discord.ext import commands
 import bot as botmod
 from core.command_ui import UsageError
 from moderation import commands as mod_commands
-from tests.fixtures import context
+from tests.fixtures import context, member
 
 
 class TargetCheckTests(unittest.IsolatedAsyncioTestCase):
@@ -66,6 +66,26 @@ class MuteAndWarnTests(unittest.IsolatedAsyncioTestCase):
         member.timeout.assert_not_awaited()
 
 
+    async def test_severe_warning_does_not_delete_their_messages(self):
+        ctx, target = context(), member()
+        target.guild_permissions = NS(administrator=False)
+        ctx.guild.fetch_member = AsyncMock(side_effect=lambda uid: ctx.author if uid == ctx.author.id else target)
+        with (patch.object(mod_commands, "confirm_intent", return_value=(13, None)),
+              patch.object(mod_commands, "prepare_intent", return_value=None)):
+            await botmod.mw.callback(ctx, target, "severe")
+        self.assertEqual(target.ban.await_args.kwargs["delete_message_seconds"], 0)
+
+    async def test_unmute_uses_saved_reasons_like_the_other_commands(self):
+        ctx, target = context(), member()
+        with (patch.object(mod_commands, "expand_reason", return_value="Appeal accepted") as expand,
+              patch.object(mod_commands, "confirm_intent", return_value=(13, None)),
+              patch.object(mod_commands, "prepare_intent", return_value=None)):
+            await botmod.unmute.callback(ctx, target, reason="appeal")
+        self.assertEqual(expand.call_args.args[2], "appeal")
+        self.assertIn("Appeal accepted", target.timeout.await_args.kwargs["reason"])
+
+
+
 class UnbanTests(unittest.IsolatedAsyncioTestCase):
     async def test_unban_only_works_in_a_server(self):
         with self.assertRaises(commands.NoPrivateMessage):
@@ -113,6 +133,32 @@ class PurgeAndNukeTests(unittest.IsolatedAsyncioTestCase):
         await botmod.purge.callback(ctx, 2)
         ctx.channel.purge.assert_awaited_once_with(limit=2, before=ctx.message)
         self.assertIn("Deleted 2", ctx.send.await_args.kwargs["embed"].description)
+
+    async def refused_nuke(self, **copy):
+        ctx, told = context(), AsyncMock()
+        ctx.author.display_name = "Owner"
+        refusal = discord.HTTPException(NS(status=400, reason="no"), "Cannot delete a community channel")
+        clone = NS(mention="<#201>", edit=AsyncMock(), send=AsyncMock(), delete=AsyncMock(), **copy)
+        ctx.channel = NS(id=200, name="rules", mention="<#200>", position=0, clone=AsyncMock(return_value=clone),
+                         delete=AsyncMock(side_effect=refusal), permissions_for=lambda _: NS(manage_channels=True))
+
+        async def press(**kwargs):
+            if kwargs.get("view"):
+                click = NS(user=ctx.author, response=NS(edit_message=AsyncMock(), send_message=AsyncMock()),
+                           followup=NS(send=told))
+                with patch.object(botmod.discord, "TextChannel", NS):
+                    await kwargs["view"].children[0].callback(click)
+            return NS(edit=AsyncMock())
+
+        ctx.send = AsyncMock(side_effect=press)
+        await botmod.nuke.callback(ctx)
+        return clone, told
+
+    async def test_nuke_refused_by_discord_leaves_nothing_behind(self):
+        clone, told = await self.refused_nuke()
+        clone.delete.assert_awaited_once()
+        clone.send.assert_not_awaited()
+        self.assertIn("nothing was deleted", told.await_args.args[0])
 
     async def test_nuke_confirmation_consumed_before_action(self):
         ctx = context()

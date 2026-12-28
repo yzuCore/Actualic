@@ -11,7 +11,7 @@
     "Fun",
     "Utilities"
   ],
-  "total": 460,
+  "total": 461,
   "commands": [
     {
       "name": "about",
@@ -2098,6 +2098,17 @@
           "slash": false
         },
         {
+          "name": "imagescan reset",
+          "description": "Server owner: forget what staff decided about earlier images, and restart the counts. Settings stay.",
+          "usage": "?imagescan reset",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": true,
+          "context": "server",
+          "slash": false
+        },
+        {
           "name": "imagescan server",
           "description": "Server owner: check every channel, and tell members here or in the channel you name. Use off to go back.",
           "usage": "?imagescan server [mode=on] [channel]",
@@ -2121,9 +2132,9 @@
         },
         {
           "name": "imagescan threshold",
-          "description": "Server owner: how sure the scanner must be before staff are told (70–99%).",
-          "usage": "?imagescan threshold <percent>",
-          "example": "?imagescan threshold 90",
+          "description": "Server owner: how sure the scanner must be before staff are told (70–99%). Add graphic to set gore separately.",
+          "usage": "?imagescan threshold <percent> [category=nsfw]",
+          "example": "?imagescan threshold 90 graphic",
           "aliases": [],
           "permissions": [],
           "owner_only": true,

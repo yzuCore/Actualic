@@ -1,102 +1,119 @@
-import hashlib
-import urllib.request
-from io import BytesIO
+import sqlite3
+import threading
+from functools import partial
 from pathlib import Path
 
 from core.paths import RUNTIME
+from database.storage import DATABASE, _connection, journal_mode
 
-MODEL_REPO = "OwenElliott/image-safety-classifier-xs"
-MODEL_REVISION = "2b33625727f94d117e9896bec2521d8fa030caa2"
-MODEL_FILE = "onnx/image-safety-classifier-xs.onnx"
-MODEL_SHA256 = "8c28c49d9075f3ad15ebdc2961f02d5b3f99be944815b848b49c9f0e6f3fb689"
-MODEL_SIZE = 13137569
-MODEL_PATH = RUNTIME / "models" / "image-safety-classifier-xs.onnx"
-CLASSES = ("NSFL", "NSFW", "SFW")
+MODELS = RUNTIME / "models" / "federal"
+EARLIER_MODEL = RUNTIME / "models" / "image-safety-classifier-xs.onnx"
 MAX_BYTES = 8 * 1024 * 1024
 MAX_PIXELS = 40_000_000
-MAX_SIDE = 12_000
-NSFL_THRESHOLD = 0.90
+NSFW, GRAPHIC = 0.85, 0.90
 
 
 class ImageSafetyUnavailable(RuntimeError):
     pass
 
 
-def install_model(path=MODEL_PATH):
-    url = f"https://huggingface.co/{MODEL_REPO}/resolve/{MODEL_REVISION}/{MODEL_FILE}"
-    with urllib.request.urlopen(url, timeout=30) as reply:
-        data = reply.read(MODEL_SIZE + 1)
-    if len(data) != MODEL_SIZE or hashlib.sha256(data).hexdigest() != MODEL_SHA256:
-        raise ValueError("The downloaded model doesn't match the pinned SHA-256.")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    partial = path.with_suffix(".part")
-    partial.write_bytes(data)
-    partial.replace(path)
-    return path
+def models(folder=MODELS):
+    from security.federal.models import FIRST, SECOND, Model
+
+    first = Model(FIRST, folder)
+    if folder == MODELS and not first.path.is_file():
+        first.path = EARLIER_MODEL
+    return first, [Model(name, folder) for name in SECOND]
 
 
-def prepare(data):
-    from PIL import Image
+def checker(folder):
+    from security.federal import Engine
 
-    if len(data) > MAX_BYTES:
-        raise ValueError("too large")
-    try:
-        image = Image.open(BytesIO(data), formats=("PNG", "JPEG", "WEBP", "GIF"))
-    except Image.DecompressionBombError:
-        raise ValueError("too many pixels") from None
-    with image:
-        if image.format not in {"PNG", "JPEG", "WEBP", "GIF"}:
-            raise ValueError("unsupported format")
-        width, height = image.size
-        if width * height > MAX_PIXELS or max(width, height) > MAX_SIDE:
-            raise ValueError("too many pixels")
-        if image.format == "JPEG":
-            image.draft("RGB", (448, 448))
-        image.seek(0)
-        frame = image.convert("RGB").resize((224, 224), Image.BILINEAR)
-    import numpy as np
+    first, second = models(folder)
+    return Engine(first, [model for model in second if model.available()])
 
-    return np.asarray(frame, dtype=np.float32).transpose(2, 0, 1)[np.newaxis]
+
+def install_models(folder=MODELS):
+    from security.federal.models import FIRST, SECOND, install
+
+    return [install(name, folder) for name in (FIRST, *SECOND)]
 
 
 class Classifier:
-    def __init__(self, path=MODEL_PATH):
-        self.path = Path(path)
-        self.session = None
+    def __init__(self, folder=MODELS, root=RUNTIME):
+        self.folder, self.root = Path(folder), Path(root)
+        self.engine, self.memory, self.lock = None, None, threading.RLock()
 
     def available(self):
         try:
-            import numpy  # noqa: F401
-            import onnxruntime  # noqa: F401
+            return models(self.folder)[0].available()
         except ImportError:
             return False
-        return self.path.is_file()
 
-    def load(self):
-        if self.session is not None:
-            return self.session
-        if not self.available():
-            raise ImageSafetyUnavailable("The image model isn't installed on this Actualic instance.")
-        data = self.path.read_bytes()
-        if hashlib.sha256(data).hexdigest() != MODEL_SHA256:
-            raise ImageSafetyUnavailable("The installed image model doesn't match its pinned SHA-256.")
-        import onnxruntime as ort
+    def store(self):
+        with self.lock:
+            if self.memory is None:
+                try:
+                    from security.federal import Store
 
-        options = ort.SessionOptions()
-        options.intra_op_num_threads = 1
-        options.inter_op_num_threads = 1
-        self.session = ort.InferenceSession(data, options, providers=["CPUExecutionProvider"])
-        return self.session
+                    with _connection(self.root):
+                        pass
+                    self.memory = Store(self.root / DATABASE, prefix="federal_", journal=journal_mode())
+                except (ImportError, OSError, sqlite3.Error) as error:
+                    raise ImageSafetyUnavailable(f"The image check can't open its records: {type(error).__name__}.") from error
+            return self.memory
 
-    def classify(self, data):
-        pixels = prepare(data)
-        probabilities = self.load().run(None, {"image": pixels})[0][0]
-        return {name: float(value) for name, value in zip(CLASSES, probabilities)}
+    def start(self):
+        with self.lock:
+            if self.engine is None:
+                if not self.available():
+                    raise ImageSafetyUnavailable("The image model isn't installed on this Actualic instance.")
+                from security.federal.isolation import IsolatedEngine
+
+                self.engine = IsolatedEngine(self.store(), make=partial(checker, self.folder), workers=1)
+            return self.engine
+
+    def scan(self, data, scope=None, nsfw=NSFW, graphic=GRAPHIC):
+        engine = self.start()
+        from security.federal import Level, ModelUnavailable, Thresholds
+        from security.federal.isolation import ScanFailed
+
+        normal = Thresholds()
+        limits = Thresholds(nsfw=Level(normal.nsfw.unsure, nsfw, max(nsfw, normal.nsfw.certain)),
+                            gore=Level(normal.gore.unsure, graphic, max(graphic, normal.gore.certain)))
+        try:
+            return engine.scan(data, scope, limits)
+        except (ModelUnavailable, ScanFailed) as error:
+            raise ImageSafetyUnavailable(str(error)) from None
+
+    def review(self, scope, picture, correct):
+        if picture and self.store().review(scope, picture, correct):
+            return True
+        self.count(scope, **{"confirmed" if correct else "dismissed": 1})
+        return False
+
+    def count(self, scope, **changes):
+        self.store().count(scope, **changes)
+
+    def stats(self, scope):
+        return self.store().stats(scope)
+
+    def forget(self, scope):
+        return self.store().forget(scope)
+
+    def tidy(self):
+        self.store().tidy()
+
+    def close(self):
+        with self.lock:
+            if self.engine is not None:
+                self.engine.close()
+            if self.memory is not None:
+                self.memory.close()
+            self.engine = self.memory = None
 
 
-def verdict(scores, threshold):
-    if scores.get("NSFW", 0) >= threshold:
-        return "Possible NSFW", scores["NSFW"]
-    if scores.get("NSFL", 0) >= max(threshold, NSFL_THRESHOLD):
-        return "Possible graphic violence", scores["NSFL"]
-    return None
+def concerning(result, nsfw=NSFW, graphic=GRAPHIC):
+    if result.decision not in ("flagged", "review"):
+        return False
+    return result.confidence is None or result.confidence >= (nsfw if result.category == "nsfw" else graphic)

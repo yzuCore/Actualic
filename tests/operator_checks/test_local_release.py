@@ -18,6 +18,13 @@ class ManifestNameTests(unittest.TestCase):
         refused = [name for name in top if name != "bot.py" and not re.fullmatch(r"[A-Z0-9_]+\.md", name)]
         self.assertEqual(refused, [])
 
+    def test_release_only_uses_folders_the_vps_helper_accepts(self):
+        accepted = {"audio", "citrus", "community", "config", "core", "dashboard", "database", "lastfm", "management", "moderation",
+                    "release notes", "scripts", "security", "tests", "utilities", "web"}
+        manifest = Path(__file__).resolve().parents[2] / "management/source-manifest.txt"
+        used = {name.split("/")[0] for name in manifest.read_text(encoding="utf-8-sig").splitlines() if "/" in name}
+        self.assertEqual(used - accepted, set())
+
     def test_release_fits_the_vps_helpers_file_limit(self):
         manifest = Path(__file__).resolve().parents[2] / "management/source-manifest.txt"
         names = {*manifest.read_text(encoding="utf-8-sig").splitlines(), "management/source-manifest.txt"}
@@ -28,10 +35,12 @@ class ManifestNameTests(unittest.TestCase):
     def test_every_bot_module_is_released(self):
         root = Path(__file__).resolve().parents[2]
         shipped = set((root / "management/source-manifest.txt").read_text(encoding="utf-8-sig").split())
-        owner_tools = {"management/release_diff.py", "management/release_record.py", "management/public_export.py"}
+        owner_tools = {"management/release_diff.py", "management/release_record.py", "management/public_export.py",
+                       "management/public_comments.py"}
         missing = [
             path.relative_to(root).as_posix()
-            for folder in ("audio", "community", "core", "database", "lastfm", "moderation", "security", "utilities")
+            for folder in ("audio", "community", "core", "database", "lastfm", "moderation", "security", "security/federal",
+                           "security/linktrace", "utilities")
             for path in sorted((root / folder).glob("*.py"))
             if path.relative_to(root).as_posix() not in shipped
         ]

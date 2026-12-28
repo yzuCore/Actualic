@@ -6,6 +6,8 @@ from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, MagicMock
 
+import discord
+
 from community import confessions as c
 from core.command_ui import UsageError
 
@@ -80,6 +82,26 @@ class ConfessionTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("can't send", blocked.response.send_message.await_args.args[0])
         await c.Confessions.unblock.callback(self.cog, ctx, "1")
         self.assertFalse(c.blocked(self.cog.settings(10), 7))
+
+    async def test_delete_only_claims_success_when_the_message_is_gone(self):
+        ctx = NS(guild=NS(id=10, owner_id=99, get_channel=self.guild.get_channel, fetch_member=AsyncMock(return_value=NS(
+            id=5, guild_permissions=NS(manage_guild=True)))), author=NS(id=5), send=AsyncMock())
+        self.channel.mention = "<#20>"
+        await self.cog.submit(self.interaction(7), "secret")
+        reply = NS(status=403, reason="no")
+        delete = AsyncMock(side_effect=discord.Forbidden(reply, "no"))
+        self.channel.get_partial_message = lambda _m: NS(delete=delete)
+        with self.assertRaisesRegex(UsageError, "wouldn't let"):
+            await c.Confessions.delete.callback(self.cog, ctx, "1")
+        self.assertFalse(self.cog.store.data["entry:10:1"].get("deleted"))
+        ctx.send.assert_not_awaited()
+        delete.side_effect = discord.NotFound(reply, "gone")
+        await c.Confessions.delete.callback(self.cog, ctx, "1")
+        self.assertTrue(self.cog.store.data["entry:10:1"]["deleted"])
+
+    async def test_a_busy_database_does_not_stop_authors_being_forgotten_later(self):
+        with unittest.mock.patch.object(self.cog, "forget_old_authors", side_effect=OSError), self.assertLogs(c.log, "WARNING"):
+            await self.cog.expire_authors.coro(self.cog)
 
     async def test_staff_need_manage_server(self):
         ctx = NS(guild=NS(id=10, owner_id=99, fetch_member=AsyncMock(return_value=NS(

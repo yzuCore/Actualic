@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import io
 import re
 from weakref import WeakValueDictionary
@@ -687,7 +688,12 @@ def add_role_panels(bot, svc, persist):
         embed.timestamp = None
         msg = await ctx.send(embed=embed, **payload)
         if emoji:
-            await msg.add_reaction(emoji)
+            try:
+                await msg.add_reaction(emoji)
+            except discord.HTTPException:
+                with contextlib.suppress(discord.HTTPException):
+                    await msg.delete()
+                raise UsageError("Actualic couldn't react with that. Choose an emoji from Discord or this server.") from None
         await persist(
             ctx.guild.id,
             msg.id,

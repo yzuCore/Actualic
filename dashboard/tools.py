@@ -321,7 +321,7 @@ async def timeline_response(bot, guild, actor, ops):
     if not any(allowed.values()) or guild.unavailable or bot.get_guild(guild.id) is not guild:
         raise web.HTTPForbidden()
     def name(value):
-        user = guild.get_member(int(value)) if value and str(value).isdigit() else None
+        user = guild.get_member(int(value)) if value and str(value).isdecimal() else None
         return user.display_name if user else ""
     records = sorted((record for record in records if allowed.get(record["kind"])),
                      key=lambda record: record["created"], reverse=True)
@@ -398,7 +398,7 @@ async def chat_backup_change(bot, guild, uid, data, ops):
     cog = chat_backup_cog(bot)
     op, owner = data.get("op"), MemberId(uid)
     if op == "channel":
-        if type(data.get("on")) is not bool or not isinstance(data.get("channel"), str) or not data["channel"].isdigit():
+        if type(data.get("on")) is not bool or not isinstance(data.get("channel"), str) or not data["channel"].isdecimal():
             raise UsageError("Choose a channel and on or off.")
         channel = guild.get_channel(int(data["channel"]))
         if not isinstance(channel, discord.TextChannel):
@@ -417,7 +417,7 @@ async def chat_backup_change(bot, guild, uid, data, ops):
         message = await cog.change_server(guild, owner, data["on"], bot.community.guild_prefix(guild.id))
         audit = {"setting": "chat backup whole server", "after": data["on"]}
     elif op == "restore":
-        if not isinstance(data.get("channel"), str) or not data["channel"].isdigit():
+        if not isinstance(data.get("channel"), str) or not data["channel"].isdecimal():
             raise UsageError("Choose a deleted channel.")
         message = await cog.dashboard_restore(guild, uid, int(data["channel"]))
         audit = {"setting": "chat backup restore", "channel": int(data["channel"])}

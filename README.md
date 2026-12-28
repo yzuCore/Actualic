@@ -148,3 +148,7 @@ Ask in the [support server](https://discord.gg/MzY8UuR2RN), [open an issue](http
 ## Credits and licence
 
 Actualic was made by Actualic, and credit for it goes to Actualic. You can self-host and change it for free, as long as you keep that credit, give your copy its own name and don't sell it. See [LICENSE.md](LICENSE.md) for the full terms and the licences of parts made by others.
+
+Link checks are by [linkTrace](https://github.com/yzuCore/linkTrace), Actualic's own scam link checker. It uses the list of confirmed phishing pages from [PhishTank](https://phishtank.org).
+
+Image scanning is by [Federal](https://github.com/yzuCore/Federal), Actualic's own picture checker. It uses models by [OwenElliott](https://huggingface.co/OwenElliott/image-safety-classifier-l) (MIT) and [AdamCodd](https://huggingface.co/AdamCodd/vit-base-nsfw-detector) (Apache 2.0).

@@ -212,6 +212,12 @@ class SeasonalPersonaTests(unittest.IsolatedAsyncioTestCase):
         state = self.bot.community.config(10)["persona"]
         self.assertEqual((state["name"], state["seasonal"], state["base"]), ("cute", True, "cute"))
 
+    async def test_a_busy_database_does_not_stop_seasonal_changes(self):
+        await self.seasonal("on")
+        with (self.on(self.date(2026, 12, 10)), patch.object(self.cog, "save", AsyncMock(side_effect=OSError("busy"))),
+              self.assertLogs(ps.log, "WARNING")):
+            await self.cog.rotate.coro(self.cog)
+
     async def test_a_manual_pick_holds_for_the_rest_of_the_season(self):
         await self.seasonal("on")
         with self.on(self.date(2026, 12, 10)):

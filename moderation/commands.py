@@ -347,6 +347,7 @@ async def warn_error(ctx, error):
 @staff_permissions("timeout", moderate_members=True)
 @commands.bot_has_permissions(moderate_members=True)
 async def unmute(ctx, member: MemberReference, *, reason="No reason provided."):
+    reason = expand_reason(ctx.bot, ctx.guild, reason)
     if not await check_target(ctx, member):
         return
     try:
@@ -523,9 +524,20 @@ async def nuke(ctx):
                 "The bot needs Manage Channels in a text channel.", ephemeral=True
             )
             return
-        new_channel = await channel.clone(reason=f"Nuked by {ctx.author}")
-        await new_channel.edit(position=channel.position)
-        await channel.delete(reason=f"Nuked by {ctx.author}")
+        new_channel = None
+        try:
+            new_channel = await channel.clone(reason=f"Nuked by {ctx.author}")
+            await new_channel.edit(position=channel.position)
+            await channel.delete(reason=f"Nuked by {ctx.author}")
+        except discord.HTTPException:
+            text = "Discord wouldn't let Actualic replace this channel, so nothing was deleted."
+            if new_channel is not None:
+                try:
+                    await new_channel.delete(reason="Nuke could not finish")
+                except discord.HTTPException:
+                    text += f" An empty copy was left behind: {new_channel.mention}."
+            await interaction.followup.send(text, ephemeral=True)
+            return
         await ctx.bot.protection.attribute(ctx.guild, ctx.author.id, PROTECTED_ACTIONS[discord.AuditLogAction.channel_delete],
                                        channel.id, channel.name, f"nuke-{channel.id}")
 
@@ -588,7 +600,7 @@ async def mw(ctx, member: MemberReference, severity: str):
 
         async def operation(audit_reason):
             await recheck_removal(ctx, member, "ban", severity_warning=True)
-            await member.ban(reason=audit_reason)
+            await member.ban(reason=audit_reason, delete_message_seconds=0)
 
         label, duration, counter = "Warned and banned", None, "bans"
     else:

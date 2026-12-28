@@ -63,6 +63,8 @@ def register(bot, svc):
     ):
         if channel.guild != ctx.guild or not 1 <= count <= 100:
             raise UsageError("Choose a channel in this server and between 1 and 100 reactions.")
+        if not single_emoji(emoji):
+            raise UsageError("Choose one emoji.")
         await asyncio.to_thread(
             svc.change,
             ctx.guild.id,

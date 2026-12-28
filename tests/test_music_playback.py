@@ -237,6 +237,11 @@ class PlaybackTests(CommunityCase):
         await command(ctx, "loop", query="queue")
         player.set_loop.assert_called_with(2)
 
+    async def test_loop_choice_ignores_capital_letters(self):
+        command, ctx, player, _, _ = self.connected_player()
+        await command(ctx, "loop", query="Track")
+        player.set_loop.assert_called_with(1)
+
     async def test_idle_voice_channel_is_left(self):
         from unittest.mock import patch
 

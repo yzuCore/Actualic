@@ -27,7 +27,7 @@ class UpdateAnnouncer:
 
     @staticmethod
     def _snowflake(value):
-        if isinstance(value, bool) or not str(value).isdigit() or int(value) <= 0:
+        if isinstance(value, bool) or not str(value).isdecimal() or int(value) <= 0:
             raise ValueError(
                 "Update channel and guild IDs must be positive Discord IDs"
             )
@@ -111,26 +111,32 @@ class UpdateAnnouncer:
             and entry.get("guild_id") == self.guild_id
         )
 
+    def _told(self):
+        if not self.notes:
+            return []
+        return [self._hash_json([self.notes["title"], self.notes["description"]])] + [
+            self._hash_json([section["name"], section["value"]]) for section in self.notes.get("sections", [])
+        ]
+
+    def _already_told(self, previous):
+        if isinstance(previous.get("told"), list):
+            return set(previous["told"])
+        embed = previous.get("embed") or {}
+        return {self._hash_json([embed.get("title"), embed.get("description")])} | {
+            self._hash_json([item.get("name"), item.get("value")]) for item in embed.get("fields", [])
+        }
+
     def _make_embed(self, previous):
-        fresh_notes = bool(self.notes) and previous.get("notes_hash") != self.notes_hash
-        if fresh_notes:
-            embed = discord.Embed(
-                title=self.notes["title"],
-                description=self.notes["description"],
-                color=theme.PRIMARY,
-                timestamp=discord.utils.utcnow(),
-            )
-            for section in self.notes.get("sections", []):
-                embed.add_field(
-                    name=section["name"], value=section["value"], inline=False
-                )
-        else:
-            embed = discord.Embed(
-                title="Actualic | Bot update",
-                color=theme.PRIMARY,
-                description="Actualic has been updated.",
-                timestamp=discord.utils.utcnow(),
-            )
+        told = self._already_told(previous)
+        heading, *marks = self._told() or [None]
+        sections = [section for section, mark in zip(self.notes.get("sections", []), marks) if mark not in told]
+        embed = discord.Embed(title="Actualic | Bot update", color=theme.PRIMARY, timestamp=discord.utils.utcnow())
+        if heading and heading not in told:
+            embed.title, embed.description = self.notes["title"], self.notes["description"]
+        elif not sections:
+            embed.description = "Actualic has been updated."
+        for section in sections:
+            embed.add_field(name=section["name"], value=section["value"], inline=False)
         embed.set_footer(text="Actualic updates")
         return embed
 
@@ -139,8 +145,15 @@ class UpdateAnnouncer:
         for key in ("delivered", "pending"):
             entry = state.get(key, {})
             if self._matches(entry) and isinstance(entry.get("embed"), dict):
-                return discord.Embed.from_dict(entry["embed"])
-        return self._make_embed(state.get("delivered", {}))
+                posted = discord.Embed.from_dict(entry["embed"])
+                break
+        else:
+            posted = None
+        embed = self._make_embed({})
+        if posted is not None:
+            embed.timestamp = posted.timestamp
+            embed.set_footer(text=posted.footer.text)
+        return embed
 
     async def _channel(self):
         channel = self.client.get_channel(self.channel_id)
@@ -213,6 +226,7 @@ class UpdateAnnouncer:
                 pending = {
                     "revision": self.revision,
                     "notes_hash": self.notes_hash,
+                    "told": self._told(),
                     "channel_id": self.channel_id,
                     "guild_id": self.guild_id,
                     "created_at": discord.utils.utcnow().isoformat(),

@@ -1,8 +1,10 @@
 import asyncio
 import re
 import logging
+import sqlite3
 import sys
 import time
+from collections import Counter
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import discord
@@ -14,28 +16,32 @@ from core.command_ui import BriefUsageError, OwnedView, card, field
 from core.permissions import has_permission
 from core.theme import COMMUNITY, WARNING
 from security.image_classifier import (
+    concerning,
     Classifier,
+    GRAPHIC,
     ImageSafetyUnavailable,
-    install_model,
+    install_models,
     MAX_BYTES,
     MAX_PIXELS,
-    prepare,
-    verdict,
+    NSFW,
 )
 
 log = logging.getLogger(__name__)
 
 
 CONFIG = "imagescan"
+CREDIT = "Image scanning by Federal"
 MAX_CHANNELS = 10
 IMAGE_TYPES = {"image/png", "image/jpeg", "image/webp", "image/gif"}
 PER_MESSAGE = 4
 QUEUE_DEPTH = 20
 GUILD_RATE = (30, 60.0)
-DEFAULT_THRESHOLD = 0.85
+DEFAULT_THRESHOLD = NSFW
+CATEGORIES = {"nsfw": "Possible NSFW", "gore": "Possible graphic violence"}
 PREVIEW_SIDE = 448
 READY_CACHE = 60.0
 THRESHOLDS = (70, 75, 80, 85, 90, 95)
+TIDY_AFTER, TIDY_EVERY = 60, 86_400
 DEVELOPMENT_APP = 1575483811410616351
 REACTIONS = {
     "alert": "Alert reviewers only",
@@ -80,7 +86,30 @@ def private_channel(channel, guild):
     return not channel.permissions_for(guild.default_role).view_channel
 
 
+def levels(cfg):
+    nsfw = cfg.get("threshold", DEFAULT_THRESHOLD)
+    return nsfw, cfg.get("graphic", max(nsfw, GRAPHIC))
+
+
+def sureness(result):
+    if result.confidence is None:
+        return "Staff flagged this image before"
+    text = f"{result.confidence:.0%}"
+    if result.decision == "review":
+        text += " · second opinions disagree" if result.decided_by == "second" else " · no second opinion on this frame"
+    if result.frames > 1:
+        text += f" · frame {result.frame + 1} of {result.frames}"
+    return text
+
+
+def may_move(attachment):
+    kind = (getattr(attachment, "content_type", None) or "").split(";")[0]
+    return kind in {"image/gif", "image/webp"} or bool(getattr(getattr(attachment, "flags", None), "animated", False))
+
+
 def preview_url(attachment):
+    if may_move(attachment):
+        return None
     url, width, height = getattr(attachment, "proxy_url", None), attachment.width, attachment.height
     if not url or not width or not height:
         return None
@@ -128,12 +157,14 @@ class ReviewView(discord.ui.View):
             await interaction.response.send_message(
                 "Reviewers need Manage Messages in the channel the image was posted in.", ephemeral=True)
             return
-        self.cog.count(guild.id, outcome)
+        picture = re.search(r"picture:([0-9a-f]{16})", footer)
+        saved = await self.cog.reviewed(self.cog.scope(cfg, source, guild), picture and picture.group(1),
+                                        outcome == "confirmed")
         embed = message.embeds[0]
         embed.colour = COMMUNITY
-        note = ""
+        note = " · it won't be flagged here again" if saved and outcome == "dismissed" else ""
         if outcome == "dismissed" and poster and until and not self.cog.is_test(cfg, source):
-            note = await self.cog.lift_timeout(guild, int(poster.group(1)), int(until.group(1)), member)
+            note += await self.cog.lift_timeout(guild, int(poster.group(1)), int(until.group(1)), member)
         embed.add_field(name="Review", value=f"{'Flag correct' if outcome == 'confirmed' else 'Not a problem'} · "
                         f"{member.mention}{note}", inline=False)
         await interaction.response.edit_message(embed=embed, view=None)
@@ -154,10 +185,9 @@ class ImageSafety(commands.Cog, name="Image moderation"):
         self.queue = asyncio.Queue(QUEUE_DEPTH)
         self.worker = None
         self.windows = {}
-        self.stats = {}
+        self.missed = Counter()
         self.dropped = 0
         self.ready = None
-        self.timing = {}
         self.saving = set()
 
     def model_ready(self):
@@ -180,6 +210,9 @@ class ImageSafety(commands.Cog, name="Image moderation"):
     async def cog_unload(self):
         if self.worker:
             self.worker.cancel()
+        close = getattr(self.classifier, "close", None)
+        if close:
+            await asyncio.to_thread(close)
 
     def config(self, guild_id):
         return dict(self.bot.community.config(guild_id).get(CONFIG) or {})
@@ -187,9 +220,37 @@ class ImageSafety(commands.Cog, name="Image moderation"):
     async def save(self, guild_id, cfg):
         await asyncio.to_thread(self.bot.community.change, guild_id, **{CONFIG: cfg})
 
-    def count(self, guild_id, key, amount=1):
-        bucket = self.stats.setdefault(guild_id, {})
-        bucket[key] = bucket.get(key, 0) + amount
+    def scope(self, cfg, channel, guild):
+        return f"{guild.id}:test" if self.is_test(cfg, channel) else str(guild.id)
+
+    async def record(self, work, *args, otherwise=None, **kwargs):
+        try:
+            return await asyncio.to_thread(work, *args, **kwargs)
+        except (sqlite3.Error, OSError, ImageSafetyUnavailable) as error:
+            log.warning("Image check records unavailable: %s", type(error).__name__)
+            return otherwise
+
+    async def reviewed(self, scope, picture, correct):
+        return await self.record(self.classifier.review, scope, picture, correct, otherwise=False)
+
+    async def numbers(self, guild_id):
+        scope = str(guild_id)
+        if not self.classifier.available():
+            return {}
+        if missed := self.missed.pop(scope, 0):
+            await self.record(self.classifier.count, scope, skipped=missed)
+        return await self.record(self.classifier.stats, scope, otherwise={})
+
+    async def forget(self, guild_id):
+        gone = 0
+        for scope in (str(guild_id), f"{guild_id}:test"):
+            self.missed.pop(scope, None)
+            gone += await self.record(self.classifier.forget, scope, otherwise=0)
+        return gone
+
+    @commands.Cog.listener()
+    async def on_guild_remove(self, guild):
+        await self.forget(guild.id)
 
     def allowed_now(self, guild_id):
         limit, window = GUILD_RATE
@@ -228,6 +289,7 @@ class ImageSafety(commands.Cog, name="Image moderation"):
         if not self.model_ready():
             return
         self.ensure_worker()
+        scope = self.scope(cfg, message.channel, guild)
         for attachment in message.attachments[:PER_MESSAGE]:
             if (
                 (attachment.content_type or "").split(";")[0] not in IMAGE_TYPES
@@ -236,18 +298,25 @@ class ImageSafety(commands.Cog, name="Image moderation"):
             ):
                 continue
             if not self.allowed_now(guild.id):
-                self.count(guild.id, "skipped")
+                self.missed[scope] += 1
                 return
             try:
                 self.queue.put_nowait((message, attachment))
             except asyncio.QueueFull:
                 self.dropped += 1
-                self.count(guild.id, "skipped")
+                self.missed[scope] += 1
                 return
 
     async def work(self):
+        wait = TIDY_AFTER
         while True:
-            message, attachment = await self.queue.get()
+            try:
+                message, attachment = await asyncio.wait_for(self.queue.get(), wait)
+            except TimeoutError:
+                wait = TIDY_EVERY
+                if await asyncio.to_thread(self.classifier.available):
+                    await self.record(self.classifier.tidy)
+                continue
             try:
                 await self.check(message, attachment)
             except asyncio.CancelledError:
@@ -273,50 +342,50 @@ class ImageSafety(commands.Cog, name="Image moderation"):
         cfg = self.config(guild.id)
         if not self.is_test(cfg, message.channel) and not covers(cfg, message.channel):
             return
+        scope = self.scope(cfg, message.channel, guild)
         try:
             data = await self.fetch(attachment)
-            scores = await asyncio.to_thread(self.classifier.classify, data)
-        except (ValueError, OSError, discord.HTTPException, TimeoutError, ImageSafetyUnavailable):
-            self.count(guild.id, "skipped")
+            result = await asyncio.to_thread(self.classifier.scan, data, scope, *levels(cfg))
+        except (ValueError, OSError, sqlite3.Error, discord.HTTPException, TimeoutError, ImageSafetyUnavailable):
+            self.missed[scope] += 1
             return
         finally:
             data = None
-        self.count(guild.id, "scanned")
-        count, total = self.timing.get(guild.id, (0, 0.0))
-        self.timing[guild.id] = (count + 1, total + time.perf_counter() - started)
         cfg = self.config(guild.id)
         if self.is_test(cfg, message.channel):
-            await self.report_test(message, cfg, scores, time.perf_counter() - started)
+            await self.report_test(message, cfg, result, time.perf_counter() - started)
             return
-        if not covers(cfg, message.channel):
-            return
-        result = verdict(scores, cfg.get("threshold", DEFAULT_THRESHOLD))
-        if result is None:
+        if not covers(cfg, message.channel) or not concerning(result, *levels(cfg)):
             return
         review = guild.get_channel(cfg.get("review") or 0)
         if review is None or not private_channel(review, guild):
             return
-        self.count(guild.id, "flagged")
-        category, confidence = result
+        category = CATEGORIES[result.category]
 
         def still():
             now = self.config(guild.id)
             return bool(covers(now, message.channel)
                         and self.reaction(now) == self.reaction(cfg)
                         and now.get("seconds", DEFAULT_MUTE) == cfg.get("seconds", DEFAULT_MUTE)
-                        and verdict(scores, now.get("threshold", DEFAULT_THRESHOLD)) is not None)
+                        and concerning(result, *levels(now)))
 
-        outcome, until = await self.react(message, cfg, category, confidence, still)
+        if result.decision == "flagged":
+            outcome, until = await self.react(message, cfg, category, sureness(result), still)
+        else:
+            outcome, until = "Alert only · nothing was done to the member, because the check isn't sure", None
         embed = card(category, f"[Jump to the message]({message.jump_url}) in {message.channel.mention}", colour=WARNING)
-        field(embed, "Confidence", f"{confidence:.0%}")
+        field(embed, "Confidence", sureness(result))
         field(embed, "Posted by", message.author.mention)
         field(embed, "Action", outcome, inline=False)
-        embed.set_footer(text=f"user:{message.author.id}"
-                              + (f" · until:{until}" if until else "") + f" · channel:{message.channel.id}")
+        embed.set_footer(text=f"{CREDIT} · user:{message.author.id}"
+                              + (f" · until:{until}" if until else "")
+                              + (f" · picture:{result.id}" if result.id else "") + f" · channel:{message.channel.id}")
         try:
             await review.send(embed=embed, view=ReviewView(self), allowed_mentions=discord.AllowedMentions.none())
         except discord.HTTPException:
-            self.count(guild.id, "undelivered")
+            log.warning("An image check alert couldn't be sent to its review channel.")
+            return
+        await self.record(self.classifier.count, scope, alerts=1)
 
     def reaction(self, cfg):
         action = cfg.get("action", "alert")
@@ -331,7 +400,7 @@ class ImageSafety(commands.Cog, name="Image moderation"):
             label += f" for {duration_label(cfg.get('seconds', DEFAULT_MUTE))}"
         return label
 
-    async def react(self, message, cfg, category, confidence, still=None):
+    async def react(self, message, cfg, category, sure, still=None):
         from security.auto_actions import punish
 
         action = self.reaction(cfg)
@@ -343,7 +412,7 @@ class ImageSafety(commands.Cog, name="Image moderation"):
         if key in self.reacted:
             return "Already acted on this member for a flagged image in the last 5 minutes", None
         self.reacted[key] = now
-        reason = f"Image scan: {category} ({confidence:.0%}) in channel {message.channel.id}"
+        reason = f"Image scan: {category} ({sure}) in channel {message.channel.id}"
         if still is None:
             still = lambda: self.reaction(self.config(guild.id)) == action  # noqa: E731
         outcome = await punish(
@@ -411,24 +480,46 @@ class ImageSafety(commands.Cog, name="Image moderation"):
                     + (f" Actualic needs **{needed}** to do this." if action != "alert" and needed else ""))
         return await self.update(guild, actor_id, change)
 
-    async def report_test(self, message, cfg, scores, seconds):
+    @staticmethod
+    def scores_text(result):
+        if not result.scores:
+            return "Decided by staff earlier"
+        text = lambda scores: " · ".join(  # noqa: E731
+            f"{name} `{scores[key]:.0%}`" for key, name in (("nsfw", "NSFW"), ("gore", "Graphic")) if key in scores)
+        lines = [text(result.scores)]
+        if result.second_scores:
+            lines.append(f"Second opinion: {text(result.second_scores)}")
+        if result.frames > 1:
+            rest = ("" if result.category or result.frames_checked == result.frames else
+                    ". The others look the same" if result.complete else ". Not every frame was covered")
+            lines.append(f"{result.frames_checked} of {result.frames} frames checked{rest}")
+        return "\n".join(lines)
+
+    async def report_test(self, message, cfg, result, seconds):
         guild = message.guild
-        threshold = cfg.get("threshold", DEFAULT_THRESHOLD)
-        result = verdict(scores, threshold)
-        would = (f"Would flag as **{result[0]}** · reaction: {self.reaction_label(cfg)}" if result
-                 else "Wouldn't be flagged")
-        scores_text = " · ".join(f"{name} `{scores.get(name, 0):.0%}`" for name in ("SFW", "NSFW", "NSFL"))
+        nsfw, graphic = levels(cfg)
+        category = CATEGORIES.get(result.category)
+        if not concerning(result, nsfw, graphic):
+            would = "Wouldn't be flagged"
+        elif result.decision == "flagged":
+            would = f"Would flag as **{category}** · reaction: {self.reaction_label(cfg)}"
+        else:
+            would = f"Would tell staff about **{category}** and do nothing else, because the check isn't sure"
+        would += f" · set to {nsfw:.0%} NSFW, {graphic:.0%} graphic"
+        scores_text = self.scores_text(result)
         review = guild.get_channel(cfg.get("review") or 0)
         sent = None
         if review is not None:
-            embed = card(f"Test check · {result[0] if result else 'Possible NSFW'}",
+            embed = card(f"Test check · {category or 'Nothing found'}",
                          f"[Jump to the message]({message.jump_url}) in {message.channel.mention}\n"
-                         f"-# Test channel: every image is sent here. {would} at {threshold:.0%}.",
+                         f"-# Test channel: every image is sent here. {would}.",
                          colour=WARNING)
-            field(embed, "Confidence", f"{(result[1] if result else scores.get('NSFW', 0)):.0%}")
+            if category:
+                field(embed, "Confidence", sureness(result))
             field(embed, "Posted by", message.author.mention)
             field(embed, "Scores", scores_text, inline=False)
-            embed.set_footer(text=f"Test check · the image isn't stored · channel:{message.channel.id}")
+            embed.set_footer(text=f"{CREDIT} · the image isn't stored" + (f" · picture:{result.id}" if result.id else "")
+                                  + f" · channel:{message.channel.id}")
             try:
                 sent = await review.send(embed=embed, view=ReviewView(self),
                                          allowed_mentions=discord.AllowedMentions.none())
@@ -437,7 +528,7 @@ class ImageSafety(commands.Cog, name="Image moderation"):
         where = (f"Review card sent to {review.mention}." if sent else
                  "Choose a review channel in `?imagescan` to see the review card too.")
         try:
-            await message.reply(f"**Test check** · {scores_text}\n{would} at {threshold:.0%} · "
+            await message.reply(f"**Test check** · {scores_text}\n{would} · "
                                 f"checked in {seconds * 1000:.0f} ms\n-# {where}",
                                 mention_author=False, allowed_mentions=discord.AllowedMentions.none())
         except discord.HTTPException:
@@ -543,16 +634,22 @@ class ImageSafety(commands.Cog, name="Image moderation"):
                     else "No channels are skipped.")
         return await self.update(guild, actor_id, change)
 
-    async def set_threshold_value(self, guild, actor_id, percent):
+    async def set_threshold_value(self, guild, actor_id, percent, category="nsfw"):
+        if category not in {"nsfw", "graphic"}:
+            raise BriefUsageError("Choose `nsfw` or `graphic`.")
         if not 70 <= percent <= 99:
             raise BriefUsageError("Choose 70–99%.")
 
         async def change(cfg):
-            cfg["threshold"] = percent / 100
-            return f"Staff see flags at {percent}% confidence or higher."
+            cfg["threshold" if category == "nsfw" else "graphic"] = percent / 100
+            nsfw, graphic = levels(cfg)
+            return f"Staff see NSFW flags from {nsfw:.0%} confidence, and graphic ones from {graphic:.0%}."
         return await self.update(guild, actor_id, change)
 
-    def status(self, guild, prefix="?"):
+    async def overview(self, guild, prefix="?"):
+        return self.status(guild, prefix, await self.numbers(guild.id))
+
+    def status(self, guild, prefix="?", numbers=None):
         cfg = self.config(guild.id)
         ready = self.classifier.available()
         review = guild.get_channel(cfg.get("review") or 0)
@@ -589,20 +686,21 @@ class ImageSafety(commands.Cog, name="Image moderation"):
             field(embed, "Setup", "\n".join(("✓ " if done else "○ ") + text for text, done in steps), inline=False)
         if server and exempt:
             field(embed, "Skipped channels", " ".join(f"<#{c}>" for c in exempt), inline=False)
-        field(embed, "Threshold", f"{cfg.get('threshold', DEFAULT_THRESHOLD):.0%}")
+        field(embed, "Threshold", "NSFW {:.0%} · graphic {:.0%}".format(*levels(cfg)))
         field(embed, "Reaction", self.reaction_label(cfg))
         if self.test_mode():
             test = guild.get_channel(cfg.get("test_channel") or 0)
             field(embed, "Test channel (beta only)",
                   f"{test.mention} · every image is sent for review" if test else
                   f"Off · `{prefix}imagescan test #channel`")
-        stats = self.stats.get(guild.id, {})
-        count, total = self.timing.get(guild.id, (0, 0.0))
-        summary = " · ".join(f"{stats[k]} {k}" for k in ("scanned", "flagged", "skipped", "confirmed", "dismissed")
-                             if stats.get(k))
-        if count:
-            summary += f" · {total / count * 1000:.0f} ms average"
-        field(embed, "Since restart", summary or "Nothing checked yet")
+        numbers = numbers or {}
+        summary = " · ".join(f"{numbers[key]:,} {name}" for key, name in (
+            ("scanned", "checked"), ("alerts", "sent to staff"), ("confirmed", "correct"),
+            ("dismissed", "not a problem"), ("skipped", "skipped")) if numbers.get(key))
+        if numbers.get("average_ms"):
+            summary += f" · {numbers['average_ms']:.0f} ms average"
+        field(embed, "So far", summary or "Nothing checked yet")
+        embed.set_footer(text=CREDIT)
 
         return embed
 
@@ -612,7 +710,7 @@ class ImageSafety(commands.Cog, name="Image moderation"):
         """Server owner: set up image checks: review channel, checked channels and threshold."""
         require_server_owner(ctx.guild, ctx.author)
         view = ImageScanPanel(ctx, self)
-        view.message = await ctx.send(embed=self.status(ctx.guild, ctx.clean_prefix), view=view)
+        view.message = await ctx.send(embed=await self.overview(ctx.guild, ctx.clean_prefix), view=view)
 
     @imagescan.command(name="on")
     @commands.guild_only()
@@ -709,10 +807,18 @@ class ImageSafety(commands.Cog, name="Image moderation"):
 
     @imagescan.command(name="threshold")
     @commands.guild_only()
-    async def set_threshold(self, ctx, percent: int):
-        """Server owner: how confident the classifier must be before staff see a flag (70–99%)."""
+    async def set_threshold(self, ctx, percent: int, category: str = "nsfw"):
+        """Server owner: how sure the check must be before staff are told (70–99%). Add graphic to set that separately."""
         require_server_owner(ctx.guild, ctx.author)
-        await ctx.send(await self.set_threshold_value(ctx.guild, ctx.author.id, percent))
+        await ctx.send(await self.set_threshold_value(ctx.guild, ctx.author.id, percent, category.casefold()))
+
+    @imagescan.command(name="reset")
+    @commands.guild_only()
+    async def reset(self, ctx):
+        """Server owner: forget what staff decided about earlier images, and start the counts again. Settings stay."""
+        require_server_owner(ctx.guild, ctx.author)
+        gone = await self.forget(ctx.guild.id)
+        await ctx.send(f"✅ Forgot {gone} image{'s' * (gone != 1)} and cleared the counts. Your settings are the same.")
 
 
 class ImageScanPanel(OwnedView):
@@ -753,7 +859,7 @@ class ImageScanPanel(OwnedView):
         fresh = ImageScanPanel(self.ctx, self.cog)
         fresh.message = self.message
         self.stop()
-        await interaction.edit_original_response(embed=self.cog.status(self.ctx.guild, self.ctx.clean_prefix),
+        await interaction.edit_original_response(embed=await self.cog.overview(self.ctx.guild, self.ctx.clean_prefix),
                                                  view=fresh)
         if note:
             await interaction.followup.send(note, ephemeral=True)
@@ -772,7 +878,7 @@ class ImageScanPanel(OwnedView):
         save = self.cog.set_exempt if self.server else self.cog.set_channels
         await self.run(interaction, lambda: save(interaction.guild, interaction.user.id, chosen))
 
-    @discord.ui.select(placeholder="Confidence threshold", row=2, options=[
+    @discord.ui.select(placeholder="NSFW confidence threshold", row=2, options=[
         discord.SelectOption(label=f"{value}%", value=str(value),
                              description="Fewer false flags" if value >= 90 else
                              ("Recommended" if value == 85 else "Catches more, more false flags"))
@@ -808,4 +914,4 @@ class ImageScanPanel(OwnedView):
 
 
 if __name__ == "__main__" and sys.argv[1:] == ["install"]:
-    print("Installed", install_model())
+    print("Installed", *install_models(), sep="\n")

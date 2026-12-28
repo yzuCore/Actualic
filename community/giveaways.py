@@ -256,7 +256,10 @@ class Giveaways(commands.Cog, name="Giveaways"):
         for key, record in list(self.store.data.items()):
             if record.get("ended"):
                 if now - record.get("ended_at", now) > KEEP_ENDED:
-                    await asyncio.to_thread(self.store.remove, key)
+                    try:
+                        await asyncio.to_thread(self.store.remove, key)
+                    except OSError:
+                        log.warning("An old giveaway couldn't be removed. It will be tried again.")
                 elif record.get("announce"):
                     try:
                         await self.retry_announcement(key)
@@ -330,7 +333,7 @@ class Giveaways(commands.Cog, name="Giveaways"):
         elif kind == "role":
             changes = {"role": (await RoleReference().convert(ctx, value)).id}
         elif kind in {"level", "age", "stay"}:
-            if not value.isdigit() or not 1 <= int(value) <= (5000 if kind == "level" else 3650):
+            if not value.isdecimal() or not 1 <= int(value) <= (5000 if kind == "level" else 3650):
                 raise UsageError(f"Give a whole number for {kind}.")
             changes = {kind: int(value)}
         else:
@@ -379,7 +382,12 @@ class Giveaways(commands.Cog, name="Giveaways"):
     @giveaway.command(name="list", help="Show this server's running giveaways.")
     @commands.guild_only()
     async def list_giveaways(self, ctx):
-        running = sorted((r for r in self.store.data.values() if r["guild"] == ctx.guild.id and not r.get("ended")),
+        def visible(record):
+            channel = ctx.guild.get_channel_or_thread(record["channel"])
+            return channel is not None and channel.permissions_for(ctx.author).view_channel
+
+        running = sorted((r for r in self.store.data.values()
+                          if r["guild"] == ctx.guild.id and not r.get("ended") and visible(r)),
                          key=lambda r: r["ends"])
         embed = card("Giveaways", None if running else
                      f"No giveaways are running. Start one with `{ctx.clean_prefix}giveaway start 1d 1 Prize`.")

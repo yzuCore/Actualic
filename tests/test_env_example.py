@@ -7,7 +7,8 @@ READS = re.compile(
     r"""(?:getenv|environ\.get|environ\[|dotenv_values\([^)]*\)\.get|cfg\.get)\(?\s*["']([A-Z][A-Z0-9_]{2,})["']"""
 )
 NOT_SETTINGS = {"JAVA_HOME", "LOCALAPPDATA", "SSH_CONNECTION", "TERM", "CREDENTIALS_DIRECTORY", "STATE_DIRECTORY",
-                "INVOCATION_ID", "ACTUALIC_REPOSITORY"}
+                "INVOCATION_ID", "ACTUALIC_REPOSITORY",
+                "FEDERAL_MODELS", "LINKTRACE_PHISHTANK_USER"}
 SKIP = ("runtime/", "tests", "management/control_centre", "web/pulse", "legacy", "sessions", ".venv", "node_modules")
 
 
