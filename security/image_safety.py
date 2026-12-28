@@ -345,7 +345,8 @@ class ImageSafety(commands.Cog, name="Image moderation"):
         scope = self.scope(cfg, message.channel, guild)
         try:
             data = await self.fetch(attachment)
-            result = await asyncio.to_thread(self.classifier.scan, data, scope, *levels(cfg))
+            strict = {"strict": True} if self.test_mode() else {}
+            result = await asyncio.to_thread(self.classifier.scan, data, scope, *levels(cfg), **strict)
         except (ValueError, OSError, sqlite3.Error, discord.HTTPException, TimeoutError, ImageSafetyUnavailable):
             self.missed[scope] += 1
             return

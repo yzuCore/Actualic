@@ -99,7 +99,7 @@ class QuarantineManager:
     def active(self, guild_id, member_id):
         return self.records(guild_id).get(str(member_id))
 
-    def validate(self, guild, member):
+    def validate(self, guild, member, cleared=()):
         if not administrator(guild.me):
             raise commands.CheckFailure(
                 "Quarantine requires Administrator for the bot to restrict and verify channel access."
@@ -125,6 +125,7 @@ class QuarantineManager:
             )
         if any(
             role.managed
+            and role.id not in cleared
             and any(getattr(role.permissions, flag, False) for flag in DANGEROUS)
             for role in member.roles
         ):
@@ -163,17 +164,41 @@ class QuarantineManager:
             )
 
     async def apply(self, guild, member_id, reason, *, requester_id=None, still_authorized=None, automatic=None,
-                    owner_rule=False):
+                    owner_rule=False, clear_bot_role=False, cleared=()):
         key = (guild.id, member_id)
         if key in self.running:
             return "Quarantine is already being processed for this member."
         self.running.add(key)
         try:
-            return await self._apply(guild, member_id, reason, requester_id, still_authorized, automatic, owner_rule)
+            return await self._apply(guild, member_id, reason, requester_id, still_authorized, automatic, owner_rule,
+                                     clear_bot_role, cleared)
         finally:
             self.running.discard(key)
 
-    async def _apply(self, guild, member_id, reason, requester_id, still_authorized, automatic=None, owner_rule=False):
+    async def stop_bot(self, guild, member, own_roles, reason):
+        record = {
+            "status": "partial", "reason": reason[:1000], "requested_by": None, "overwrites": {},
+            "room_id": None, "role_id": None,
+            "roles": [r.id for r in member.roles if r != guild.default_role and not r.managed],
+            "managed_permissions": {str(r.id): r.permissions.value for r in own_roles},
+        }
+        await self.save_member(guild.id, member.id, record)
+        done = 0
+        try:
+            for role in own_roles:
+                await role.edit(permissions=discord.Permissions.none(), reason="Actualic anti-nuke: " + reason[:400])
+                done += 1
+        except discord.HTTPException:
+            if not done:
+                await self.save_member(guild.id, member.id, None)
+            raise
+        if record["roles"]:
+            await member.edit(roles=[r for r in member.roles if r.managed and r != guild.default_role],
+                              reason="Actualic anti-nuke: " + reason[:400])
+        return record
+
+    async def _apply(self, guild, member_id, reason, requester_id, still_authorized, automatic=None, owner_rule=False,
+                     clear_bot_role=False, cleared=()):
         async with self.guard:
             if self.active(guild.id, member_id):
                 return "A quarantine record already exists; review it before another attempt."
@@ -183,12 +208,21 @@ class QuarantineManager:
                 self.check_requester(guild, actor, member)
             elif automatic is None and self.settings.config(guild.id)["antinuke"] != "quarantine":
                 return "Automatic quarantine was disabled; no action applied."
-            self.validate(guild, member)
+            own_roles = [r for r in member.roles if r.managed and r != guild.default_role and r.permissions.value
+                         ] if clear_bot_role and member.bot else []
+            cleared = {*cleared, *(r.id for r in own_roles)}
+            self.validate(guild, member, cleared)
             if (requester_id != guild.owner_id and not owner_rule and member_id in
                     self.settings.config(guild.id).get("protected_members", ())):
                 raise commands.CheckFailure("Only the server owner can quarantine this protected member.")
             if not owner_rule and self.settings.exempt(guild, member_id, member):
                 return "This member is exempt; no quarantine applied."
+            stopped = None
+            if own_roles:
+                if still_authorized is not None and not still_authorized():
+                    return "Protection settings changed; no member roles were changed."
+                stopped = await self.stop_bot(guild, member, own_roles, reason)
+            halted = "Protection settings changed after this bot's permissions were cleared. Release it to give them back."
             data = copy.deepcopy(self.state.data.get(str(guild.id), {}))
             if data.get("staff_pending"):
                 raise commands.CheckFailure(
@@ -252,12 +286,12 @@ class QuarantineManager:
                 actor = await guild.fetch_member(requester_id)
                 self.check_requester(guild, actor, member)
             elif automatic is None and self.settings.config(guild.id)["antinuke"] != "quarantine":
-                return "Automatic quarantine was disabled; no action applied."
-            self.validate(guild, member)
+                return halted if stopped else "Automatic quarantine was disabled; no action applied."
+            self.validate(guild, member, cleared)
             if not owner_rule and self.settings.exempt(guild, member_id, member):
-                return "This member became exempt; no quarantine applied."
+                return halted if stopped else "This member became exempt; no quarantine applied."
             if still_authorized is not None and not still_authorized():
-                return "Protection settings changed; no member roles were changed."
+                return halted if stopped else "Protection settings changed; no member roles were changed."
             channels = list(guild.channels)
             snapshot = {}
             for channel in channels:
@@ -279,8 +313,13 @@ class QuarantineManager:
                 "room_id": None,
                 "role_id": role.id,
             }
+            if stopped:
+                record.update(roles=stopped["roles"], managed_permissions=stopped["managed_permissions"])
             await self.save_member(guild.id, member_id, record)
             if still_authorized is not None and not still_authorized():
+                if stopped:
+                    await self.save_member(guild.id, member_id, {**record, "status": "partial"})
+                    return halted
                 await self.save_member(guild.id, member_id, None)
                 return "Protection settings changed; no member roles were changed."
             retained = [
@@ -401,6 +440,8 @@ class QuarantineManager:
                     guild, "Quarantine applied", actor=requester_id, subject=member_id
                 )
             result = f"Quarantined {member.mention}. Quarantine channel: {room.mention}."
+            if stopped:
+                result += " Its own role's permissions were cleared and come back if you release it."
             return result + (" Could not post the notice." if notice_failed else "")
         except discord.HTTPException, OSError, RuntimeError, asyncio.CancelledError:
             record["status"] = "partial"

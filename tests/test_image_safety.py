@@ -34,7 +34,8 @@ class Checker:
     def available(self):
         return True
 
-    def scan(self, data, scope=None, nsfw=s.NSFW, graphic=s.GRAPHIC):
+    def scan(self, data, scope=None, nsfw=s.NSFW, graphic=s.GRAPHIC, strict=False):
+        self.strict = strict
         self.count(scope, scanned=1)
         return outcome(self.case.scores, nsfw, graphic)
 

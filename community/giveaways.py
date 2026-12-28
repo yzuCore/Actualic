@@ -80,6 +80,31 @@ class GiveawayView(discord.ui.View):
         await self.cog.toggle(interaction)
 
 
+class LeaveView(discord.ui.View):
+    def __init__(self, cog, key, interaction):
+        super().__init__(timeout=60)
+        self.cog, self.key, self.interaction = cog, key, interaction
+
+    async def close(self, interaction, text):
+        self.stop()
+        await interaction.response.edit_message(content=text, view=None)
+
+    @discord.ui.button(label="Leave", style=discord.ButtonStyle.danger)
+    async def leave(self, interaction, button):
+        await self.close(interaction, await self.cog.leave(self.key, interaction.user.id))
+
+    @discord.ui.button(label="Stay in", style=discord.ButtonStyle.secondary)
+    async def stay(self, interaction, button):
+        await self.close(interaction, "You're still in. Good luck!")
+
+    async def on_timeout(self):
+        try:
+            await self.interaction.edit_original_response(content="You're still in. Click Enter again if you want to leave.",
+                                                          view=None)
+        except discord.HTTPException:
+            pass
+
+
 class Giveaways(commands.Cog, name="Giveaways"):
     def __init__(self, bot, root=RUNTIME):
         self.bot = bot
@@ -137,8 +162,8 @@ class Giveaways(commands.Cog, name="Giveaways"):
                 return current
             entrants = list(current.get("entrants", []))
             if member.id in entrants:
-                entrants.remove(member.id)
-                result["state"] = "left"
+                result["state"] = "in"
+                return current
             elif len(entrants) >= MAX_ENTRIES:
                 result["state"] = "full"
                 return current
@@ -149,13 +174,29 @@ class Giveaways(commands.Cog, name="Giveaways"):
             return dict(current, entrants=entrants)
 
         await asyncio.to_thread(self.store.mutate, key, change)
+        if result["state"] == "in":
+            await interaction.response.send_message("You're already in this giveaway. Do you want to leave it?",
+                                                    view=LeaveView(self, key, interaction), ephemeral=True)
+            return
         text = {
             "ended": "This giveaway has ended.",
             "full": "This giveaway is full.",
             "entered": f"You're in! {result.get('count', 0):,} entries so far. Click again to leave.",
-            "left": "You left the giveaway.",
         }[result["state"]]
         await interaction.response.send_message(text, ephemeral=True)
+
+    async def leave(self, key, member_id):
+        told = []
+
+        def change(current):
+            if current is None or current.get("ended"):
+                told.append("This giveaway has ended.")
+                return current
+            told.append("You left the giveaway. Click Enter if you change your mind.")
+            return dict(current, entrants=[entrant for entrant in current.get("entrants", ()) if entrant != member_id])
+
+        await asyncio.to_thread(self.store.mutate, key, change)
+        return told[-1]
 
 
     def embed(self, record, winners=None):

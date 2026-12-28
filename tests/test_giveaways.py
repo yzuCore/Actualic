@@ -39,7 +39,7 @@ class GiveawayTests(unittest.IsolatedAsyncioTestCase):
     def click(self, user, key="1500000000000000500"):
         return NS(message=NS(id=int(key)), user=user, response=NS(send_message=AsyncMock()))
 
-    async def test_clicking_enters_and_clicking_again_leaves(self):
+    async def test_clicking_enters_and_clicking_again_asks_before_leaving(self):
         self.add(ends=time.time() + 600)
         first = self.click(self.members[1])
         await self.cog.toggle(first)
@@ -47,7 +47,36 @@ class GiveawayTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("You're in", first.response.send_message.await_args.args[0])
         again = self.click(self.members[1])
         await self.cog.toggle(again)
+        self.assertEqual(self.cog.store.data["1500000000000000500"]["entrants"], [1])
+        asked = again.response.send_message.await_args
+        self.assertIn("want to leave", asked.args[0])
+        self.assertTrue(asked.kwargs["ephemeral"])
+        await self.press(asked.kwargs["view"], "Leave")
         self.assertEqual(self.cog.store.data["1500000000000000500"]["entrants"], [])
+
+    async def press(self, view, label):
+        press = NS(user=self.members[1], response=NS(edit_message=AsyncMock()))
+        await next(button for button in view.children if button.label == label).callback(press)
+        self.assertIsNone(press.response.edit_message.await_args.kwargs["view"])
+        return press.response.edit_message.await_args.kwargs["content"]
+
+    async def test_staying_or_not_answering_keeps_the_entry(self):
+        record = self.add(ends=time.time() + 600, entrants=[1, 2])
+        view = g.LeaveView(self.cog, "1500000000000000500", NS(edit_original_response=AsyncMock()))
+        self.assertIn("still in", await self.press(view, "Stay in"))
+        await view.on_timeout()
+        self.assertIn("still in", view.interaction.edit_original_response.await_args.kwargs["content"])
+        self.assertEqual(self.cog.store.data["1500000000000000500"], record)
+
+    async def test_leaving_twice_or_after_the_draw_changes_nothing_else(self):
+        key = "1500000000000000500"
+        self.add(ends=time.time() + 600, entrants=[1, 2])
+        for _ in range(2):
+            self.assertIn("You left", await self.press(g.LeaveView(self.cog, key, None), "Leave"))
+            self.assertEqual(self.cog.store.data[key]["entrants"], [2])
+        self.add(ended=True, entrants=[1, 2])
+        self.assertIn("has ended", await self.press(g.LeaveView(self.cog, key, None), "Leave"))
+        self.assertEqual(self.cog.store.data[key]["entrants"], [1, 2])
 
     async def test_requirements_are_checked_on_entry(self):
         self.add(ends=time.time() + 600, role=7, age=30)

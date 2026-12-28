@@ -54,17 +54,38 @@ class PersonaTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((sent["avatar"], sent["banner"], sent["bio"], sent["nick"]), (None, None, None, "Custom name"))
         self.assertEqual(self.bot.community.config(10)["persona"], {})
 
-    async def test_only_the_owner_and_only_once_per_cooldown(self):
+    async def test_only_the_owner_can_change_it_and_wrong_names_are_refused(self):
         with self.assertRaisesRegex(Exception, "server owner"):
             await self.cog.apply(self.guild, 2, "cute")
         await self.cog.apply(self.guild, 1, "cute")
-        with self.assertRaisesRegex(UsageError, r"Try again in \d+ (seconds?|minutes?)\."):
-            await self.cog.apply(self.guild, 1, "dark")
         with self.assertRaisesRegex(UsageError, "already using"):
             await self.cog.apply(self.guild, 1, "cute")
         with self.assertRaisesRegex(UsageError, "Choose"):
             await self.cog.apply(self.guild, 1, "evil")
         self.me.edit.assert_awaited_once()
+
+    async def test_looks_can_be_tried_in_a_row_up_to_the_limit(self):
+        with patch.object(ps.time, "monotonic", return_value=1000.0) as clock:
+            for number, name in enumerate(("cute", "dark", "cute", "dark", "cute")):
+                clock.return_value = 1000.0 + 20 * number
+                await self.cog.apply(self.guild, 1, name)
+            with self.assertRaisesRegex(UsageError, r"5 times every 5 minutes\. Try again in 4 minutes\."):
+                await self.cog.apply(self.guild, 1, "dark")
+            self.assertEqual(self.me.edit.await_count, 5)
+            self.assertEqual(self.cog.wait_left(99), 0)
+            clock.return_value = 1301.0
+            await self.cog.apply(self.guild, 1, "dark")
+            self.assertGreater(self.cog.wait_left(10), 0)
+        self.assertEqual(self.me.edit.await_count, 6)
+
+    async def test_failed_changes_count_towards_the_limit_too(self):
+        self.me.edit.side_effect = http_error(429)
+        for _ in range(5):
+            with self.assertRaisesRegex(UsageError, "limiting"):
+                await self.cog.apply(self.guild, 1, "cute")
+        with self.assertRaisesRegex(UsageError, "Try again in"):
+            await self.cog.apply(self.guild, 1, "cute")
+        self.assertEqual(self.me.edit.await_count, 5)
 
     async def test_ownership_is_rechecked_after_waiting_for_the_upload(self):
         await self.cog.upload.acquire()
@@ -201,6 +222,9 @@ class SeasonalPersonaTests(unittest.IsolatedAsyncioTestCase):
         self.me.edit.assert_not_awaited()
         await self.cog.apply(self.guild, 1, "cute")
         await self.seasonal("on")
+        with self.on(self.date(2026, 12, 10)):
+            await self.cog.rotate.coro(self.cog)
+        self.assertEqual(self.bot.community.config(10)["persona"]["name"], "cute")
         self.cog.recent.clear()
         with self.on(self.date(2026, 12, 10)):
             await self.cog.rotate.coro(self.cog)
@@ -380,7 +404,8 @@ class DashboardPersonaTests(unittest.IsolatedAsyncioTestCase):
         for body in ({"op": "explode"}, {"op": "seasonal", "on": "yes"}, {"op": "apply", "name": 5}):
             with self.subTest(body=body), self.assertRaises(web.HTTPBadRequest):
                 await self.call("POST", "personas", body)
-        await self.call("POST", "personas", {"op": "apply", "name": "cute"})
+        for name in ("cute", "dark", "cute", "dark", "cute"):
+            await self.call("POST", "personas", {"op": "apply", "name": name})
         with self.assertRaises(web.HTTPBadRequest) as refused:
             await self.call("POST", "personas", {"op": "apply", "name": "dark"})
         self.assertIn("Try again in", refused.exception.text)

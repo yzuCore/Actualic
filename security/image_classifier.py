@@ -27,10 +27,10 @@ def models(folder=MODELS):
 
 
 def checker(folder):
-    from security.federal import Engine
+    from security.strict_check import StrictEngine
 
     first, second = models(folder)
-    return Engine(first, [model for model in second if model.available()])
+    return StrictEngine(first, [model for model in second if model.available()])
 
 
 def install_models(folder=MODELS):
@@ -73,14 +73,16 @@ class Classifier:
                 self.engine = IsolatedEngine(self.store(), make=partial(checker, self.folder), workers=1)
             return self.engine
 
-    def scan(self, data, scope=None, nsfw=NSFW, graphic=GRAPHIC):
+    def scan(self, data, scope=None, nsfw=NSFW, graphic=GRAPHIC, strict=False):
         engine = self.start()
         from security.federal import Level, ModelUnavailable, Thresholds
         from security.federal.isolation import ScanFailed
+        from security.strict_check import StrictThresholds
 
         normal = Thresholds()
-        limits = Thresholds(nsfw=Level(normal.nsfw.unsure, nsfw, max(nsfw, normal.nsfw.certain)),
-                            gore=Level(normal.gore.unsure, graphic, max(graphic, normal.gore.certain)))
+        limits = (StrictThresholds if strict else Thresholds)(
+            nsfw=Level(normal.nsfw.unsure, nsfw, max(nsfw, normal.nsfw.certain)),
+            gore=Level(normal.gore.unsure, graphic, max(graphic, normal.gore.certain)))
         try:
             return engine.scan(data, scope, limits)
         except (ModelUnavailable, ScanFailed) as error:

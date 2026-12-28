@@ -601,7 +601,7 @@ function addTools() {
       personaColours();
     }
     const lines = ["Only changes Actualic in this server."];
-    if (d.wait) lines.push("Discord allows one profile change every " + personaWait(d.cooldown) + ", so the next change can happen in " + personaWait(d.wait) + ".");
+    if (d.wait) lines.push("The look can change " + d.changes + " times every " + personaWait(d.cooldown) + ". The next change can happen in " + personaWait(d.wait) + ".");
     if (!d.nickname) lines.push("Give Actualic Change Nickname to let personas set its name.");
     el("persona-state").textContent = lines.join(" ");
     el("persona-seasonal").checked = d.seasonal;

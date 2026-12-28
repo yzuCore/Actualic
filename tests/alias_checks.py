@@ -17,7 +17,7 @@ BUILT_IN = {
     "disconnect": ("leave", "dc"), "quarantine": ("jail",), "quarantine release": ("unjail",), "play": ("p",), "join": ("connect",),
     "volume": ("vol",), "skip": ("next",), "clearqueue": ("cq",), "avatar": ("av", "pfp"), "userinfo": ("whois",),
     "serverinfo": ("si",), "channelinfo": ("ci",), "roleinfo": ("ri",), "timeoutlist": ("mutelist",), "purge": ("clear",),
-    "help": ("cmds", "commands"), "voice permit": ("voice allow",), "voice disconnect": ("voice kick",),
+    "help": ("cmds", "commands"), "voice permit": ("voice allow",), "voice disconnect": ("voice kick",), "download": ("dl",),
 }
 
 

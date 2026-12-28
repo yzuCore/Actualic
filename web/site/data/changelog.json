@@ -2,6 +2,36 @@
   "source": "Production release notes (config/release_notes.json) for each production release. Add the new entry at the top when a production release ships.",
   "releases": [
     {
+      "version": "2026.12.28.7",
+      "title": "A shorter way to download",
+      "description": "?dl does the same as ?download. If an Instagram video is too big for the server, Actualic now sends a smaller version when there's one that fits."
+    },
+    {
+      "version": "2026.12.28.6",
+      "title": "Instagram share links and safer giveaways",
+      "description": "Downloads take Instagram's /share/ links. Clicking Enter on a giveaway you're already in now asks before you leave, and only you can see the question."
+    },
+    {
+      "version": "2026.12.28.4",
+      "title": "Faster anti-nuke for bots",
+      "description": "In quarantine mode, a bot that sets off anti-nuke loses its own role's permissions first, and releasing it gives them back. Exempt bots you trust with ?wl add @bot. Personas can't use slurs in a name or bio."
+    },
+    {
+      "version": "2026.12.28.3",
+      "title": "Try more looks in a row",
+      "description": "A server can change Actualic's look 5 times every 5 minutes, instead of once."
+    },
+    {
+      "version": "2026.12.28.2",
+      "title": "Instagram videos and a new download message",
+      "description": "Instagram reels that came back as a picture now download as videos. ?download shows the creator and caption above the video. Server owners can let someone else change Actualic's look with ?fakepermissions give @member persona."
+    },
+    {
+      "version": "2026.12.28.1",
+      "title": "Bug fixes for moderation, giveaways and the dashboard",
+      "description": "?mw severe no longer deletes a day of the member's messages, giveaways keep being drawn after a storage error, and permission fixes you untick in the dashboard stay unticked."
+    },
+    {
       "version": "2026.12.27.11",
       "title": "Steadier image checks",
       "description": "If an image takes too long or can't be checked, ?imagescan skips it and carries on with the rest. A long GIF that couldn't be fully checked no longer counts as clear, and staff are told when a flagged frame had no second opinion. Still off until the server owner turns it on."

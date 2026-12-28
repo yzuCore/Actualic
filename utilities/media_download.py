@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import math
 import os
 import re
 import time
@@ -24,6 +25,7 @@ CONCURRENT_JOBS = 2
 QUEUE_WAIT = 5.0
 JOB_TIMEOUT = 60.0
 PICKER_ITEMS = 4
+QUALITIES = ("720", "480", "360", "240")
 USER_COOLDOWN = 20.0
 CHUNK = 64 * 1024
 MAX_API_REPLY = 64 * 1024
@@ -31,11 +33,13 @@ MAX_CAPTION = 600
 USER_AGENT = "Actualic-MediaDownload/1.0"
 
 TIKTOK_HOSTS = {"tiktok.com", "www.tiktok.com", "m.tiktok.com", "vm.tiktok.com", "vt.tiktok.com"}
-INSTAGRAM_HOSTS = {"instagram.com", "www.instagram.com"}
+INSTAGRAM_HOSTS = {"instagram.com", "www.instagram.com", "m.instagram.com"}
 TIKTOK_PATH = re.compile(r"/@[\w.\-]{1,40}/(?:video|photo)/\d{5,25}/?")
 TIKTOK_SHORT = re.compile(r"/(?:t/)?[A-Za-z0-9]{5,16}/?")
 INSTAGRAM_PATH = re.compile(r"/(?:[\w.]{1,30}/)?(?:p|reel|reels|tv)/[A-Za-z0-9_\-]{5,40}/?")
+INSTAGRAM_SHARE = re.compile(r"/share/(?:(?:p|reel|reels|tv)/)?[A-Za-z0-9_\-]{5,40}/?")
 INSTAGRAM_VIDEO = re.compile(r"/(?:reel|reels|tv)/")
+SMALLER_NAME = re.compile(r"_(\d{3})p\.mp4$")
 PICTURE_NAME = re.compile(r"\.(jpe?g|png|webp)$", re.I)
 VIDEO_NAME = re.compile(r"\.(mp4|webm|mov)$", re.I)
 SOUND_NAME = re.compile(r"\.(mp3|m4a|opus)$", re.I)
@@ -58,6 +62,13 @@ ERRORS = (
 
 class DownloadError(BriefUsageError):
     pass
+
+
+class TooBig(DownloadError):
+    def __init__(self, limit, size=None):
+        megabyte = 1024 * 1024
+        what = f"{math.ceil(size / megabyte)} MB, over" if size else "larger than"
+        super().__init__(f"That post is {what} this server's {limit // megabyte} MB upload limit.")
 
 
 def configured():
@@ -92,7 +103,7 @@ def canonical_link(text):
         if not (TIKTOK_SHORT if short else TIKTOK_PATH).fullmatch(path):
             raise DownloadError("Use a link to a single TikTok post.")
     elif host in INSTAGRAM_HOSTS:
-        if not INSTAGRAM_PATH.fullmatch(path):
+        if not (INSTAGRAM_SHARE.fullmatch(path) or INSTAGRAM_PATH.fullmatch(path)):
             raise DownloadError("Use a link to a single Instagram post or reel.")
     else:
         raise DownloadError("Only TikTok and Instagram post links are supported.")
@@ -149,6 +160,8 @@ def download_card(link, post, files, user):
     details = []
     if (length := number(post.get("duration"), 24 * 3600)) and any(VIDEO_NAME.search(name) for name in names):
         details.append(clock(length))
+    if smaller := next(filter(None, map(SMALLER_NAME.search, names)), None):
+        details.append(f"{smaller[1]}p to fit this server")
     if made := number(post.get("created"), 2 ** 32):
         details.append(f"Posted <t:{int(made)}:D>")
     details.append("Downloaded with Cobalt")
@@ -207,10 +220,27 @@ class MediaDownloads(commands.Cog, name="Media downloads"):
         self.recent[user.id] = now
 
     async def fetch(self, link, limit):
+        too_big, seen = None, set()
+        for quality in QUALITIES:
+            try:
+                data = await self.ask(link, quality)
+                name = data.get("filename")
+                if too_big and (not name or name in seen):
+                    break
+                seen.add(name)
+                return await self.files(link, data, limit), data.get("post")
+            except TooBig as error:
+                too_big = too_big or error
+            except DownloadError:
+                if too_big:
+                    break
+                raise
+        raise too_big
+
+    async def ask(self, link, quality):
         base, key = configured()
-        origin = urlsplit(base)
         http = self.session()
-        body = {"url": link, "videoQuality": "720", "filenameStyle": "basic",
+        body = {"url": link, "videoQuality": quality, "filenameStyle": "basic",
                 "alwaysProxy": True, "localProcessing": "disabled", "disableMetadata": True}
         async with http.post(base, json=body, allow_redirects=False, headers={
             "Accept": "application/json", "Authorization": f"Api-Key {key}",
@@ -226,13 +256,19 @@ class MediaDownloads(commands.Cog, name="Media downloads"):
                 data = json.loads(raw)
             except ValueError:
                 raise DownloadError("The download server sent an unexpected reply.") from None
-        status = data.get("status") if isinstance(data, dict) else None
-        post = data.get("post") if status else None
+        return data if isinstance(data, dict) else {}
+
+    async def files(self, link, data, limit):
+        origin, http = urlsplit(configured()[0]), self.session()
+        status = data.get("status")
         if status == "error":
             raise DownloadError(explain((data.get("error") or {}).get("code")))
         if status in ("tunnel", "redirect"):
             items = [(data.get("url"), data.get("filename"), "video")]
-            if INSTAGRAM_VIDEO.search(urlsplit(link).path) and PICTURE_NAME.search(str(data.get("filename") or "")):
+            post = data.get("post")
+            video = INSTAGRAM_VIDEO.search(urlsplit(link).path) or (
+                INSTAGRAM_SHARE.fullmatch(urlsplit(link).path) and isinstance(post, dict) and post.get("duration"))
+            if video and PICTURE_NAME.search(str(data.get("filename") or "")):
                 raise DownloadError("Instagram only gave the cover picture for that reel, not the video. Try again later.")
         elif status == "picker":
             items = [(item.get("url"), None, item.get("type")) for item in (data.get("picker") or [])[:PICKER_ITEMS]
@@ -249,19 +285,19 @@ class MediaDownloads(commands.Cog, name="Media downloads"):
             files.append(discord.File(BytesIO(data), filename=safe_filename(name, index, kind)))
         if not files:
             raise DownloadError("That post has nothing to download.")
-        return files, post
+        return files
 
     async def stream(self, http, url, limit):
         async with http.get(url, allow_redirects=False) as response:
             if response.status != 200:
                 raise DownloadError("The download server couldn't fetch that post. Try again later.")
             if response.content_length and response.content_length > limit:
-                raise DownloadError(too_big(limit))
+                raise TooBig(limit, response.content_length)
             buffer = bytearray()
             async for chunk in response.content.iter_chunked(CHUNK):
                 buffer += chunk
                 if len(buffer) > limit:
-                    raise DownloadError(too_big(limit))
+                    raise TooBig(limit)
             return bytes(buffer)
 
     async def run(self, guild, user, channel, link, send):
@@ -285,7 +321,7 @@ class MediaDownloads(commands.Cog, name="Media downloads"):
         finally:
             self.slots.release()
 
-    @commands.hybrid_command(name="download", description="Download a public TikTok or Instagram post.")
+    @commands.hybrid_command(name="download", aliases=["dl"], description="Download a public TikTok or Instagram post.")
     @commands.guild_only()
     @app_commands.allowed_installs(guilds=True, users=False)
     @app_commands.allowed_contexts(guilds=True, dms=False, private_channels=False)
@@ -311,6 +347,3 @@ class MediaDownloads(commands.Cog, name="Media downloads"):
             await interaction.followup.send(str(error), ephemeral=True)
             return
 
-
-def too_big(limit):
-    return f"That post is larger than this server's {limit // (1024 * 1024)} MB upload limit."

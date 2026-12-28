@@ -1327,7 +1327,9 @@
       "description": "Download a public TikTok or Instagram post and share it here with a link to the original.",
       "usage": "?download <link>",
       "example": "?download https://www.tiktok.com/@name/video/123",
-      "aliases": [],
+      "aliases": [
+        "dl"
+      ],
       "permissions": [],
       "owner_only": false,
       "context": "server",

@@ -2,8 +2,100 @@ from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, Mock
 
 import discord
+from discord.ext import commands
 
 from tests.fixtures import ProtectionCase
+
+
+class NukeBotTests(ProtectionCase):
+    def setUp(self):
+        super().setUp()
+        self.nuker, self.own = self.added_bot()
+        self.original = self.own.permissions.value
+        self.service.update(100, antinuke="quarantine", threshold=2)
+        self.service.alert = AsyncMock()
+
+    async def nuke(self, start=50):
+        for number in range(2):
+            await self.service.audit(self.entry(start + number, actor=7))
+
+    async def test_its_powers_go_before_anything_slower_happens(self):
+        async def category(*args, **kwargs):
+            self.assertEqual(self.own.permissions.value, 0)
+            self.assertNotIn(self.guild.admin, self.nuker.roles)
+            return await self.guild.category(*args, **kwargs)
+
+        self.nuker.roles.append(self.guild.admin)
+        self.guild.create_category = AsyncMock(side_effect=category)
+        await self.service.audit(self.entry(50, actor=7))
+        self.own.edit.assert_not_awaited()
+        await self.service.audit(self.entry(51, actor=7))
+        self.own.edit.assert_awaited_once()
+        record = self.service.quarantine.active(100, 7)
+        self.assertEqual((record["status"], record["managed_permissions"]), ("active", {"70": self.original}))
+        self.assertEqual(record["roles"], [self.guild.admin.id])
+        self.ctx.author = self.guild.members[99]
+        self.assertIn("released", await self.service.quarantine.release(self.ctx, 7))
+        self.assertEqual(self.own.permissions.value, self.original)
+        self.assertIn(self.guild.admin, self.nuker.roles)
+
+    async def test_it_works_before_discord_shows_the_cleared_role(self):
+        self.own.edit = AsyncMock()
+        await self.nuke()
+        self.assertEqual(self.service.quarantine.active(100, 7)["status"], "active")
+
+    async def test_new_bots_are_contained_before_discord_shows_the_cleared_role(self):
+        self.own.edit = AsyncMock()
+        self.service.update(100, guard_integrations=True, antinuke="alerts")
+        await self.service.audit(self.bot_entry(60))
+        self.assertEqual(self.service.quarantine.active(100, 7)["status"], "active")
+
+    async def test_a_refused_clear_leaves_no_record_and_can_be_tried_again(self):
+        self.own.edit = AsyncMock(side_effect=discord.Forbidden(NS(status=403, reason="denied"), "denied"))
+        await self.nuke()
+        self.assertIsNone(self.service.quarantine.active(100, 7))
+
+    async def test_a_later_failure_keeps_the_permissions_for_release(self):
+        self.guild.create_category = AsyncMock(side_effect=discord.HTTPException(NS(status=500, reason="down"), "down"))
+        await self.nuke()
+        record = self.service.quarantine.active(100, 7)
+        self.assertEqual((record["status"], record["managed_permissions"]), ("partial", {"70": self.original}))
+        await self.service.quarantine.release(self.ctx, 7)
+        self.assertEqual(self.own.permissions.value, self.original)
+
+    async def test_settings_changed_halfway_keep_the_permissions_for_release(self):
+        async def turned_off(*args, **kwargs):
+            self.service.update(100, antinuke="off")
+            return await self.guild.category(*args, **kwargs)
+
+        self.guild.create_category = AsyncMock(side_effect=turned_off)
+        await self.nuke()
+        self.assertEqual(self.service.quarantine.active(100, 7)["managed_permissions"], {"70": self.original})
+
+    async def test_exempt_bots_and_alerts_only_change_nothing(self):
+        self.service.update(100, exempt_users=[7])
+        await self.nuke()
+        self.service.update(100, exempt_users=[], antinuke="alerts")
+        await self.nuke(70)
+        self.own.edit.assert_not_awaited()
+        self.assertIsNone(self.service.quarantine.active(100, 7))
+
+    async def test_a_bot_above_actualic_is_left_for_staff(self):
+        self.own.position = 95
+        await self.nuke()
+        self.own.edit.assert_not_awaited()
+        self.assertIsNone(self.service.quarantine.active(100, 7))
+
+    async def test_other_automatic_checks_never_clear_a_bots_role(self):
+        with self.assertRaisesRegex(commands.CheckFailure, "managed role"):
+            await self.service.quarantine.apply(self.guild, 7, "Scam link", automatic="scam_links")
+        self.own.edit.assert_not_awaited()
+
+    async def test_a_member_role_run_by_discord_is_never_cleared(self):
+        self.guild.members[4].roles.append(self.own)
+        for number in range(2):
+            await self.service.audit(self.entry(80 + number))
+        self.own.edit.assert_not_awaited()
 
 
 class BotAndWebhookGuardTests(ProtectionCase):

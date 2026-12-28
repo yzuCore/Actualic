@@ -23,7 +23,8 @@ from tests import test_image_safety as basics
 
 HERE = importlib.util.find_spec("numpy") is not None
 if HERE:
-    from security.federal import Engine
+    from security.federal import Engine, ModelUnavailable
+    from security.strict_check import StrictEngine
 REASON = "numpy (config/requirements-image.txt) isn't installed here."
 
 
@@ -132,6 +133,78 @@ class DecisionTests(EngineCase):
         self.assertEqual((await self.post(saved(RED))).title, "Possible graphic violence")
         self.assertEqual([s.levels({}), s.levels({"threshold": 0.7}), s.levels({"threshold": 0.95})],
                          [(0.85, 0.90), (0.7, 0.90), (0.95, 0.95)])
+
+
+class Named(ByRed):
+    def __init__(self, name, score):
+        super().__init__(score, 384)
+        self.spec, self.asked = NS(name=name), 0
+
+    def classify(self, picture):
+        self.asked += 1
+        return super().classify(picture)
+
+
+class StrictTests(EngineCase):
+    def setUp(self):
+        super().setUp()
+        self.bot.application_id = s.DEVELOPMENT_APP
+        self.models(0.96, 0.92)
+
+    def models(self, strict, large, first=0.03):
+        self.strict, self.large = Named("independent", strict), Named("large", large)
+        self.use(ByRed(first), self.large, self.strict)
+        self.checks.engine = StrictEngine(ByRed(first), (self.large, self.strict), self.checks.store())
+        self.checks.engine.close = lambda: None
+
+    async def test_a_picture_the_first_model_missed_is_found_on_beta(self):
+        self.assertEqual((await self.post(saved(RED))).title, "Possible NSFW")
+        self.assertIsNone(await self.post(saved(BLUE)))
+
+    async def test_production_checks_pictures_exactly_as_before(self):
+        self.bot.application_id = 1547018483940982844
+        self.assertIsNone(await self.post(saved(RED)))
+        self.assertEqual((self.strict.asked, self.large.asked), (0, 0))
+
+    async def test_persona_pictures_on_beta_are_checked_as_before(self):
+        self.assertEqual(self.checks.scan(saved(RED)).decision, "clear")
+        self.assertEqual(self.strict.asked, 0)
+
+    async def test_the_strict_model_alone_tells_staff_but_never_punishes(self):
+        self.models(0.96, 0.05)
+        self.settings[10][s.CONFIG].update(action="mute", seconds=600)
+        with patch("security.auto_actions.punish", AsyncMock(return_value="Timed out")) as punish:
+            card = await self.post(saved(RED))
+            punish.assert_not_awaited()
+        self.assertIn("second opinions disagree", self.value(card, "Confidence"))
+
+    async def test_a_mild_suspicion_the_others_dont_share_is_cleared(self):
+        self.models(0.60, 0.05)
+        self.assertIsNone(await self.post(saved(RED)))
+
+    async def test_it_does_nothing_without_another_model_to_ask(self):
+        self.checks.engine.second = (self.strict,)
+        self.assertIsNone(await self.post(saved(RED)))
+        self.assertEqual(self.strict.asked, 0)
+
+    async def test_long_gifs_get_at_most_three_strict_looks(self):
+        self.models(0.96, 0.92)
+        frames = [striped((0, 5 * at, 90 * at % 256), (0, 70 * at % 256, 40 * at % 256), (96, 72)) for at in range(20)]
+        self.assertIsNone(await self.post(saved(*frames), "image/gif"))
+        self.assertEqual((self.strict.asked, self.large.asked), (3, 0))
+
+    async def test_a_strict_model_that_fails_leaves_the_usual_check_working(self):
+        self.strict.classify = lambda picture: (_ for _ in ()).throw(ModelUnavailable("broken"))
+        with self.assertLogs("federal", "WARNING"):
+            result = self.checks.scan(saved(RED), "10", strict=True)
+        self.assertEqual((result.decision, result.second_scores), ("clear", None))
+
+    async def test_the_test_channel_shows_the_strict_score(self):
+        self.models(0.40, 0.05)
+        self.settings[10][s.CONFIG]["test_channel"] = 1
+        await self.post(saved(RED))
+        self.assertIn("NSFW `3%`", self.reply.await_args.args[0])
+        self.assertIn("Second opinion: NSFW `40%`", self.reply.await_args.args[0])
 
 
 def troubled(folder):

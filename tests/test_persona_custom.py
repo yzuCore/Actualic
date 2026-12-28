@@ -1,3 +1,4 @@
+import codecs
 import tempfile
 import unittest
 from io import BytesIO
@@ -10,6 +11,7 @@ from PIL import Image
 
 from community import persona_custom as pc
 from community import personas as ps
+from community.slurs import has_slur
 from core.command_ui import UsageError
 from tests.test_personas import Community
 
@@ -129,6 +131,39 @@ class LookTests(CustomLookCase):
         self.assertIsNone(await self.cog.look(10))
         classifier.scan = Mock(return_value=answer("clear", None))
         self.assertTrue((await self.cog.update_look(self.guild, 1, pictures={"avatar": picture()}))["avatar"])
+
+
+SLUR = codecs.decode("avttn", "rot13")
+
+
+class WordTests(CustomLookCase):
+    def test_slurs_are_found_through_common_disguises(self):
+        flags = "".join(chr(0x1F1E6 + ord(c) - 97) for c in SLUR)
+        for text in (SLUR, SLUR.upper(), f"Actual {SLUR}", f"x{SLUR}x", ".".join(SLUR), " ".join(SLUR), SLUR.replace("i", "iiii"),
+                     SLUR.replace("i", "1").replace("a", "4"), SLUR.replace("a", "\u0430"), f"{SLUR}123", flags,
+                     "".join(chr(ord(c) + 0xFEE0) for c in SLUR), codecs.decode("snttbg", "rot13"), codecs.decode("xvxr!", "rot13")):
+            with self.subTest(text=ascii(text)):
+                self.assertTrue(has_slur(text))
+
+    def test_ordinary_names_and_words_are_allowed(self):
+        for text in (None, "", "Actualic", "actualic \u2661", "\u2744 Actualic \u2744", "Nigeria", "Niger", "snigger", "niggardly", "niggle",
+                     "Maine Coon", "raccoon", "Pakistan", "s p i c e", "despicable", "retardant", "Mini GG Arena", "Bot 2000",
+                     *(p["nick"] for p in ps.PERSONAS.values()), *(p["bio"] for p in ps.PERSONAS.values())):
+            with self.subTest(text=text):
+                self.assertFalse(has_slur(text))
+
+    async def test_a_slur_in_the_name_or_bio_saves_nothing(self):
+        for part in ("nick", "bio"):
+            with self.assertRaisesRegex(UsageError, "Choose a different"):
+                await self.cog.update_look(self.guild, 1, **{"nick": "Fine", "bio": "Fine", part: f"Actual {SLUR}"})
+        self.assertIsNone(await self.cog.look(10))
+
+    async def test_a_look_saved_before_the_check_cant_be_put_on(self):
+        pc.change(self.root, 10, {"nick": SLUR})
+        with self.assertRaisesRegex(UsageError, "Choose a different name"):
+            await self.cog.apply(self.guild, 1, "custom")
+        self.me.edit.assert_not_awaited()
+        self.assertEqual(self.cog.changes(10), [])
 
 
 class NameStyleTests(CustomLookCase):

@@ -1,19 +1,11 @@
 {
-  "version": "2026.12.28.2",
-  "title": "Instagram videos and a new download message",
-  "description": "Instagram reels download as videos again, and downloads have a new look.",
+  "version": "2026.12.28.7",
+  "title": "A shorter way to download",
+  "description": "?dl now does the same as ?download.",
   "sections": [
     {
       "name": "Downloads",
-      "value": "`?download` now shows the app, the creator and the caption above the video, with its length and date below."
-    },
-    {
-      "name": "Instagram",
-      "value": "Some reels came back as a picture. They now download as videos, and more single photos work."
-    },
-    {
-      "name": "Personas",
-      "value": "Server owners can let someone else change Actualic's look here: `?fakepermissions give @member persona`. It isn't part of `all`."
+      "value": "Use **?dl** with a TikTok or Instagram link."
     }
   ]
 }

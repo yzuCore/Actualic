@@ -291,6 +291,7 @@ utilities/web_screenshot.py
 tests/test_web_screenshot.py
 security/image_safety.py
 security/image_classifier.py
+security/strict_check.py
 security/federal/LICENSE.txt
 security/federal/NOTICE.txt
 security/federal/__init__.py
@@ -366,6 +367,7 @@ citrus/examples/streak.lua
 citrus/examples/tally.lua
 citrus/examples/toss.lua
 community/persona_custom.py
+community/slurs.py
 core/presence.py
 tests/test_presence.py
 tests/test_persona_custom.py

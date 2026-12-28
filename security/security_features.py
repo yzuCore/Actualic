@@ -450,7 +450,7 @@ class Protection:
         try:
             result = await self.quarantine.apply(
                 guild, bot_id, "Unapproved bot added while the integration guard is on.",
-                still_authorized=still_authorized, automatic="integration_guard",
+                still_authorized=still_authorized, automatic="integration_guard", cleared=[int(i) for i in stripped],
             )
         except CONTAINMENT_ERRORS as error:
             detail = str(error) if isinstance(error, commands.CommandError) else type(error).__name__
@@ -537,9 +537,11 @@ class Protection:
                       f"latest: {label}, target {target}, audit entry {reference}.")
             report["status"] = "Containment in progress."
             publication = asyncio.create_task(self.publish_report(guild, actor, report))
+            member = guild.get_member(actor)
+            maybe_bot = {"clear_bot_role": True} if member is None or member.bot else {}
             try:
                 result = await self.quarantine.apply(
-                    guild, actor, reason, still_authorized=lambda: self.policy(guild.id) == policy,
+                    guild, actor, reason, still_authorized=lambda: self.policy(guild.id) == policy, **maybe_bot,
                 )
                 record = self.quarantine.active(guild.id, actor) or {}
                 contained = record.get("status") == "active"
@@ -811,7 +813,8 @@ class Protection:
         field(
             embed,
             "Who can be affected?",
-            "Any moderator below Actualic, even one doing their job. You, Actualic and anyone exempt are skipped.",
+            "Any moderator or bot below Actualic, even one doing its job. You, Actualic and anyone exempt are skipped. "
+            f"Exempt moderation bots you trust with `{getattr(ctx, 'clean_prefix', '?')}wl add @bot`.",
             inline=False,
         )
         coverage = ACTION_COVERAGE if cfg["preset"] in PRESETS else "Channel/category renames and deletions, role deletions, kicks and bans."

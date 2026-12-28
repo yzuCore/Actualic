@@ -22,6 +22,10 @@ class LinkTests(unittest.TestCase):
             "https://vm.tiktok.com/ZMabc123/": "https://vm.tiktok.com/ZMabc123/",
             "<https://www.instagram.com/reel/Cabc_12-3/?igsh=x>": "https://www.instagram.com/reel/Cabc_12-3/",
             "https://instagram.com/p/Cxyz987/": "https://instagram.com/p/Cxyz987/",
+            "https://www.instagram.com/share/F4Bti_-QLE?igsh=x": "https://www.instagram.com/share/F4Bti_-QLE",
+            "https://www.instagram.com/share/reel/F4BtiBQLE/": "https://www.instagram.com/share/reel/F4BtiBQLE/",
+            "https://www.instagram.com/share/p/F4BtiBQLE": "https://www.instagram.com/share/p/F4BtiBQLE",
+            "https://m.instagram.com/reel/Cabc123/": "https://m.instagram.com/reel/Cabc123/",
         }
         for given, expected in cases.items():
             self.assertEqual(md.canonical_link(given), expected)
@@ -34,6 +38,8 @@ class LinkTests(unittest.TestCase):
             "https://www.tiktok.com:8443/@creator/video/7300000000000000000",
             "https://www.tiktok.com/@creator",
             "https://www.instagram.com/creator/",
+            "https://www.instagram.com/share/",
+            "https://www.instagram.com/share/stories/F4BtiBQLE/",
             "https://www.instagram.com/stories/creator/123/",
             "https://soundcloud.com/artist/track",
             "javascript:alert(1)",
@@ -179,6 +185,10 @@ class CobaltFlowTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaisesRegex(md.DownloadError, "cover picture"):
                 await self.fetch_post(link, uid)
         self.assertEqual([c[0] for c in self.calls], ["api", "api"])
+        with self.assertRaisesRegex(md.DownloadError, "cover picture"):
+            self.reply["post"] = {"duration": 35}
+            await self.fetch_post("https://www.instagram.com/share/Cabc_12-3", 4)
+        del self.reply["post"]
         _, files = await self.fetch_post("https://www.instagram.com/p/Cabc_12-3/", 5)
         self.assertEqual(files[0].filename, "instagram_Cabc_12-3.jpg")
         self.reply["filename"] = "instagram_Cabc_12-3.mp4"
@@ -209,6 +219,30 @@ class CobaltFlowTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(md.DownloadError, "upload limit"):
             await self.fetch_post(uid=8)
         self.assertEqual(self.cog.slots._value, md.CONCURRENT_JOBS)
+
+    async def test_a_big_video_is_sent_in_the_largest_size_that_fits(self):
+        self.guild.filesize_limit = 2000
+        sizes = {"720": 5000, "480": 3000, "360": 1500, "240": 500}
+
+        async def ask(link, quality):
+            self.media = b"x" * sizes[quality]
+            self.asked.append(quality)
+            name = "instagram_Cabc123.mp4" if quality == "720" else f"instagram_Cabc123_{quality}p.mp4"
+            return {"status": "tunnel", "url": self.base + "/tunnel/a", "filename": name, "post": {"duration": 85}}
+
+        self.asked = []
+        with patch.object(self.cog, "ask", ask):
+            text, files = await self.fetch_post("https://www.instagram.com/reel/Cabc123/")
+        self.assertEqual(self.asked, ["720", "480", "360"])
+        self.assertEqual((files[0].filename, len(files[0].fp.read())), ("instagram_Cabc123_360p.mp4", 1500))
+        self.assertIn("1:25 · 360p to fit this server", text)
+
+    async def test_no_smaller_size_says_how_big_the_video_is(self):
+        self.media = b"x" * (11 * 1024 * 1024 + 1)
+        self.reply = {"status": "tunnel", "url": self.base + "/tunnel/a", "filename": "a.mp4"}
+        with self.assertRaisesRegex(md.DownloadError, "is 12 MB, over this server's 10 MB upload limit"):
+            await self.fetch_post()
+        self.assertEqual([c[0] for c in self.calls], ["api", "tunnel", "api"])
 
     async def test_timeouts_stop_the_job_and_free_its_slot(self):
         self.delay = 2

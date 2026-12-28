@@ -8,6 +8,7 @@ import discord
 from discord.ext import commands, tasks
 
 from community import persona_custom
+from community.slurs import has_slur
 from core.command_input import OwnerSettingsRequired
 from core.command_ui import OwnedView, UsageError, card, field, safe
 from core.paths import RUNTIME
@@ -15,6 +16,7 @@ from moderation.authorization import given_access
 
 log = logging.getLogger(__name__)
 CONFIG = "persona"
+CHANGES = 5
 COOLDOWN = 300
 TEST_COOLDOWN = 30
 DEVELOPMENT_APP = 1575483811410616351
@@ -173,9 +175,16 @@ class Personas(commands.Cog, name="Personas"):
     def cooldown(self):
         return TEST_COOLDOWN if self.beta() else COOLDOWN
 
+    def changes(self, guild_id):
+        since = time.monotonic() - self.cooldown()
+        return [at for at in self.recent.get(guild_id, ()) if at > since]
+
+    def count_change(self, guild_id):
+        self.recent[guild_id] = [*self.changes(guild_id), time.monotonic()][-CHANGES:]
+
     def wait_left(self, guild_id):
-        last = self.recent.get(guild_id)
-        return 0 if last is None else max(0, int(self.cooldown() - (time.monotonic() - last)))
+        times = self.changes(guild_id)
+        return 0 if len(times) < CHANGES else max(1, int(self.cooldown() - (time.monotonic() - times[0])))
 
     async def look(self, guild_id):
         return await asyncio.to_thread(persona_custom.load, self.root, guild_id)
@@ -216,6 +225,12 @@ class Personas(commands.Cog, name="Personas"):
         guild.get_member(actor_id) or await guild.fetch_member(actor_id)
         self.require_access(guild, actor_id)
 
+    @staticmethod
+    def check_words(nick, bio):
+        for text, label in ((nick, "name"), (bio, "bio")):
+            if has_slur(text):
+                raise UsageError(f"That {label} has a slur in it, so Actualic won't use it. Choose a different {label}.")
+
     async def update_look(self, guild, actor_id, *, pictures=None, **text):
         await self.confirm_access(guild, actor_id)
         fields = {}
@@ -225,6 +240,7 @@ class Personas(commands.Cog, name="Personas"):
             fields["style"] = persona_custom.clean_style(*text["style"])
         if "bio" in text:
             fields["bio"] = persona_custom.clean_text(text["bio"], persona_custom.BIO_LIMIT, "bio", lines=True)
+        self.check_words(fields.get("nick"), fields.get("bio"))
         for kind, raw in (pictures or {}).items():
             fields[kind] = await self.picture(raw, kind)
         self.recheck(guild, actor_id)
@@ -257,7 +273,9 @@ class Personas(commands.Cog, name="Personas"):
             raise UsageError(f"Actualic is already using the {PERSONAS[name]['label']} persona here.")
         left = self.wait_left(guild.id)
         if left:
-            raise UsageError(f"Discord limits profile changes. Try again in {wait_text(left)}.")
+            saved = " Your look is saved." if name == "custom" else ""
+            raise UsageError(f"Actualic's look can change {CHANGES} times every {wait_text(self.cooldown())}.{saved} "
+                             f"Try again in {wait_text(left)}.")
 
         def still_allowed():
             self.recheck(guild, actor_id)
@@ -297,6 +315,7 @@ class Personas(commands.Cog, name="Personas"):
             look = await self.look(guild.id)
             if look is None:
                 raise UsageError(f"Make your own look first with `{self.prefix(guild)}persona custom`.")
+            self.check_words(look["nick"], look["bio"])
             avatar, banner, bio, extra = look["avatar"], look["banner"], look["bio"], {"custom": look["updated"]}
             style = look["style"]
         else:
@@ -318,7 +337,7 @@ class Personas(commands.Cog, name="Personas"):
             notes.append("Give Actualic **Change Nickname** to let personas set its name.")
         async with self.upload:
             recheck()
-            self.recent[guild.id] = time.monotonic()
+            self.count_change(guild.id)
             try:
                 async with asyncio.timeout(EDIT_TIMEOUT):
                     try:
@@ -424,7 +443,7 @@ class Personas(commands.Cog, name="Personas"):
                 target = "default"
             due = (target == name == "nowplaying"
                    and time.time() - state.get("refreshed", 0) >= ALBUM_REFRESH)
-            if (target == name and not due) or self.wait_left(guild.id):
+            if (target == name and not due) or self.changes(guild.id):
                 continue
             if due:
                 try:
@@ -446,7 +465,7 @@ class Personas(commands.Cog, name="Personas"):
                 _, extra = await self.change(guild, target, state, unchanged)
             except UsageError as error:
                 log.info("Automatic persona change skipped: %s", error)
-                self.recent[guild.id] = time.monotonic()
+                self.count_change(guild.id)
                 continue
             settings = {k: state[k] for k in ("seasonal", "base", "hold") if k in state}
             if settings.get("hold") and settings["hold"] != season_id:
@@ -552,7 +571,7 @@ class Personas(commands.Cog, name="Personas"):
             colour=PERSONAS[current]["colour"],
         )
         embed.timestamp = None
-        embed.set_footer(text=f"One change every {wait_text(self.cooldown())}")
+        embed.set_footer(text=f"Up to {CHANGES} changes every {wait_text(self.cooldown())}")
         view = PersonaPicker(ctx, self, current)
         view.message = await ctx.send(embed=embed, view=view)
 
@@ -627,6 +646,7 @@ class Personas(commands.Cog, name="Personas"):
             "seasonal": bool(state.get("seasonal")),
             "wait": self.wait_left(guild.id),
             "cooldown": self.cooldown(),
+            "changes": CHANGES,
             "nickname": bool(me and me.guild_permissions.change_nickname),
             "album": state.get("album", "").replace("\n", " · ") or None,
             "upcoming": [
