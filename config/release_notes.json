@@ -1,11 +1,11 @@
 {
-  "version": "2026.12.28.7",
-  "title": "A shorter way to download",
-  "description": "?dl now does the same as ?download.",
+  "version": "2026.12.28.8",
+  "title": "Downloads from X",
+  "description": "?download and ?dl now take X (Twitter) posts too.",
   "sections": [
     {
       "name": "Downloads",
-      "value": "Use **?dl** with a TikTok or Instagram link."
+      "value": "Paste a link from **x.com** or **twitter.com**. Posts that X marks as sensitive can only be shared in age-restricted channels."
     }
   ]
 }

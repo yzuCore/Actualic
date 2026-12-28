@@ -1324,7 +1324,7 @@
     },
     {
       "name": "download",
-      "description": "Download a public TikTok or Instagram post and share it here with a link to the original.",
+      "description": "Download a public TikTok, Instagram or X post and share it here with a link to the original.",
       "usage": "?download <link>",
       "example": "?download https://www.tiktok.com/@name/video/123",
       "aliases": [
@@ -5861,7 +5861,7 @@
     {
       "name": "download",
       "type": "slash",
-      "description": "Download a public TikTok or Instagram post."
+      "description": "Download a public TikTok, Instagram or X post."
     },
     {
       "name": "enable_snipe",

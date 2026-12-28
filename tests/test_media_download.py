@@ -26,6 +26,9 @@ class LinkTests(unittest.TestCase):
             "https://www.instagram.com/share/reel/F4BtiBQLE/": "https://www.instagram.com/share/reel/F4BtiBQLE/",
             "https://www.instagram.com/share/p/F4BtiBQLE": "https://www.instagram.com/share/p/F4BtiBQLE",
             "https://m.instagram.com/reel/Cabc123/": "https://m.instagram.com/reel/Cabc123/",
+            "https://x.com/some_one/status/2137536885451071490?Ow=abc&s=19": "https://x.com/some_one/status/2137536885451071490",
+            "https://mobile.twitter.com/some_one/status/20/photo/2": "https://x.com/some_one/status/20/photo/2",
+            "https://x.com/i/web/status/20": "https://x.com/i/status/20",
         }
         for given, expected in cases.items():
             self.assertEqual(md.canonical_link(given), expected)
@@ -39,6 +42,10 @@ class LinkTests(unittest.TestCase):
             "https://www.tiktok.com/@creator",
             "https://www.instagram.com/creator/",
             "https://www.instagram.com/share/",
+            "https://x.com/some_one",
+            "https://x.com/some_one/status/abc",
+            "https://x.com.evil.test/some_one/status/20",
+            "https://notx.com/some_one/status/20",
             "https://www.instagram.com/share/stories/F4BtiBQLE/",
             "https://www.instagram.com/stories/creator/123/",
             "https://soundcloud.com/artist/track",
@@ -97,8 +104,8 @@ class CobaltFlowTests(unittest.IsolatedAsyncioTestCase):
         env.start()
         self.addCleanup(env.stop)
         self.guild = NS(id=1, me=NS(), filesize_limit=10 * 1024 * 1024)
-        self.channel = NS(permissions_for=lambda member: discord.Permissions(send_messages=True, attach_files=True))
-        self.enabled = True
+        self.channel = NS(is_nsfw=lambda: self.adult, permissions_for=lambda member: discord.Permissions(send_messages=True, attach_files=True))
+        self.enabled, self.adult = True, False
         self.bot = NS(community=NS(enabled=lambda gid, module: self.enabled and module == "downloads"))
         self.cog = md.MediaDownloads(self.bot)
 
@@ -159,6 +166,21 @@ class CobaltFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(media["items"][0]["media"]["url"], "attachment://instagram_Cabc.mp4")
         self.assertTrue(details["content"].startswith("-# 1:15 · Posted <t:1737827403:D> · Downloaded with Cobalt\n"))
 
+    async def test_sensitive_x_posts_only_go_to_age_restricted_channels(self):
+        link = "https://twitter.com/some_one/status/20"
+        self.reply = {"status": "tunnel", "url": self.base + "/tunnel/a", "filename": "twitter_20.mp4", "post": {"sensitive": True}}
+        with self.assertRaisesRegex(md.DownloadError, "age-restricted channel"):
+            await self.fetch_post(link)
+        self.assertEqual([c[0] for c in self.calls], ["api"])
+        self.adult = True
+        text, files = await self.fetch_post(link, 8)
+        self.assertEqual(files[0].filename, "twitter_20.mp4")
+        self.assertIn("### X\n", text)
+        self.assertIn("(<https://x.com/some_one/status/20>)", text)
+        self.adult, self.reply["post"] = False, {"sensitive": False, "creator": "some_one"}
+        text, _ = await self.fetch_post(link, 9)
+        self.assertIn("@some\\_one", text)
+
     async def test_odd_post_details_are_left_out_safely(self):
         reply = {"status": "tunnel", "url": self.base + "/tunnel/a", "filename": "a.jpg"}
         for uid, post in enumerate((None, "text", {"creator": None, "caption": "  ", "created": "soon", "duration": True},
@@ -199,6 +221,9 @@ class CobaltFlowTests(unittest.IsolatedAsyncioTestCase):
         self.reply = {"status": "error", "error": {"code": "error.api.content.post.private"}}
         with self.assertRaisesRegex(md.DownloadError, "private"):
             await self.fetch_post()
+        self.reply = {"status": "error", "error": {"code": "error.api.fetch.empty"}}
+        with self.assertRaisesRegex(md.DownloadError, "Couldn't find a video or picture"):
+            await self.fetch_post(uid=6)
         self.reply = {"status": "local-processing", "tunnel": []}
         with self.assertRaisesRegex(md.DownloadError, "couldn't be downloaded"):
             await self.fetch_post(uid=8)
@@ -291,10 +316,10 @@ class CobaltFlowTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(md.DownloadError, "off in this server"):
             await self.fetch_post()
         self.enabled = True
-        self.channel = NS(permissions_for=lambda member: discord.Permissions(send_messages=True))
+        self.channel = NS(is_nsfw=lambda: self.adult, permissions_for=lambda member: discord.Permissions(send_messages=True))
         with self.assertRaisesRegex(md.DownloadError, "Attach Files"):
             await self.fetch_post(uid=8)
-        self.channel = NS(permissions_for=lambda member: discord.Permissions(send_messages=True, attach_files=True))
+        self.channel = NS(is_nsfw=lambda: self.adult, permissions_for=lambda member: discord.Permissions(send_messages=True, attach_files=True))
         await self.fetch_post(uid=9)
         with self.assertRaisesRegex(md.DownloadError, "Wait"):
             await self.fetch_post(uid=9)

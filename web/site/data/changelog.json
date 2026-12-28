@@ -2,6 +2,11 @@
   "source": "Production release notes (config/release_notes.json) for each production release. Add the new entry at the top when a production release ships.",
   "releases": [
     {
+      "version": "2026.12.28.8",
+      "title": "Downloads from X",
+      "description": "?download and ?dl take links from x.com and twitter.com. Posts that X marks as sensitive can only be shared in age-restricted channels."
+    },
+    {
       "version": "2026.12.28.7",
       "title": "A shorter way to download",
       "description": "?dl does the same as ?download. If an Instagram video is too big for the server, Actualic now sends a smaller version when there's one that fits."

@@ -34,8 +34,10 @@ USER_AGENT = "Actualic-MediaDownload/1.0"
 
 TIKTOK_HOSTS = {"tiktok.com", "www.tiktok.com", "m.tiktok.com", "vm.tiktok.com", "vt.tiktok.com"}
 INSTAGRAM_HOSTS = {"instagram.com", "www.instagram.com", "m.instagram.com"}
+X_HOSTS = {"x.com", "www.x.com", "mobile.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com"}
 TIKTOK_PATH = re.compile(r"/@[\w.\-]{1,40}/(?:video|photo)/\d{5,25}/?")
 TIKTOK_SHORT = re.compile(r"/(?:t/)?[A-Za-z0-9]{5,16}/?")
+X_PATH = re.compile(r"/(\w{1,20}|i/web)/status/(\d{1,20})(/(?:photo|video)/[1-9])?(?:/mediaviewer)?/?", re.A | re.I)
 INSTAGRAM_PATH = re.compile(r"/(?:[\w.]{1,30}/)?(?:p|reel|reels|tv)/[A-Za-z0-9_\-]{5,40}/?")
 INSTAGRAM_SHARE = re.compile(r"/share/(?:(?:p|reel|reels|tv)/)?[A-Za-z0-9_\-]{5,40}/?")
 INSTAGRAM_VIDEO = re.compile(r"/(?:reel|reels|tv)/")
@@ -52,9 +54,10 @@ ERRORS = (
     ("content.video.region", "That post isn't available in the download server's region."),
     ("content.too_long", "That video is too long to download."),
     ("content", "That post can't be downloaded. It may be private, restricted or removed."),
-    ("link", "That link isn't a supported TikTok or Instagram post."),
+    ("link", "That link isn't a supported TikTok, Instagram or X post."),
     ("service", "That service isn't supported."),
     ("rate_exceeded", "The download server is busy. Try again in a minute."),
+    ("fetch.empty", "Couldn't find a video or picture in that post."),
     ("fetch", "The download server couldn't fetch that post. Try again later."),
     ("auth", "Media downloads aren't set up correctly on this Actualic instance."),
 )
@@ -89,14 +92,14 @@ def configured():
 def canonical_link(text):
     link = (text or "").strip().strip("<>")
     if len(link) > MAX_LINK or any(c.isspace() for c in link):
-        raise DownloadError("Share one TikTok or Instagram post link.")
+        raise DownloadError("Share one TikTok, Instagram or X post link.")
     parts = urlsplit(link)
     host = (parts.hostname or "").lower().rstrip(".")
     if (
         parts.scheme != "https" or parts.username or parts.password
         or parts.port not in (None, 443)
     ):
-        raise DownloadError("Use an https TikTok or Instagram post link.")
+        raise DownloadError("Use an https TikTok, Instagram or X post link.")
     path = parts.path or "/"
     if host in TIKTOK_HOSTS:
         short = host in {"vm.tiktok.com", "vt.tiktok.com"} or path.startswith("/t/")
@@ -105,8 +108,12 @@ def canonical_link(text):
     elif host in INSTAGRAM_HOSTS:
         if not (INSTAGRAM_SHARE.fullmatch(path) or INSTAGRAM_PATH.fullmatch(path)):
             raise DownloadError("Use a link to a single Instagram post or reel.")
+    elif host in X_HOSTS:
+        if not (post := X_PATH.fullmatch(path)):
+            raise DownloadError("Use a link to a single X post.")
+        host, path = "x.com", f"/{'i' if post[1].lower() == 'i/web' else post[1]}/status/{post[2]}{post[3] or ''}"
     else:
-        raise DownloadError("Only TikTok and Instagram post links are supported.")
+        raise DownloadError("Only TikTok, Instagram and X post links are supported.")
     return urlunsplit(("https", host, path, "", ""))
 
 
@@ -116,7 +123,7 @@ def link_in_message(text):
             return canonical_link(match.group(0).rstrip(".,!?)"))
         except DownloadError:
             continue
-    raise DownloadError("That message has no TikTok or Instagram post link.")
+    raise DownloadError("That message has no TikTok, Instagram or X post link.")
 
 
 def explain(code):
@@ -142,10 +149,14 @@ def number(value, top):
     return value if isinstance(value, (int, float)) and not isinstance(value, bool) and 0 < value < top else None
 
 
+def app(link):
+    host = urlsplit(link).hostname
+    return ("app_tiktok", "TikTok") if host in TIKTOK_HOSTS else ("app_x", "X") if host in X_HOSTS else ("app_instagram", "Instagram")
+
+
 def download_card(link, post, files, user):
     post = post if isinstance(post, dict) else {}
-    tiktok = urlsplit(link).hostname in TIKTOK_HOSTS
-    parts = [discord.ui.TextDisplay("### " + prefix(*(("app_tiktok", "TikTok") if tiktok else ("app_instagram", "Instagram"))))]
+    parts = [discord.ui.TextDisplay("### " + prefix(*app(link)))]
     creator, caption = (str(post.get(key) or "").strip() for key in ("creator", "caption"))
     about = [f"**@{safe(creator, 60)}**"] if creator else []
     if caption:
@@ -219,7 +230,7 @@ class MediaDownloads(commands.Cog, name="Media downloads"):
             raise DownloadError(f"Wait {int(USER_COOLDOWN - (now - self.recent[user.id])) + 1} seconds before another download.")
         self.recent[user.id] = now
 
-    async def fetch(self, link, limit):
+    async def fetch(self, link, limit, adult=False):
         too_big, seen = None, set()
         for quality in QUALITIES:
             try:
@@ -228,7 +239,10 @@ class MediaDownloads(commands.Cog, name="Media downloads"):
                 if too_big and (not name or name in seen):
                     break
                 seen.add(name)
-                return await self.files(link, data, limit), data.get("post")
+                post = data.get("post")
+                if not adult and isinstance(post, dict) and post.get("sensitive"):
+                    raise DownloadError("X marks that post as sensitive, so it can only be shared in an age-restricted channel.")
+                return await self.files(link, data, limit), post
             except TooBig as error:
                 too_big = too_big or error
             except DownloadError:
@@ -310,7 +324,7 @@ class MediaDownloads(commands.Cog, name="Media downloads"):
             raise DownloadError("Actualic is busy with other downloads. Try again in a minute.") from None
         try:
             async with asyncio.timeout(JOB_TIMEOUT):
-                files, post = await self.fetch(link, limit)
+                files, post = await self.fetch(link, limit, channel.is_nsfw())
                 self.check_access(guild, channel)
                 await send(view=download_card(link, post, files, user), files=files,
                            allowed_mentions=discord.AllowedMentions.none())
@@ -321,13 +335,13 @@ class MediaDownloads(commands.Cog, name="Media downloads"):
         finally:
             self.slots.release()
 
-    @commands.hybrid_command(name="download", aliases=["dl"], description="Download a public TikTok or Instagram post.")
+    @commands.hybrid_command(name="download", aliases=["dl"], description="Download a public TikTok, Instagram or X post.")
     @commands.guild_only()
     @app_commands.allowed_installs(guilds=True, users=False)
     @app_commands.allowed_contexts(guilds=True, dms=False, private_channels=False)
-    @app_commands.describe(link="A link to a public TikTok or Instagram post")
+    @app_commands.describe(link="A link to a public TikTok, Instagram or X post")
     async def download(self, ctx, link: str):
-        """Download a public TikTok or Instagram post and share it here with a link to the original."""
+        """Download a public TikTok, Instagram or X post and share it here with a link to the original."""
         if ctx.interaction is not None:
             await ctx.defer()
         await self.run(ctx.guild, ctx.author, ctx.channel, link, ctx.send)
