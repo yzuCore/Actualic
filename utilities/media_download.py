@@ -12,7 +12,8 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from core.command_ui import BriefUsageError
+from core.application_emojis import prefix
+from core.command_ui import BriefUsageError, safe
 
 log = logging.getLogger(__name__)
 
@@ -26,6 +27,7 @@ PICKER_ITEMS = 4
 USER_COOLDOWN = 20.0
 CHUNK = 64 * 1024
 MAX_API_REPLY = 64 * 1024
+MAX_CAPTION = 600
 USER_AGENT = "Actualic-MediaDownload/1.0"
 
 TIKTOK_HOSTS = {"tiktok.com", "www.tiktok.com", "m.tiktok.com", "vm.tiktok.com", "vt.tiktok.com"}
@@ -33,6 +35,10 @@ INSTAGRAM_HOSTS = {"instagram.com", "www.instagram.com"}
 TIKTOK_PATH = re.compile(r"/@[\w.\-]{1,40}/(?:video|photo)/\d{5,25}/?")
 TIKTOK_SHORT = re.compile(r"/(?:t/)?[A-Za-z0-9]{5,16}/?")
 INSTAGRAM_PATH = re.compile(r"/(?:[\w.]{1,30}/)?(?:p|reel|reels|tv)/[A-Za-z0-9_\-]{5,40}/?")
+INSTAGRAM_VIDEO = re.compile(r"/(?:reel|reels|tv)/")
+PICTURE_NAME = re.compile(r"\.(jpe?g|png|webp)$", re.I)
+VIDEO_NAME = re.compile(r"\.(mp4|webm|mov)$", re.I)
+SOUND_NAME = re.compile(r"\.(mp3|m4a|opus)$", re.I)
 LINK_IN_TEXT = re.compile(r"https://[^\s<>()\"']{8,300}")
 
 ERRORS = (
@@ -115,6 +121,43 @@ def safe_filename(name, index=0, kind="video"):
     return stem
 
 
+def clock(seconds):
+    minutes, seconds = divmod(max(1, round(seconds)), 60)
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours}:{minutes:02}:{seconds:02}" if hours else f"{minutes}:{seconds:02}"
+
+
+def number(value, top):
+    return value if isinstance(value, (int, float)) and not isinstance(value, bool) and 0 < value < top else None
+
+
+def download_card(link, post, files, user):
+    post = post if isinstance(post, dict) else {}
+    tiktok = urlsplit(link).hostname in TIKTOK_HOSTS
+    parts = [discord.ui.TextDisplay("### " + prefix(*(("app_tiktok", "TikTok") if tiktok else ("app_instagram", "Instagram"))))]
+    creator, caption = (str(post.get(key) or "").strip() for key in ("creator", "caption"))
+    about = [f"**@{safe(creator, 60)}**"] if creator else []
+    if caption:
+        about.append(safe(re.sub(r"\s*\n\s*\n\s*", "\n\n", caption), MAX_CAPTION))
+    if about:
+        parts.append(discord.ui.TextDisplay("\n".join(about)))
+    names = [file.filename for file in files]
+    shown = [discord.MediaGalleryItem(f"attachment://{name}") for name in names if not SOUND_NAME.search(name)]
+    if shown:
+        parts.append(discord.ui.MediaGallery(*shown))
+    parts.extend(discord.ui.File(f"attachment://{name}") for name in names if SOUND_NAME.search(name))
+    details = []
+    if (length := number(post.get("duration"), 24 * 3600)) and any(VIDEO_NAME.search(name) for name in names):
+        details.append(clock(length))
+    if made := number(post.get("created"), 2 ** 32):
+        details.append(f"Posted <t:{int(made)}:D>")
+    details.append("Downloaded with Cobalt")
+    parts.append(discord.ui.TextDisplay(f"-# {' · '.join(details)}\n-# [Original post](<{link}>) · Shared by {user.mention}"))
+    card = discord.ui.LayoutView(timeout=None)
+    card.add_item(discord.ui.Container(*parts))
+    return card
+
+
 class MediaDownloads(commands.Cog, name="Media downloads"):
     def __init__(self, bot):
         self.bot = bot
@@ -184,10 +227,13 @@ class MediaDownloads(commands.Cog, name="Media downloads"):
             except ValueError:
                 raise DownloadError("The download server sent an unexpected reply.") from None
         status = data.get("status") if isinstance(data, dict) else None
+        post = data.get("post") if status else None
         if status == "error":
             raise DownloadError(explain((data.get("error") or {}).get("code")))
         if status in ("tunnel", "redirect"):
             items = [(data.get("url"), data.get("filename"), "video")]
+            if INSTAGRAM_VIDEO.search(urlsplit(link).path) and PICTURE_NAME.search(str(data.get("filename") or "")):
+                raise DownloadError("Instagram only gave the cover picture for that reel, not the video. Try again later.")
         elif status == "picker":
             items = [(item.get("url"), None, item.get("type")) for item in (data.get("picker") or [])[:PICKER_ITEMS]
                      if isinstance(item, dict)]
@@ -203,7 +249,7 @@ class MediaDownloads(commands.Cog, name="Media downloads"):
             files.append(discord.File(BytesIO(data), filename=safe_filename(name, index, kind)))
         if not files:
             raise DownloadError("That post has nothing to download.")
-        return files
+        return files, post
 
     async def stream(self, http, url, limit):
         async with http.get(url, allow_redirects=False) as response:
@@ -228,11 +274,10 @@ class MediaDownloads(commands.Cog, name="Media downloads"):
             raise DownloadError("Actualic is busy with other downloads. Try again in a minute.") from None
         try:
             async with asyncio.timeout(JOB_TIMEOUT):
-                files = await self.fetch(link, limit)
+                files, post = await self.fetch(link, limit)
                 self.check_access(guild, channel)
-                content = f"Original post: <{link}> · shared by {user.mention}"
-                await send(content, files=files, allowed_mentions=discord.AllowedMentions.none(),
-                           suppress_embeds=True)
+                await send(view=download_card(link, post, files, user), files=files,
+                           allowed_mentions=discord.AllowedMentions.none())
         except TimeoutError:
             raise DownloadError("The download took too long and was stopped.") from None
         except aiohttp.ClientError:

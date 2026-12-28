@@ -291,8 +291,8 @@ utilities/web_screenshot.py
 tests/test_web_screenshot.py
 security/image_safety.py
 security/image_classifier.py
-security/federal/LICENSE
-security/federal/NOTICE
+security/federal/LICENSE.txt
+security/federal/NOTICE.txt
 security/federal/__init__.py
 security/federal/engine.py
 security/federal/isolation.py
@@ -301,8 +301,8 @@ security/federal/pictures.py
 security/federal/store.py
 security/federal/thresholds.py
 security/link_checks.py
-security/linktrace/LICENSE
-security/linktrace/NOTICE
+security/linktrace/LICENSE.txt
+security/linktrace/NOTICE.txt
 security/linktrace/__init__.py
 security/linktrace/engine.py
 security/linktrace/links.py

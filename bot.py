@@ -120,11 +120,12 @@ class ActualicTree(app_commands.CommandTree):
 
 class ActualicBot(commands.Bot):
     async def invoke(self, ctx):
-        from core.command_input import is_server_owner, owner_settings_only
+        from core.command_input import owner_settings_only
+        from moderation.authorization import owner_or_shared
 
         if (
             ctx.command and owner_settings_only(ctx.command)
-            and not is_server_owner(getattr(ctx, "guild", None), getattr(ctx, "author", None))
+            and not owner_or_shared(self, getattr(ctx, "guild", None), getattr(ctx, "author", None), ctx.command)
             and not getattr(getattr(getattr(ctx, "author", None), "guild_permissions", None), "administrator", False)
         ):
             return
@@ -250,8 +251,9 @@ except (OSError, RuntimeError, ValueError, TypeError) as update_error:
 @bot.check
 async def guild_context(ctx):
     from core.command_input import owner_settings_only, require_server_owner
+    from moderation.authorization import owner_or_shared
 
-    if owner_settings_only(ctx.command):
+    if owner_settings_only(ctx.command) and not owner_or_shared(getattr(ctx, "bot", None), ctx.guild, ctx.author, ctx.command):
         require_server_owner(ctx.guild, ctx.author)
     if ctx.guild and ctx.command.name != "nickname":
         require_moderation_scope(ctx, ctx.command.name, ctx.author)

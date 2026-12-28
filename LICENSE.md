@@ -21,7 +21,7 @@ As long as you:
    features.
 
 Federal and linkTrace, in security/federal and security/linktrace, are Actualic's own projects under the
-Apache License 2.0. For those two folders, the LICENSE and NOTICE inside them apply instead of this one.
+Apache License 2.0. For those two folders, the LICENSE.txt and NOTICE.txt inside them apply instead of this one.
 
 Parts made by others keep their own licences, which also apply:
 

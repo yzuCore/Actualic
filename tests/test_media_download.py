@@ -8,6 +8,7 @@ import discord
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
+from core import application_emojis as icons
 from utilities import media_download as md
 
 KEY = "0f8e9f3a-6b1c-4d2e-9a7b-3c5d6e7f8a9b"
@@ -122,23 +123,67 @@ class CobaltFlowTests(unittest.IsolatedAsyncioTestCase):
     async def fetch_post(self, link="https://www.tiktok.com/@creator/video/7300000000000000000?x=1", uid=7):
         send = AsyncMock()
         await self.cog.run(self.guild, self.user(uid), self.channel, link, send)
-        return send.await_args.args[0], send.await_args.kwargs["files"]
+        sent = send.await_args.kwargs
+        self.assertEqual(sent["allowed_mentions"].to_dict(), discord.AllowedMentions.none().to_dict())
+        self.card, = sent["view"].to_components()
+        text = "\n".join(part["content"] for part in self.card["components"] if "content" in part)
+        return text, sent["files"]
 
     async def test_tunnel_download_attributes_the_original_post(self):
         self.reply = {"status": "tunnel", "url": self.base + "/tunnel/a", "filename": "clip one.mp4"}
         content, files = await self.fetch_post()
-        self.assertEqual(content, "Original post: <https://www.tiktok.com/@creator/video/7300000000000000000> · shared by <@7>")
+        self.assertEqual(content, "### TikTok\n-# Downloaded with Cobalt\n-# [Original post]"
+                         "(<https://www.tiktok.com/@creator/video/7300000000000000000>) · Shared by <@7>")
         self.assertEqual((files[0].filename, files[0].fp.read()), ("clip_one.mp4", self.media))
         kind, auth, body = self.calls[0]
         self.assertEqual(auth, "Api-Key " + KEY)
         self.assertEqual(body["url"], "https://www.tiktok.com/@creator/video/7300000000000000000")
         self.assertTrue(body["alwaysProxy"])
 
+    async def test_card_shows_the_app_creator_caption_and_details(self):
+        self.reply = {"status": "tunnel", "url": self.base + "/tunnel/a", "filename": "instagram_Cabc.mp4", "post": {
+            "creator": "some_one", "caption": "**Big** day\n\n\n[free](https://evil.test) @everyone", "created": 1737827403, "duration": 74.6}}
+        with patch.dict(icons._active, {"app_instagram": "<:app_instagram:5>"}, clear=True):
+            text, _ = await self.fetch_post("https://www.instagram.com/reel/Cabc_12-3/")
+        app, about, media, details = self.card["components"]
+        self.assertIsNone(self.card.get("accent_color"))
+        self.assertEqual(app["content"], "### <:app_instagram:5> Instagram")
+        self.assertTrue(about["content"].startswith("**@some\\_one**\n\\*\\*Big\\*\\* day\n\n"))
+        self.assertNotIn("\n[free](", text)
+        self.assertEqual(media["items"][0]["media"]["url"], "attachment://instagram_Cabc.mp4")
+        self.assertTrue(details["content"].startswith("-# 1:15 · Posted <t:1737827403:D> · Downloaded with Cobalt\n"))
+
+    async def test_odd_post_details_are_left_out_safely(self):
+        reply = {"status": "tunnel", "url": self.base + "/tunnel/a", "filename": "a.jpg"}
+        for uid, post in enumerate((None, "text", {"creator": None, "caption": "  ", "created": "soon", "duration": True},
+                                    {"created": -5, "duration": 12})):
+            self.reply = {**reply, "post": post}
+            text, _ = await self.fetch_post(uid=uid)
+            self.assertIn("### TikTok\n-# Downloaded with Cobalt\n", text)
+        self.reply = {**reply, "post": {"caption": "x" * 5000}}
+        text, _ = await self.fetch_post(uid=9)
+        self.assertLess(len(text), 1000)
+        self.assertEqual([md.clock(s) for s in (0.2, 59.6, 3725)], ["0:01", "1:00", "1:02:05"])
+
     async def test_picker_downloads_a_bounded_number_of_items(self):
         self.reply = {"status": "picker", "picker": [
             {"type": "photo", "url": self.base + f"/tunnel/{i}"} for i in range(6)]}
         _, files = await self.fetch_post("https://www.instagram.com/p/Cxyz987/")
         self.assertEqual([f.filename for f in files], [f"media_{i}.jpg" for i in range(1, 5)])
+        gallery = next(part for part in self.card["components"] if "items" in part)
+        self.assertEqual([item["media"]["url"] for item in gallery["items"]], [f"attachment://media_{i}.jpg" for i in range(1, 5)])
+
+    async def test_reel_covers_are_never_posted_as_the_video(self):
+        self.reply = {"status": "tunnel", "url": self.base + "/tunnel/a", "filename": "instagram_Cabc_12-3.jpg"}
+        for uid, link in enumerate(("https://www.instagram.com/reel/Cabc_12-3/", "https://www.instagram.com/creator/reel/Cabc_12-3/")):
+            with self.assertRaisesRegex(md.DownloadError, "cover picture"):
+                await self.fetch_post(link, uid)
+        self.assertEqual([c[0] for c in self.calls], ["api", "api"])
+        _, files = await self.fetch_post("https://www.instagram.com/p/Cabc_12-3/", 5)
+        self.assertEqual(files[0].filename, "instagram_Cabc_12-3.jpg")
+        self.reply["filename"] = "instagram_Cabc_12-3.mp4"
+        _, files = await self.fetch_post("https://www.instagram.com/reel/Cabc_12-3/", 6)
+        self.assertEqual(files[0].filename, "instagram_Cabc_12-3.mp4")
 
     async def test_private_and_unsupported_posts_are_explained(self):
         self.reply = {"status": "error", "error": {"code": "error.api.content.post.private"}}

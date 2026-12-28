@@ -1,27 +1,19 @@
 {
-  "version": "2026.12.28.1",
-  "title": "Bug fixes for moderation, giveaways and the dashboard",
-  "description": "A full look through the bot for faults. Nothing new to turn on.",
+  "version": "2026.12.28.2",
+  "title": "Instagram videos and a new download message",
+  "description": "Instagram reels download as videos again, and downloads have a new look.",
   "sections": [
     {
-      "name": "Moderation",
-      "value": "`?mw severe` no longer deletes a day of the member's messages. `?nuke` tidies up if Discord refuses, and an `?archive` that was cut short can be finished. `?unmute` uses your saved reasons, and a purge that takes a sticky message puts it back."
+      "name": "Downloads",
+      "value": "`?download` now shows the app, the creator and the caption above the video, with its length and date below."
     },
     {
-      "name": "Giveaways and confessions",
-      "value": "Giveaways keep being drawn after a storage error instead of waiting for a restart. `?giveaway list` leaves out channels you can't see. `?confessions delete` only says it worked when the message is gone."
+      "name": "Instagram",
+      "value": "Some reels came back as a picture. They now download as videos, and more single photos work."
     },
     {
-      "name": "Emoji and typing",
-      "value": "The starboard, reply reactions and reaction roles refuse text that isn't an emoji. Capital letters work in `?response`, `?greeting`, `?automation`, `?protection staff` and `?loop`."
-    },
-    {
-      "name": "Dashboard",
-      "value": "Permission fixes you untick stay unticked, Studio saves again after you type during a save, and Music and Timeline load when you switch server."
-    },
-    {
-      "name": "Update posts",
-      "value": "These posts now show only what's new, so they don't repeat the last one."
+      "name": "Personas",
+      "value": "Server owners can let someone else change Actualic's look here: `?fakepermissions give @member persona`. It isn't part of `all`."
     }
   ]
 }

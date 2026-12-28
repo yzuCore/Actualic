@@ -7,12 +7,13 @@ import discord
 from discord.ext import commands
 
 from community.auto_role import role_problem
+from community.personas import Personas
 from community.roles import restricted_roles
 from core.command_input import OwnerSettingsRequired, owner_settings_only
 from core.command_ui import BriefUsageError, UsageError
 from database.storage import _connection
 from moderation import fake_permissions as fp
-from moderation.authorization import has_access, recheck_removal, require_moderation_scope, staff_permissions
+from moderation.authorization import has_access, owner_or_shared, recheck_removal, require_moderation_scope, staff_permissions
 from moderation.commands import ban, mw, purge, unban
 from moderation.member_roles import check_roles, install as install_role
 from tests.fixtures import CommunityCase
@@ -99,6 +100,61 @@ class AccessTests(FakePermissionCase):
         self.give(self.staff, "ban")
         with self.assertRaises(UsageError):
             asyncio.run(recheck_removal(self.ctx(ban), self.admin, "ban"))
+
+
+class SharedPersonaTests(FakePermissionCase):
+    def setUp(self):
+        super().setUp()
+        self.personas = Personas(self.bot, self.root)
+
+    def allowed(self, member):
+        try:
+            self.personas.require_access(self.guild, member.id)
+        except OwnerSettingsRequired:
+            return False
+        return True
+
+    def test_owner_can_share_the_persona_command_by_name(self):
+        self.assertTrue(self.allowed(self.guild.members[self.guild.owner_id]))
+        self.assertFalse(self.allowed(self.staff))
+        self.assertFalse(self.allowed(self.admin), "Administrators need to be given it too.")
+        self.give(self.staff, "persona")
+        self.assertTrue(self.allowed(self.staff))
+        self.assertFalse(self.allowed(self.other))
+        self.assertFalse(has_access(self.bot, self.guild, self.staff, "ban_members", "ban"))
+        self.assertEqual(fp.load(self.root)[0], {(100, "member", 4): {"persona"}})
+        self.personas.recheck(self.guild, self.staff.id)
+        self.give(self.staff)
+        self.assertFalse(self.allowed(self.staff))
+        with self.assertRaises(UsageError):
+            self.personas.recheck(self.guild, self.staff.id)
+
+    def test_sharing_persona_opens_no_other_owner_command(self):
+        self.give(self.staff, "persona", "ban")
+        personas = self.personas
+        for command, expected in ((personas.persona, True), (personas.seasonal, True), (self.cog.fakepermissions, False), (self.cog.give, False)):
+            self.assertEqual(owner_or_shared(self.bot, self.guild, self.staff, command), expected, command.name)
+        self.assertFalse(owner_or_shared(self.bot, self.guild, self.other, personas.persona))
+        self.assertFalse(owner_or_shared(self.bot, None, self.staff, personas.persona))
+        self.cog.stops.add((self.guild.id, self.staff.id))
+        self.assertFalse(owner_or_shared(self.bot, self.guild, self.staff, personas.persona), "A stop ends all access.")
+
+    def test_all_means_moderation_only_but_removes_everything(self):
+        self.assertNotIn("persona", fp.parse_actions(["all"]))
+        self.assertEqual(fp.parse_actions(["persona"]), {"persona"})
+        ctx = self.ctx(self.cog.remove, author=self.guild.members[self.guild.owner_id])
+        for words in ((), ("all",)):
+            self.give(self.staff, "persona", "ban")
+            asyncio.run(self.cog.remove.callback(self.cog, ctx, self.staff, *words))
+            self.assertEqual(self.cog.grants, {})
+        with self.assertRaisesRegex(UsageError, "limits"):
+            asyncio.run(self.cog.limit_command.callback(self.cog, ctx, "persona", 5, "15s"))
+
+    def test_shared_persona_shows_in_the_owner_panel(self):
+        self.give(self.staff, "persona")
+        ctx = self.ctx(self.cog.fakepermissions, author=self.guild.members[self.guild.owner_id])
+        self.assertIn("look here", self.cog.overview(ctx).fields[0].value)
+        self.assertEqual(self.cog.real_permissions(self.guild), [])
 
 
 class RoleTests(FakePermissionCase):

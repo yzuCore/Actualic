@@ -9,6 +9,15 @@ def given_access(bot, guild, member, action):
     return access is not None and guild is not None and access.granted(guild, member, action)
 
 
+def owner_or_shared(bot, guild, member, command):
+    from moderation.fake_permissions import SHARED
+
+    if guild is None or member is None:
+        return False
+    name = (command.root_parent or command).name
+    return member.id == guild.owner_id or (name in SHARED and given_access(bot, guild, member, name))
+
+
 def has_access(bot, guild, member, permission, action):
     return has_permission(member, permission) or given_access(bot, guild, member, action)
 

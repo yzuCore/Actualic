@@ -103,6 +103,15 @@ class StorageTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             source_export(root)
 
+    def test_the_server_accepts_every_shipped_file_type(self):
+        manifest = Path(__file__).resolve().parents[1] / "management/source-manifest.txt"
+        folders = {"tests", "management", "dashboard", "moderation", "core", "security", "community", "utilities", "database",
+                   "lastfm", "scripts", "release notes"}
+        types = {".py", ".json", ".js", ".html", ".css", ".txt", ".md", ".bat", ".ps1"}
+        refused = [name for name in manifest.read_text(encoding="utf-8-sig").splitlines()
+                   if name.split("/")[0] in folders and Path(name).suffix not in types]
+        self.assertEqual(refused, [])
+
     def test_manual_backup_refreshes_same_day(self):
         import sqlite3
         from contextlib import closing

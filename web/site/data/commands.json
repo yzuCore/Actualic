@@ -1463,7 +1463,7 @@
       "subcommands": [
         {
           "name": "fakepermissions give",
-          "description": "Give a role or member access, such as ban and kick, or all. Server owner only.",
+          "description": "Give a role or member access, such as ban and kick, all, or persona. Server owner only.",
           "usage": "?fakepermissions give <target> [actions...]",
           "example": "?fakepermissions give @Moderators ban kick timeout",
           "aliases": [

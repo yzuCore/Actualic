@@ -15,6 +15,8 @@ py -3.14 assets/application-emojis/render.py <folder of Phosphor SVGs> <output f
 1. Upload the PNG to the application under **Emojis** in the Discord Developer Portal. Name it `<logical name>_m<first 6 hex characters of the PNG's SHA-256>`, for example `voice_room_mb1b57a`.
 2. Add its ID to `MAPPINGS`, and its name to `ASSET_NAMES` and `LOGICAL_NAMES`, under that application's ID.
 
+`app_tiktok.png` and `app_instagram.png` label downloads. They're the apps' own logos and trademarks, drawn here in their usual colours, and are uploaded to both applications.
+
 The Voice rooms set is uploaded to both the development and production applications.
 
 For Shazam's animated indicator, upload the transparent `shazam_loading.gif` using the name

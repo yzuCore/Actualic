@@ -26,6 +26,8 @@ ACTIONS = {
     "nickname": Action("Change nicknames", "nickname", Limit(10, 60, 60)),
     "role": Action("Give and remove roles", "role", Limit(5, 60, 40)),
 }
+SHARED = {"persona": Action("Change Actualic's look here", "persona", None)}
+GRANTS = {**ACTIONS, **SHARED}
 COMMANDS = {
     "ban": "ban", "unban": "ban", "kick": "kick", "mute": "timeout", "unmute": "timeout", "timeoutlist": "timeout",
     "warn": "warn", "mw": "warn", "cases": "warn", "casefind": "warn", "purge": "purge", "nickname": "nickname",
@@ -63,7 +65,7 @@ def run(root, work):
 
 def load(root):
     def work(db):
-        grants = {(guild, kind, target): frozenset(actions.split()) & ACTIONS.keys() for guild, kind, target, actions in
+        grants = {(guild, kind, target): frozenset(actions.split()) & GRANTS.keys() for guild, kind, target, actions in
                   db.execute("SELECT guild,kind,target,actions FROM fake_permissions")}
         limits = {(guild, action): Limit(*rest) for guild, action, *rest in
                   db.execute("SELECT guild,action,count,seconds,hour FROM fake_permission_limits")}
@@ -112,9 +114,9 @@ def parse_actions(words):
     names = [word for word in " ".join(words).replace(",", " ").casefold().split()]
     if names == ["all"]:
         return frozenset(ACTIONS)
-    unknown = [name for name in names if name not in ACTIONS]
+    unknown = [name for name in names if name not in GRANTS]
     if unknown or not names:
-        raise UsageError("Choose from: " + ", ".join(f"`{name}`" for name in ACTIONS) + ", or `all`.")
+        raise UsageError("Choose from: " + ", ".join(f"`{name}`" for name in GRANTS) + ", or `all` for every moderation one.")
     return frozenset(names)
 
 
@@ -212,9 +214,9 @@ class Panel(OwnedView):
         self.add_item(who)
         if self.target is not None:
             current = self.cog.grants.get(self.cog.key(guild, self.target), ())
-            access = discord.ui.Select(placeholder="Choose what they can do", min_values=0, max_values=len(ACTIONS), row=1, options=[
+            access = discord.ui.Select(placeholder="Choose what they can do", min_values=0, max_values=len(GRANTS), row=1, options=[
                 discord.SelectOption(label=action.label, value=name, description=action.commands, default=name in current)
-                for name, action in ACTIONS.items()])
+                for name, action in GRANTS.items()])
             access.callback = self.chose_access
             self.add_item(access)
         limits = discord.ui.Select(placeholder="Change a limit", row=2, options=[
@@ -248,13 +250,13 @@ class Panel(OwnedView):
         await self.refresh(interaction, f"Now choose what {target.mention} can do. Choose nothing to remove their access.")
 
     async def chose_access(self, interaction):
-        actions = frozenset(interaction.data.get("values", ())) & ACTIONS.keys()
+        actions = frozenset(interaction.data.get("values", ())) & GRANTS.keys()
         try:
             await self.cog.set_grant(self.ctx.guild, self.target, actions)
         except UsageError as error:
             return await self.refresh(interaction, str(error))
         await self.refresh(interaction, f"Saved. {self.target.mention} " + (
-            "can use: " + ", ".join(ACTIONS[name].label.lower() for name in ACTIONS if name in actions) + "."
+            "can use: " + ", ".join(GRANTS[name].label.lower() for name in GRANTS if name in actions) + "."
             if actions else "has no access."))
 
     async def chose_limit(self, interaction):
@@ -398,7 +400,7 @@ class FakePermissions(commands.Cog, name="Fake permissions"):
             if item is None:
                 continue
             real = item.permissions if kind == "role" else item.guild_permissions
-            if real.administrator or any(getattr(real, PERMISSIONS[action]) for action in actions):
+            if real.administrator or any(getattr(real, PERMISSIONS[action]) for action in actions & ACTIONS.keys()):
                 found.append(f"<@&{target}>" if kind == "role" else f"<@{target}>")
         return found
 
@@ -439,7 +441,7 @@ class FakePermissions(commands.Cog, name="Fake permissions"):
         lines = []
         for (server, kind, target), actions in sorted(self.grants.items(), key=lambda item: item[0][1:], reverse=True):
             if server == guild.id:
-                names = ", ".join(ACTIONS[name].label.lower() for name in ACTIONS if name in actions)
+                names = ", ".join(GRANTS[name].label.lower() for name in GRANTS if name in actions)
                 lines.append((f"<@&{target}>" if kind == "role" else f"<@{target}>") + f" · {names}")
         shown = lines[:10] + ([f"And {len(lines) - 10} more."] if len(lines) > 10 else [])
         field(embed, "Who has access", "\n".join(shown) or "Nobody yet. Choose a role or member below.", inline=False)
@@ -468,22 +470,23 @@ class FakePermissions(commands.Cog, name="Fake permissions"):
     @fakepermissions.command(name="give", aliases=["add"])
     @commands.guild_only()
     async def give(self, ctx, target: discord.Role | discord.Member, *actions: str):
-        """Give a role or member access, such as ban and kick, or all. Server owner only."""
+        """Give a role or member access, such as ban and kick, all, or persona. Server owner only."""
         require_server_owner(ctx.guild, ctx.author)
         both = parse_actions(actions) | self.grants.get(self.key(ctx.guild, target), frozenset())
         await self.set_grant(ctx.guild, target, both)
         await self.reply(ctx, "Access given", f"{target.mention} can use: "
-                         + ", ".join(ACTIONS[name].label.lower() for name in ACTIONS if name in both) + ".")
+                         + ", ".join(GRANTS[name].label.lower() for name in GRANTS if name in both) + ".")
 
     @fakepermissions.command(name="remove", aliases=["take"])
     @commands.guild_only()
     async def remove(self, ctx, target: discord.Role | discord.Member, *actions: str):
         """Take access away, or all of it if you don't say which. Server owner only."""
         require_server_owner(ctx.guild, ctx.author)
-        left = self.grants.get(self.key(ctx.guild, target), frozenset()) - parse_actions(actions or ("all",))
+        taken = frozenset(GRANTS) if not actions or [word.casefold() for word in actions] == ["all"] else parse_actions(actions)
+        left = self.grants.get(self.key(ctx.guild, target), frozenset()) - taken
         await self.set_grant(ctx.guild, target, left)
         await self.reply(ctx, "Access removed", f"{target.mention} " + (
-            "can still use: " + ", ".join(ACTIONS[name].label.lower() for name in ACTIONS if name in left) + "."
+            "can still use: " + ", ".join(GRANTS[name].label.lower() for name in GRANTS if name in left) + "."
             if left else "has no access."), theme.NEUTRAL)
 
     @fakepermissions.command(name="limit")
@@ -494,6 +497,8 @@ class FakePermissions(commands.Cog, name="Fake permissions"):
         (name, *more) = parse_actions((action,))
         if more:
             raise UsageError("Choose one action at a time.")
+        if name in SHARED:
+            raise UsageError("Only moderation actions have limits.")
         hour = max(count, self.limit(ctx.guild.id, name).hour) if hour is None else hour
         limit = make_limit(count, duration_seconds(duration, maximum=HOUR), hour)
         await self.set_limit(ctx.guild.id, name, limit)

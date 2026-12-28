@@ -8,9 +8,10 @@ import discord
 from discord.ext import commands, tasks
 
 from community import persona_custom
-from core.command_input import require_server_owner
+from core.command_input import OwnerSettingsRequired
 from core.command_ui import OwnedView, UsageError, card, field, safe
 from core.paths import RUNTIME
+from moderation.authorization import given_access
 
 log = logging.getLogger(__name__)
 CONFIG = "persona"
@@ -197,8 +198,26 @@ class Personas(commands.Cog, name="Personas"):
                 raise UsageError("That picture looks unsuitable for a bot everyone here can see. Choose another one.")
         return fitted
 
+    def allowed(self, guild, actor_id):
+        if guild is None or actor_id == guild.owner_id:
+            return guild is not None
+        member = guild.get_member(actor_id)
+        return member is not None and given_access(self.bot, guild, member, "persona")
+
+    def require_access(self, guild, actor_id):
+        if not self.allowed(guild, actor_id):
+            raise OwnerSettingsRequired("Only the server owner can change these settings.")
+
+    def recheck(self, guild, actor_id):
+        if not self.allowed(guild, actor_id):
+            raise UsageError("Only the server owner can change these settings.")
+
+    async def confirm_access(self, guild, actor_id):
+        guild.get_member(actor_id) or await guild.fetch_member(actor_id)
+        self.require_access(guild, actor_id)
+
     async def update_look(self, guild, actor_id, *, pictures=None, **text):
-        require_server_owner(guild, guild.get_member(actor_id) or await guild.fetch_member(actor_id))
+        await self.confirm_access(guild, actor_id)
         fields = {}
         if "nick" in text:
             fields["nick"] = persona_custom.clean_text(text["nick"], persona_custom.NAME_LIMIT, "name")
@@ -208,17 +227,15 @@ class Personas(commands.Cog, name="Personas"):
             fields["bio"] = persona_custom.clean_text(text["bio"], persona_custom.BIO_LIMIT, "bio", lines=True)
         for kind, raw in (pictures or {}).items():
             fields[kind] = await self.picture(raw, kind)
-        if guild.owner_id != actor_id:
-            raise UsageError("Only the server owner can change these settings.")
+        self.recheck(guild, actor_id)
         return await asyncio.to_thread(persona_custom.change, self.root, guild.id, fields)
 
     async def delete_look(self, guild, actor_id):
-        require_server_owner(guild, guild.get_member(actor_id) or await guild.fetch_member(actor_id))
+        await self.confirm_access(guild, actor_id)
         state = self.current(guild.id)
         if state.get("name") == "custom":
             raise UsageError("Your look is in use. Switch to another one first, then delete it.")
-        if guild.owner_id != actor_id:
-            raise UsageError("Only the server owner can change these settings.")
+        self.recheck(guild, actor_id)
         if "custom" in (state.get("base"), state.get("revert")):
             for key in ("base", "revert"):
                 if state.get(key) == "custom":
@@ -227,8 +244,7 @@ class Personas(commands.Cog, name="Personas"):
         await asyncio.to_thread(persona_custom.forget_guild, self.root, guild.id)
 
     async def apply(self, guild, actor_id, name):
-        member = guild.get_member(actor_id) or await guild.fetch_member(actor_id)
-        require_server_owner(guild, member)
+        await self.confirm_access(guild, actor_id)
         name = lookup(name, beta=self.beta())
         state = self.current(guild.id)
         same = state.get("name", "default") == name
@@ -243,11 +259,10 @@ class Personas(commands.Cog, name="Personas"):
         if left:
             raise UsageError(f"Discord limits profile changes. Try again in {wait_text(left)}.")
 
-        def still_owner():
-            if guild.owner_id != actor_id:
-                raise UsageError("Only the server owner can change these settings.")
+        def still_allowed():
+            self.recheck(guild, actor_id)
 
-        notes, extra = await self.change(guild, name, state, still_owner)
+        notes, extra = await self.change(guild, name, state, still_allowed)
         settings = {}
         if state.get("seasonal"):
             settings = {"seasonal": True, "base": name}
@@ -517,7 +532,7 @@ class Personas(commands.Cog, name="Personas"):
     )
     @commands.guild_only()
     async def persona(self, ctx, *, name: str = ""):
-        require_server_owner(ctx.guild, ctx.author)
+        self.require_access(ctx.guild, ctx.author.id)
         if name:
             chosen, notes = await self.apply(ctx.guild, ctx.author.id, name)
             await self.reply(ctx.send, ctx.guild, chosen, notes)
@@ -543,7 +558,7 @@ class Personas(commands.Cog, name="Personas"):
 
     @persona.command(name="custom", help="Server owner: give Actualic your own name, name style, picture, banner and bio here.")
     async def custom(self, ctx):
-        require_server_owner(ctx.guild, ctx.author)
+        self.require_access(ctx.guild, ctx.author.id)
         look = await self.look(ctx.guild.id)
         embed, files = self.look_card(ctx.guild, look)
         view = CustomLook(ctx, self, look)
@@ -551,13 +566,13 @@ class Personas(commands.Cog, name="Personas"):
 
     @persona.command(name="preview", help="Server owner: see a persona's artwork without applying it.")
     async def preview(self, ctx, *, name: str):
-        require_server_owner(ctx.guild, ctx.author)
+        self.require_access(ctx.guild, ctx.author.id)
         await self.reply(ctx.send, ctx.guild, lookup(name, beta=self.beta()))
 
     @persona.command(name="seasonal", help="Server owner: switch to Christmas, Halloween, New Year and April "
                                            "Fools looks on their dates, then back. Use on or off.")
     async def seasonal(self, ctx, setting: str = ""):
-        require_server_owner(ctx.guild, ctx.author)
+        self.require_access(ctx.guild, ctx.author.id)
         setting = setting.casefold()
         if setting not in {"on", "off"}:
             raise UsageError(f"Use `{ctx.clean_prefix}persona seasonal on` or `off`.")
@@ -565,8 +580,7 @@ class Personas(commands.Cog, name="Personas"):
         await ctx.send(embed=card("Persona · Seasonal", reply, colour=PERSONAS["christmas"]["colour"]))
 
     async def set_seasonal(self, guild, actor_id, enabled):
-        member = guild.get_member(actor_id) or await guild.fetch_member(actor_id)
-        require_server_owner(guild, member)
+        await self.confirm_access(guild, actor_id)
         state = self.current(guild.id)
         if enabled:
             if state.get("seasonal"):
@@ -587,8 +601,7 @@ class Personas(commands.Cog, name="Personas"):
                 reply = "Seasonal looks are off. Actualic switches back to its previous look within an hour."
             else:
                 reply = "Seasonal looks are off."
-        if guild.owner_id != actor_id:
-            raise UsageError("Only the server owner can change these settings.")
+        self.recheck(guild, actor_id)
         await self.save(guild.id, state)
         return reply
 
