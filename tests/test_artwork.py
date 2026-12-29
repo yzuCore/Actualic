@@ -120,6 +120,18 @@ class CoverResolutionTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await artwork.best([host + "slow.png", host + "good.png"], timeout=0.02),
                              (host + "good.png", 300))
 
+    async def test_soundcloud_covers_use_a_small_copy_from_its_own_servers(self):
+        from lastfm.artwork import MUSIC_HOSTS, MusicColours
+
+        with patch("lastfm.artwork.download_artwork", AsyncMock(return_value=None)) as download:
+            for size in ("original", "large", "t500x500"):
+                self.assertIsNone(await MusicColours().get(f"https://i1.sndcdn.com/artworks-abc-{size}.jpg"))
+                download.assert_awaited_with("https://i1.sndcdn.com/artworks-abc-t300x300.jpg", hosts=MUSIC_HOSTS)
+            download.reset_mock()
+            for url in ("https://example.com/a.jpg", "http://i1.sndcdn.com/a.jpg", None):
+                self.assertIsNone(await MusicColours().get(url))
+            download.assert_not_awaited()
+
     async def test_collages_and_colour_extraction_share_download_budget(self):
         artwork = ArtworkColours()
         url = "https://lastfm-img.freetls.fastly.net/i/u/300x300/example.png"

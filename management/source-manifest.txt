@@ -5,6 +5,8 @@ community/events.py
 community/log_cards.py
 community/levels.py
 community/activity_insights.py
+community/lyrics.py
+community/lyrics_command.py
 community/music.py
 community/music_controls.py
 community/player_controls.py
@@ -166,6 +168,9 @@ tests/test_music_cards.py
 tests/test_music_playback.py
 tests/test_music_profile_cards.py
 tests/test_music_search.py
+tests/test_lyrics.py
+tests/test_slash_limits.py
+tests/test_music_status.py
 tests/test_now_playing.py
 tests/test_nuke_presets.py
 tests/test_offline_games.py
@@ -249,6 +254,10 @@ moderation/reconciliation.py
 security/doctor.py
 lastfm/wrapped.py
 community/music_library.py
+community/music_status.py
+community/radio.py
+community/radio_picks.py
+tests/test_radio.py
 core/metrics.py
 management/full_release.py
 core/application_emojis.py
@@ -283,6 +292,7 @@ web/brand/assets/icon-192.png
 web/brand/assets/favicon-32.png
 web/brand/assets/apple-touch-icon.png
 community/voice_rooms.py
+community/youtube_music.py
 tests/test_voice_rooms.py
 tests/test_lastfm_throughput.py
 lastfm/wrapped_card.py
@@ -382,3 +392,4 @@ community/server_backup.py
 community/server_backup_store.py
 community/server_load.py
 tests/test_server_backup.py
+tests/test_youtube_music.py

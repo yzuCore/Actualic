@@ -8,7 +8,7 @@ from core.theme import PRIMARY, SUCCESS, WARNING as WARNING
 from core import metrics
 from core.command_examples import EXAMPLES, SIGNATURES
 from core.permissions import has_permission
-from core.help_catalogue import DESCRIPTIONS, add_to_category as add_to_category
+from core.help_catalogue import DESCRIPTIONS, OWNER_WORDING, add_to_category as add_to_category
 
 
 class UsageError(commands.BadArgument):
@@ -507,13 +507,17 @@ def public_command(command):
 
 
 def command_description(ctx, command):
-    return usage_text(
-        ctx,
+    text = (
         DESCRIPTIONS.get(command.qualified_name)
         or command.short_doc
         or getattr(getattr(command, "app_command", None), "description", "").removesuffix("…")
-        or "Select the command to see its arguments.",
+        or "Select the command to see its arguments."
     )
+    said = OWNER_WORDING.search(text)
+    if said:
+        text = OWNER_WORDING.sub("Beta bot only: " if said["also"] else "", text)
+        text = text[:1].upper() + text[1:]
+    return usage_text(ctx, text)
 
 
 class PagesView(OwnedView):

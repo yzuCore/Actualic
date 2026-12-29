@@ -3,6 +3,7 @@ from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, patch
 
 from community.music_ui import music_card
+from core import theme
 
 
 class MusicCardTests(unittest.IsolatedAsyncioTestCase):
@@ -111,6 +112,38 @@ class MusicCardTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(
             all("view" not in call.kwargs for call in message.edit.await_args_list)
         )
+
+    async def test_the_card_takes_the_colour_of_each_new_cover(self):
+        from community import music_ui
+
+        first, second = (NS(source_name="soundcloud", title=name, author="Artist", duration=80000, is_stream=False,
+                            artwork_url=f"https://i1.sndcdn.com/{name}.jpg") for name in ("one", "two"))
+        player = NS(current=first, _next=None, queue=[], paused=False, position=0, fetch=lambda _: None)
+        initial = music_card(player, "nowplaying")
+        initial.colour = 0x111111
+        message = NS(embeds=[initial], edit=AsyncMock())
+        steps = iter([(first, 9000), (second, 0), (second, 9000), (None, 0)])
+
+        async def advance(_):
+            player.current, player.position = next(steps)
+
+        with patch("community.music_ui.asyncio.sleep", side_effect=advance), \
+             patch.object(music_ui.covers, "get", AsyncMock(return_value=0x222222)) as get:
+            await music_ui.refresh_playback_card(message, player, first, lambda: True, follow_queue=True)
+        shown = [call.kwargs["embed"].colour.value for call in message.edit.await_args_list]
+        self.assertEqual(shown, [0x111111, 0x222222, 0x222222, 0x222222])
+        get.assert_awaited_once_with("https://i1.sndcdn.com/two.jpg")
+
+    async def test_missing_or_broken_artwork_keeps_the_music_colour(self):
+        from community import music_ui
+
+        track = NS(artwork_url="https://example.com/cover.jpg")
+        self.assertEqual(await music_ui.cover_colour(track), theme.MUSIC)
+        self.assertEqual(await music_ui.cover_colour(None), theme.MUSIC)
+        with patch.object(music_ui.covers, "get", AsyncMock(side_effect=OSError)):
+            self.assertEqual(await music_ui.cover_colour(track), theme.MUSIC)
+        with patch.object(music_ui.covers, "get", AsyncMock(return_value=0)):
+            self.assertEqual(await music_ui.cover_colour(track), 0)
 
     async def test_playback_refresh_does_not_edit_fallback_plain_text(self):
         from community.music_ui import refresh_playback_card

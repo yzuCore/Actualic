@@ -37,17 +37,6 @@ def _check_permissions(command):
     return sorted({_permission_name(name) for name in required})
 
 
-def _owner_only(command):
-    from core.command_input import owner_settings_only
-
-    if owner_settings_only(command):
-        return True
-    return any(
-        getattr(check, "__module__", "") == "community.settings" and getattr(check, "__name__", "") == "owner"
-        for check in command.checks
-    )
-
-
 def _context(command):
     names = {getattr(check, "__qualname__", "").split(".")[0] for check in command.checks}
     if "dm_only" in names:
@@ -76,6 +65,7 @@ def _usage(command):
 def _entry(command, slash_names):
     from core import command_ui as ui
     from core.aliases import other_names
+    from core.command_input import owner_only
 
     use = type("CommandHelp", (), {"clean_prefix": "?"})()
     usage, example = _usage(command)
@@ -86,7 +76,7 @@ def _entry(command, slash_names):
         "example": example,
         "aliases": sorted(other_names(command)),
         "permissions": _check_permissions(command),
-        "owner_only": _owner_only(command),
+        "owner_only": owner_only(command),
         "context": _context(command),
         "slash": command.parent is None and command.name in slash_names,
     }

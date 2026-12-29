@@ -6,7 +6,7 @@ from discord.ext import commands
 from core.paths import RUNTIME
 from core import theme
 from database.storage import get_record, update_record
-from community.music_library import MAX_TRACKS, packed, soundcloud_track
+from community.music_library import MAX_TRACKS, packed, playable_track
 from core.command_ui import card, safe, UsageError
 from core.permissions import has_permission, no_waiting
 from community.music_ui import PlaybackControls
@@ -35,7 +35,7 @@ def add_dashboard_controls(bot, locks, validate_voice, require_dj):
             pass
         return False
 
-    async def dashboard_playback(guild, actor, action, expected, index=None):
+    async def dashboard_playback(guild, actor, action, expected, index=None, value=None):
         async with locks.setdefault(guild.id, asyncio.Lock()):
             if bot.get_guild(guild.id) is not guild or guild.unavailable or guild.owner_id != actor.id:
                 raise UsageError("You can't control the music in that server any more.")
@@ -45,13 +45,21 @@ def add_dashboard_controls(bot, locks, validate_voice, require_dj):
             player = audio.player_manager.get(guild.id) if audio else None
             if not player or not player.is_connected:
                 raise UsageError("Nothing is playing right now. Start a song with `?play`.")
-            tracks = [track for track in player.queue if soundcloud_track(track)]
+            tracks = [track for track in player.queue if playable_track(track)]
             if player_revision(player, tracks) != expected:
                 raise UsageError("The song or queue changed while you were choosing. Refresh, then try again.")
             if action == "toggle":
                 await player.set_pause(not player.paused)
             elif action == "skip":
                 await skip_track(player)
+            elif action == "seek" and type(value) is int and player._next is None and player.current is not None:
+                if not player.current.is_seekable or not 0 <= value < player.current.duration:
+                    raise UsageError("Pick a point inside the song. You can't skip around in a live stream.")
+                await player.seek(value)
+            elif action == "volume" and type(value) is int and 0 <= value <= 100:
+                await player.set_volume(value)
+            elif action == "preset" and isinstance(value, str):
+                await set_audio_filter(player, value)
             elif action in {"remove", "up"} and type(index) is int and 0 <= index < len(tracks):
                 track = tracks[index]
                 raw_index = next(i for i, item in enumerate(player.queue) if item is track)
@@ -70,7 +78,7 @@ def add_dashboard_controls(bot, locks, validate_voice, require_dj):
     bot.dashboard_music_controls = dashboard_controls
 
 
-def player_controls(bot, locks, validate_voice, require_dj):
+def player_controls(bot, locks, validate_voice, require_dj, view_for=None):
     control_limits = commands.CooldownMapping.from_cooldown(
         5, 10, lambda i: (i.guild_id, i.user.id)
     )
@@ -107,7 +115,8 @@ def player_controls(bot, locks, validate_voice, require_dj):
                         raise UsageError(
                             "Join the voice channel Actualic is in, then try again."
                         )
-                    require_dj(guild, member)
+                    if action != "lyrics":
+                        require_dj(guild, member)
                     if (
                         player._next or player.current
                     ) is not view.displayed_track or view.displayed_track is None:
@@ -120,6 +129,9 @@ def player_controls(bot, locks, validate_voice, require_dj):
                     elif action == "skip":
                         await skip_track(player)
                         reply = "Skipped."
+                    elif action == "lyrics":
+                        player.store("lyrics", player.fetch("lyrics") is not True)
+                        reply = "Lyrics hidden."
                     elif action.startswith("filter:"):
                         reply = await set_audio_filter(
                             player, action.removeprefix("filter:")
@@ -127,6 +139,10 @@ def player_controls(bot, locks, validate_voice, require_dj):
                     else:
                         raise UsageError("Choose a playback control.")
                     signal_player(player)
+                if action == "lyrics" and player.fetch("lyrics") is True:
+                    found = await bot.lyrics.for_track(view.displayed_track)
+                    reply = ("Lyrics are on the card now." if found is not None and found.timed else
+                             "This song has no timed lyrics. They'll show when a song has some.")
             except UsageError as error:
                 reply = str(error)
             finally:
@@ -135,7 +151,7 @@ def player_controls(bot, locks, validate_voice, require_dj):
 
         if shown is None:
             return None
-        view = PlaybackControls(ctx, apply)
+        view = view_for(ctx, apply, shown) if view_for else PlaybackControls(ctx, apply)
         view.displayed_track = shown
         return view
     return controls
@@ -170,7 +186,7 @@ def add_mixtape(bot, mixtapes, validate_voice, library_voice):
             return
         if action in {"show", "recap"}:
             tracks = saved.get("tracks", ())
-            text = "\n".join(f"{i}. {safe(title, 72)}" for i, (_, title) in enumerate(tracks, 1))
+            text = "\n".join(f"{i}. {safe(title, 65)}" for i, (_, title) in enumerate(tracks, 1))
             heading = "Open for additions" if saved.get("open") else "Closed for additions"
             if action == "recap":
                 heading = f"{len(tracks)} saved tracks · community listening recap"
@@ -264,7 +280,10 @@ def add_shortcuts(bot, music):
         "queue", "See the queue, or search it: queue <title or uploader>.", ("qmusic",),
         takes_query=True,
     )
-    add_shortcut("nowplaying", "Show the current track and playback controls.", ("np",))
+    add_shortcut(
+        "nowplaying", "Show the current track and its controls. Add lyrics to follow the words.", ("np",),
+        takes_query=True,
+    )
     add_shortcut(
         "seek",
         "Jump to a point in the current track, for example 1:30.",

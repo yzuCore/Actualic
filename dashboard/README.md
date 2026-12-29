@@ -23,7 +23,7 @@ Every response carries the existing Content-Security-Policy plus `X-Frame-Option
 - `app.js`: signing in, the menu, search, the overview, loading and error messages.
 - `fields.js`: draws each setting and saves it.
 - `staff.js`: the Staff and safety page.
-- `tools.js`: Studio, Timeline, Insights, Music, Mixtapes, Personas, Passport and Sandbox.
+- `tools.js`: Studio, Timeline, Insights, Music and its full player, Mixtapes, Personas, Passport and Sandbox.
 
 ## Adding a setting
 

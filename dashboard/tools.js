@@ -1,5 +1,141 @@
 "use strict";
 
+function addStage({address, playback, refresh, clock}) {
+  const stage = el("stage"), list = el("stage-lyrics"), seek = el("stage-seek");
+  const calm = matchMedia("(prefers-reduced-motion: reduce)");
+  const EARLY = 250;
+  let now = null, readAt = 0, shown = "", times = [], lines = [], active = -2, frame = 0, handsOff = 0, seeking = false;
+
+  function position() {
+    if (!now) return 0;
+    const at = now.position + (now.paused ? 0 : performance.now() - readAt);
+    return now.duration ? Math.min(at, now.duration) : at;
+  }
+  function lineAt(at) {
+    let found = -1;
+    while (found + 1 < times.length && times[found + 1] <= at) found++;
+    return found;
+  }
+  function centre(line, smooth) {
+    if (!line || performance.now() < handsOff) return;
+    list.scrollTo({
+      top: line.offsetTop - list.clientHeight * 0.4 + line.offsetHeight / 2,
+      behavior: smooth && !calm.matches ? "smooth" : "instant",
+    });
+  }
+  function paint() {
+    const at = position();
+    if (!seeking) {
+      seek.value = at;
+      el("stage-time").textContent = clock(at);
+    }
+    seek.style.setProperty("--done", (now?.duration ? seek.value / now.duration * 100 : 0) + "%");
+    const next = lineAt(at + EARLY);
+    if (next === active) return;
+    const jumped = Math.abs(next - active) > 2;
+    active = next;
+    lines.forEach((line, index) => {
+      line.dataset.state = index < next ? "sung" : index === next ? "now" : "next";
+      if (index === next) line.setAttribute("aria-current", "true");
+      else line.removeAttribute("aria-current");
+    });
+    centre(lines[Math.max(0, next)], !jumped);
+  }
+  function tick() {
+    paint();
+    frame = stage.open ? requestAnimationFrame(tick) : 0;
+  }
+  function message(text) {
+    times = []; lines = []; active = -2;
+    const item = document.createElement("li");
+    item.className = "stage__none";
+    item.textContent = text;
+    list.replaceChildren(item);
+  }
+  function drawLyrics(rows) {
+    if (!rows.length) return message(now ? "No timed lyrics for this song." : "Nothing is playing.");
+    times = rows.map(([time]) => time);
+    active = -2;
+    lines = rows.map(([time, words]) => {
+      const item = document.createElement("li"), button = document.createElement("button");
+      button.type = "button";
+      button.textContent = words || "♪";
+      button.disabled = !now.controls || !now.seekable;
+      button.onclick = () => { handsOff = 0; playback("seek", {value: time}); };
+      item.append(button);
+      return item;
+    });
+    list.replaceChildren(...lines);
+    list.scrollTop = 0;
+    paint();
+  }
+  async function loadSong(key) {
+    shown = key;
+    const cover = address() + "cover&key=" + key;
+    for (const image of [el("stage-cover"), el("stage-glow")]) {
+      image.hidden = true;
+      image.onload = () => { image.hidden = false; };
+      image.src = cover;
+    }
+    message("Finding the words…");
+    let song = {lines: [], colour: null};
+    try { song = await api(address() + "song&key=" + key); } catch {  }
+    if (shown !== key) return;
+    if (song.colour !== null) stage.style.setProperty("--cover", "#" + song.colour.toString(16).padStart(6, "0"));
+    else stage.style.removeProperty("--cover");
+    drawLyrics(song.lines);
+  }
+  function update(latest, at) {
+    now = latest; readAt = at;
+    el("stage-open").hidden = !latest;
+    if (!stage.open) return;
+    el("stage-title").textContent = latest?.title || "Nothing is playing";
+    el("stage-artist").textContent = latest?.artist || "";
+    el("stage-source").textContent = latest?.source || "";
+    seek.max = latest?.duration || 1;
+    seek.disabled = !latest?.controls || !latest.seekable;
+    el("stage-length").textContent = latest?.duration ? clock(latest.duration) : latest ? "Live" : "0:00";
+    el("stage-controls").hidden = !latest?.controls;
+    el("stage-hint").hidden = !latest || latest.controls;
+    el("stage-toggle").dataset.paused = latest?.paused ? "yes" : "";
+    el("stage-toggle").setAttribute("aria-label", latest?.paused ? "Resume" : "Pause");
+    stage.dataset.paused = !latest || latest.paused ? "yes" : "";
+    if (latest && document.activeElement !== el("stage-volume")) el("stage-volume").value = latest.volume;
+    for (const button of stage.querySelectorAll("[data-preset]"))
+      button.setAttribute("aria-pressed", String(button.dataset.preset === latest?.preset));
+    for (const line of lines) line.firstChild.disabled = seek.disabled;
+    if (!latest) { shown = ""; el("stage-cover").hidden = el("stage-glow").hidden = true; message("Nothing is playing."); }
+    else if (latest.key !== shown) loadSong(latest.key);
+  }
+
+  el("stage-open").onclick = () => {
+    stage.showModal();
+    shown = "";
+    update(now, readAt);
+    if (!frame) tick();
+    refresh();
+  };
+  el("stage-close").onclick = () => stage.close();
+  stage.addEventListener("close", () => { shown = ""; message(""); });
+  el("stage-toggle").onclick = () => playback("toggle");
+  el("stage-skip").onclick = () => playback("skip");
+  for (const button of stage.querySelectorAll("[data-preset]"))
+    button.onclick = () => playback("preset", {value: button.dataset.preset});
+  el("stage-volume").onchange = (event) => playback("volume", {value: Number(event.target.value)});
+  seek.oninput = () => { seeking = true; el("stage-time").textContent = clock(Number(seek.value)); };
+  seek.onchange = async () => {
+    handsOff = 0;
+    await playback("seek", {value: Math.min(Math.round(Number(seek.value)), (now?.duration || 1) - 1)});
+    seeking = false;
+  };
+  for (const kind of ["wheel", "touchmove"])
+    list.addEventListener(kind, () => { handsOff = performance.now() + 4000; }, {passive: true});
+  document.addEventListener("actualic:server-loading", () => stage.close());
+  addEventListener("resize", () => { if (stage.open) centre(lines[Math.max(0, active)], false); });
+  setInterval(() => { if (stage.open) refresh(); }, 3000);
+  return {update};
+}
+
 function addTools() {
   const section = el("tool-panels");
   const base = () => "/api/tools/" + el("server").value + "?page=";
@@ -33,12 +169,12 @@ function addTools() {
       }
     } finally { busy = false; }
   }
-  async function playback(op, index) {
+  async function playback(op, extra = {}) {
     if (!latest?.controls || writing) return;
     const gid = el("workspace").dataset.guild, version = revision;
     writing = true;
     try {
-      const result = await api(base() + "player", {op, index, revision: latest.revision});
+      const result = await api(base() + "player", {op, ...extra, revision: latest.revision});
       if (current(gid, version)) note(result.message, "done");
     } catch (err) {
       if (current(gid, version)) note(err.message);
@@ -48,6 +184,7 @@ function addTools() {
     }
   }
   function drawQueue() {
+    stage.update(latest, readAt);
     el("player-controls").hidden = !latest?.controls;
     el("player-toggle").textContent = latest?.paused ? "Resume" : "Pause";
     el("player-hint").textContent = latest && !latest.controls
@@ -66,7 +203,7 @@ function addTools() {
           button.type = "button";
           button.textContent = label;
           button.setAttribute("aria-label", label + " " + track.title);
-          button.onclick = () => playback(op, index);
+          button.onclick = () => playback(op, {index});
           li.append(button);
         }
       }
@@ -85,6 +222,7 @@ function addTools() {
     const seconds = Math.floor(Math.max(0, ms) / 1000);
     return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
   }
+  const stage = addStage({address: base, playback, refresh: player, clock});
   function paintPlayer() {
     const progress = el("player-position");
     progress.hidden = !latest?.duration;

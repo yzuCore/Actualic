@@ -113,6 +113,7 @@
                   <div id="player-controls" class="actions" hidden>
                     <button id="player-toggle" type="button">Pause</button><button id="player-skip" type="button" class="quiet">Skip</button>
                   </div>
+                  <p class="actions player-more"><button id="stage-open" type="button" class="quiet" hidden>Open the full player</button></p>
                 </div>
                 <p id="player-hint" class="muted"></p><h3>Up next</h3><ol id="player-queue" class="track-list"></ol>
               </article>
@@ -282,5 +283,30 @@
       </nav>
       <p>© 2026 Actualic. Not affiliated with or endorsed by Discord Inc.</p>
     </footer>
+    <dialog id="stage" class="stage" aria-labelledby="stage-title">
+      <div class="stage__light" aria-hidden="true"><img id="stage-glow" alt="" hidden /><i></i><i></i></div>
+      <button id="stage-close" class="icon-button stage__close" type="button" aria-label="Close the player"><svg class="ac-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      <div class="stage__body">
+        <div class="stage__song">
+          <div class="stage__cover"><img id="stage-cover" alt="" hidden /></div>
+          <h2 id="stage-title"></h2>
+          <p id="stage-artist" class="stage__by"></p>
+          <p id="stage-source" class="stage__source"></p>
+          <div class="stage__progress">
+            <input id="stage-seek" type="range" min="0" max="1" value="0" step="1" aria-label="Place in the song" />
+            <div class="stage__times"><span id="stage-time">0:00</span><span id="stage-length">0:00</span></div>
+          </div>
+          <div id="stage-controls" class="stage__buttons" hidden>
+            <button id="stage-toggle" class="stage__round" type="button" aria-label="Pause"><svg class="pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg><svg class="play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
+            <button id="stage-skip" class="stage__round" type="button" aria-label="Skip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v14l10-7zM16 5h3v14h-3z"/></svg></button>
+            <button type="button" data-preset="flat" aria-pressed="false">Flat</button>
+            <button type="button" data-preset="bass" aria-pressed="false">Bass boost</button>
+            <label class="stage__volume">Volume<input id="stage-volume" type="range" min="0" max="100" value="100" /></label>
+          </div>
+          <p id="stage-hint" class="stage__hint" hidden>Join Actualic’s voice channel with DJ access to change the music.</p>
+        </div>
+        <ol id="stage-lyrics" class="stage__lyrics" aria-label="Lyrics"></ol>
+      </div>
+    </dialog>
   </body>
 </html>

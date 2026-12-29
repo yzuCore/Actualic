@@ -45,17 +45,16 @@ TIDY_AFTER, TIDY_EVERY = 60, 86_400
 DEVELOPMENT_APP = 1575483811410616351
 REACTIONS = {
     "alert": "Alert reviewers only",
-    "mute": "Time out",
-    "mutewarn": "Time out and warn",
-    "quarantine": "Quarantine",
+    "mute": "Delete it and time out",
+    "mutewarn": "Delete it, time out and warn",
+    "quarantine": "Delete it and quarantine",
 }
 DEFAULT_MUTE = 3600
 WARN_ACTION = "imagescan_warn"
 REACT_WINDOW = 300
 NOTICE = (
     "Images posted in this channel are checked automatically for possible NSFW content. "
-    "A possible match is sent privately to staff for review. Images aren't stored or reposted, "
-    "and nothing is removed automatically."
+    "A possible match is reported privately to staff, and may be deleted. Images aren't stored or reposted."
 )
 
 
@@ -370,11 +369,16 @@ class ImageSafety(commands.Cog, name="Image moderation"):
                         and now.get("seconds", DEFAULT_MUTE) == cfg.get("seconds", DEFAULT_MUTE)
                         and concerning(result, *levels(now)))
 
+        removed = False
         if result.decision == "flagged":
+            removed, note = await self.remove(message, cfg, still)
             outcome, until = await self.react(message, cfg, category, sureness(result), still)
+            outcome = f"{note} · {outcome}" if note else outcome
         else:
             outcome, until = "Alert only · nothing was done to the member, because the check isn't sure", None
-        embed = card(category, f"[Jump to the message]({message.jump_url}) in {message.channel.mention}", colour=WARNING)
+        where = (f"Posted in {message.channel.mention}. The message was deleted." if removed else
+                 f"[Jump to the message]({message.jump_url}) in {message.channel.mention}")
+        embed = card(category, where, colour=WARNING)
         field(embed, "Confidence", sureness(result))
         field(embed, "Posted by", message.author.mention)
         field(embed, "Action", outcome, inline=False)
@@ -400,6 +404,28 @@ class ImageSafety(commands.Cog, name="Image moderation"):
         if action in {"mute", "mutewarn"}:
             label += f" for {duration_label(cfg.get('seconds', DEFAULT_MUTE))}"
         return label
+
+    async def remove(self, message, cfg, still):
+        from security.auto_actions import protected
+
+        guild = message.guild
+        if self.reaction(cfg) == "alert" or not still():
+            return False, None
+        member = guild.get_member(message.author.id)
+        if member is not None and protected(guild, member, self.bot):
+            return False, None
+        if not message.channel.permissions_for(guild.me).manage_messages:
+            return False, "Not deleted: Actualic needs Manage Messages"
+        if (protection := getattr(self.bot, "protection", None)) is not None:
+            protection.bounded(protection.deleted, message.id, time.monotonic())
+        try:
+            await message.delete()
+        except discord.NotFound:
+            pass
+        except discord.HTTPException:
+            log.warning("A flagged image couldn't be deleted.")
+            return False, "Not deleted: Discord refused"
+        return True, "Deleted"
 
     async def react(self, message, cfg, category, sure, still=None):
         from security.auto_actions import punish
@@ -476,9 +502,11 @@ class ImageSafety(commands.Cog, name="Image moderation"):
             cfg["action"] = action
             if seconds is not None:
                 cfg["seconds"] = seconds
-            needed = missing_permission(guild, "quarantine" if action == "quarantine" else "timeout")
+            needed = [name for name in (
+                missing_permission(guild, "quarantine" if action == "quarantine" else "timeout"),
+                None if getattr(guild.me.guild_permissions, "manage_messages", False) else "Manage Messages") if name]
             return (f"Flagged images now: **{self.reaction_label(cfg)}**."
-                    + (f" Actualic needs **{needed}** to do this." if action != "alert" and needed else ""))
+                    + (f" Actualic needs **{' and '.join(needed)}** to do this." if action != "alert" and needed else ""))
         return await self.update(guild, actor_id, change)
 
     @staticmethod
@@ -795,7 +823,7 @@ class ImageSafety(commands.Cog, name="Image moderation"):
     @imagescan.command(name="action")
     @commands.guild_only()
     async def set_action(self, ctx, action: str, duration: str = None):
-        """Server owner: what happens to the poster: alert, mute, mutewarn or quarantine. Example: ?imagescan action mutewarn 1h"""
+        """Server owner: what happens to a flagged image: alert, or delete it and mute, mutewarn or quarantine."""
         from core.command_input import duration_seconds
 
         require_server_owner(ctx.guild, ctx.author)
@@ -888,14 +916,14 @@ class ImageScanPanel(OwnedView):
         percent = int(select.values[0])
         await self.run(interaction, lambda: self.cog.set_threshold_value(interaction.guild, interaction.user.id, percent))
 
-    @discord.ui.select(placeholder="What happens to the poster", row=3, options=[
-        discord.SelectOption(label="Alert reviewers only", value="alert", description="Default: nothing happens to the member"),
+    @discord.ui.select(placeholder="What happens to a flagged image", row=3, options=[
+        discord.SelectOption(label="Alert reviewers only", value="alert", description="Default: the image stays up for staff to check"),
         *(discord.SelectOption(label=f"{name} for {text}", value=f"{key}:{seconds}",
                                description=hint)
-          for key, name, hint in (("mute", "Time out", "Lifted if a reviewer picks Not a problem"),
-                                  ("mutewarn", "Time out and warn", "Also adds an Image scan warn case"))
+          for key, name, hint in (("mute", "Delete and time out", "Lifted if a reviewer picks Not a problem"),
+                                  ("mutewarn", "Delete, time out and warn", "Also adds an Image scan warn case"))
           for seconds, text in ((600, "10 minutes"), (3600, "1 hour"), (86400, "1 day"))),
-        discord.SelectOption(label="Quarantine", value="quarantine", description="Staff release them with ?q release"),
+        discord.SelectOption(label="Delete and quarantine", value="quarantine", description="Staff release them with ?q release"),
     ])
     async def reaction_menu(self, interaction, select):
         action, _, seconds = select.values[0].partition(":")

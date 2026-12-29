@@ -6,10 +6,11 @@ from urllib.parse import urlsplit
 import aiohttp
 import discord
 
-from community.music_library import soundcloud_track
+from community.music_library import playable_track
 from community.track_matching import (
     ALTERED, agreed_lengths, altered, artist_uploads, credited, extra_words, name_key, named_in_full, same_recording, split_request, words,
 )
+from community import youtube_music as youtube
 from core.command_input import ServiceError
 from core.command_ui import UsageError
 from lastfm.lastfm_client import LastFmError
@@ -63,12 +64,14 @@ async def load_link(client, link):
     try:
         result = await client.get_tracks(link)
     except (LavalinkError, aiohttp.ClientError, TimeoutError):
-        raise ServiceError("SoundCloud is unavailable. Try again shortly.") from None
+        raise ServiceError("Music search is unavailable. Try again shortly.") from None
     if getattr(result, "error", None):
         raise ServiceError(source_problem(result.error))
-    tracks = [track for track in result.tracks if soundcloud_track(track)]
+    tracks = [track for track in result.tracks if playable_track(track)]
     if len(tracks) > 1:
         raise UsageError("That link holds several songs. Use a link to one song.")
+    if not tracks and youtube.youtube_link(link):
+        raise UsageError("YouTube won't play that one here. It may be private, age-restricted or removed.")
     if not tracks:
         raise UsageError(
             "That link can't be played. SoundCloud may keep the song for its own app, or it was removed."
@@ -90,7 +93,7 @@ def identifier(query):
         re.I,
     ) or query.startswith("//"):
         raise UsageError(
-            "Only SoundCloud links work here. For anything else, type the song title and artist."
+            f"Only {youtube.places().replace(' or ', ' and ')} links work here. For anything else, type the song title and artist."
         )
     return SEARCH + query
 
@@ -161,7 +164,7 @@ def unique(tracks):
 
 
 def other_versions(tracks, title, artist):
-    versions = [track for track in credited(tracks, title, artist) if soundcloud_track(track)]
+    versions = [track for track in credited(tracks, title, artist) if playable_track(track)]
     if not versions:
         return None
     versions.sort(key=lambda track: (
@@ -175,10 +178,47 @@ def other_versions(tracks, title, artist):
 
 
 async def select_track(client, query, *, catalogue=None):
+    if link := soundcloud_link(query) or youtube.youtube_link(query):
+        return await load_link(client, link)
+    identifier(query)
+    tracks, found = await youtube_match(client, query, catalogue)
+    if found is None:
+        try:
+            return await soundcloud_match(client, query, catalogue=catalogue)
+        except (UsageError, ServiceError):
+            if close := suggest_tracks(*split_request(query), tracks):
+                return close
+            raise
+    if not isinstance(found, list):
+        async def backup():
+            other = await soundcloud_match(client, query, catalogue=catalogue)
+            return [] if isinstance(other, list) else [other]
+
+        found.extra["backup"] = backup
+    return found
+
+
+async def youtube_match(client, query, catalogue):
+    title, artist = split_request(query)
+    tracks = await youtube.search(client, f"{artist} {title}".strip())
+    song = (title, artist) if artist else named_in_full(query, tracks)
+    if not tracks:
+        return [], None
+    if song:
+        _, length = await known_song(catalogue, *song)
+        if (track := youtube.official(tracks, *song, length)) is not None:
+            return tracks, track
+    if artist:
+        return tracks, await title_with_by(query, title, artist, tracks, catalogue)
+    try:
+        return tracks, prefer_unaltered(query, rank_tracks(query, tracks))
+    except UsageError:
+        return tracks, None
+
+
+async def soundcloud_match(client, query, *, catalogue=None):
     from lavalink.errors import LavalinkError
 
-    if link := soundcloud_link(query):
-        return await load_link(client, link)
     search = identifier(query)
     title, artist = split_request(query)
     searches = [search]
@@ -199,7 +239,7 @@ async def select_track(client, query, *, catalogue=None):
             continue
         if getattr(result, "error", None):
             problem = source_problem(result.error)
-        tracks.extend(track for track in result.tracks[:50] if soundcloud_track(track))
+        tracks.extend(track for track in result.tracks[:50] if playable_track(track))
         song = (title, artist) if artist else named_in_full(query, tracks)
         if song and (match := await match_song(tracks, *song, catalogue)):
             return match
@@ -237,9 +277,9 @@ async def select_track(client, query, *, catalogue=None):
             raise UsageError(
                 f"I found **{discord.utils.escape_markdown(corrected_title[:100])}** by "
                 f"**{discord.utils.escape_markdown(corrected_artist[:100])}**, but couldn't find "
-                "a matching recording on SoundCloud. Official uploads are often kept for its own app."
+                f"a matching recording on {youtube.places()}. Official uploads are often kept for SoundCloud's own app."
             )
-    raise UsageError("No close match on SoundCloud. The recording may be unavailable there.")
+    raise UsageError(f"No close match on {youtube.places()}. The recording may be unavailable there.")
 
 
 async def title_with_by(query, title, artist, tracks, catalogue):
@@ -302,7 +342,7 @@ def suggest_tracks(title, artist, tracks):
     requested_versions = words(title) & ALTERED
     ranked = {}
     for track in tracks:
-        if not soundcloud_track(track) or (words(track.title) & ALTERED) - requested_versions:
+        if not playable_track(track) or (words(track.title) & ALTERED) - requested_versions:
             continue
         candidate_title = name_key(PRESENTATION.sub("", track.title))
         candidate_artist = name_key(track.author or "")
@@ -328,7 +368,7 @@ def suggest_tracks(title, artist, tracks):
 
 
 def rank_tracks(query, tracks):
-    tracks = [track for track in tracks if soundcloud_track(track)]
+    tracks = [track for track in tracks if playable_track(track)]
     query = query.strip()
     literal = [track for track in tracks if words(track.title) == words(query)]
     parts = re.split(r"\s+by\s+", query, flags=re.I)

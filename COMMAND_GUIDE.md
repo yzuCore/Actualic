@@ -81,7 +81,8 @@ Three features sound alike. **Channel recovery** puts a deleted channel back. **
 - `?queue` shows the current track and the next eight. `?nowplaying` or `?np` shows progress, queue size, artwork where available, and playback controls.
 - `?pause`, `?resume`, `?skip`, `?loop track`, and `?disconnect` operate from your voice channel. The old `?music` actions use the same backend and cooldown.
 - Playback buttons expire after 90 seconds. They are for the requester and recheck voice membership, maintenance, and which track the card represents.
-- Enable music in `?modules` first. Songs play from SoundCloud. Search with `?music play TITLE by ARTIST`, or paste a link to one SoundCloud song. Many official uploads only play in SoundCloud's own app; when that happens, Actualic says so and shows the other uploads it found. Last.fm has its own category and keeps its existing settings.
+- Enable music in `?modules` first. Songs play from YouTube first and SoundCloud second. Search with `?music play TITLE by ARTIST`, or paste a link to one song. Many official uploads only play in SoundCloud's own app; when that happens, Actualic says so and shows the other uploads it found. Last.fm has its own category and keeps its existing settings.
+- `?radio` keeps playing songs picked from your Last.fm. `?lyrics` follows the words of the song on your Last.fm, and the **Lyrics** button on the music card follows the one playing here.
 
 ## Configure a server from Discord
 

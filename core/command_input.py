@@ -422,6 +422,15 @@ def owner_settings_only(command):
     )
 
 
+def owner_only(command):
+    from core.help_catalogue import DESCRIPTIONS, OWNER_WORDING
+
+    said = DESCRIPTIONS.get(command.qualified_name) or command.short_doc or ""
+    return owner_settings_only(command) or bool(OWNER_WORDING.search(said)) or any(
+        getattr(check, "__module__", "") == "community.settings" and getattr(check, "__name__", "") == "owner"
+        for check in command.checks)
+
+
 def is_server_owner(guild, actor):
     return guild is not None and actor.id == guild.owner_id
 

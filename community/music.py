@@ -19,13 +19,18 @@ from community.music_library import (
     packed,
     record_play,
     save_queue,
-    soundcloud_track,
+    playable_track,
 )
 from core.command_ui import PagesView, UsageError, card, safe
 from core.permissions import has_permission
-from community.music_ui import music_card, refresh_playback_card
+from community.lyrics import LyricsFinder
+from community.lyrics_command import install_lyrics
+from community.music_status import ChannelStatus
+from community.music_ui import cover_colour, music_card, refresh_playback_card
 from community.music_voice import Voice, search_player_type
 from community.track_search import SearchSuggestions, source_problem, select_track
+from community import youtube_music as youtube
+from community.radio import before_radio, install_radio
 from community.player_controls import (
     choose_recording,
     move_queued_track,
@@ -139,6 +144,7 @@ def connect_audio(bot, library_path, track_changed):
                 logging.getLogger(__name__).exception(
                     "Music idle sweep failed for one voice session."
                 )
+        bot.radio.prune()
 
     bot.music_sweep = sweep
     return backend, sweep
@@ -150,11 +156,15 @@ def install(bot):
     retry_pickers = {}
     bot.music_card_refreshes = refreshes
     bot.music_retry_pickers = retry_pickers
+    bot.music_status = ChannelStatus(bot)
+    bot.lyrics = LyricsFinder()
     library_path = RUNTIME / LIBRARY
     mixtapes = RUNTIME / "guild_mixtape.json"
 
     async def track_changed(event):
+        radio.track_changed(event)
         signal_player(event.player)
+        bot.music_status.refresh(event.player.guild_id)
 
     def offer_recording_retry(player, track):
         if player.guild_id in retry_pickers:
@@ -172,7 +182,7 @@ def install(bot):
             if not done.cancelled() and done.exception():
                 from logging import getLogger
 
-                getLogger(__name__).warning("Could not show the SoundCloud retry picker.")
+                getLogger(__name__).warning("Could not show the retry picker.")
 
         task.add_done_callback(finished)
 
@@ -206,12 +216,14 @@ def install(bot):
 
         wake = asyncio.Event()
         player.store("card_wake", wake)
+        if player.fetch("lyrics") is True:
+            wake.set()
 
         async def run():
             try:
                 await refresh_playback_card(
                     message, player, shown, active, follow_queue=True, displayed=view,
-                    wake=wake,
+                    wake=wake, lyrics=bot.lyrics.for_track,
                 )
             finally:
                 if player.fetch("card_wake") is wake:
@@ -297,11 +309,11 @@ def install(bot):
                 raise UsageError(
                     "These recordings could not be loaded. Search for the songs again to update the playlist."
                 ) from None
-            tracks = [track for track in tracks if soundcloud_track(track)]
+            tracks = [track for track in tracks if playable_track(track)]
             skipped = len(rows) - len(tracks)
             if not tracks:
                 raise UsageError(
-                    "None of those tracks can be played from SoundCloud right now. They're still saved in your library."
+                    f"None of those tracks can be played from {youtube.places()} right now. They're still saved in your library."
                 )
         async with locks.setdefault(guild.id, asyncio.Lock()):
             member = guild.get_member(user)
@@ -316,11 +328,12 @@ def install(bot):
                     raise UsageError(
                         "There’s not enough room in the queue for that playlist."
                     )
-                for track in tracks:
-                    player.add(track, requester=user)
+                place = before_radio(player.queue)
+                for offset, track in enumerate(tracks):
+                    player.add(track, requester=user, **({} if place is None else {"index": place + offset}))
                 if not player.is_playing and player._next is None:
                     await player.play()
-                reply = f"Added {len(tracks)} saved SoundCloud tracks to the queue."
+                reply = f"Added {len(tracks)} saved tracks to the queue."
                 if skipped:
                     reply += f" Skipped {skipped} unsupported or unavailable tracks. Your library was kept."
             elif action == "favourite":
@@ -374,11 +387,12 @@ def install(bot):
         )
 
     add_dashboard_controls(bot, locks, validate_voice, require_dj)
-    controls = player_controls(bot, locks, validate_voice, require_dj)
+    controls = player_controls(bot, locks, validate_voice, require_dj,
+                               view_for=lambda ctx, apply, track: radio.view(ctx, apply, track))
     add_mixtape(bot, mixtapes, validate_voice, library_voice)
 
     @bot.command(
-        help="Music from SoundCloud: ?music join, play SONG TITLE by ARTIST (or a SoundCloud link), queue, pause, resume, skip, loop off|track|queue, disconnect."
+        help="Music: ?music join, play SONG TITLE by ARTIST (or a link to the song), queue, pause, resume, skip, loop off|track|queue, disconnect."
     )
     @commands.guild_only()
     @commands.cooldown(12, 10, commands.BucketType.member)
@@ -387,7 +401,7 @@ def install(bot):
         if action == "musicfilter":
             action = "filter"
         if action == "play" and not query.strip():
-            raise UsageError("Enter a song title, and the artist if you know it, or a SoundCloud link.")
+            raise UsageError("Enter a song title, and the artist if you know it, or a link to it.")
         guild = ctx.guild
         if not bot.community.enabled(guild.id, "music"):
             raise UsageError("Music is turned off in this server. An administrator can turn it on with `?modules music on`.")
@@ -500,12 +514,13 @@ def install(bot):
                     sweep.start()
             if action == "play":
                 validate_voice(guild, member, voice)
-                if not soundcloud_track(track):
-                    raise UsageError("Choose a SoundCloud recording.")
+                if not playable_track(track):
+                    raise UsageError(f"Choose a recording from {youtube.places()}.")
                 player.store("offer_recording_retry", offer_recording_retry)
                 if len(player.queue) >= 100:
                     raise UsageError("The queue is full.")
-                player.add(track, requester=ctx.author.id)
+                place = before_radio(player.queue)
+                player.add(track, requester=ctx.author.id, **({} if place is None else {"index": place}))
                 if not player.is_playing and player._next is None:
                     from lavalink.errors import LavalinkError, RequestError
 
@@ -537,6 +552,10 @@ def install(bot):
                     message = "Added to queue"
             elif action in ("queue", "nowplaying"):
                 message = None
+                if action == "nowplaying" and query.strip():
+                    if query.strip().casefold() != "lyrics":
+                        raise UsageError(f"Use `{ctx.clean_prefix}nowplaying`, or `{ctx.clean_prefix}nowplaying lyrics` for the words too.")
+                    player.store("lyrics", True)
             elif action in ("pause", "resume"):
                 await player.set_pause(action == "pause")
                 message = "Paused" if action == "pause" else "Resumed"
@@ -634,8 +653,8 @@ def install(bot):
                 page.set_footer(text=f"{len(player.queue)} queued{more}")
                 await ctx.send(embed=page)
                 return
-            if action == "queue" and sum(soundcloud_track(t) for t in player.queue) > 8:
-                snapshot = [track for track in player.queue if soundcloud_track(track)]
+            if action == "queue" and sum(playable_track(t) for t in player.queue) > 8:
+                snapshot = [track for track in player.queue if playable_track(track)]
                 from community.music_ui import track_line
                 from core import application_emojis as icons
 
@@ -668,6 +687,8 @@ def install(bot):
             else:
                 embed = card(None, message, colour=theme.MUSIC)
                 view = None
+        if action in ("play", "nowplaying", "pause", "resume", "skip"):
+            embed.colour = await cover_colour(track or player._next or player.current)
         if view is None:
             await ctx.send(embed=embed)
         else:
@@ -675,5 +696,8 @@ def install(bot):
             if live_track is not None:
                 start_card_refresh(view.message, player, live_track, guild, voice, view)
 
+    radio = install_radio(bot, locks=locks, backend=backend, run_music=run_music, validate_voice=validate_voice,
+                          require_dj=require_dj, library=library_path)
     add_shortcuts(bot, music)
+    install_lyrics(bot)
     add_vote_skip(bot, locks, validate_voice)

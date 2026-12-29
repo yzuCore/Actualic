@@ -37,7 +37,7 @@ Actualic is a free Discord bot that runs a server with you: it moderates, stops 
 | **Recovery** | Puts back deleted channels, and reposts their messages from chat backup |
 | **Community** | Welcomes, levels, role panels, tickets, starboard, giveaways, birthdays, confessions and temporary voice rooms |
 | **Last.fm** | Listening cards in the colours of the artwork, reports, collages and server charts |
-| **Music** | SoundCloud playback with queues, playlists, favourites and filters |
+| **Music** | Songs in voice with queues, playlists, filters, lyrics that follow along, and a radio picked from your Last.fm |
 | **Games** | Quizzes, riddles, word games and multiplayer games such as Connect Four |
 
 There are more than 400 commands and subcommands, and 24 slash commands. [Browse them on the website](https://actualic.net/commands) or read the [command guide](COMMAND_GUIDE.md).

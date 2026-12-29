@@ -24,6 +24,7 @@ class Place:
         self.id, self.guild, self.category = cid, guild, category
         self.overwrites = dict(overwrites or {})
         self.members, self.user_limit, self.name = [], 0, f"room {cid}"
+        self.last_message_id = None
         self.edit = AsyncMock()
         self.delete = AsyncMock(side_effect=self.removed)
         self.mention = f"<#{cid}>"
@@ -267,7 +268,7 @@ class VoiceRoomTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(item.label)
             self.assertIsNone(item.emoji)
         self.assertLessEqual(max(item.row for item in view.children), 4)
-        for _, emoji, _, _ in vr.PANEL.values():
+        for _, emoji, *_ in vr.PANEL.values():
             self.assertRegex(emoji, r"^(?:mod|voice|reply)_[a-z]+$")
         outsider = member(self.guild, 40)
         interaction = NS(user=outsider, response=NS(is_done=lambda: False, send_message=AsyncMock()))
@@ -309,6 +310,67 @@ class VoiceRoomTests(unittest.IsolatedAsyncioTestCase):
         params = list(vr.VoiceRooms.setup_rooms.clean_params.values())
         self.assertEqual([p.name for p in params], ["panel", "category"])
         self.assertEqual(params[1].kind, params[1].KEYWORD_ONLY)
+
+
+class ControlsChannelTests(unittest.IsolatedAsyncioTestCase):
+    setUp = VoiceRoomTests.setUp
+
+    def prepare(self):
+        self.svc.change(self.guild.id, voicerooms={})
+        self.staff = member(self.guild, self.guild.owner_id)
+        self.guild.fetch_member = AsyncMock(return_value=self.staff)
+        self.guild.me.guild_permissions = discord.Permissions.all()
+        self.guild.create_category = AsyncMock(return_value=self.category)
+        self.ctx = NS(guild=self.guild, author=self.staff, clean_prefix="?", send=AsyncMock())
+
+        async def text(name, *, category, overwrites, **_):
+            panel = Place(300, self.guild, category, overwrites)
+            panel.name, panel.send = name, AsyncMock(return_value=NS(id=900))
+            self.guild.channels[300] = panel
+            return panel
+
+        self.guild.create_text_channel = AsyncMock(side_effect=text)
+
+    async def test_setup_without_a_channel_makes_one_members_cannot_type_in(self):
+        self.prepare()
+        setup = vr.VoiceRooms.setup_rooms.callback
+        await setup(self.cog, self.ctx)
+        panel = self.guild.channels[300]
+        self.assertEqual(panel.name, "voice-controls")
+        self.assertIs(panel.overwrites_for(self.guild.default_role).send_messages, False)
+        self.assertTrue(panel.overwrites_for(self.guild.me).send_messages)
+        panel.send.assert_awaited_once()
+        with patch.object(vr.discord, "VoiceChannel", Place):
+            panel.get_partial_message = Mock(return_value=NS(delete=AsyncMock()))
+            await setup(self.cog, self.ctx)
+        self.guild.create_text_channel.assert_awaited_once()
+
+    async def test_channels_made_during_a_failed_setup_are_removed(self):
+        self.prepare()
+        refused = discord.HTTPException(NS(status=500, reason="no"), "no")
+        self.guild.create_voice_channel = AsyncMock(side_effect=refused)
+        with self.assertRaises(discord.HTTPException):
+            await vr.VoiceRooms.setup_rooms.callback(self.cog, self.ctx)
+        self.category.delete.assert_awaited_once()
+        self.assertNotIn(300, self.guild.channels)
+
+    async def test_only_an_empty_or_controls_channel_is_locked(self):
+        everyone = self.guild.default_role
+        for name, last, locked in (("lounge", None, True), ("lounge", 5, False), ("voice-controls", 5, True),
+                                   ("lounge", 900, True)):
+            panel = Place(300, self.guild, self.category)
+            panel.name, panel.last_message_id = name, last
+            with self.subTest(name=name, last=last):
+                note = await vr.quieten(panel, card_id=900)
+                self.assertEqual(panel.overwrites_for(everyone).send_messages is False, locked)
+                self.assertIn("can't type" if locked else "can still type", note)
+
+    def test_the_card_explains_every_button_beside_its_row(self):
+        card = vr.panel_embed(self.hub)
+        self.assertIn(self.hub.mention, card.description)
+        self.assertEqual(len(card.fields), len(vr.ROWS))
+        for label, _, _, row, about in vr.PANEL.values():
+            self.assertIn(f"**{label}** · {about}", card.fields[row].value)
 
 
 if __name__ == "__main__":

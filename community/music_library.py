@@ -6,11 +6,12 @@ import discord
 from discord.ext import commands
 
 from core.theme import MUSIC
+from community.youtube_music import enabled, from_youtube
 from core.command_ui import OwnedView, UsageError, card, safe
 from database.storage import get_record, update_record
 
 LIBRARY = "music_library.json"
-MAX_TRACKS = 20
+MAX_TRACKS = 50
 
 
 def playlist_name(value):
@@ -26,12 +27,12 @@ def playlist_name(value):
     return key
 
 
-def soundcloud_track(track):
-    return getattr(track, "source_name", None) == "soundcloud"
+def playable_track(track):
+    return getattr(track, "source_name", None) == "soundcloud" or (from_youtube(track) and enabled())
 
 
 def packed(track):
-    if not soundcloud_track(track):
+    if not playable_track(track):
         return None
     encoded = getattr(track, "track", None)
     if isinstance(encoded, str) and 1 <= len(encoded) <= 4096:
@@ -131,7 +132,7 @@ class LibraryView(OwnedView):
             )
             return
         rows = [
-            f"`{index}.` {safe(title, 120)}"
+            f"`{index}.` {safe(title, 65)}"
             for index, (_, title) in enumerate(tracks, 1)
         ]
         await interaction.followup.send(

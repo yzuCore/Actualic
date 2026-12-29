@@ -106,14 +106,17 @@ class DecisionTests(EngineCase):
     async def test_a_disagreement_tells_staff_but_never_punishes(self):
         self.use(ByRed(0.90), ByRed(0.60))
         self.settings[10][s.CONFIG].update(action="mute", seconds=600)
-        with patch("security.auto_actions.punish", AsyncMock(return_value="Timed out")) as punish:
+        with patch("security.auto_actions.punish", AsyncMock(return_value="Timed out")) as punish, \
+             patch.object(s.ImageSafety, "remove", AsyncMock(return_value=(True, ""))) as remove:
             card = await self.post(saved(RED))
             punish.assert_not_awaited()
+            remove.assert_not_awaited()
             self.assertIn("second opinions disagree", self.value(card, "Confidence"))
             self.assertIn("isn't sure", self.value(card, "Action"))
             self.use(ByRed(0.90), ByRed(0.95))
             await self.post(saved(RED))
             punish.assert_awaited_once()
+            remove.assert_awaited_once()
 
     async def test_a_second_opinion_can_clear_a_false_alarm(self):
         self.use(ByRed(0.94), ByRed(0.10))

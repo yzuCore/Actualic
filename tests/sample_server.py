@@ -59,6 +59,9 @@ class PretendDiscord:
     async def delete_message(self, *_, **__):
         pass
 
+    async def edit_channel_permissions(self, *_, **__):
+        pass
+
 
 class Posted:
     def __init__(self, place, content, options):

@@ -31,19 +31,21 @@ BOT_ALLOW = discord.PermissionOverwrite(
 )
 
 PANEL = {
-    "lock": ("Lock", "mod_lock", discord.ButtonStyle.secondary, 0),
-    "unlock": ("Unlock", "mod_unlock", discord.ButtonStyle.secondary, 0),
-    "hide": ("Hide", "voice_hide", discord.ButtonStyle.secondary, 0),
-    "reveal": ("Show", "voice_reveal", discord.ButtonStyle.secondary, 0),
-    "rename": ("Rename", "voice_rename", discord.ButtonStyle.secondary, 1),
-    "limit": ("Limit", "voice_limit", discord.ButtonStyle.secondary, 1),
-    "permit": ("Let in", "voice_permit", discord.ButtonStyle.secondary, 1),
-    "block": ("Block", "voice_block", discord.ButtonStyle.secondary, 1),
-    "disconnect": ("Disconnect", "mod_kick", discord.ButtonStyle.secondary, 2),
-    "claim": ("Claim", "voice_claim", discord.ButtonStyle.secondary, 2),
-    "transfer": ("Transfer", "voice_transfer", discord.ButtonStyle.secondary, 2),
-    "info": ("Info", "reply_info", discord.ButtonStyle.secondary, 2),
+    "lock": ("Lock", "mod_lock", discord.ButtonStyle.secondary, 0, "only people you let in can join"),
+    "unlock": ("Unlock", "mod_unlock", discord.ButtonStyle.secondary, 0, "anyone can join again"),
+    "hide": ("Hide", "voice_hide", discord.ButtonStyle.secondary, 0, "take it off the channel list"),
+    "reveal": ("Show", "voice_reveal", discord.ButtonStyle.secondary, 0, "put it back on the list"),
+    "permit": ("Let in", "voice_permit", discord.ButtonStyle.success, 1, "give someone a way in, even when it's locked"),
+    "block": ("Block", "voice_block", discord.ButtonStyle.danger, 1, "keep someone out"),
+    "disconnect": ("Disconnect", "mod_kick", discord.ButtonStyle.danger, 1, "remove someone from the call"),
+    "transfer": ("Transfer", "voice_transfer", discord.ButtonStyle.secondary, 1, "make someone else the owner"),
+    "rename": ("Rename", "voice_rename", discord.ButtonStyle.secondary, 2, "pick a new name"),
+    "limit": ("Limit", "voice_limit", discord.ButtonStyle.secondary, 2, "cap how many can join"),
+    "claim": ("Claim", "voice_claim", discord.ButtonStyle.secondary, 2, "take over when the owner has left"),
+    "info": ("Info", "reply_info", discord.ButtonStyle.secondary, 2, "see who owns it and who can join"),
 }
+ROWS = ("The door", "People", "Your room")
+CONTROLS = "voice-controls"
 
 
 def clean_name(text, *, template=False):
@@ -69,6 +71,32 @@ def is_moderator(member):
 def missing_permissions(guild, place):
     permissions = place.permissions_for(guild.me)
     return [name.replace("_", " ") for name in REQUIRED if not getattr(permissions, name)]
+
+
+async def controls_channel(guild, category, reason):
+    return await guild.create_text_channel(
+        CONTROLS, category=category, topic="Manage your voice room.", reason=reason, overwrites={
+            guild.default_role: discord.PermissionOverwrite(send_messages=False),
+            guild.me: discord.PermissionOverwrite(view_channel=True, send_messages=True, embed_links=True,
+                                                  read_message_history=True)})
+
+
+async def quieten(panel, card_id=None):
+    guild = panel.guild
+    everyone = panel.overwrites_for(guild.default_role)
+    if everyone.send_messages is False:
+        return ""
+    if panel.name != CONTROLS and panel.last_message_id not in (None, card_id):
+        return f" Members can still type in {panel.mention}, because it has messages in it."
+    everyone.send_messages = False
+    mine = panel.overwrites_for(guild.me)
+    mine.update(view_channel=True, send_messages=True, embed_links=True)
+    try:
+        await panel.set_permissions(guild.me, overwrite=mine, reason="Voice rooms setup")
+        await panel.set_permissions(guild.default_role, overwrite=everyone, reason="Voice rooms setup")
+    except discord.HTTPException:
+        return f" Members can still type in {panel.mention}: Actualic needs Manage Permissions there to stop that."
+    return " Members can't type in there any more, so the controls stay at the top."
 
 
 def gate_targets(room, category):
@@ -430,13 +458,17 @@ class VoiceRooms(commands.Cog):
 
     @voice.command(name="setup")
     @commands.guild_only()
-    @app_commands.describe(panel="Where the room controls go", category="Where new rooms go. Leave it empty to use the same category")
+    @app_commands.describe(panel="Where the room controls go. Leave it empty for a new read-only channel",
+                           category="Where new rooms go. Leave it empty to use the same category")
     async def setup_rooms(
-        self, ctx, panel: TextChannelReference, *, category: CategoryReference = None
+        self, ctx, panel: TextChannelReference = None, *, category: CategoryReference = None
     ):
-        """Server owner: post the controls in a channel. Rooms go in its category, or the one you name."""
+        """Server owner: post the room controls in a channel you name, or in a new one members can't type in."""
         require_module_access(ctx.guild, ctx.author)
         guild = ctx.guild
+        panel = panel or guild.get_channel(self.config(guild.id).get("panel_channel") or 0)
+        if panel is None:
+            return await self.set_up_new(ctx, category)
         category = category or panel.category
         if category is None:
             raise BriefUsageError(
@@ -452,9 +484,37 @@ class VoiceRooms(commands.Cog):
         if not (posting.send_messages and posting.embed_links):
             raise BriefUsageError("Actualic needs Send Messages and Embed Links in the controls channel.")
         require_module_access(guild, await guild.fetch_member(ctx.author.id))
+        note = await quieten(panel, self.config(guild.id).get("panel_message"))
         hub = await self.publish(guild, panel, category)
-        state = "on" if self.service.enabled(guild.id, MODULE) else f"off. Turn it on with `{ctx.clean_prefix}modules {MODULE} on`"
-        await ctx.send(icons.prefix("reply_success", f"Voice rooms are set up: join {hub.mention} to create a room. The module is {state}."))
+        await self.set_up_reply(ctx, hub, panel, note)
+
+    async def set_up_reply(self, ctx, hub, panel, note=""):
+        state = ("" if self.service.enabled(ctx.guild.id, MODULE) else
+                 f" The module is off. Turn it on with `{ctx.clean_prefix}modules {MODULE} on`.")
+        await ctx.send(icons.prefix("reply_success", f"Voice rooms are set up. Join {hub.mention} to make one. "
+                                                     f"The controls are in {panel.mention}.{state}{note}"))
+
+    async def set_up_new(self, ctx, category):
+        guild = ctx.guild
+        missing = (missing_permissions(guild, category) if category else
+                   [name.replace("_", " ") for name in REQUIRED if not getattr(guild.me.guild_permissions, name)])
+        if missing:
+            raise BriefUsageError("Actualic needs these permissions: " + ", ".join(missing) + ".")
+        require_module_access(guild, await guild.fetch_member(ctx.author.id))
+        made = []
+        try:
+            if category is None:
+                made.append(category := await guild.create_category("Voice rooms", reason="Voice rooms setup"))
+            made.append(panel := await controls_channel(guild, category, "Voice rooms setup"))
+            hub = await self.publish(guild, panel, category)
+        except discord.HTTPException:
+            for channel in reversed(made):
+                try:
+                    await channel.delete(reason="Voice rooms setup couldn't finish")
+                except discord.HTTPException:
+                    pass
+            raise
+        await self.set_up_reply(ctx, hub, panel)
 
     async def publish(self, guild, panel, category):
         async with self.guild_lock(guild.id):
@@ -466,7 +526,7 @@ class VoiceRooms(commands.Cog):
             else:
                 hub = await guild.create_voice_channel("Join to create", category=category,
                                                        reason="Voice rooms setup")
-            message = await panel.send(embed=panel_embed(), view=PanelView(self))
+            message = await panel.send(embed=panel_embed(hub), view=PanelView(self))
             old = cfg.get("panel_channel"), cfg.get("panel_message")
             cfg.update(hub=hub.id, panel_channel=panel.id, panel_message=message.id)
             cfg.setdefault("template", DEFAULT_TEMPLATE)
@@ -596,13 +656,20 @@ class VoiceRooms(commands.Cog):
         await self.member_action(ctx, "transfer", member)
 
 
-def panel_embed():
+def panel_embed(hub):
     embed = card(
-        icons.prefix("voice_room", "Voice rooms"),
-        "Join **Join to create** to make your own, then use these buttons to manage it.",
+        "Your own voice room",
+        f"Join {hub.mention} and Actualic makes you a room. Run it from here. It closes when everyone has left.",
         colour=COMMUNITY,
     )
-    embed.remove_footer()
+    for row, heading in enumerate(ROWS):
+        field(embed, heading, "\n".join(
+            icons.prefix(emoji, f"**{label}** · {about}")
+            for label, emoji, _, place, about in PANEL.values() if place == row), inline=False)
+    picture = getattr(icons.icon("voice_room"), "url", None)
+    if picture:
+        embed.set_thumbnail(url=picture)
+    embed.set_footer(text="Be in your room when you press a button")
     embed.timestamp = None
     return embed
 
@@ -611,7 +678,7 @@ class PanelView(discord.ui.View):
     def __init__(self, cog):
         super().__init__(timeout=None)
         self.cog = cog
-        for action, (label, emoji, style, row) in PANEL.items():
+        for action, (label, emoji, style, row, _) in PANEL.items():
             button = discord.ui.Button(label=label, emoji=icons.icon(emoji), style=style, row=row,
                                        custom_id=f"actualic:voice:{action}")
             button.callback = self.callback_for(action)

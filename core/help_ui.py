@@ -15,14 +15,23 @@ from core.command_ui import (
     command_description,
     PagesView,
 )
-from core.command_input import matching_choices
-from core.help_catalogue import CATEGORIES, HELP_STYLE
+from core.command_input import matching_choices, owner_only
+from core.help_catalogue import CATEGORIES, HELP_STYLE, OWNER
 from core.theme import BRAND
+
+
+OWNER_NOTE = "-# ⚠️ Owner only"
+
+
+def described(ctx, command, limit=None):
+    text = command_description(ctx, command)
+    text = clipped(text, limit) if limit else text
+    return f"{text}\n{OWNER_NOTE}" if owner_only(command) else text
 
 
 def command_detail(ctx, command):
     prefix = getattr(ctx, "clean_prefix", None) or "?"
-    embed = card(prefix + command.qualified_name, command_description(ctx, command))
+    embed = card(prefix + command.qualified_name, described(ctx, command))
     use = type("CommandExample", (), {"command": command, "clean_prefix": prefix})()
     field(embed, "How to run it", command_usage(use), inline=False)
     if names := other_names(command):
@@ -46,6 +55,7 @@ def command_detail(ctx, command):
                 "Subcommands",
                 "\n".join(
                     f"`{child.name}` · {command_description(ctx,child)[:72]}"
+                    + (" · ⚠️ Owner only" if owner_only(child) and not owner_only(command) else "")
                     for child in children[:12]
                 ),
                 inline=False,
@@ -93,7 +103,7 @@ def search_help_pages(ctx, bot, query):
                     if command.qualified_name.casefold().startswith(query)
                     else 1 if query in names else 2
                 )
-                matches.append((rank, command.qualified_name, description))
+                matches.append((rank, command.qualified_name, described(ctx, command, 145)))
     if len(matches) == 1:
         return [command_detail(ctx, bot.get_command(matches[0][1]))]
     if not matches:
@@ -109,7 +119,7 @@ def search_help_pages(ctx, bot, query):
         embed = card(
             "Matching commands",
             "\n\n".join(
-                f"`{prefix}{name}`\n{clipped(description,145)}"
+                f"`{prefix}{name}`\n{description}"
                 for _, name, description in results[start : start + 8]
             ),
         )
@@ -131,7 +141,8 @@ def help_suggestions(bot, typed, prefix="?"):
         found = [c for name in GOOD_STARTS if (c := bot.get_command(name)) and public_command(c)]
     use = type("CommandHelp", (), {"clean_prefix": prefix})()
     typed = typed.strip().removeprefix(prefix).removeprefix("/")
-    shown = {c: (f"{c.qualified_name} · {command_description(use, c)}", c.qualified_name) for c in found}
+    shown = {c: (f"{c.qualified_name} · {'Owner only · ' if owner_only(c) else ''}{command_description(use, c)}",
+                 c.qualified_name) for c in found}
     choices = matching_choices(shown.values(), typed)
     listed = {choice.value for choice in choices}
     others = [option for c, option in shown.items()
@@ -156,7 +167,7 @@ def help_options(selected):
             emoji=icons.icon(HELP_STYLE.get(name, ("",))[0]),
             default=name == selected,
         )
-        for name in ("Getting started", "All commands", *CATEGORIES)
+        for name in ("Getting started", "All commands", OWNER, *CATEGORIES)
     ]
 
 
@@ -174,6 +185,7 @@ class HelpView(OwnedView):
                 for c in self.bot.walk_commands()
                 if public_command(c)
                 if self.category == "All commands"
+                or (self.category == OWNER and owner_only(c))
                 or (c.root_parent or c).name in CATEGORIES.get(self.category, set())
             ),
             key=lambda c: c.qualified_name,
@@ -199,16 +211,17 @@ class HelpView(OwnedView):
                     (
                         f"`{prefix}fm` · Share what you’re listening to",
                         f"`{prefix}play Stay by Rihanna` · Search for a song in voice",
-                        f"`{prefix}autosetup` · Set up the whole server (server owner)",
+                        f"`{prefix}autosetup` · Set up the whole server (owner only)",
                         f"`{prefix}help mute` · See how a command works",
                     )
                 ),
                 inline=False,
             )
-            counts = {name: 0 for name in CATEGORIES}
+            counts = {name: 0 for name in (*CATEGORIES, OWNER)}
             for command in self.bot.walk_commands():
                 if public_command(command):
                     root = (command.root_parent or command).name
+                    counts[OWNER] += owner_only(command)
                     for name, members in CATEGORIES.items():
                         if root in members:
                             counts[name] += 1
@@ -217,7 +230,7 @@ class HelpView(OwnedView):
                 "Categories",
                 "\n".join(
                     f"{help_glyph(name)}**{name}** `{counts[name]}` · {HELP_STYLE.get(name, ('', ''))[1]}"
-                    for name in CATEGORIES
+                    for name in (*CATEGORIES, OWNER)
                 ),
                 inline=False,
             )
@@ -245,7 +258,9 @@ class HelpView(OwnedView):
             field(
                 embed,
                 usage,
-                f"{usage_text(self.ctx, description)}\n-# `{syntax.replace('`', '')}`",
+                f"{usage_text(self.ctx, description)}\n"
+                + (f"{OWNER_NOTE}\n" if owner_only(command) else "")
+                + f"-# `{syntax.replace('`', '')}`",
                 inline=False,
             )
         embed.set_footer(

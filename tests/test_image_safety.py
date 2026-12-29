@@ -128,7 +128,7 @@ class PilotTests(unittest.IsolatedAsyncioTestCase):
         channel = channel or self.general
         files = [NS(content_type=kind, size=size, width=320, height=240, read=AsyncMock(return_value=picture()))
                  for _ in range(attachments)]
-        return NS(guild=self.guild, channel=channel, author=NS(id=5, bot=bot, mention="<@5>"), attachments=files,
+        return NS(id=77, guild=self.guild, channel=channel, author=NS(id=5, bot=bot, mention="<@5>"), attachments=files,
                   jump_url="https://discord.com/channels/10/1/77", delete=AsyncMock())
 
     async def drain(self):
@@ -398,7 +398,73 @@ class TestChannelTests(unittest.IsolatedAsyncioTestCase):
 
 
 class ReactionTests(unittest.IsolatedAsyncioTestCase):
-    setUp, message = PilotTests.setUp, PilotTests.message
+    message = PilotTests.message
+
+    def setUp(self):
+        PilotTests.setUp(self)
+        self.general.manage = True
+        self.bot.protection = NS(deleted={}, bounded=lambda held, key, value: held.update({key: value}))
+        self.protected = patch("security.auto_actions.protected", return_value=None).start()
+        self.addCleanup(patch.stopall)
+
+    async def test_acting_on_a_flagged_image_also_deletes_the_message(self):
+        for action in ("mute", "mutewarn", "quarantine"):
+            self.cog.reacted = {}
+            self.flagged(action)
+            message = self.message()
+            message.id = 77
+            with patch("security.auto_actions.punish", AsyncMock(return_value="Not applied: Actualic needs a role")), \
+                 self.subTest(action=action):
+                await self.cog.on_message(message)
+                await self.drain()
+                message.delete.assert_awaited_once()
+                self.assertIn(77, self.bot.protection.deleted)
+                card = self.review.send.await_args.kwargs["embed"]
+                self.assertIn("The message was deleted", card.description)
+                self.assertNotIn("Jump to", card.description)
+                self.assertTrue(next(f.value for f in card.fields if f.name == "Action").startswith("Deleted · "))
+
+    async def test_later_flagged_images_are_deleted_without_a_second_mute(self):
+        self.flagged("mute")
+        posts = [self.message(), self.message()]
+        with patch("security.auto_actions.punish", AsyncMock(return_value="Timed out")) as punish:
+            for number, post in enumerate(posts):
+                post.id = number
+                await self.cog.on_message(post)
+            await self.drain()
+        self.assertEqual(punish.await_count, 1)
+        for post in posts:
+            post.delete.assert_awaited_once()
+
+    async def test_flagged_images_stay_when_deleting_is_not_allowed(self):
+        self.flagged("mute")
+        message = self.message()
+        message.id = 1
+
+        async def outcome():
+            self.cog.reacted = {}
+            with patch("security.auto_actions.punish", AsyncMock(return_value="Timed out")):
+                await self.cog.on_message(message)
+                await self.drain()
+            message.delete.assert_not_awaited()
+            card = self.review.send.await_args.kwargs["embed"]
+            self.assertIn("Jump to the message", card.description)
+            return next(f.value for f in card.fields if f.name == "Action")
+
+        self.protected.return_value = "owns the server"
+        self.assertNotIn("eleted", await outcome())
+        self.protected.return_value, self.general.manage = None, False
+        self.assertIn("Actualic needs Manage Messages", await outcome())
+
+    async def test_an_unsure_check_leaves_the_message_up(self):
+        self.flagged("mute")
+        message = self.message()
+        unsure = NS(category="nsfw", decision="review", confidence=0.95, decided_by="second", frames=1, frame=0, id=None)
+        with patch.object(self.cog.classifier, "scan", return_value=unsure), \
+             patch.object(s, "concerning", return_value=True):
+            await self.cog.on_message(message)
+            await self.drain()
+        message.delete.assert_not_awaited()
 
     async def drain(self):
         await PilotTests.drain(self)
@@ -542,7 +608,7 @@ class ReactionTests(unittest.IsolatedAsyncioTestCase):
             await self.cog.on_message(message)
             await self.drain()
         punish.assert_not_awaited()
-        self.assertIn("Time out and warn for 10m", message.reply.await_args.args[0])
+        self.assertIn("Delete it, time out and warn for 10m", message.reply.await_args.args[0])
 
     async def test_reaction_settings_are_validated(self):
         with patch("security.image_safety.require_server_owner"):
@@ -552,7 +618,7 @@ class ReactionTests(unittest.IsolatedAsyncioTestCase):
                 await self.cog.set_reaction(self.guild, 99, "mute", 10)
             self.guild.me = NS(guild_permissions=NS(moderate_members=True, manage_roles=True))
             note = await self.cog.set_reaction(self.guild, 99, "mutewarn", 3600)
-        self.assertIn("Time out and warn for 1h", note)
+        self.assertIn("Delete it, time out and warn for 1h", note)
         panel = s.ImageScanPanel(NS(guild=self.guild, author=NS(id=99), clean_prefix="?", bot=self.bot), self.cog)
         self.assertLessEqual(len(panel.reaction_menu.options), 25)
         self.assertEqual([o.value for o in panel.reaction_menu.options if o.default], ["mutewarn:3600"])

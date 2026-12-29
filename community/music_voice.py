@@ -5,7 +5,9 @@ from logging import getLogger
 import aiohttp
 import discord
 
-from community.music_library import soundcloud_track
+from community.music_library import playable_track
+from community import youtube_music as youtube
+from core.command_input import ServiceError
 from core.command_ui import UsageError
 
 
@@ -74,7 +76,10 @@ class Voice(discord.VoiceProtocol):
         )
         channel = self.channel.guild.get_channel(int(data["channel_id"]))
         if channel:
+            moved = channel.id != self.channel.id
             self.channel = channel
+            if moved and (status := getattr(self.client, "music_status", None)):
+                status.refresh(channel.guild.id)
         self.state = True
         if self.server:
             self.connected.set()
@@ -86,6 +91,9 @@ class Voice(discord.VoiceProtocol):
 
         self.cleanup()
         self.failed.set()
+        status = getattr(self.client, "music_status", None)
+        if status and self.channel.guild.id in status.shown:
+            status.refresh(self.channel.guild.id)
         try:
             await self.client.audio.player_manager.destroy(self.channel.guild.id)
         except (ClientError, RequestError, aiohttp.ClientError, TimeoutError):
@@ -95,9 +103,22 @@ class Voice(discord.VoiceProtocol):
         if self.channel.guild.voice_client is not self:
             return
         try:
+            if status := getattr(self.client, "music_status", None):
+                await status.leaving(self.channel.guild.id)
             await self.channel.guild.change_voice_state(channel=None)
         finally:
             await self.release()
+
+
+async def soundcloud_backup(track):
+    backup = track.extra.pop("backup", None)
+    if backup is None:
+        return []
+    try:
+        async with asyncio.timeout(6):
+            return list(await backup())
+    except (UsageError, ServiceError, TimeoutError):
+        return []
 
 
 def search_player_type(lavalink):
@@ -117,16 +138,16 @@ def search_player_type(lavalink):
                 await self._dispatch_voice_update()
 
         async def play(self, track=None, *args, **kwargs):
-            if track is not None and not soundcloud_track(track):
-                raise UsageError("Actualic can only play songs from SoundCloud.")
-            self.queue[:] = [entry for entry in self.queue if soundcloud_track(entry)]
-            if self.current is not None and not soundcloud_track(self.current):
+            if track is not None and not playable_track(track):
+                raise UsageError(f"Actualic can only play songs from {youtube.places()}.")
+            self.queue[:] = [entry for entry in self.queue if playable_track(entry)]
+            if self.current is not None and not playable_track(self.current):
                 self.current = None
             return await super().play(track, *args, **kwargs)
 
         async def play_track(self, track, *args, **kwargs):
-            if not soundcloud_track(track):
-                raise UsageError("Actualic can only play songs from SoundCloud.")
+            if not playable_track(track):
+                raise UsageError(f"Actualic can only play songs from {youtube.places()}.")
             return await super().play_track(track, *args, **kwargs)
 
         async def change_node(self, node):
@@ -163,19 +184,29 @@ def search_player_type(lavalink):
                         and event.track.extra.pop("playback_exception", False))
                 )
             )
-            if (
-                failed_load or isinstance(event, lavalink.events.TrackStuckEvent)
-            ) and event.track:
+            failed = failed_load or isinstance(event, lavalink.events.TrackStuckEvent)
+            if youtube.from_youtube(event.track):
+                if failed:
+                    youtube.health.failed()
+                elif isinstance(event, lavalink.events.TrackEndEvent) and event.reason.value == "finished":
+                    youtube.health.worked()
+            if failed and event.track:
                 self.current = None
                 alternatives = [
                     track
                     for track in event.track.extra.pop("alternatives", [])
-                    if soundcloud_track(track)
+                    if playable_track(track)
                 ]
+                if not alternatives and "backup" in event.track.extra:
+                    alternatives = await soundcloud_backup(event.track)
+                    if self.current or self._next or self.client.player_manager.get(self.guild_id) is not self:
+                        return
                 if alternatives:
                     next_track = alternatives.pop(0)
                     next_track.requester = event.track.requester
                     next_track.extra["alternatives"] = alternatives
+                    if "radio" in event.track.extra:
+                        next_track.extra["radio"] = event.track.extra["radio"]
                     next_track.extra["recording_retry"] = event.track.extra.pop("recording_retry", None)
                     try:
                         await self.play(next_track)

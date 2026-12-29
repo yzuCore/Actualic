@@ -6,10 +6,24 @@ import time
 
 import discord
 from core import theme
-from community.music_library import soundcloud_track
+from community.lyrics import LEAD
+from community.music_library import playable_track
+from community import youtube_music as youtube
 from core.command_ui import OwnedView, card, field, safe
+from lastfm.artwork import MusicColours
 
 log = logging.getLogger(__name__)
+covers = MusicColours()
+
+
+async def cover_colour(track):
+    try:
+        async with asyncio.timeout(2.5):
+            colour = await covers.get(getattr(track, "artwork_url", None))
+    except Exception as error:
+        log.debug("No artwork colour (%s).", type(error).__name__)
+        colour = None
+    return theme.MUSIC if colour is None else colour
 
 
 def track_line(track):
@@ -18,16 +32,33 @@ def track_line(track):
     return f"**{title}** · {safe(artist, 80)}" if artist else f"**{title}**"
 
 
+def source_line(track):
+    name, logo = ("YouTube", "app_youtube") if youtube.from_youtube(track) else ("SoundCloud", "app_soundcloud")
+    return f"-# {icons.prefix(logo, name)}"
+
+
+def radio_note(track):
+    extra = getattr(track, "extra", None)
+    choice = extra.get("radio") if isinstance(extra, dict) else None
+    if choice is None:
+        return None
+    if choice.new and choice.because:
+        return f"New for <@{choice.user}> · because of **{safe(choice.because.title, 80)}** by {safe(choice.because.artist, 60)}"
+    if choice.new:
+        return f"New for <@{choice.user}>"
+    return f"<@{choice.user}> last played this <t:{choice.last}:R>" if choice.last else f"One <@{choice.user}> already plays"
+
+
 def clock(milliseconds):
     minutes, seconds = divmod(max(0, int(milliseconds or 0)) // 1000, 60)
     return f"{minutes}:{seconds:02}"
 
 
-def music_card(player, action, *, track=None, status=None):
+def music_card(player, action, *, track=None, status=None, lyrics=None):
     current = player._next or player.current
-    if not soundcloud_track(current):
+    if not playable_track(current):
         current = None
-    queued_tracks = [entry for entry in player.queue if soundcloud_track(entry)]
+    queued_tracks = [entry for entry in player.queue if playable_track(entry)]
     queued = len(queued_tracks)
     if action == "queue":
         embed = card(
@@ -51,14 +82,23 @@ def music_card(player, action, *, track=None, status=None):
             field(embed, "Up next", "No tracks queued.", inline=False)
 
     else:
-        track = track if soundcloud_track(track) else current
+        track = track if playable_track(track) else current
         description = track_line(track) if track else "Nothing is playing."
+        finding = track is None and player.fetch("radio") is True
         title = status or (
-            "Starting track"
+            "Finding the next song"
+            if finding
+            else "Starting track"
             if player._next
             else "Paused" if player.paused else "Now playing"
         )
-        embed = card(title, description, colour=theme.MUSIC)
+        live = track is not None and track is player.current and player._next is None and status != "Playback ended"
+        singing = live and lyrics is not None and lyrics.timed
+        if singing:
+            description += "\n\n" + lyrics.excerpt(lyrics.at(player.position + LEAD))
+        elif live and player.fetch("lyrics") is True:
+            description += "\n-# This song has no timed lyrics."
+        embed = card(title, f"Looking on {youtube.places()}…" if finding else description, colour=theme.MUSIC)
         if track is not None:
             length = getattr(track, "duration", None)
             if getattr(track, "is_stream", False):
@@ -78,19 +118,22 @@ def music_card(player, action, *, track=None, status=None):
                     "Progress",
                     f"{bar}\n{clock(position)} / {clock(length)}",
                 )
-                if not player.paused and position < length:
+                if not player.paused and position < length and not singing:
                     field(embed, "Ends", f"<t:{int(time.time() + (length - position) / 1000)}:R>")
             else:
                 field(embed, "Duration", clock(length))
         if queued:
             field(embed, "Queue", str(queued))
+        if note := radio_note(track):
+            field(embed, "Radio", note, inline=False)
         artwork = getattr(track, "artwork_url", None)
         if isinstance(artwork, str) and artwork.startswith("https://"):
             embed.set_thumbnail(url=artwork)
-        embed.set_footer(text="SoundCloud")
     problem = player.fetch("last_problem")
     if isinstance(problem, str):
         field(embed, "Last playback issue", safe(problem, 250), inline=False)
+    if action != "queue" and track is not None:
+        field(embed, "\u200b", source_line(track), inline=False)
     embed.timestamp = None
     return embed
 
@@ -105,22 +148,28 @@ async def refresh_playback_card(
     follow_queue=False,
     displayed=None,
     wake=None,
+    lyrics=None,
 ):
     if not message.embeds:
         return
     original = message.embeds[0]
     previous = original.to_dict()
+    colour, coloured = original.colour, shown
     loop = asyncio.get_running_loop()
     deadline = loop.time() + refresh_for
     starting_until = loop.time() + 15
+    words = None
     try:
         while loop.time() < deadline:
             waiting = player._next is shown and loop.time() < starting_until
+            pause = 1 if waiting else 30
+            if words is not None and words.timed and not waiting and not player.paused:
+                pause = words.wait(player.position + LEAD)
             if wake is None:
-                await asyncio.sleep(1 if waiting else 30)
+                await asyncio.sleep(pause)
             else:
                 try:
-                    await asyncio.wait_for(wake.wait(), timeout=1 if waiting else 30)
+                    await asyncio.wait_for(wake.wait(), timeout=pause)
                 except TimeoutError:
                     pass
                 wake.clear()
@@ -128,16 +177,27 @@ async def refresh_playback_card(
                 return
             current_track = player._next or player.current
             ended = not active() or (
-                not current_track if follow_queue else current_track is not shown
+                not current_track and player.fetch("radio") is not True
+                if follow_queue else current_track is not shown
             )
+            words = None
+            if lyrics is not None and player.fetch("lyrics") is True and current_track is not None and not ended:
+                words = await lyrics(current_track)
+                if (player._next or player.current) is not current_track:
+                    wake.set()
+                    continue
+            latest = current_track or (coloured if ended else None)
             embed = music_card(
                 player,
                 "nowplaying",
-                track=current_track if follow_queue else shown,
+                track=latest if follow_queue else shown,
                 status="Playback ended" if ended else None,
+                lyrics=words,
             )
             embed.timestamp = original.timestamp
-            embed.colour = original.colour
+            if follow_queue and current_track is not None and current_track is not coloured:
+                colour, coloured = await cover_colour(current_track), current_track
+            embed.colour = colour
             current = embed.to_dict()
             previous_fields = {f["name"]: f["value"] for f in previous.get("fields", ())}
             for item in current.get("fields", ()):
@@ -200,3 +260,7 @@ class PlaybackControls(OwnedView):
     @discord.ui.button(label="Skip", style=discord.ButtonStyle.primary)
     async def skip(self, interaction, button):
         await self.handle(interaction, "skip")
+
+    @discord.ui.button(label="Lyrics", style=discord.ButtonStyle.secondary)
+    async def words(self, interaction, button):
+        await self.handle(interaction, "lyrics")

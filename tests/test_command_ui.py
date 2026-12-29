@@ -7,6 +7,7 @@ from discord.ext import commands
 
 import bot
 import bot as botmod
+from core.help_catalogue import OWNER_WORDING
 from core import command_ui as ui, help_ui, theme
 from core.help_catalogue import CATEGORIES
 from core.command_ui import ActualicContext, card, command_usage
@@ -89,6 +90,32 @@ class CommandUITests(unittest.IsolatedAsyncioTestCase):
                 self.assertLessEqual(len(embed), 6000)
                 self.assertLessEqual(len(embed.fields), 5)
         self.assertEqual(expected, covered)
+
+    async def test_owner_only_commands_are_marked_and_have_their_own_section(self):
+        from core.command_input import owner_only
+        from core.help_catalogue import OWNER
+
+        view = help_ui.HelpView(context(), botmod.bot)
+        view.category = OWNER
+        names = {command.qualified_name for command in view.commands()}
+        self.assertLessEqual({"modules", "antinuke", "protection approval", "musicdj"}, names)
+        self.assertFalse(names & {"play", "ban", "help"})
+        self.assertIn(OWNER, [option.label for option in help_ui.help_options(OWNER)])
+        for field in view.embed().fields:
+            self.assertIn("\n-# ⚠️ Owner only\n-# `", field.value)
+        for command in botmod.bot.walk_commands():
+            if ui.public_command(command):
+                shown = help_ui.command_detail(context(), command).description
+                self.assertEqual(shown.endswith("\n-# ⚠️ Owner only"), owner_only(command), command.qualified_name)
+                self.assertNotIn("Server owner:", shown)
+
+    def test_every_way_of_naming_the_owner_marks_a_command(self):
+        for text, marked in (("Server owner: post the room controls.", True), ("Owner: set it up.", True),
+                             ("Owner, beta bot only: try it.", True), ("Back up recent messages. Server owner only.", True),
+                             ("Choose who counts as staff. Server owner only.", True),
+                             ("Give your room to someone else, so they're the owner.", False), ("See who owns a room.", False)):
+            with self.subTest(text=text):
+                self.assertEqual(bool(OWNER_WORDING.search(text)), marked)
 
     async def test_subcommands_are_listed_only_beside_their_own_command(self):
         view = help_ui.HelpView(context(), botmod.bot)

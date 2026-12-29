@@ -22,6 +22,8 @@ MAKERS = {
     "community/server_setup.py build_extra": "the owner confirms automatic setup",
     "community/voice_rooms.py VoiceRooms.create_room": "a member joins Join to create",
     "community/voice_rooms.py VoiceRooms.publish": "staff set up voice rooms",
+    "community/voice_rooms.py VoiceRooms.set_up_new": "the owner runs voice setup without a channel",
+    "community/voice_rooms.py controls_channel": "the owner sets up voice rooms, or confirms automatic setup",
     "security/honeypot_features.py Honeypot.configure": "staff run honeypot",
     "security/panic.py PanicService.announce_lockdown": "staff confirm panic",
     "security/quarantine_features.py QuarantineManager._apply": "someone is quarantined",

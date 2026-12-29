@@ -16,6 +16,7 @@ ARTWORK_HOSTS = {
     "lastfm-img2.akamaized.net",
     "userserve-ak.last.fm",
 }
+MUSIC_HOSTS = {"i1.sndcdn.com", "a1.sndcdn.com", "i.ytimg.com", "yt3.googleusercontent.com", "lh3.googleusercontent.com"}
 MAX_BYTES = 2 * 1024 * 1024
 MAX_PIXELS = 4_000_000
 
@@ -117,9 +118,15 @@ class ArtworkColours:
         self.download_slots = asyncio.Semaphore(4)
         self.capacity_changed = asyncio.Event()
 
+    def trusted(self, url):
+        return trusted_artwork(url) and not placeholder_artwork(url)
+
+    async def fetch(self, url):
+        return await download_artwork(url)
+
     async def load(self, url):
         async with self.download_slots:
-            data = await download_artwork(url)
+            data = await self.fetch(url)
             size, colour = await asyncio.to_thread(inspect_artwork, data) if data else (0, None)
             if not size:
                 data = None
@@ -133,7 +140,7 @@ class ArtworkColours:
             return result
 
     async def lookup(self, url):
-        if not trusted_artwork(url) or placeholder_artwork(url):
+        if not self.trusted(url):
             return None, 0, None
         admission_deadline = asyncio.get_running_loop().time() + 2.5
         while True:
@@ -211,6 +218,27 @@ class ArtworkColours:
         return (await self.lookup(url))[2]
 
 
+def large_cover(url):
+    if not isinstance(url, str):
+        return url
+    url = re.sub(r"-(?:original|large|t\d+x\d+)(\.\w+)$", r"-t500x500\1", url)
+    return re.sub(r"=w\d+-h\d+[\w-]*$", "=w544-h544", url)
+
+
+class MusicColours(ArtworkColours):
+    def trusted(self, url):
+        return trusted_artwork(url, hosts=MUSIC_HOSTS)
+
+    async def fetch(self, url):
+        return await download_artwork(url, hosts=MUSIC_HOSTS)
+
+    async def get(self, url):
+        if self.trusted(url):
+            url = re.sub(r"-(?:original|large|t\d+x\d+)(\.\w+)$", r"-t300x300\1", url)
+            url = re.sub(r"=w\d+-h\d+[\w-]*$", "=w300-h300", url)
+        return await super().get(url)
+
+
 
 _sessions = {}
 
@@ -250,5 +278,5 @@ async def download_artwork(url, *, hosts=ARTWORK_HOSTS):
                     return None
             return bytes(data)
     except (aiohttp.ClientError, TimeoutError, ValueError) as exc:
-        LOG.debug("Last.fm artwork request failed (%s).", type(exc).__name__)
+        LOG.debug("Artwork request failed (%s).", type(exc).__name__)
         return None

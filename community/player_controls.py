@@ -72,6 +72,10 @@ async def skip_track(player):
         player.set_loop(previous)
 
 
+def audio_preset(player):
+    return "bass" if (getattr(player, "filters", None) or {}).get("equalizer") else "flat"
+
+
 async def set_audio_filter(player, preset):
     from lavalink import Equalizer
 

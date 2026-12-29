@@ -8,6 +8,7 @@ import discord
 from community.events import LOG_EVENTS
 from community.panels import publish_ticket_panel
 from community.suggestions import channel_for as suggestion_channel, set_channel as set_suggestion_channel
+from community.voice_rooms import controls_channel
 from core import theme
 from core.application_emojis import icon
 from core.command_input import is_server_owner
@@ -315,8 +316,7 @@ async def build_extra(bot, guild, actor, key, staff, made):
         return f"Logging to {channel.mention}, which only you and admins can see"
     if key == "voicerooms":
         made.append(category := await guild.create_category("Voice rooms", overwrites={}, reason=REASON))
-        made.append(panel := await guild.create_text_channel(
-            "voice-controls", category=category, overwrites={}, topic="Manage your voice room.", reason=REASON))
+        made.append(panel := await controls_channel(guild, category, REASON))
         await still_owner(guild, actor)
         hub = await bot.get_cog("VoiceRooms").publish(guild, panel, category)
         return f"Join {hub.mention} to make a room"

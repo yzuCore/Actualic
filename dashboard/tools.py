@@ -1,23 +1,58 @@
 import asyncio
 import sqlite3
 from datetime import datetime, timezone
+from hashlib import sha256
 
 from aiohttp import web
 import discord
 
 from community.levels import member_xp, RewardAccessError, MAX_REWARD_LEVEL
 from community.activity_insights import monthly_activity, activity_insights
-from community.music_library import soundcloud_track
-from community.player_controls import player_revision
+from community.music_library import playable_track
+from community.music_ui import covers
+from community.player_controls import audio_preset, player_revision
+from community.youtube_music import from_youtube
 from database.storage import get_record, update_record
 from core.command_input import OwnerSettingsRequired
 from core.command_ui import UsageError, with_names
 from core.paths import RUNTIME
 from dashboard.studio import message_payload, template
+from lastfm.artwork import large_cover
 from database import cases
 from database.ops_store import event
 from security.badwords import find_match
 from security.ops_policy import snowflake
+
+
+IMAGES = ((b"\xff\xd8\xff", "image/jpeg"), (b"\x89PNG", "image/png"), (b"RIFF", "image/webp"))
+
+
+def track_key(track):
+    return sha256(f"{id(track)} {track.title}".encode()).hexdigest()[:16]
+
+
+async def song_details(bot, req, guild, uid, action):
+    audio = vars(bot).get("audio")
+    player = audio.player_manager.get(guild.id) if audio else None
+    track = player.current if player and player.is_connected else None
+    if not bot.community.enabled(guild.id, "music") or not playable_track(track) or req.query.get("key") != track_key(track):
+        raise web.HTTPNotFound(text="That song has finished.")
+    artwork = getattr(track, "artwork_url", None)
+    if action == "cover":
+        data = await covers.download(large_cover(artwork)) or await covers.download(artwork)
+        kind = next((kind for start, kind in IMAGES if data and data.startswith(start)), None)
+    else:
+        lyrics, colour = await asyncio.gather(bot.lyrics.for_track(track), covers.get(artwork))
+    if guild.owner_id != uid or guild.unavailable or bot.get_guild(guild.id) is not guild:
+        raise web.HTTPForbidden()
+    if action == "cover":
+        if kind is None:
+            raise web.HTTPNotFound(text="This song has no cover.")
+        return web.Response(body=data, content_type=kind)
+    timed = lyrics is not None and lyrics.timed
+    return web.json_response({
+        "colour": colour, "lines": [list(row) for row in zip(lyrics.times, lyrics.lines)] if timed else [],
+    })
 
 
 async def dashboard_tools(bot, req, guild, uid, ops):
@@ -33,10 +68,10 @@ async def dashboard_tools(bot, req, guild, uid, ops):
             current = player and player.current
             if player and not player.is_connected:
                 current = None
-            if not soundcloud_track(current):
+            if not playable_track(current):
                 return web.json_response({"player": None})
             length = None if current.is_stream else current.duration
-            tracks = [track for track in player.queue if soundcloud_track(track)]
+            tracks = [track for track in player.queue if playable_track(track)]
             actor = guild.get_member(uid) if hasattr(guild, "get_member") else None
             check = vars(bot).get("dashboard_music_controls")
             return web.json_response({"player": {
@@ -47,7 +82,12 @@ async def dashboard_tools(bot, req, guild, uid, ops):
                           for track in tracks[:100]],
                 "controls": bool(actor and check and check(guild, actor)),
                 "revision": player_revision(player, tracks),
+                "key": track_key(current), "source": "YouTube" if from_youtube(current) else "SoundCloud",
+                "volume": getattr(player, "volume", 100), "preset": audio_preset(player),
+                "seekable": length is not None and getattr(current, "is_seekable", False) is True,
             }})
+        if action in {"song", "cover"}:
+            return await song_details(bot, req, guild, uid, action)
         if action == "insights":
             enabled = bot.community.config(guild.id).get("insights") is True
             stats, insights = await asyncio.gather(
@@ -132,7 +172,7 @@ async def dashboard_tools(bot, req, guild, uid, ops):
             result = await apply(bot, guild, uid, fixes, getattr(bot, "protection", None))
             return web.json_response(dict(result, failed=[{"text": a, "reason": b} for a, b in result["failed"]]))
         if action == "player":
-            if data.get("op") not in ("toggle", "skip", "remove", "up") or not isinstance(data.get("revision"), str):
+            if data.get("op") not in ("toggle", "skip", "remove", "up", "seek", "volume", "preset") or not isinstance(data.get("revision"), str):
                 raise UsageError("Choose a playback action.")
             actor = await guild.fetch_member(uid)
             if not bot.is_ready() or guild.owner_id != uid or guild.unavailable or bot.get_guild(guild.id) is not guild:
@@ -140,7 +180,8 @@ async def dashboard_tools(bot, req, guild, uid, ops):
             from lavalink.errors import LavalinkError
 
             try:
-                await bot.dashboard_playback(guild, actor, data["op"], data["revision"], data.get("index"))
+                await bot.dashboard_playback(guild, actor, data["op"], data["revision"], data.get("index"),
+                                             data.get("value"))
             except (TimeoutError, OSError, LavalinkError):
                 raise web.HTTPServiceUnavailable() from None
             return web.json_response({"message": "Playback updated."})

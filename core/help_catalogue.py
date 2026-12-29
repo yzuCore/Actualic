@@ -1,17 +1,26 @@
+import re
+
+
 def add_to_category(category, names):
     if category not in CATEGORIES:
         raise ValueError(f"Unknown help category {category!r}. Use one of: {', '.join(CATEGORIES)}.")
     CATEGORIES[category].update(names)
 
 
+OWNER_WORDING = re.compile(r"^(?:Server owner|Owner)(?P<also>, beta bot only)?: |,? Server owner only\.$")
+OWNER = "Owner commands"
+
+
 CATEGORIES = {
     "Music": {
         "music",
         "play",
+        "radio",
         "mixtape",
         "mixtapeclear",
         "queue",
         "nowplaying",
+        "lyrics",
         "library",
         "seek",
         "volume",
@@ -261,8 +270,8 @@ DESCRIPTIONS = {
     "alias add": "Give a command another name here: ?alias add gone disconnect. Its permissions stay the same.",
     "alias list": "See this server's own names for commands.",
     "alias remove": "Take away one of this server's own names for a command.",
-    "music": "Play music from SoundCloud in voice. Shortcuts like ?play and ?queue do the same.",
-    "play": "Play a song: title by artist, or a SoundCloud link. It joins the queue if one is playing.",
+    "music": "Play music in voice. Shortcuts like ?play and ?queue do the same.",
+    "play": "Play a song: title by artist, or a link to it. It joins the queue if one is playing.",
     "clearqueue": "Empty the queue. The song playing now carries on.",
     "disconnect": "Stop the music and make Actualic leave voice.",
     "join": "Bring Actualic into your voice channel.",
@@ -273,13 +282,15 @@ DESCRIPTIONS = {
     "library play": "Add one of your playlists or your favourites to the queue.",
     "library remove": "Remove one song from your playlist, by its number.",
     "library rename": "Rename one of your playlists. Put names with spaces in quotes.",
+    "radio": "Music picked from your Last.fm that never runs out. Use favourites, new, group, save, never or off.",
     "library save": "Save the current song and queue as a playlist.",
     "loop": "Repeat the current song (track), the whole queue (queue), or nothing (off).",
     "mixtape": "A shared playlist for the server. Use open, add, play, close, remove or reset.",
     "movequeue": "Move a song in the queue: ?movequeue 3 1 moves song 3 to the front.",
     "musicdj": "Server owner: choose a DJ role for music controls. Leave the role out to remove the limit.",
     "musicfilter": "Change the sound: bass for more bass, flat for normal.",
-    "nowplaying": "See the song playing now, with buttons to control it.",
+    "nowplaying": "See the song playing now, with buttons to control it. Add lyrics to follow the words.",
+    "lyrics": "Follow the words of the song on your Last.fm. Add a few words to find that line, or name a song.",
     "pause": "Pause the music. Use ?resume to carry on.",
     "resume": "Carry on playing after a pause.",
     "queue": "See which songs are next, or search the queue: ?queue song name.",
@@ -548,6 +559,7 @@ DESCRIPTIONS = {
 HELP_STYLE = {
     "Getting started": ("reply_help", "Start here: popular commands and how to read them"),
     "All commands": ("reply_info", "Every command, A to Z"),
+    OWNER: ("voice_claim", "Settings only the server owner can change"),
     "Music": ("music_play", "Play, queue and control music in voice"),
     "Last.fm": ("lastfm_brand", "Now playing, charts, milestones and Wrapped"),
     "Moderation": ("mod_ban", "Warnings, timeouts, bans and cases"),

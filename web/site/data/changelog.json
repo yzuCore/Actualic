@@ -2,6 +2,11 @@
   "source": "Production release notes (config/release_notes.json) for each production release. Add the new entry at the top when a production release ships.",
   "releases": [
     {
+      "version": "2026.12.29.7",
+      "title": "Music, grown up",
+      "description": "Music is no longer experimental. ?play finds far more songs, ?radio keeps playing music picked from your Last.fm, and lyrics move with the song on the music card or with ?lyrics."
+    },
+    {
       "version": "2026.12.29.2",
       "title": "Invites that give roles",
       "description": "?protection inviteroles deletes invites that hand out roles, acts on whoever made one and quarantines anyone who joined through it. Off until the server owner turns it on. Every short reply is a card now too."

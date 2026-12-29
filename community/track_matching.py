@@ -14,6 +14,9 @@ PRESENTATION_WORDS = frozenset("""
 """.split())
 CHANNEL_WORDS = ("official", "vevo", "topic", "music")
 CREDIT = re.compile(r"[\[(]?\b(?:feat|ft|featuring|prod|produced)\b\.?[^\])]*[\])]?", re.I)
+REMASTER = re.compile(r"\s*(?:[-–]\s*|[\[(])(?:\d{4}\s+)?(?:digital(?:ly)?\s+)?remaster(?:ed)?(?:\s+\d{4})?"
+                      r"(?:\s+version)?[\])]?\s*$", re.I)
+SEQUELS = frozenset("2 3 4 5 6 7 8 9 ii iii iv".split())
 LENGTH_TOLERANCE = 3_000
 AGREEMENT = 2_000
 UPLOADERS = 3
@@ -49,8 +52,18 @@ def extra_words(track, title, artist):
     return {word for word in remaining - PRESENTATION_WORDS - words(track.author) if not word.isdecimal()}
 
 
+def sequel(track, title):
+    wanted, given = (re.findall(r"\w+", str(text or "").casefold()) for text in (title, track.title))
+    for at in range(len(given) - len(wanted) + 1):
+        if wanted and given[at:at + len(wanted)] == wanted:
+            after = [word for word in given[at + len(wanted):][:2] if word not in {"pt", "part"}]
+            return bool(after) and after[0] in SEQUELS
+    return False
+
+
 def has_title(track, title):
-    return name_key(title) in name_key(track.title) and words(title) <= words(track.title)
+    return (name_key(title) in name_key(track.title) and words(title) <= words(track.title)
+            and not sequel(track, title))
 
 
 def running_time(track):

@@ -2,6 +2,7 @@ import unittest
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock
 
+from community.track_matching import has_title
 from community.track_search import identifier
 from core.command_ui import UsageError
 from tests.fixtures import CommunityCase
@@ -260,6 +261,15 @@ class SongCheckTests(unittest.IsolatedAsyncioTestCase):
         for catalogue in (None, lastfm(200), lastfm(0, listeners=3)):
             with self.subTest(catalogue=catalogue):
                 self.assertIsInstance(await self.find("Song by Artist", fan, catalogue=catalogue), SearchSuggestions)
+
+
+class SequelTests(unittest.TestCase):
+    def test_a_later_part_is_not_offered_as_the_song(self):
+        for title, asked, fits in (("Lucid Dreams 2", "Lucid Dreams", False), ("Lucid Dreams, Pt. 2", "Lucid Dreams", False),
+                                   ("Lucid Dreams 2", "Lucid Dreams 2", True), ("1.5- Lucid Dreams", "Lucid Dreams", True),
+                                   ("Lucid Dreams 2018", "Lucid Dreams", True)):
+            with self.subTest(title=title, asked=asked):
+                self.assertEqual(has_title(upload(title, "Juice WRLD"), asked), fits)
 
 
 class SoundCloudLinkTests(unittest.IsolatedAsyncioTestCase):

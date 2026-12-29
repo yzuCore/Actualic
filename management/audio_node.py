@@ -75,7 +75,7 @@ def ready(password):
     try:
         with urllib.request.urlopen(request, timeout=1) as response:
             info = json.load(response)
-        healthy = set(info["sourceManagers"]) == {"soundcloud"} and any(
+        healthy = set(info["sourceManagers"]) - {"youtube"} == {"soundcloud"} and any(
             p["name"] == "dizzybot-sources" for p in info["plugins"]
         )
         mismatch = healthy and version_mismatch(info)

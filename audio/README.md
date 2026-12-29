@@ -89,3 +89,16 @@ This development node binds to 127.0.0.1:2334. Start or restart Actualic with th
 Keep Lavalink on loopback with a distinct password for each installation. Keep the included SoundCloud plugin and its licence. Disable the built-in SoundCloud provider when using that plugin to avoid competing implementations. Disable other providers, including the YouTube plugin, in application.yml. An authenticated `/v4/info` probe should list only `soundcloud`; Discord voice playback requires its own smoke test.
 
 On Linux, run Actualic and its local Lavalink under an unprivileged dedicated account. Set the service working directory to the installation, point ExecStart at the virtual environment's Python and bot.py, and use Restart=on-failure with a short RestartSec. If starting Lavalink through a separate service, preserve its audio working directory and use a private environment file. Restrict credentials, runtime and backups to the account that runs Actualic. Use an OS-encrypted volume or encrypted backup destination for archived SQLite copies and test restores separately. The application's SQLite backup files are not themselves encrypted. Monitor Discord-ready heartbeat freshness independently from Java process health.
+
+## Playing from YouTube
+
+It's off by default, and Actualic plays from SoundCloud without it. To turn it on:
+
+1. Add the [youtube-source](https://github.com/lavalink-devs/youtube-source) plugin to your Lavalink, next to the SoundCloud plugin. Turn off Lavalink's built-in YouTube source.
+2. Follow the plugin's own guide to sign in if YouTube refuses to play. It usually refuses servers in data centres.
+3. Set `ACTUALIC_YOUTUBE_MUSIC=on` in the bot's `.env` and restart the bot.
+
+Songs then come from YouTube first and SoundCloud second. If YouTube refuses several songs in a row, Actualic leaves it alone for ten minutes and uses SoundCloud.
+
+This breaks YouTube's rules, and YouTube can close the account you sign in with. Never use a personal one. Keep the plugin's log level above DEBUG, because it logs sign-in tokens.
+

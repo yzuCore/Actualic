@@ -11,7 +11,7 @@
     "Fun",
     "Utilities"
   ],
-  "total": 471,
+  "total": 473,
   "commands": [
     {
       "name": "about",
@@ -504,7 +504,7 @@
     },
     {
       "name": "autosetup",
-      "description": "Server owner: set up protection, music and community features in a few clicks. You see every change first, and existing settings are kept.",
+      "description": "Set up protection, music and community features in a few clicks. You see every change first, and existing settings are kept.",
       "usage": "?autosetup",
       "example": null,
       "aliases": [
@@ -834,34 +834,34 @@
       "subcommands": [
         {
           "name": "chatbackup autorestore",
-          "description": "Bring backed-up channels and their messages back whoever deletes them: on or off. Server owner only.",
+          "description": "Bring backed-up channels and their messages back whoever deletes them: on or off.",
           "usage": "?chatbackup autorestore <mode>",
           "example": "?chatbackup autorestore on",
           "aliases": [],
           "permissions": [],
-          "owner_only": false,
+          "owner_only": true,
           "context": "server",
           "slash": false
         },
         {
           "name": "chatbackup off",
-          "description": "Stop backing up a channel and delete its copies. Server owner only.",
+          "description": "Stop backing up a channel and delete its copies.",
           "usage": "?chatbackup off [channel]",
           "example": "?chatbackup off #general",
           "aliases": [],
           "permissions": [],
-          "owner_only": false,
+          "owner_only": true,
           "context": "server",
           "slash": false
         },
         {
           "name": "chatbackup on",
-          "description": "Back up a channel's recent messages. Server owner only.",
+          "description": "Back up a channel's recent messages.",
           "usage": "?chatbackup on [channel]",
           "example": "?chatbackup on #general",
           "aliases": [],
           "permissions": [],
-          "owner_only": false,
+          "owner_only": true,
           "context": "server",
           "slash": false
         },
@@ -915,12 +915,12 @@
         },
         {
           "name": "chatbackup server",
-          "description": "Back up every text channel: on or off. Off deletes all saved copies. Server owner only.",
+          "description": "Back up every text channel: on or off. Off deletes all saved copies.",
           "usage": "?chatbackup server <mode>",
           "example": "?chatbackup server on",
           "aliases": [],
           "permissions": [],
-          "owner_only": false,
+          "owner_only": true,
           "context": "server",
           "slash": false
         }
@@ -992,7 +992,7 @@
     },
     {
       "name": "clownboard",
-      "description": "Server owner: collect the worst messages in a channel: ?clownboard #channel 🤡 3. Use off to stop. Public text channels only.",
+      "description": "Collect the worst messages in a channel: ?clownboard #channel 🤡 3. Use off to stop. Public text channels only.",
       "usage": "?clownboard <#channel|off> [emoji] [count]",
       "example": "?clownboard #clownboard 🤡 3",
       "aliases": [],
@@ -1451,7 +1451,7 @@
     },
     {
       "name": "fakepermissions",
-      "description": "Let a role or member moderate through Actualic, with limits. Server owner only.",
+      "description": "Let a role or member moderate through Actualic, with limits.",
       "usage": "?fakepermissions",
       "example": null,
       "aliases": [
@@ -1465,7 +1465,7 @@
       "subcommands": [
         {
           "name": "fakepermissions give",
-          "description": "Give a role or member access, such as ban and kick, all, or persona. Server owner only.",
+          "description": "Give a role or member access, such as ban and kick, all, or persona.",
           "usage": "?fakepermissions give <target> [actions...]",
           "example": "?fakepermissions give @Moderators ban kick timeout",
           "aliases": [
@@ -1478,7 +1478,7 @@
         },
         {
           "name": "fakepermissions limit",
-          "description": "Choose how many of something is too many, and how many in an hour. Server owner only.",
+          "description": "Choose how many of something is too many, and how many in an hour.",
           "usage": "?fakepermissions limit <action> <count> <duration> [hour]",
           "example": "?fakepermissions limit ban 5 15s 20",
           "aliases": [],
@@ -1489,7 +1489,7 @@
         },
         {
           "name": "fakepermissions remove",
-          "description": "Take access away, or all of it if you don't say which. Server owner only.",
+          "description": "Take access away, or all of it if you don't say which.",
           "usage": "?fakepermissions remove <target> [actions...]",
           "example": "?fakepermissions remove @Moderators ban",
           "aliases": [
@@ -1502,7 +1502,7 @@
         },
         {
           "name": "fakepermissions restore",
-          "description": "Give access back to someone who reached a limit. Server owner only.",
+          "description": "Give access back to someone who reached a limit.",
           "usage": "?fakepermissions restore <member>",
           "example": "?fakepermissions restore @Alex",
           "aliases": [],
@@ -1893,7 +1893,7 @@
     },
     {
       "name": "greeting",
-      "description": "Server owner: ?greeting welcome|goodbye #channel text|embed Your message with {user} and {server}.",
+      "description": "?greeting welcome|goodbye #channel text|embed Your message with {user} and {server}.",
       "usage": "?greeting <event> <channel> <style> <message>",
       "example": "?greeting welcome #welcome embed Welcome to {server}, {user}!",
       "aliases": [],
@@ -2035,7 +2035,7 @@
     },
     {
       "name": "imagescan",
-      "description": "Server owner: set up image checks: review channel, checked channels and threshold.",
+      "description": "Set up image checks: review channel, checked channels and threshold.",
       "usage": "?imagescan",
       "example": null,
       "aliases": [],
@@ -2046,7 +2046,7 @@
       "subcommands": [
         {
           "name": "imagescan action",
-          "description": "Server owner: what happens to the poster: alert, mute, mutewarn or quarantine. Example: ?imagescan action mutewarn 1h",
+          "description": "What happens to a flagged image: alert, or delete it and mute, mutewarn or quarantine.",
           "usage": "?imagescan action <action> [duration]",
           "example": "?imagescan action mutewarn 1h",
           "aliases": [],
@@ -2057,7 +2057,7 @@
         },
         {
           "name": "imagescan add",
-          "description": "Server owner: check images in a channel. With the whole server covered, this stops skipping it.",
+          "description": "Check images in a channel. With the whole server covered, this stops skipping it.",
           "usage": "?imagescan add <channel>",
           "example": "?imagescan add #general",
           "aliases": [],
@@ -2068,7 +2068,7 @@
         },
         {
           "name": "imagescan off",
-          "description": "Server owner: turn image checks off. Channel choices are kept.",
+          "description": "Turn image checks off. Channel choices are kept.",
           "usage": "?imagescan off",
           "example": null,
           "aliases": [],
@@ -2079,7 +2079,7 @@
         },
         {
           "name": "imagescan on",
-          "description": "Server owner: turn image checks on. Optionally name the private review channel.",
+          "description": "Turn image checks on. Optionally name the private review channel.",
           "usage": "?imagescan on [review]",
           "example": "?imagescan on #image-reviews",
           "aliases": [],
@@ -2090,7 +2090,7 @@
         },
         {
           "name": "imagescan remove",
-          "description": "Server owner: stop checking images in a channel.",
+          "description": "Stop checking images in a channel.",
           "usage": "?imagescan remove <channel>",
           "example": "?imagescan remove #general",
           "aliases": [],
@@ -2101,7 +2101,7 @@
         },
         {
           "name": "imagescan reset",
-          "description": "Server owner: forget what staff decided about earlier images, and restart the counts. Settings stay.",
+          "description": "Forget what staff decided about earlier images, and restart the counts. Settings stay.",
           "usage": "?imagescan reset",
           "example": null,
           "aliases": [],
@@ -2112,7 +2112,7 @@
         },
         {
           "name": "imagescan server",
-          "description": "Server owner: check every channel, and tell members here or in the channel you name. Use off to go back.",
+          "description": "Check every channel, and tell members here or in the channel you name. Use off to go back.",
           "usage": "?imagescan server [mode=on] [channel]",
           "example": "?imagescan server on #general",
           "aliases": [],
@@ -2123,7 +2123,7 @@
         },
         {
           "name": "imagescan test",
-          "description": "Server owner, beta bot only: a channel where every image is checked and sent for review. Use off to stop.",
+          "description": "Beta bot only: a channel where every image is checked and sent for review. Use off to stop.",
           "usage": "?imagescan test [channel]",
           "example": "?imagescan test #image-test",
           "aliases": [],
@@ -2134,7 +2134,7 @@
         },
         {
           "name": "imagescan threshold",
-          "description": "Server owner: how sure the scanner must be before staff are told (70–99%). Add graphic to set gore separately.",
+          "description": "How sure the scanner must be before staff are told (70–99%). Add graphic to set gore separately.",
           "usage": "?imagescan threshold <percent> [category=nsfw]",
           "example": "?imagescan threshold 90 graphic",
           "aliases": [],
@@ -2176,7 +2176,7 @@
     },
     {
       "name": "insights",
-      "description": "Server owner: count channel activity, joins and voice time. Totals only. Use on, off or status.",
+      "description": "Count channel activity, joins and voice time. Totals only. Use on, off or status.",
       "usage": "?insights [mode=status]",
       "example": "?insights on",
       "aliases": [],
@@ -2538,6 +2538,18 @@
       "category": "Last.fm"
     },
     {
+      "name": "lyrics",
+      "description": "Follow the words of the song on your Last.fm. Add a few words to find that line, or name a song.",
+      "usage": "?lyrics [text]",
+      "example": "?lyrics popstar by OsamaSon",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Music"
+    },
+    {
       "name": "magik",
       "description": "Squash and stretch a picture until it looks wrong. Attach one, reply to one, or mention a member.",
       "usage": "?magik [text]",
@@ -2692,7 +2704,7 @@
     },
     {
       "name": "modules",
-      "description": "Server owner: turn Actualic's features on or off.",
+      "description": "Turn Actualic's features on or off.",
       "usage": "?modules [feature on|off]",
       "example": "?modules tickets on",
       "aliases": [],
@@ -2758,7 +2770,7 @@
     },
     {
       "name": "music",
-      "description": "Play music from SoundCloud in voice. Shortcuts like ?play and ?queue do the same.",
+      "description": "Play music in voice. Shortcuts like ?play and ?queue do the same.",
       "usage": "?music [action] [song title by artist]",
       "example": "?music play Stay by Rihanna",
       "aliases": [],
@@ -2770,12 +2782,12 @@
     },
     {
       "name": "musicdj",
-      "description": "Server owner: choose a DJ role for music controls. Leave the role out to remove the limit.",
+      "description": "Choose a DJ role for music controls. Leave the role out to remove the limit.",
       "usage": "?musicdj [role]",
       "example": "?musicdj @DJ",
       "aliases": [],
       "permissions": [],
-      "owner_only": false,
+      "owner_only": true,
       "context": "server",
       "slash": false,
       "category": "Music"
@@ -2888,9 +2900,9 @@
     },
     {
       "name": "nowplaying",
-      "description": "See the song playing now, with buttons to control it.",
-      "usage": "?nowplaying",
-      "example": null,
+      "description": "See the song playing now, with buttons to control it. Add lyrics to follow the words.",
+      "usage": "?nowplaying [query]",
+      "example": "?nowplaying lyrics",
       "aliases": [
         "np"
       ],
@@ -3065,7 +3077,7 @@
     },
     {
       "name": "persona",
-      "description": "Server owner: give Actualic a different look in this server.",
+      "description": "Give Actualic a different look in this server.",
       "usage": "?persona [name]",
       "example": "?persona cute",
       "aliases": [],
@@ -3076,7 +3088,7 @@
       "subcommands": [
         {
           "name": "persona custom",
-          "description": "Server owner: give Actualic your own name, name style, picture, banner and bio here.",
+          "description": "Give Actualic your own name, name style, picture, banner and bio here.",
           "usage": "?persona custom",
           "example": "?persona custom",
           "aliases": [],
@@ -3087,7 +3099,7 @@
         },
         {
           "name": "persona preview",
-          "description": "Server owner: see a persona's artwork without applying it.",
+          "description": "See a persona's artwork without applying it.",
           "usage": "?persona preview <name>",
           "example": "?persona preview cute",
           "aliases": [],
@@ -3098,7 +3110,7 @@
         },
         {
           "name": "persona seasonal",
-          "description": "Server owner: switch to Christmas, Halloween, New Year and April Fools looks on their dates, then back. Use on or off.",
+          "description": "Switch to Christmas, Halloween, New Year and April Fools looks on their dates, then back. Use on or off.",
           "usage": "?persona seasonal [setting]",
           "example": "?persona seasonal on",
           "aliases": [],
@@ -3148,7 +3160,7 @@
     },
     {
       "name": "play",
-      "description": "Play a song: title by artist, or a SoundCloud link. It joins the queue if one is playing.",
+      "description": "Play a song: title by artist, or a link to it. It joins the queue if one is playing.",
       "usage": "?play <song title> [by artist]",
       "example": "?play Stay by Rihanna",
       "aliases": [
@@ -3174,7 +3186,7 @@
     },
     {
       "name": "prefix",
-      "description": "Server owner: show or change the prefix. Mention Actualic if you forget it.",
+      "description": "Show or change the prefix. Mention Actualic if you forget it.",
       "usage": "?prefix [value]",
       "example": "?prefix !",
       "aliases": [],
@@ -3264,7 +3276,7 @@
         },
         {
           "name": "protection inviteroles",
-          "description": "Server owner: delete invites that hand out roles, punish the maker and quarantine who joined.",
+          "description": "Delete invites that hand out roles, punish the maker and quarantine who joined.",
           "usage": "?protection inviteroles [action=status] [duration=1d]",
           "example": "?protection inviteroles quarantine",
           "aliases": [
@@ -3548,6 +3560,18 @@
       "category": "Utilities"
     },
     {
+      "name": "radio",
+      "description": "Music picked from your Last.fm that never runs out. Use favourites, new, group, save, never or off.",
+      "usage": "?radio [choice] [name]",
+      "example": "?radio favourites",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Music"
+    },
+    {
       "name": "rainbow",
       "description": "Make a picture cycle through every colour. Attach one, reply to one, or mention a member.",
       "usage": "?rainbow [text]",
@@ -3808,7 +3832,7 @@
     },
     {
       "name": "response",
-      "description": "Server owner: change how a command replies: ?response COMMAND text|embed|title|colour|reaction|emoji VALUE, or ?response COMMAND reset. For moderation replies use fields with all, none or a list. {user}, {server} and {command} fill themselves in.",
+      "description": "Change how a command replies: ?response COMMAND text|embed|title|colour|reaction|emoji VALUE, or ?response COMMAND reset. For moderation replies use fields with all, none or a list. {user}, {server} and {command} fill themselves in.",
       "usage": "?response <command> <style> [value]",
       "example": "?response ban text {target} was banned for {reason}.",
       "aliases": [],
@@ -4335,14 +4359,14 @@
       "subcommands": [
         {
           "name": "serverbackup create",
-          "description": "Server owner: save this server's roles, channels, emojis and look.",
+          "description": "Save this server's roles, channels, emojis and look.",
           "usage": "?serverbackup create",
           "example": null,
           "aliases": [
             "serverbackup save"
           ],
           "permissions": [],
-          "owner_only": false,
+          "owner_only": true,
           "context": "server",
           "slash": false
         },
@@ -4361,23 +4385,23 @@
         },
         {
           "name": "serverbackup load",
-          "description": "Server owner: add everything from a backup to this server. You confirm it first.",
+          "description": "Add everything from a backup to this server. You confirm it first.",
           "usage": "?serverbackup load [backup_id]",
           "example": "?serverbackup load a1b2c3d4",
           "aliases": [],
           "permissions": [],
-          "owner_only": false,
+          "owner_only": true,
           "context": "server",
           "slash": false
         },
         {
           "name": "serverbackup stop",
-          "description": "Server owner: stop the backup that's loading here.",
+          "description": "Stop the backup that's loading here.",
           "usage": "?serverbackup stop",
           "example": null,
           "aliases": [],
           "permissions": [],
-          "owner_only": false,
+          "owner_only": true,
           "context": "server",
           "slash": false
         }
@@ -4865,7 +4889,7 @@
     },
     {
       "name": "starboard",
-      "description": "Server owner: repost popular messages in a channel: ?starboard #channel emoji count. Public channels only.",
+      "description": "Repost popular messages in a channel: ?starboard #channel emoji count. Public channels only.",
       "usage": "?starboard <#channel> <emoji> <count>",
       "example": "?starboard #highlights ⭐ 3",
       "aliases": [],
@@ -5517,12 +5541,12 @@
         },
         {
           "name": "verification server",
-          "description": "Owner: hide every channel from new members until they verify. Shows what will change first.",
+          "description": "Hide every channel from new members until they verify. Shows what will change first.",
           "usage": "?verification server",
           "example": "?verification server",
           "aliases": [],
           "permissions": [],
-          "owner_only": false,
+          "owner_only": true,
           "context": "any",
           "slash": false
         },
@@ -5539,23 +5563,23 @@
         },
         {
           "name": "verification undo",
-          "description": "Owner: put back every channel permission the server setup changed, and turn verification off.",
+          "description": "Put back every channel permission the server setup changed, and turn verification off.",
           "usage": "?verification undo",
           "example": "?verification undo",
           "aliases": [],
           "permissions": [],
-          "owner_only": false,
+          "owner_only": true,
           "context": "any",
           "slash": false
         },
         {
           "name": "verification unverified",
-          "description": "Owner: give new members this role, and take it off when they verify. Use off to stop.",
+          "description": "Give new members this role, and take it off when they verify. Use off to stop.",
           "usage": "?verification unverified <role>",
           "example": "?verification unverified @Unverified",
           "aliases": [],
           "permissions": [],
-          "owner_only": false,
+          "owner_only": true,
           "context": "any",
           "slash": false
         }
@@ -5623,7 +5647,7 @@
         },
         {
           "name": "voice disable",
-          "description": "Server owner: remove the Join to create channel and controls. Existing rooms close when empty.",
+          "description": "Remove the Join to create channel and controls. Existing rooms close when empty.",
           "usage": "?voice disable",
           "example": null,
           "aliases": [],
@@ -5715,8 +5739,8 @@
         },
         {
           "name": "voice setup",
-          "description": "Server owner: post the controls in a channel. Rooms go in its category, or the one you name.",
-          "usage": "?voice setup <panel> [category]",
+          "description": "Post the room controls in a channel you name, or in a new one members can't type in.",
+          "usage": "?voice setup [panel] [category]",
           "example": "?voice setup #voice-controls \"Voice rooms\"",
           "aliases": [],
           "permissions": [],
@@ -5726,7 +5750,7 @@
         },
         {
           "name": "voice template",
-          "description": "Server owner: set the name for new rooms. {user} is the creator's display name.",
+          "description": "Set the name for new rooms. {user} is the creator's display name.",
           "usage": "?voice template <name>",
           "example": "?voice template {user}'s room",
           "aliases": [],
@@ -5866,7 +5890,7 @@
     },
     {
       "name": "wl",
-      "description": "Server owner: choose trusted members and roles that protection leaves alone.",
+      "description": "Choose trusted members and roles that protection leaves alone.",
       "usage": "?wl <action> <target>",
       "example": "?wl add @TrustedRole",
       "aliases": [],

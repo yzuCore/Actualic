@@ -10,7 +10,7 @@ from zipfile import ZipFile
 from aiohttp import web
 from community.privacy import erase_profile
 from community.retention import expire_activity
-from dashboard.server import Dashboard
+from dashboard.server import ASSETS, Dashboard
 from database import cases
 from database.configuration import Configuration
 from database.storage import _connection, load_json, update_record
@@ -677,6 +677,12 @@ class StaffPageTests(unittest.TestCase):
 
 
 class FrontEndRulesTests(unittest.TestCase):
+    def test_pages_only_load_files_the_cloudflare_worker_forwards(self):
+        forwarded = {"/app.js", "/fields.js", "/staff.js", "/tools.js", "/theme.js", "/style.css", "/favicon.ico"}
+        self.assertEqual({path for path in ASSETS if path != "/" and not path.startswith("/brand/")}, forwarded)
+
+    """The dashboard runs under a strict CSP; keep its pages and scripts inside it."""
+
     ROOT = Path(__file__).resolve().parents[1] / "dashboard"
 
     def test_page_has_no_inline_code_or_external_assets(self):
