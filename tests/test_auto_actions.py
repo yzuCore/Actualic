@@ -9,7 +9,7 @@ from discord.ext import commands
 
 from security import auto_actions
 from security.auto_actions import choose, missing_permission, protected, punish
-from security.honeypot_features import Honeypot, WARNING, warning_text
+from security.honeypot_features import Honeypot, WARNING, card_text, warning_text
 from tests.fixtures import context
 
 
@@ -133,7 +133,11 @@ class HoneypotActionTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_changing_the_action_updates_the_visible_warning_first(self):
         await self.trap.configure(self.ctx, "action", "kick")
-        self.warning.edit.assert_awaited_once_with(content=warning_text({"action": "kick"}))
+        self.warning.edit.assert_awaited_once()
+        sent = self.warning.edit.await_args.kwargs
+        self.assertIsNone(sent["content"])
+        self.assertIn(card_text({"action": "kick"}), [getattr(part, "content", "") for part in sent["view"].walk_children()])
+        self.channel.edit.assert_awaited_once_with(topic=warning_text({"action": "kick"}))
         self.assertEqual(self.trap.settings.data[str(self.ctx.guild.id)]["action"], "kick")
 
     async def test_failed_warning_update_keeps_the_old_action(self):

@@ -440,6 +440,9 @@ class LegalPagesTests(unittest.TestCase):
         self.assertNotIn("check_default", source("security/chat_backup.py"))
 
     def test_forgetprofile_erases_what_the_policy_lists(self):
+        from community.server_backup import MODULE
+
+        self.assertIsNotNone(MODULE.forget_member)
         erase = source("community/privacy.py").split("def erase_profile", 1)[1].split("\ndef ", 1)[0]
         for stored in (
             "clear_index",
@@ -461,7 +464,7 @@ class LegalPagesTests(unittest.TestCase):
             self.assertIn(stored, erase)
         self.assertIn(
             "erases your Last.fm link and preferences, listening history, music library, passport, birthday, "
-            "saved messages, chat backup copies, XP, application answers, scam link reports and the link between you and any confessions",
+            "saved messages, chat backup copies, server backups you saved, XP, application answers, scam link reports and the link between you and any confessions",
             self.privacy,
         )
 

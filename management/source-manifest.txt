@@ -2,6 +2,7 @@ audio/diagnostics.xml
 bot.py
 community/__init__.py
 community/events.py
+community/log_cards.py
 community/levels.py
 community/activity_insights.py
 community/music.py
@@ -62,6 +63,7 @@ tests/test_vote_skip.py
 tests/test_ticket_types.py
 community/suggestions.py
 tests/test_suggestions.py
+tests/test_owner_waiting.py
 tests/test_permission_alerts.py
 moderation/reason_templates.py
 tests/test_reason_templates.py
@@ -176,6 +178,7 @@ tests/test_role_panels.py
 tests/test_saved_music.py
 tests/test_scam_alerts.py
 tests/test_server_logs.py
+tests/test_log_cards.py
 tests/test_staff_tools.py
 tests/test_starboard.py
 tests/test_sticky_and_snipe.py
@@ -371,3 +374,11 @@ community/slurs.py
 core/presence.py
 tests/test_presence.py
 tests/test_persona_custom.py
+security/invite_roles.py
+tests/test_invite_roles.py
+security/invite_links.py
+tests/test_invite_links.py
+community/server_backup.py
+community/server_backup_store.py
+community/server_load.py
+tests/test_server_backup.py

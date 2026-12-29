@@ -120,7 +120,7 @@ class CommandUITests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(view.page, 6)
         self.assertTrue(view.next.disabled)
 
-    async def test_context_keeps_plain_replies_and_options(self):
+    async def test_plain_replies_become_embeds_and_keep_their_options(self):
         fixture = context()
         ctx = object.__new__(ui.ActualicContext)
         ctx.message = NS(
@@ -131,9 +131,26 @@ class CommandUITests(unittest.IsolatedAsyncioTestCase):
         ctx.command = botmod.warn
         with patch.object(commands.Context, "send", new_callable=AsyncMock) as send:
             await ui.ActualicContext.send(ctx, "Action complete", delete_after=5)
-        self.assertEqual(send.call_args.args[0], "Action complete")
+            self.assertIsNone(send.call_args.args[0])
+            self.assertIn("Action complete", send.call_args.kwargs["embed"].description)
+            self.assertEqual(send.call_args.kwargs["delete_after"], 5)
+            await ui.ActualicContext.send(ctx, "ｃｏｐｙ ｍｅ", as_written=True)
+        self.assertEqual(send.call_args.args[0], "ｃｏｐｙ ｍｅ")
         self.assertNotIn("embed", send.call_args.kwargs)
-        self.assertEqual(send.call_args.kwargs["delete_after"], 5)
+
+    async def test_a_timeout_that_just_ended_doesnt_cost_the_embed(self):
+        def permissions(member):
+            return NS(embed_links=member.timed_out_until is None)
+
+        me = NS(id=3, timed_out_until=discord.utils.utcnow())
+        ctx = object.__new__(ui.ActualicContext)
+        ctx.message = NS(guild=NS(id=1, me=me), author=NS(id=4), channel=NS(permissions_for=permissions))
+        ctx.command = None
+        with patch.object(commands.Context, "send", new_callable=AsyncMock) as send:
+            await ctx.send(embed=ui.card("Actualic needs permission", "Moderate Members"))
+        self.assertIsNone(send.call_args.args[0])
+        self.assertIn("needs permission", send.call_args.kwargs["embed"].title)
+        self.assertIsNotNone(me.timed_out_until)
 
     async def test_context_keeps_plain_fallback_without_embed_permission(self):
         fixture = context()

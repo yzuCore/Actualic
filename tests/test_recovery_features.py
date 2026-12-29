@@ -137,6 +137,17 @@ class RecoveryTests(unittest.IsolatedAsyncioTestCase):
         self.recovery.save(self.guild, 1, dict(old, observed=time.time()))
         self.assertNotIn(str(self.channel.id), self.recovery.records(self.guild))
 
+    async def test_many_deletions_at_once_share_one_alert(self):
+        self.mode("approval")
+        self.recovery.notice_delay = 0.05
+        for _ in range(12):
+            self.channel.id += 1
+            await self.recovery.deleted(self.channel)
+        await asyncio.gather(*self.recovery.pending_notices)
+        self.service.alert.assert_awaited_once()
+        self.assertIn("12 channels and roles were deleted", self.service.alert.await_args.args[2])
+        self.assertEqual(self.recovery.unsent, {})
+
     async def test_chat_backup_autorestore_brings_back_exempt_deletions(self):
         backups = NS(always_restore=lambda guild_id, channel_id: self.always)
         self.service.bot = NS(user=None, get_cog=lambda name: backups if name == "ChatBackup" else None,

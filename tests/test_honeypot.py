@@ -7,9 +7,17 @@ from unittest.mock import AsyncMock, Mock, patch
 import discord
 
 import bot as actualic
-from security.honeypot_features import Honeypot, WARNING
+from security.honeypot_features import HONEYPOT_ACTIONS, Honeypot, WARNING, card_text, warning_card
 from tests.fixtures import context
 from tests.support import off_loop_database
+
+
+def shown(view):
+    return [discord.components._component_factory(part) for part in view.to_components()]
+
+
+def words(view):
+    return "\n".join(part.content for part in view.walk_children() if isinstance(part, discord.ui.TextDisplay))
 
 
 class HoneypotTests(unittest.IsolatedAsyncioTestCase):
@@ -32,14 +40,14 @@ class HoneypotTests(unittest.IsolatedAsyncioTestCase):
         self.guild = self.ctx.guild
         self.guild.me.guild_permissions.manage_channels = True
         self.warning = NS(
-            author=self.guild.me, content=WARNING, id=21, edit=AsyncMock()
+            author=self.guild.me, content="", components=[], id=21, edit=AsyncMock(side_effect=self.show)
         )
         self.channel = Mock(id=12)
         self.channel.edit = AsyncMock()
         self.channel.topic = WARNING
         self.channel.name = "honeypot"
         self.channel.fetch_message = AsyncMock(return_value=self.warning)
-        self.channel.send = AsyncMock(return_value=self.warning)
+        self.channel.send = AsyncMock(side_effect=self.show)
         self.guild.text_channels = []
         self.guild.create_text_channel = AsyncMock(return_value=self.channel)
         self.guild.get_channel = lambda channel_id: (
@@ -60,12 +68,19 @@ class HoneypotTests(unittest.IsolatedAsyncioTestCase):
             id=22,
         )
 
+    async def show(self, *, view, content=None):
+        self.warning.content, self.warning.components, self.view = content or "", shown(view), view
+        return self.warning
+
     async def test_setup_idempotent_and_off(self):
         await self.trap.configure(self.ctx, "setup")
         await self.trap.configure(self.ctx, "setup")
         self.guild.create_text_channel.assert_awaited_once()
-        self.channel.send.assert_awaited_once_with(WARNING)
+        self.channel.send.assert_awaited_once()
+        self.assertIn("DO NOT SEND MESSAGES HERE", words(self.view))
+        self.assertIn("result in a **softban**.", words(self.view))
         await self.trap.configure(self.ctx, "off")
+        self.assertEqual(words(self.view), "Honeypot disabled by an administrator.")
         self.assertFalse(await self.trap.handle(self.msg))
         self.guild.ban.assert_not_awaited()
 
@@ -114,11 +129,76 @@ class HoneypotTests(unittest.IsolatedAsyncioTestCase):
         self.bot.protection.exempt.return_value = True
         self.assertFalse(await self.trap.handle(self.msg))
         self.bot.protection.exempt.return_value = False
+        self.warning.components = []
+        await self.trap.handle(self.msg)
         self.warning.content = "changed"
         await self.trap.handle(self.msg)
         self.msg.channel = NS(id=999)
         self.assertFalse(await self.trap.handle(self.msg))
         self.guild.ban.assert_not_awaited()
+
+    async def test_warnings_from_before_the_card_still_work_and_gain_it(self):
+        await self.trap.configure(self.ctx, "setup")
+        self.warning.content, self.warning.components = WARNING, []
+        await self.trap.handle(self.msg)
+        self.guild.ban.assert_awaited_once()
+        self.assertEqual(self.warning.content, "")
+        self.assertIn("Accounts caught: 1", words(self.view))
+
+    async def test_running_setup_again_refreshes_an_old_warning(self):
+        await self.trap.configure(self.ctx, "setup")
+        self.warning.content, self.warning.components = WARNING, []
+        await self.trap.configure(self.ctx, "setup")
+        self.assertIn("up to date", self.ctx.send.await_args.args[0])
+        self.assertIn("trap for compromised accounts", words(self.view))
+        self.channel.fetch_message.side_effect = discord.NotFound(NS(status=404, reason="gone"), "gone")
+        await self.trap.configure(self.ctx, "setup")
+        self.assertIn("To replace its warning", self.ctx.send.await_args.args[0])
+
+    async def test_a_warning_naming_another_action_catches_nobody(self):
+        await self.trap.configure(self.ctx, "setup")
+        self.warning.components = shown(warning_card({"action": "kick"}))
+        await self.trap.handle(self.msg)
+        self.guild.ban.assert_not_awaited()
+        self.assertNotIn("caught", self.trap.settings.data[str(self.guild.id)])
+
+    async def test_a_catch_elsewhere_does_not_let_someone_through(self):
+        await self.trap.configure(self.ctx, "setup")
+        fetch = self.channel.fetch_message
+
+        async def counted_meanwhile(number):
+            self.trap.settings.patch(self.guild.id, {"caught": 7})
+            return self.warning
+
+        fetch.side_effect = counted_meanwhile
+        await self.trap.handle(self.msg)
+        self.guild.ban.assert_awaited_once()
+
+    async def test_the_count_survives_off_on_and_action_changes(self):
+        await self.trap.configure(self.ctx, "setup")
+        await self.trap.handle(self.msg)
+        for step in (("action", "kick"), ("off",), ("setup",)):
+            await self.trap.configure(self.ctx, *step)
+        self.assertIn("Accounts caught: 1", words(self.view))
+        self.assertIn("result in a **kick**.", words(self.view))
+
+    async def test_a_failed_warning_edit_never_undoes_the_catch(self):
+        await self.trap.configure(self.ctx, "setup")
+        self.warning.edit.side_effect = discord.HTTPException(NS(status=500, reason="x"), "x")
+        self.assertTrue(await self.trap.handle(self.msg))
+        self.guild.unban.assert_awaited_once()
+        self.assertEqual(self.trap.settings.data[str(self.guild.id)]["caught"], 1)
+
+    async def test_leaving_the_server_is_not_undone_by_a_count(self):
+        await self.trap.configure(self.ctx, "setup")
+        self.trap.settings.remove(self.guild.id)
+        await self.trap.count(self.guild)
+        self.assertNotIn(str(self.guild.id), self.trap.settings.data)
+
+    def test_every_action_has_its_own_short_warning(self):
+        self.assertEqual(len({card_text({"action": name}) for name in HONEYPOT_ACTIONS}), len(HONEYPOT_ACTIONS))
+        self.assertIn("1,234", words(warning_card({"caught": 1234})))
+        self.assertNotIn("caught", words(warning_card({"action": "alert"})))
 
     async def test_partial_failure_recovered_after_restart(self):
         await self.trap.configure(self.ctx, "setup")

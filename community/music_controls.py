@@ -8,7 +8,7 @@ from core import theme
 from database.storage import get_record, update_record
 from community.music_library import MAX_TRACKS, packed, soundcloud_track
 from core.command_ui import card, safe, UsageError
-from core.permissions import has_permission
+from core.permissions import has_permission, no_waiting
 from community.music_ui import PlaybackControls
 from community.player_controls import (
     player_revision,
@@ -88,7 +88,7 @@ def player_controls(bot, locks, validate_voice, require_dj):
                 )
                 return
             bucket = control_limits.get_bucket(interaction)
-            retry = bucket.update_rate_limit() if bucket else None
+            retry = bucket.update_rate_limit() if bucket and not await no_waiting(bot, interaction.user) else None
             if retry:
                 await interaction.followup.send(
                     f"Try again in {max(1,round(retry))} seconds.", ephemeral=True

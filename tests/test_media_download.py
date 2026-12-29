@@ -173,9 +173,10 @@ class CobaltFlowTests(unittest.IsolatedAsyncioTestCase):
             await self.fetch_post(link)
         self.assertEqual([c[0] for c in self.calls], ["api"])
         self.adult = True
-        text, files = await self.fetch_post(link, 8)
+        with patch.dict(icons._active, {"app_x": "<:app_x:6>"}, clear=True):
+            text, files = await self.fetch_post(link, 8)
         self.assertEqual(files[0].filename, "twitter_20.mp4")
-        self.assertIn("### X\n", text)
+        self.assertIn("### <:app_x:6> X\n", text)
         self.assertIn("(<https://x.com/some_one/status/20>)", text)
         self.adult, self.reply["post"] = False, {"sensitive": False, "creator": "some_one"}
         text, _ = await self.fetch_post(link, 9)

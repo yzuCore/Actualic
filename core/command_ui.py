@@ -1,5 +1,5 @@
 from core import application_emojis as icons
-from copy import deepcopy
+from copy import copy, deepcopy
 import re
 from time import perf_counter
 import discord
@@ -145,7 +145,11 @@ def embed_text(embed):
     return clipped("\n\n".join(part for part in parts if part), 2000)
 
 
-CONFIRMATIONS = ("✅ ", "📬 ", "👋 ", "❤️ ")
+def embeds_allowed(channel, me):
+    if getattr(me, "timed_out_until", None) is not None:
+        me = copy(me)
+        me.timed_out_until = None
+    return channel.permissions_for(me).embed_links
 
 
 class ActualicContext(commands.Context):
@@ -165,10 +169,11 @@ class ActualicContext(commands.Context):
         if getattr(self, "interaction", None) is not None:
             can_embed = self.interaction.app_permissions.embed_links
         elif self.guild and self.guild.me:
-            can_embed = self.channel.permissions_for(self.guild.me).embed_links
+            can_embed = embeds_allowed(self.channel, self.guild.me)
         plain = content is not None and not any(kwargs.get(key) for key in ("embed", "embeds", "file", "files"))
-        if plain and can_embed and str(content).startswith(CONFIRMATIONS):
-            colour = SUCCESS if str(content).startswith("✅") else PRIMARY
+        if plain and can_embed and not as_written and 0 < len(str(content)) <= 4096:
+            done = str(content).startswith(("✅", icons.prefix("reply_success", "").strip() or "✅"))
+            colour = SUCCESS if done else PRIMARY
             kwargs["embed"], content, plain = discord.Embed(description=clipped(content, 4096), colour=colour), None, False
         if plain:
             text = str(content)
@@ -536,7 +541,7 @@ class PagesView(OwnedView):
         embed = embed_limits(self.embed())
         me = getattr(getattr(interaction, "guild", None), "me", None)
         channel = getattr(interaction, "channel", None)
-        if me is not None and channel and not channel.permissions_for(me).embed_links:
+        if me is not None and channel and not embeds_allowed(channel, me):
             await interaction.response.edit_message(content=embed_text(embed), embed=None, view=self)
         else:
             await interaction.response.edit_message(content=None, embed=embed, view=self)

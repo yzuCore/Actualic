@@ -1,0 +1,353 @@
+import asyncio
+import logging
+from collections import OrderedDict, deque
+from dataclasses import dataclass, field as made
+from datetime import datetime, timedelta
+from time import monotonic, time
+
+import discord
+
+from core import theme
+from core.application_emojis import prefix, replace_leading
+from core.command_ui import card, field, safe
+from security.protection_rules import gained_permissions
+
+log = logging.getLogger(__name__)
+BOT_LIMIT, PERSON_LIMIT, MESSAGE_LIMIT = 3, 10, 5
+MINUTE = 60
+HOLD, LONGEST_HOLD = 3, 10
+UPDATE_EVERY = 10
+QUIET = 30
+LONGEST = 600
+NAMES = 50
+RUNS = 1000
+NEW_ACCOUNT = timedelta(days=7)
+
+AUDIT = {
+    "ban": ("ban", "Member banned", "Members banned", "mod_ban"),
+    "kick": ("kick", "Member kicked", "Members kicked", "mod_kick"),
+    "member_role_update": ("role", "Member roles changed", "Member roles changed", "log_member_edit"),
+    "role_create": ("role", "Role created", "Roles created", "log_role_add"),
+    "role_delete": ("role", "Role deleted", "Roles deleted", "log_role_remove"),
+    "role_update": ("role", "Role updated", "Roles updated", "log_role_edit"),
+    "channel_create": ("channel", "Channel created", "Channels created", "log_channel_add"),
+    "channel_delete": ("channel", "Channel deleted", "Channels deleted", "log_channel_remove"),
+    "channel_update": ("channel", "Channel updated", "Channels updated", "log_channel_edit"),
+    "message_bulk_delete": ("delete", "Messages cleared", "Messages cleared", "log_message_clear"),
+}
+CHANGES = (
+    ("name", "Name"), ("colour", "Colour"), ("position", "Position"), ("hoist", "Displayed separately"),
+    ("mentionable", "Mentionable"), ("slowmode_delay", "Slowmode"), ("nsfw", "Age restricted"),
+    ("bitrate", "Bitrate"), ("user_limit", "User limit"),
+)
+UNITS = {"slowmode_delay": " seconds", "bitrate": " bps"}
+
+
+@dataclass
+class Happening:
+    event: str
+    label: str
+    emoji: str
+    name: str
+    embed: discord.Embed
+    count: int = 1
+    who: str = ""
+    reason: str = ""
+    strong: list = made(default_factory=list)
+
+
+def person(obj, fallback=None):
+    identifier = getattr(obj, "id", None) or fallback
+    name = getattr(obj, "name", None)
+    if not identifier:
+        return "Unknown"
+    return f"<@{identifier}>" + (f" · **{safe(name, 100)}**" if name else "")
+
+
+def by(text):
+    return prefix("log_by", f"By {text}")
+
+
+def picture(obj):
+    return getattr(getattr(obj, "display_avatar", None), "url", None)
+
+
+def log_card(emoji, title, lines, *, colour=theme.COMMUNITY, avatar=None, footer=None, when=None):
+    embed = card(prefix(emoji, title, limit=256), "\n".join(line for line in lines if line), colour=colour)
+    if avatar:
+        embed.set_thumbnail(url=avatar)
+    if footer:
+        embed.set_footer(text=footer)
+    embed.timestamp = when or discord.utils.utcnow()
+    return embed
+
+
+def shown(attribute, value):
+    if isinstance(value, bool):
+        return "Yes" if value else "No"
+    if value is None or attribute == "user_limit" and not value:
+        return "None"
+    if attribute == "slowmode_delay" and not value:
+        return "Off"
+    return safe(str(value), 100) + UNITS.get(attribute, "")
+
+
+def changes(before, after, *, whole):
+    for attribute, label in CHANGES:
+        if not (hasattr(before, attribute) or hasattr(after, attribute)):
+            continue
+        old, new = getattr(before, attribute, None), getattr(after, attribute, None)
+        if whole:
+            value = old if new is None else new
+            if attribute not in ("name", "position", "bitrate") and value and getattr(value, "value", True):
+                yield f"**{label}** {shown(attribute, value)}"
+        elif old != new:
+            yield f"**{label}** {shown(attribute, old)} → {shown(attribute, new)}"
+
+
+def audit_card(entry, origin=None, reason=None):
+    action, before, after, target = entry.action.name, entry.before, entry.after, entry.target
+    timeout = action == "member_update" and hasattr(after, "timed_out_until")
+    if timeout:
+        until = after.timed_out_until
+        event, emoji = "mute", "mod_timeout"
+        title, label = ("Timeout removed", "Timeouts removed") if until is None else ("Member timed out", "Members timed out")
+    elif action in AUDIT:
+        event, title, label, emoji = AUDIT[action]
+    else:
+        return None
+    guild, kind = entry.guild, action.split("_")[0]
+    target_id = getattr(target, "id", None)
+    find = {"role": guild.get_role, "channel": guild.get_channel, "message": guild.get_channel}.get(kind, guild.get_member)
+    if target_id and not getattr(target, "name", None):
+        target = find(target_id) or target
+    gone = action.endswith("_delete") and kind != "message"
+    name = getattr(target, "name", None) or getattr(before if gone else after, "name", None) or "Unknown"
+    actor_id = (origin or {}).get("moderator_id") or entry.user_id
+    actor = guild.get_member(actor_id) if actor_id != entry.user_id or not entry.user else entry.user
+    count = 1
+    if kind in ("role", "channel"):
+        mark = "#" if kind == "channel" else ""
+        name = mark + name
+        subject = f"**{safe(name, 160)}**" if gone or not target_id else f"<{'@&' if kind == 'role' else '#'}{target_id}>"
+    elif kind == "message":
+        count = getattr(getattr(entry, "extra", None), "count", 1)
+        subject, name = f"**{count}** message{'' if count == 1 else 's'} in <#{target_id}>", f"#{name}"
+    else:
+        subject = person(target, target_id)
+    who = person(actor, actor_id)
+    if actor_id != entry.user_id:
+        who += " using Actualic"
+    footer = (f"{name[:100]} · " if kind in ("role", "channel", "message") else "") + f"ID {target_id}" if target_id else None
+    embed = log_card(
+        emoji, title, (subject, by(who)), when=entry.created_at, footer=footer,
+        colour=theme.ERROR if event in ("ban", "kick") or gone else theme.SUCCESS if action.endswith("_create") else theme.COMMUNITY,
+        avatar=picture(target) if kind not in ("role", "channel", "message") else None)
+    if timeout:
+        old = getattr(before, "timed_out_until", None)
+        if isinstance(old, datetime):
+            field(embed, "Was until", discord.utils.format_dt(old, "f"))
+        if isinstance(until, datetime):
+            field(embed, "Until", discord.utils.format_dt(until, "f"))
+            if until > entry.created_at:
+                field(embed, "Length", str(until - entry.created_at).split(".")[0])
+    for heading, mark, diff in (("Roles added", "log_plus", after), ("Roles removed", "log_minus", before)):
+        roles = getattr(diff, "roles", ())
+        if roles:
+            field(embed, prefix(mark, heading),
+                  ", ".join(safe(getattr(role, "name", None) or f"Role ID {role.id}", 100) for role in roles), inline=False)
+    whole = kind in ("role", "channel") and not action.endswith("_update")
+    different = list(changes(before, after, whole=whole))
+    if different:
+        field(embed, "Details" if whole else "Changes", "\n".join(different), inline=False)
+    old, new = getattr(before, "permissions", None), getattr(after, "permissions", None)
+    if isinstance(old, discord.Permissions) and isinstance(new, discord.Permissions):
+        for heading, mark, bits in (("Permissions granted", "log_plus", new.value & ~old.value),
+                                    ("Permissions removed", "log_minus", old.value & ~new.value)):
+            if bits:
+                field(embed, prefix(mark, heading),
+                      ", ".join(k.replace("_", " ") for k, on in discord.Permissions(bits) if on), inline=False)
+    strong = gained_permissions(entry) if kind == "role" or action == "member_role_update" else []
+    if strong and action == "role_create":
+        field(embed, replace_leading("⚠️ Strong permissions"), ", ".join(strong), inline=False)
+    reason = entry.reason if reason is None else reason
+    if reason == "No reason provided.":
+        reason = ""
+    if reason:
+        field(embed, prefix("log_note", "Reason"), safe(reason, 500), inline=False)
+    return Happening(event, label, emoji, name, embed, count=count, who=who, reason=reason or "", strong=strong)
+
+
+def message_card(guild, payload, event, author, author_id=None):
+    edited = event == "edit"
+    channel = guild.get_channel(payload.channel_id)
+    name = f"#{getattr(channel, 'name', None) or payload.channel_id}"
+    emoji = "log_message_edit" if edited else "log_message_remove"
+    known = author is not None or author_id
+    lines = [f"In <#{payload.channel_id}>",
+             prefix("log_by", f"Written by {person(author, author_id)}") if known else "-# Too old for Actualic to know who wrote it",
+             f"Sent {discord.utils.format_dt(discord.utils.snowflake_time(payload.message_id), 'R')}"]
+    if edited:
+        lines.append(f"[Go to the message](https://discord.com/channels/{guild.id}/{payload.channel_id}/{payload.message_id})")
+    embed = log_card(emoji, "Message edited" if edited else "Message deleted", lines, avatar=picture(author),
+                     footer=f"{name[:100]} · Message ID {payload.message_id}", colour=theme.WARNING if edited else theme.ERROR)
+    return Happening(event, "Messages edited" if edited else "Messages deleted", emoji, name, embed)
+
+
+def member_card(member, joined):
+    kind = "Bot" if member.bot else "Member"
+    lines = [person(member)]
+    if joined:
+        lines.append(f"Account made {discord.utils.format_dt(member.created_at, 'R')}")
+        if discord.utils.utcnow() - member.created_at < NEW_ACCOUNT:
+            lines.append(replace_leading("⚠️ **This account is new**"))
+    elif member.joined_at:
+        lines.append(f"Joined {discord.utils.format_dt(member.joined_at, 'R')}")
+    if member.guild.member_count:
+        lines.append(f"-# {member.guild.member_count:,} members now")
+    emoji = "log_member_join" if joined else "log_member_leave"
+    embed = log_card(emoji, f"{kind} {'joined' if joined else 'left'}", lines, avatar=picture(member),
+                     footer=f"ID {member.id}", colour=theme.SUCCESS if joined else theme.ERROR)
+    roles = [role.name for role in reversed(member.roles) if not role.is_default()]
+    if roles and not joined:
+        more = f" and {len(roles) - 15} more" if len(roles) > 15 else ""
+        field(embed, "Roles they had", ", ".join(safe(name, 60) for name in roles[:15]) + more, inline=False)
+    return Happening("join" if joined else "leave", "Members joined" if joined else "Members left", emoji, member.name, embed)
+
+
+@dataclass
+class Tally:
+    emoji: str
+    count: int = 0
+    names: dict = made(default_factory=dict)
+
+
+def some(names, count):
+    listed = [safe(name, 40) for name in list(names)[:10]]
+    more = count - len(listed)
+    return ", ".join(listed) + (f" and {more} more" if more > 0 else "")
+
+
+class Run:
+    def __init__(self, guild, title, limit):
+        self.guild, self.title, self.limit = guild, title, limit
+        self.sent = deque()
+        self.held = []
+        self.task = self.message = None
+        self.tallies = {}
+        self.strong = {}
+        self.reasons = set()
+        self.who = ""
+        self.changed = False
+        self.began = self.last = 0.0
+        self.first = self.latest = 0
+
+    def busy(self):
+        while self.sent and monotonic() - self.sent[0] > MINUTE:
+            self.sent.popleft()
+        return len(self.sent) + len(self.held) > self.limit
+
+    def count(self, item):
+        if not self.tallies:
+            self.began, self.first = monotonic(), int(time())
+        tally = self.tallies.setdefault(item.label, Tally(item.emoji))
+        tally.count += item.count
+        if len(tally.names) < NAMES:
+            tally.names[item.name] = None
+        if item.strong and len(self.strong) < NAMES:
+            self.strong[item.name] = None
+        if len(self.reasons) < 2:
+            self.reasons.add(item.reason)
+        self.who = item.who or self.who
+        self.changed, self.last, self.latest = True, monotonic(), int(time())
+
+    def embed(self):
+        lines = [by(self.who)] if self.who else []
+        if len(self.reasons) == 1 and (reason := next(iter(self.reasons))):
+            lines.append(prefix("log_note", safe(reason, 300)))
+        lines.append("\u200b" if lines else "")
+        for label, tally in self.tallies.items():
+            lines.append(prefix(tally.emoji, f"**{label}** × {tally.count:,}"))
+            total = max(len(tally.names), tally.count) if len(tally.names) >= NAMES else len(tally.names)
+            lines.append(f"-# {some(tally.names, total)}")
+        if self.strong:
+            lines.append(replace_leading(f"⚠️ **Strong permissions** went to {some(self.strong, len(self.strong))}"))
+        span = f"<t:{self.first}:T>" + (f" to <t:{self.latest}:T>" if self.latest > self.first else "")
+        lines.append(f"\u200b\n-# {span}")
+        bad = any(word in label for label in self.tallies for word in ("deleted", "banned", "kicked"))
+        return log_card("log_busy", self.title, lines, colour=theme.ERROR if bad else theme.COMMUNITY)
+
+
+class LogDesk:
+    def __init__(self, post):
+        self.post = post
+        self.runs = OrderedDict()
+
+    async def add(self, guild, key, item, *, title="Lots of changes at once", limit=PERSON_LIMIT, hold=False):
+        key = (guild.id, *key)
+        run = self.runs.get(key)
+        if run is None:
+            self.tidy()
+            if len(self.runs) >= RUNS:
+                await self.send(guild, item.embed)
+                return
+            run = self.runs[key] = Run(guild, title, limit)
+        run.guild = guild
+        if run.tallies:
+            run.count(item)
+            return
+        run.held.append(item)
+        if hold:
+            run.last = monotonic()
+            if run.task is None:
+                run.began = run.last
+                run.task = asyncio.create_task(self.settle(key, run))
+        else:
+            await self.release(key, run)
+
+    def tidy(self):
+        if len(self.runs) < RUNS // 2:
+            return
+        for key, run in list(self.runs.items()):
+            if run.task is None and not run.held and not run.tallies and (not run.sent or monotonic() - run.sent[-1] > MINUTE):
+                del self.runs[key]
+
+    async def settle(self, key, run):
+        while (wait := min(run.last + HOLD, run.began + LONGEST_HOLD) - monotonic()) > 0:
+            await asyncio.sleep(wait)
+        run.task = None
+        await self.release(key, run)
+
+    async def release(self, key, run):
+        if run.busy():
+            for item in run.held:
+                run.count(item)
+            run.held = []
+            run.task = asyncio.create_task(self.follow(key, run))
+            return
+        ready, run.held = run.held, []
+        run.sent.extend([monotonic()] * len(ready))
+        for item in ready:
+            await self.send(run.guild, item.embed)
+
+    async def follow(self, key, run):
+        while True:
+            if run.changed:
+                run.changed = False
+                run.message = await self.send(run.guild, run.embed(), run.message) or run.message
+            await asyncio.sleep(UPDATE_EVERY)
+            now = monotonic()
+            if not run.changed and (now - run.last > QUIET or now - run.began > LONGEST):
+                break
+            if now - run.began > LONGEST:
+                await self.send(run.guild, run.embed(), run.message)
+                break
+        if self.runs.get(key) is run:
+            del self.runs[key]
+
+    async def send(self, guild, embed, earlier=None):
+        try:
+            return await self.post(guild, embed, earlier)
+        except discord.HTTPException:
+            log.warning("A server log message couldn't be sent.")
+            return None

@@ -1,0 +1,183 @@
+import asyncio
+import unittest
+from datetime import timedelta
+from types import SimpleNamespace as NS
+from unittest.mock import AsyncMock, patch
+
+import discord
+
+from community import events, log_cards
+from community.log_cards import LogDesk, audit_card, member_card
+from security.protection_rules import alert_embed
+from tests.fixtures import CommunityCase
+from tests.support import Guild
+
+
+def entry(guild, action, number, *, user=3, reason="Loading a server backup for the owner", permissions=0):
+    name = f"thing-{number}"
+    return NS(guild=guild, user=guild.members[user], user_id=user, target=discord.Object(1000 + number), reason=reason,
+              created_at=discord.utils.utcnow(), action=NS(name=action), before=NS(),
+              after=NS(name=name, permissions=discord.Permissions(permissions)))
+
+
+def quick(case, **changes):
+    for name, value in {"HOLD": 0.02, "LONGEST_HOLD": 0.05, "UPDATE_EVERY": 0.02, "QUIET": 0.6, **changes}.items():
+        patcher = patch.object(log_cards, name, value)
+        patcher.start()
+        case.addCleanup(patcher.stop)
+
+
+class BusyLogTests(CommunityCase):
+    def setUp(self):
+        super().setUp()
+        quick(self)
+        events.install(self.bot)
+        self.dest = self.guild.channel("staff-log")
+        self.dest.permissions_for = lambda _: discord.Permissions.none()
+        self.posted = NS(channel=self.dest, edit=AsyncMock())
+        self.posted.edit.return_value = self.posted
+        self.dest.send = AsyncMock(return_value=self.posted)
+        self.choose("role", "channel", "delete", "join", "leave", "protection")
+        self.audit = self.bot.extra_events["on_audit_log_entry_create"][0]
+
+    def choose(self, *chosen):
+        self.svc.change(self.guild.id, modules={"logging": True}, eventlog={"channel": self.dest.id, "events": list(chosen)})
+
+    def last(self):
+        call = self.posted.edit.await_args or self.dest.send.await_args
+        return call.kwargs["embed"]
+
+    async def test_a_bot_making_lots_of_things_gets_one_message(self):
+        for number in range(25):
+            await self.audit(entry(self.guild, "role_create", number, permissions=8 if number == 2 else 0))
+        await asyncio.sleep(0.2)
+        for number in range(42):
+            await self.audit(entry(self.guild, "channel_create", number))
+        await asyncio.sleep(0.2)
+        self.dest.send.assert_awaited_once()
+        shown = self.last()
+        self.assertEqual(shown.title, "Lots of changes at once")
+        for text in ("**Roles created** × 25", "**Channels created** × 42", "and 15 more", "<@3>",
+                     "Loading a server backup for the owner", "**Strong permissions** went to thing-2"):
+            self.assertIn(text, shown.description)
+
+    async def test_a_few_changes_by_a_bot_keep_their_own_cards(self):
+        for number in range(3):
+            await self.audit(entry(self.guild, "role_create", number))
+        self.dest.send.assert_not_awaited()
+        await asyncio.sleep(0.2)
+        self.assertEqual([call.kwargs["embed"].title for call in self.dest.send.await_args_list], ["Role created"] * 3)
+        await self.audit(entry(self.guild, "role_create", 4))
+        await asyncio.sleep(0.2)
+        self.assertIn("**Roles created** × 1", self.last().description)
+
+    async def test_a_persons_changes_are_shown_straight_away(self):
+        for number in range(log_cards.PERSON_LIMIT):
+            await self.audit(entry(self.guild, "channel_create", number, user=1, reason=None))
+        self.assertEqual(self.dest.send.await_count, log_cards.PERSON_LIMIT)
+        for number in range(5):
+            await self.audit(entry(self.guild, "channel_create", number, user=1, reason=None))
+        await asyncio.sleep(0.01)
+        self.assertEqual(self.dest.send.await_count, log_cards.PERSON_LIMIT + 1)
+
+    async def test_a_new_busy_moment_gets_a_new_message(self):
+        for wave in (1, 2):
+            for number in range(8):
+                await self.audit(entry(self.guild, "role_create", number))
+            await asyncio.sleep(1)
+            self.assertEqual(self.dest.send.await_count, wave)
+
+    async def test_events_the_owner_left_out_are_never_counted(self):
+        self.choose("channel")
+        for number in range(8):
+            await self.audit(entry(self.guild, "role_create", number))
+        await asyncio.sleep(0.2)
+        self.dest.send.assert_not_awaited()
+
+    async def test_a_summary_stops_when_the_channel_opens_up(self):
+        for number in range(8):
+            await self.audit(entry(self.guild, "role_create", number))
+        await asyncio.sleep(0.2)
+        self.dest.send.assert_awaited_once()
+        self.dest.permissions_for = lambda _: discord.Permissions.all()
+        self.posted.edit.reset_mock()
+        desk_entry = entry(self.guild, "role_create", 9)
+        await self.audit(desk_entry)
+        await asyncio.sleep(0.2)
+        self.posted.edit.assert_not_awaited()
+
+    async def test_deleted_messages_and_leavers_are_counted_too(self):
+        self.bot.get_guild = lambda _: self.guild
+        deleted = self.bot.extra_events["on_raw_message_delete"][0]
+        for number in range(20):
+            await deleted(NS(guild_id=self.guild.id, channel_id=self.dest.id + 1, message_id=number, cached_message=None))
+        await asyncio.sleep(0.01)
+        self.assertEqual(self.dest.send.await_count, log_cards.MESSAGE_LIMIT + 1)
+        self.assertEqual(self.dest.send.await_args.kwargs["embed"].title, "Lots of messages deleted")
+
+    async def test_clearing_messages_says_how_many_and_where(self):
+        cleared = entry(self.guild, "message_bulk_delete", 1, user=1, reason=None)
+        cleared.target, cleared.extra = self.dest, NS(count=37)
+        await self.audit(cleared)
+        shown = self.last()
+        self.assertEqual(shown.title, "Messages cleared")
+        self.assertIn(f"**37** messages in <#{self.dest.id}>", shown.description)
+
+
+class LogCardTests(unittest.TestCase):
+    def test_new_channels_only_show_unusual_details(self):
+        made = entry(Guild(), "channel_create", 1)
+        made.after = NS(name="general", slowmode_delay=0, nsfw=False, bitrate=64000)
+        shown = audit_card(made).embed
+        self.assertNotIn("Details", [field.name for field in shown.fields])
+        self.assertIn("<#1001>", shown.description)
+        self.assertEqual(shown.footer.text, "#general · ID 1001")
+        made.after = NS(name="general", slowmode_delay=5, nsfw=True)
+        details = next(field.value for field in audit_card(made).embed.fields if field.name == "Details")
+        self.assertEqual(details, "**Slowmode** 5 seconds\n**Age restricted** Yes")
+
+    def test_deleted_things_are_named_without_a_dead_link(self):
+        gone = entry(Guild(), "role_delete", 1)
+        gone.before, gone.after = NS(name="Helper"), NS()
+        shown = audit_card(gone).embed
+        self.assertIn("**Helper**", shown.description)
+        self.assertNotIn("<@&", shown.description)
+
+    def test_a_moderator_is_named_behind_actualics_action(self):
+        kicked = entry(Guild(), "kick", 1)
+        shown = audit_card(kicked, {"moderator_id": 1}, "Spam").embed
+        self.assertIn("By <@1> · **Member 1** using Actualic", shown.description)
+
+    def test_new_accounts_stand_out_when_they_join(self):
+        guild = Guild()
+        guild.member_count = 12
+        member = guild.members[5]
+        member.created_at = discord.utils.utcnow() - timedelta(days=1)
+        self.assertIn("This account is new", member_card(member, True).embed.description)
+        member.created_at -= timedelta(days=400)
+        self.assertNotIn("This account is new", member_card(member, True).embed.description)
+        member.joined_at = None
+        left = member_card(member, False).embed
+        self.assertEqual((left.title, left.fields[0].value), ("Member left", "Role 10"))
+
+    def test_alerts_name_each_person_once(self):
+        shown = alert_embed("Unapproved webhook removed", "Added by <@5> · ID `77`", {"actor": 5, "target": 77})
+        self.assertEqual(len(shown.fields), 0)
+        shown = alert_embed("Channel permissions granted", "Text", {"actor": 5, "action": "overwrite_update", "audit_entry": "9"})
+        self.assertEqual([field.value for field in shown.fields], ["<@5>\n-# `5`", "Overwrite update"])
+        self.assertEqual(shown.footer.text, "Audit log entry 9")
+
+
+class LogDeskTests(unittest.IsolatedAsyncioTestCase):
+    async def test_quiet_servers_are_forgotten_so_memory_stays_small(self):
+        desk = LogDesk(AsyncMock(return_value=None))
+        item = audit_card(entry(Guild(), "role_create", 1))
+        with patch.object(log_cards, "RUNS", 4), patch.object(log_cards, "MINUTE", -1):
+            for number in range(20):
+                await desk.add(NS(id=number), ("audit", 1), item)
+            self.assertLessEqual(len(desk.runs), 4)
+        self.assertEqual(desk.post.await_count, 20)
+
+
+if __name__ == "__main__":
+    unittest.main()

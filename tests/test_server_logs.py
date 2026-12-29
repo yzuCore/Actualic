@@ -112,10 +112,11 @@ class AuditLogCardTests(TempFolderCase):
             before=NS(roles=[guild.mod]),
             after=NS(roles=[guild.admin]),
         )
-        event, embed = audit_card(entry)
-        self.assertEqual((event, embed.title), ("role", "Member roles changed"))
-        fields = {f.name: f.value for f in embed.fields}
-        self.assertIn(actor.name, fields["Performed by"])
+        item = audit_card(entry)
+        self.assertEqual((item.event, item.embed.title), ("role", "Member roles changed"))
+        fields = {f.name: f.value for f in item.embed.fields}
+        self.assertIn(f"By {actor.mention} · **{actor.name}**", item.embed.description)
+        self.assertIn(guild.members[4].name, item.embed.description)
         self.assertEqual(fields["Roles added"], guild.admin.name)
         self.assertEqual(fields["Roles removed"], guild.mod.name)
         self.assertEqual(fields["Reason"], "Review complete")
@@ -123,7 +124,7 @@ class AuditLogCardTests(TempFolderCase):
         entry.before, entry.after = NS(timed_out_until=None), NS(
             timed_out_until=now + timedelta(minutes=10)
         )
-        _, embed = audit_card(entry)
+        embed = audit_card(entry).embed
         self.assertIn("0:10:00", [f.value for f in embed.fields])
         entry.after = NS(nick="new")
         self.assertIsNone(audit_card(entry))
@@ -145,7 +146,7 @@ class AuditLogCardTests(TempFolderCase):
                 name="Moderator", permissions=discord.Permissions(manage_messages=True)
             ),
         )
-        _, embed = audit_card(entry)
+        embed = audit_card(entry).embed
         fields = {f.name: f.value for f in embed.fields}
         self.assertIn("Helper", fields["Changes"])
         self.assertIn("Moderator", fields["Changes"])

@@ -22,7 +22,7 @@ class ConfessionTests(unittest.IsolatedAsyncioTestCase):
                           permissions_for=lambda _m: perms, get_partial_message=lambda _m: NS(delete=AsyncMock()))
         self.guild = NS(id=10, me=NS(), owner_id=99, get_channel=lambda cid: self.channel if cid == 20 else None)
         self.badwords = None
-        self.bot = NS(get_cog=lambda name: self.badwords, add_view=MagicMock())
+        self.bot = NS(get_cog=lambda name: self.badwords, add_view=MagicMock(), is_owner=AsyncMock(return_value=False))
         self.cog = c.Confessions(self.bot, root=Path(self.tmp.name))
         self.cog.store.put("guild:10", {"channel": 20})
 
@@ -51,6 +51,12 @@ class ConfessionTests(unittest.IsolatedAsyncioTestCase):
         off = self.interaction(3)
         await self.cog.submit(off, "hello")
         self.assertIn("off", off.response.send_message.await_args.args[0])
+
+    async def test_the_bots_owner_can_confess_again_straight_away(self):
+        self.bot.is_owner.side_effect = lambda user: user.id == 1
+        for uid, posts in ((1, 1), (1, 2), (2, 3), (2, 3)):
+            await self.cog.submit(self.interaction(uid), "hello")
+            self.assertEqual(self.channel.send.await_count, posts)
 
     async def test_first_confession_works_on_a_freshly_started_machine(self):
         with unittest.mock.patch.object(c.time, "monotonic", return_value=12.0):

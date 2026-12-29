@@ -375,7 +375,7 @@ class MessageEffects(commands.Cog, name="Message effects"):
         if len(text) > 1000:
             raise BriefUsageError("Choose up to 1,000 characters.")
         if kind in PLAIN:
-            await ctx.send(transform_text(kind, text)[:2000], allowed_mentions=discord.AllowedMentions.none())
+            await ctx.send(transform_text(kind, text)[:2000], as_written=True, allowed_mentions=discord.AllowedMentions.none())
             return
         if kind == "quote":
             embed = quote_card(text, source)

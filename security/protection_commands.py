@@ -1,4 +1,5 @@
 import asyncio
+import time
 
 import discord
 from discord.ext import commands
@@ -18,6 +19,8 @@ from core.command_input import (
 )
 from core.command_ui import safe, BriefUsageError, UsageError, card, field
 from core.permissions import confirm_permission
+from security.auto_actions import ACTIONS, LABELS, TIMEOUT_MAX, choose, missing_permission
+from security.invite_roles import install_invite_roles
 from security.protection_rules import (
     PRESETS,
     preset_changes,
@@ -159,6 +162,86 @@ def add_overview(service, protection):
             )
         else:
             await ctx.send(f"✅ Alerts for {kind} are {mode}.")
+
+
+def invite_role_fixes(ctx, service, mode):
+    me, fixes = ctx.guild.me.guild_permissions, []
+    if mode == "alert" and not (me.administrator or me.manage_channels):
+        fixes.append("Actualic needs Manage Channels to see new invites.")
+    if mode != "alert" and not me.administrator:
+        fixes.append("Actualic needs Administrator to delete invites and quarantine people.")
+    if service.staff_channel(ctx.guild) is None:
+        fixes.append(f"Alerts have nowhere to go. Choose a private channel with `{ctx.clean_prefix}protection alerts #mod-alerts`.")
+    return fixes
+
+
+def invites_there(invites):
+    if invites is None:
+        return "Discord wouldn't list this server's invites. Check Server Settings > Invites."
+    if not invites:
+        return "No invites give out roles."
+    lines = []
+    for invite in invites[:5]:
+        roles = " ".join(f"<@&{role}>" for role in invite["role_ids"][:5])
+        maker = f" · made by <@{invite['inviter']['id']}>" if invite.get("inviter") else ""
+        place = f" in <#{invite['channel_id']}>" if invite.get("channel_id") else ""
+        lines.append(f"{roles}{maker}{place}")
+    if len(invites) > 5:
+        lines.append(f"and {len(invites) - 5:,} more")
+    return "\n".join([*lines, "Actualic leaves invites that were made before you turned this on. Remove any you don't want in Server Settings > Invites."])
+
+
+def add_invite_roles(bot, service, protection):
+    service.invite_roles = install_invite_roles(bot, service)
+
+    @protection.command(name="inviteroles", aliases=["antiinviteroles"],
+                        help="Stop invites that hand out roles. Choose what happens to whoever makes one.")
+    @commands.has_guild_permissions(administrator=True)
+    async def inviteroles(ctx, action: str = "status", duration: str = "1d"):
+        action = action.casefold()
+        if action != "status":
+            require_server_owner(ctx.guild, ctx.author)
+            changes = {"invite_roles": "off"}
+            if action != "off":
+                action = choose(action)
+                changes = {"invite_roles": action, "invite_roles_since": int(time.time())}
+                service.validate_alert_channel(ctx.guild)
+                me = ctx.guild.me.guild_permissions
+                if action == "alert" and not (me.administrator or me.manage_channels):
+                    raise UsageError("Actualic needs Manage Channels to see new invites.")
+                if action != "alert" and (not me.administrator or missing_permission(ctx.guild, action)):
+                    raise UsageError("Actualic needs Administrator to delete invites and quarantine people.")
+            if action == "timeout":
+                changes["invite_roles_seconds"] = duration_seconds(duration, maximum=TIMEOUT_MAX)
+                if not changes["invite_roles_seconds"] or changes["invite_roles_seconds"] < 60:
+                    raise UsageError("Choose a time from 1 minute to 28 days, such as `1h` or `1d`.")
+            await service.change(ctx.guild.id, changes)
+        cfg = service.config(ctx.guild.id)
+        mode = cfg.get("invite_roles", "off")
+        if mode == "off":
+            text = "Off. Anyone who can add roles to an invite may do so."
+        elif mode == "alert":
+            text = "Staff are told when someone makes an invite that gives out roles. Nothing is deleted."
+        else:
+            length = f" for {duration_label(cfg.get('invite_roles_seconds', 86400))}" if mode == "timeout" else ""
+            text = (f"Invites that give out roles are deleted, with any message linking to them.\n**Whoever makes one** · {LABELS[mode]}{length}\n"
+                    "**Anyone who joined through it** · Quarantine\n\n"
+                    + ("Discord doesn't allow timeouts for administrators, so choose another action to cover them.\n" if mode == "timeout" else "")
+                    + "Administrators aren't skipped, but anyone level with or above Actualic's role can't be punished. "
+                    "Only the server owner and members exempted by name are trusted. Exempt roles don't count here.\n"
+                    f"Trust someone with `{ctx.clean_prefix}protection exempt add @Member`.")
+        embed = card(prefix("security_panic", "Invite roles", limit=256), text,
+                     colour=theme.NEUTRAL if mode == "off" else theme.SECURITY)
+        if mode != "off":
+            fixes = invite_role_fixes(ctx, service, mode)
+            if fixes:
+                field(embed, "Needs fixing", "\n".join(fixes), inline=False)
+        if action != "off":
+            field(embed, "Already in this server", invites_there(await service.invite_roles.existing(ctx.guild)), inline=False)
+        if action == "status":
+            field(embed, "Change it", f"`{ctx.clean_prefix}protection inviteroles <{'|'.join(('off', *ACTIONS))}>`",
+                  inline=False)
+        await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
 
 
 def add_watchers(service, protection):
@@ -547,6 +630,7 @@ def install_protection(bot, root, legacy=None):
 
     add_overview(service, protection)
     add_watchers(service, protection)
+    add_invite_roles(bot, service, protection)
     add_quarantine_check(service, protection)
     add_settings(service, protection)
     add_modes(bot, service)

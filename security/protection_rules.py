@@ -4,6 +4,7 @@ import discord
 from discord.ext import commands
 
 from core import theme
+from core.application_emojis import prefix
 from core.command_ui import card, field
 from security.security_reports import SENSITIVE
 
@@ -66,18 +67,27 @@ DEFAULTS = {
 }
 
 
-def alert_embed(title, description, details=None):
-    details = details or {}
-    embed = card(title, description, colour=theme.SECURITY)
-    for label, key in (
-        ("Actor", "actor"),
-        ("Target", "target"),
-        ("Event", "action"),
-        ("Audit entry", "audit_entry"),
-    ):
-        if details.get(key):
-            field(embed, label, str(details[key]))
+ALERT_ICONS = {
+    "Deletion recovery": "recovery_restore", "Chat backup": "diag_backup", "Rapid member joins": "log_member_join",
+    "Invite link removed": "log_message_remove", "Word filter violation": "log_message_remove",
+    "Automoderation": "log_message_remove", "Channel permissions granted": "log_channel_edit",
+    "Privileged permissions granted": "log_role_edit", "Honeypot triggered": "mod_ban",
+}
 
+
+def alert_embed(title, description, details=None):
+    details, description = details or {}, description or ""
+    embed = card(prefix(ALERT_ICONS.get(title, "security_panic"), title, limit=256), description, colour=theme.SECURITY)
+    actor, target, action = (details.get(key) for key in ("actor", "target", "action"))
+    if actor and str(actor) not in description:
+        field(embed, prefix("log_by", "Done by"), f"<@{actor}>\n-# `{actor}`")
+    if target and str(target) not in description:
+        field(embed, "Affected", f"ID `{target}`")
+    if action:
+        field(embed, "What happened", str(action).replace("_", " ").capitalize())
+    if details.get("audit_entry"):
+        embed.set_footer(text=f"Audit log entry {details['audit_entry']}")
+    embed.timestamp = discord.utils.utcnow()
     return embed
 
 

@@ -249,6 +249,15 @@ class Protection:
         except discord.HTTPException:
             print(f"Protection alert delivery failed for guild {guild.id}")
 
+    def staff_channel(self, guild):
+        channel = guild.get_channel(self.config(guild.id)["alert_channel"] or 0)
+        try:
+            if channel is not None:
+                self.check_alert_permissions(guild, channel)
+        except UsageError:
+            return None
+        return channel
+
     async def watch_server(self, entry, cfg, now, notify):
         guild, action, actor = entry.guild, entry.action, entry.user_id
         if not cfg.get("alert_server_changes") or actor is None or self.exempt(guild, actor):
@@ -389,7 +398,7 @@ class Protection:
                 return
             self.bounded(self.audit_seen, evidence_key, time.monotonic())
             await self.alert(
-                guild, title, f"Actor <@{actor}> · Target ID `{target}`",
+                guild, title, f"By <@{actor}> · ID `{target}`",
                 key=(setting, target), incident_context={"actor": actor, "target": target},
             )
             return
@@ -423,7 +432,7 @@ class Protection:
             steps.append("**Who added it:** not quarantined, because anti-nuke isn't set to quarantine.")
         await self.alert(
             guild, "Unapproved bot contained" if is_bot else "Unapproved webhook removed",
-            f"Added by <@{actor}> · ID `{target}`\n" + "\n".join(steps),
+            f"Added by <@{actor}> · ID `{target}`\n\n" + "\n".join(steps),
             key=("guard", target), incident_context={"actor": actor, "target": target},
         )
 

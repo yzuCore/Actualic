@@ -73,6 +73,9 @@ def snapshot(obj):
     return data
 
 
+NOTICES_APART = 3
+NOTICE_WAIT = 20
+KINDS = {"role": "role", "category": "category", "news": "announcement channel", "stage_voice": "stage channel"}
 PENDING_DAYS = 30
 
 
@@ -85,6 +88,7 @@ class Recovery:
         self.own_deletions = OrderedDict()
         self.notice_delay = 3.0
         self.pending_notices = set()
+        self.unsent = {}
 
     def records(self, guild):
         return self.state.data.get(str(guild.id), {})
@@ -182,18 +186,34 @@ class Recovery:
         if await self.try_auto(guild, obj.id):
             return
         task = asyncio.create_task(self.notice_later(
-            guild,
-            obj.id,
-            f"Deleted {data['kind']} **{safe(obj.name,100)}**. Review with `?protection restore {obj.id}` or `?protection dismiss {obj.id}`.",
+            guild, obj.id, KINDS.get(data["kind"], f"{data['kind']} channel"), obj.name,
         ))
         self.pending_notices.add(task)
         task.add_done_callback(self.pending_notices.discard)
 
-    async def notice_later(self, guild, old_id, message):
+    async def notice_later(self, guild, old_id, kind, name):
+        waiting = self.unsent.setdefault(guild.id, {})
+        waiting[old_id] = (kind, safe(name, 100), time.monotonic())
         await asyncio.sleep(self.notice_delay)
-        record = self.records(guild).get(str(old_id))
-        if record and record["state"] == "pending":
-            await self.notice(guild, old_id, message)
+        if old_id not in waiting:
+            return
+        now = time.monotonic()
+        if old_id != next(reversed(waiting)) and now - next(iter(waiting.values()))[2] < NOTICE_WAIT:
+            return
+        ready = {key: waiting.pop(key) for key, item in list(waiting.items()) if key == old_id or now - item[2] >= self.notice_delay}
+        if not waiting:
+            self.unsent.pop(guild.id, None)
+        records = self.records(guild)
+        ready = {key: item for key, item in ready.items() if records.get(str(key), {}).get("state") == "pending"}
+        if len(ready) > NOTICES_APART:
+            names = [f"{'@' if kind == 'role' else '#' if kind != 'category' else ''}{name}" for kind, name, _ in ready.values()]
+            more = f" and {len(names) - 15} more" if len(names) > 15 else ""
+            await self.notice(guild, next(iter(ready)), f"**{len(names)} channels and roles were deleted**\n"
+                              f"{', '.join(names[:15])}{more}\n\n`?protection recovery status` shows them all, with how to bring each one back.")
+            return
+        for key, (kind, name, _) in ready.items():
+            await self.notice(guild, key, f"The {kind} **{name}** was deleted.\n\n`?protection restore {key}` brings it back\n"
+                                          f"`?protection dismiss {key}` leaves it deleted")
 
     async def own_deletion(self, guild, target):
         self.service.bounded(self.own_deletions, (guild.id, target), time.monotonic(), limit=2048)

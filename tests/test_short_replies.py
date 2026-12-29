@@ -118,11 +118,13 @@ class SendTests(unittest.IsolatedAsyncioTestCase):
             done = await self.send(discord.Embed(description="Deleted 50 messages.", colour=theme.SUCCESS), "purge")
             self.assertEqual(done.description, "<:reply_success:2> Deleted 50 messages.")
 
-    async def test_a_plain_confirmation_becomes_a_card(self):
+    async def test_every_plain_reply_becomes_a_card(self):
         sent = await self.send(None, content="✅ Playlist renamed.")
         self.assertIsInstance(sent, discord.Embed)
         self.assertEqual((sent.title, sent.description), (None, "✅ Playlist renamed."))
-        self.assertEqual(await self.send(None, content="There's nothing to snipe!"), "There's nothing to snipe!")
+        sent = await self.send(None, content="There's nothing to snipe!")
+        self.assertIsInstance(sent, discord.Embed)
+        self.assertIn("There's nothing to snipe!", sent.description)
 
     async def test_a_servers_own_reply_never_gets_a_tick(self):
         text = {"ping": {"text": "Pong: {result}", "style": "embed"}}

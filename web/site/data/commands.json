@@ -11,7 +11,7 @@
     "Fun",
     "Utilities"
   ],
-  "total": 461,
+  "total": 471,
   "commands": [
     {
       "name": "about",
@@ -2213,6 +2213,65 @@
       "category": "Fun"
     },
     {
+      "name": "invitelinks",
+      "description": "Remove members' invites to other servers. See what's allowed here.",
+      "usage": "?invitelinks [choice]",
+      "example": "?invitelinks allow #partners",
+      "aliases": [
+        "antiinvite"
+      ],
+      "permissions": [
+        "Manage Server"
+      ],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "subcommands": [
+        {
+          "name": "invitelinks action",
+          "description": "Choose warn, which also records a warning, or delete.",
+          "usage": "?invitelinks action <choice>",
+          "example": "?invitelinks action warn",
+          "aliases": [],
+          "permissions": [
+            "Manage Server"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "invitelinks allow",
+          "description": "Let anyone post invites in a channel, such as one for partners.",
+          "usage": "?invitelinks allow <channel>",
+          "example": "?invitelinks allow #partners",
+          "aliases": [
+            "invitelinks add"
+          ],
+          "permissions": [
+            "Manage Server"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "invitelinks remove",
+          "description": "Stop allowing invites in a channel.",
+          "usage": "?invitelinks remove <channel>",
+          "example": "?invitelinks remove #partners",
+          "aliases": [],
+          "permissions": [
+            "Manage Server"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        }
+      ],
+      "category": "Staff & safety"
+    },
+    {
       "name": "join",
       "description": "Bring Actualic into your voice channel.",
       "usage": "?join",
@@ -3196,6 +3255,21 @@
           "usage": "?protection integrations [kind=status] [mode=status]",
           "example": "?protection integrations bots on",
           "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": true,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "protection inviteroles",
+          "description": "Server owner: delete invites that hand out roles, punish the maker and quarantine who joined.",
+          "usage": "?protection inviteroles [action=status] [duration=1d]",
+          "example": "?protection inviteroles quarantine",
+          "aliases": [
+            "protection antiinviteroles"
+          ],
           "permissions": [
             "Administrator"
           ],
@@ -4245,6 +4319,70 @@
       "context": "server",
       "slash": false,
       "category": "Community"
+    },
+    {
+      "name": "serverbackup",
+      "description": "Copy a server you own into a new one. See your saved backups.",
+      "usage": "?serverbackup [choice]",
+      "example": "?serverbackup create",
+      "aliases": [
+        "backupserver"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "subcommands": [
+        {
+          "name": "serverbackup create",
+          "description": "Server owner: save this server's roles, channels, emojis and look.",
+          "usage": "?serverbackup create",
+          "example": null,
+          "aliases": [
+            "serverbackup save"
+          ],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "serverbackup delete",
+          "description": "Delete one of your backups for good.",
+          "usage": "?serverbackup delete <backup_id>",
+          "example": "?serverbackup delete a1b2c3d4",
+          "aliases": [
+            "serverbackup remove"
+          ],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "serverbackup load",
+          "description": "Server owner: add everything from a backup to this server. You confirm it first.",
+          "usage": "?serverbackup load [backup_id]",
+          "example": "?serverbackup load a1b2c3d4",
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "serverbackup stop",
+          "description": "Server owner: stop the backup that's loading here.",
+          "usage": "?serverbackup stop",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        }
+      ],
+      "category": "Server tools"
     },
     {
       "name": "serverinfo",

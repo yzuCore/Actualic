@@ -3,12 +3,12 @@ import re
 import sqlite3
 from time import monotonic
 from collections import OrderedDict
-from datetime import datetime
 import discord
 from discord.ext import commands
+from community.log_cards import BOT_LIMIT, MESSAGE_LIMIT, PERSON_LIMIT, Happening, LogDesk, audit_card, log_card, member_card, message_card
 from community.starboard import CLOWNS, install as install_starboard
 from core.command_input import TextChannelReference, require_server_owner
-from core.command_ui import UsageError, card, field, safe
+from core.command_ui import UsageError, card
 from core import theme
 from core.paths import RUNTIME
 from database.cases import find_operation
@@ -17,7 +17,7 @@ from moderation.reconciliation import read_intent
 JOURNAL = re.compile(r" \[Actualic:([0-9a-f]{32})\]$")
 
 
-LOG_EVENTS = frozenset({"delete", "edit", "ban", "kick", "mute", "role", "channel", "protection"})
+LOG_EVENTS = frozenset({"delete", "edit", "ban", "kick", "mute", "role", "channel", "protection", "join", "leave"})
 
 
 def moderation_source(entry, root):
@@ -36,152 +36,6 @@ def moderation_source(entry, root):
         if record and record.get("member") == member:
             return record["case"], reason
     return find_operation(root, entry.guild.id, member, operation), reason
-
-AUDIT_NAMES = {
-    "ban": ("ban", "Member banned"),
-    "kick": ("kick", "Member kicked"),
-    "member_role_update": ("role", "Member roles changed"),
-    "role_create": ("role", "Role created"),
-    "role_delete": ("role", "Role deleted"),
-    "role_update": ("role", "Role updated"),
-    "channel_create": ("channel", "Channel created"),
-    "channel_delete": ("channel", "Channel deleted"),
-    "channel_update": ("channel", "Channel updated"),
-}
-
-
-def identity(obj, fallback=None):
-    identifier = getattr(obj, "id", None) or fallback
-    name = getattr(obj, "name", None)
-    return (safe(name, 160) if name else "Unknown") + (
-        f"\n-# ID `{identifier}`" if identifier else ""
-    )
-
-
-def audit_card(entry, origin=None, reason=None):
-    action = entry.action.name
-    before, after = entry.before, entry.after
-    if action == "member_update" and hasattr(after, "timed_out_until"):
-        until = after.timed_out_until
-        category, title = "mute", (
-            "Timeout removed" if until is None else "Member timed out"
-        )
-    elif action in AUDIT_NAMES:
-        category, title = AUDIT_NAMES[action]
-    else:
-        return None
-    embed = card(
-        title,
-        colour=(
-            theme.ERROR
-            if category in ("ban", "kick") or action.endswith("_delete")
-            else theme.COMMUNITY
-        ),
-    )
-    embed.timestamp = entry.created_at
-    actor = entry.user or (
-        entry.guild.get_member(entry.user_id) if entry.user_id else None
-    )
-    target = entry.target
-    target_id = getattr(target, "id", None)
-    if target_id and not getattr(target, "name", None):
-        resolver = (
-            entry.guild.get_role
-            if action.startswith("role_")
-            else (
-                entry.guild.get_channel
-                if action.startswith("channel_")
-                else entry.guild.get_member
-            )
-        )
-        target = resolver(target_id) or target
-    actor_id = (origin or {}).get("moderator_id") or entry.user_id
-    if actor_id != entry.user_id:
-        actor = entry.guild.get_member(actor_id)
-    field(embed, "Performed by", identity(actor, actor_id))
-    field(
-        embed,
-        "Affected "
-        + (
-            "role"
-            if action.startswith("role_")
-            else "channel" if category == "channel" else "member"
-        ),
-        identity(target, target_id),
-    )
-    if category == "mute":
-        for label, diff in (("Previous timeout", before), ("New timeout", after)):
-            when = getattr(diff, "timed_out_until", None)
-            field(
-                embed,
-                label,
-                (
-                    discord.utils.format_dt(when, "F")
-                    if isinstance(when, datetime)
-                    else "None"
-                ),
-                inline=False,
-            )
-        if isinstance(until, datetime) and until > entry.created_at:
-            field(
-                embed,
-                "Time remaining at action",
-                str(until - entry.created_at).split(".")[0],
-                inline=False,
-            )
-    for label, diff in (("Roles removed", before), ("Roles added", after)):
-        roles = getattr(diff, "roles", ())
-        if roles:
-            field(
-                embed,
-                label,
-                ", ".join(
-                    safe(getattr(role, "name", None) or f"Role ID {role.id}", 100)
-                    for role in roles
-                ),
-                inline=False,
-            )
-    changes = []
-    for attr, label in (
-        ("name", "Name"),
-        ("colour", "Colour"),
-        ("position", "Position"),
-        ("hoist", "Displayed separately"),
-        ("mentionable", "Mentionable"),
-        ("slowmode_delay", "Slowmode (seconds)"),
-        ("nsfw", "Age restricted"),
-        ("bitrate", "Bitrate"),
-        ("user_limit", "User limit"),
-    ):
-        if hasattr(before, attr) or hasattr(after, attr):
-            old, new = getattr(before, attr, None), getattr(after, attr, None)
-            if old != new:
-                changes.append(
-                    f"**{label}**  {safe(str(old), 100)} → {safe(str(new), 100)}"
-                )
-    if changes:
-        field(embed, "Changes", "\n".join(changes), inline=False)
-    old = getattr(before, "permissions", None)
-    new = getattr(after, "permissions", None)
-    if isinstance(old, discord.Permissions) and isinstance(new, discord.Permissions):
-        for label, bits in (
-            ("Permissions granted", new.value & ~old.value),
-            ("Permissions removed", old.value & ~new.value),
-        ):
-            if bits:
-                field(
-                    embed,
-                    label,
-                    ", ".join(
-                        k.replace("_", " ") for k, on in discord.Permissions(bits) if on
-                    ),
-                    inline=False,
-                )
-    reason = entry.reason if reason is None else reason
-    if reason and reason != "No reason provided.":
-        field(embed, "Reason", safe(reason, 500), inline=False)
-    embed.remove_footer()
-    return category, embed
 
 
 def install(bot):
@@ -220,7 +74,7 @@ def install(bot):
             or not channel.permissions_for(actor).view_channel
             or set(selected) - events
         ):
-            raise UsageError("Choose a channel only staff can see, then the events to log, such as `edit delete`.")
+            raise UsageError("Choose a channel only staff can see, then what to log: " + ", ".join(f"`{name}`" for name in sorted(events)) + ".")
         permissions = channel.permissions_for(ctx.guild.me)
         missing = [name for name in ("view_channel", "send_messages", "embed_links") if not getattr(permissions, name)]
         if missing:
@@ -232,25 +86,39 @@ def install(bot):
         )
         await ctx.send(f"✅ Saved. Use `{ctx.clean_prefix}modules logging on` to turn on logging.")
 
-    async def log(guild, event, summary):
+    def destination(guild, event=None):
         if not guild or not svc.enabled(guild.id, "logging"):
-            return
+            return None
         cfg = svc.config(guild.id).get("eventlog", {})
-        if event not in cfg.get("events", []):
-            return
-        channel = guild.get_channel(cfg["channel"])
+        if event is not None and event not in cfg.get("events", []):
+            return None
+        channel = guild.get_channel(cfg.get("channel") or 0)
         if not channel or channel.permissions_for(guild.default_role).view_channel:
+            return None
+        return channel
+
+    async def post(guild, embed, earlier=None):
+        channel = destination(guild)
+        if channel is None:
+            return None
+        if earlier is not None and earlier.channel.id == channel.id:
+            try:
+                return await earlier.edit(embed=embed)
+            except discord.NotFound:
+                pass
+        return await channel.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+
+    desk = LogDesk(post)
+
+    async def log(guild, event, summary):
+        if destination(guild, event) is None:
             return
-        await channel.send(
-            embed=(
-                summary
-                if isinstance(summary, discord.Embed)
-                else card(
-                    "Server log · " + event.title(), summary, colour=theme.COMMUNITY
-                )
-            ),
-            allowed_mentions=discord.AllowedMentions.none(),
-        )
+        if event == "protection":
+            embed = log_card("security_panic", summary, ["The details are with your protection alerts."], colour=theme.SECURITY)
+            await desk.add(guild, ("protection",), Happening(event, summary, "security_panic", "", embed),
+                           title="Lots of protection alerts", limit=MESSAGE_LIMIT)
+            return
+        await post(guild, card("Server log · " + event.title(), summary, colour=theme.COMMUNITY))
 
     async def deleted(payload):
         await retract(
@@ -265,26 +133,22 @@ def install(bot):
         if guild and payload.channel_id != svc.config(guild.id).get("eventlog", {}).get(
             "channel"
         ):
-            await message_log(
-                guild,
-                payload,
-                "delete",
-                getattr(getattr(payload, "cached_message", None), "author", None),
-            )
+            if destination(guild, "delete"):
+                author = getattr(getattr(payload, "cached_message", None), "author", None)
+                await desk.add(guild, ("deleted",), message_card(guild, payload, "delete", author),
+                               title="Lots of messages deleted", limit=MESSAGE_LIMIT)
 
-    async def message_log(guild, payload, event, author, author_id=None):
-        embed = card(
-            "Message edited" if event == "edit" else "Message deleted",
-            colour=theme.COMMUNITY,
-        )
-        field(
-            embed,
-            "Channel",
-            identity(guild.get_channel(payload.channel_id), payload.channel_id),
-        )
-        field(embed, "Author", identity(author, author_id))
-        field(embed, "Message ID", f"`{payload.message_id}`", inline=False)
-        await log(guild, event, embed)
+    async def joined(member):
+        await came_or_went(member, True)
+
+    async def left(member):
+        if member.id != bot.user.id:
+            await came_or_went(member, False)
+
+    async def came_or_went(member, joining):
+        if destination(member.guild, "join" if joining else "leave"):
+            await desk.add(member.guild, ("join" if joining else "leave",), member_card(member, joining),
+                           title=f"Lots of people {'joined' if joining else 'left'}", limit=MESSAGE_LIMIT)
 
     recent_edits = OrderedDict()
 
@@ -326,7 +190,8 @@ def install(bot):
             recent_edits.popitem(last=False)
         uid = author.get("id")
         member = before.author if before else guild.get_member(int(uid))
-        await message_log(guild, payload, "edit", member, uid)
+        if destination(guild, "edit"):
+            await post(guild, message_card(guild, payload, "edit", member, uid).embed)
 
     async def audit(entry):
         if svc.enabled(entry.guild.id, "logging"):
@@ -343,10 +208,15 @@ def install(bot):
                 if str(entry.user_id) in MAPPINGS:
                     reason = reason[:match.start()]
             report = audit_card(entry, origin, reason)
-            if report:
-                await log(entry.guild, *report)
+            if report and destination(entry.guild, report.event):
+                actor = (origin or {}).get("moderator_id") or entry.user_id
+                machine = getattr(entry.user, "bot", False)
+                await desk.add(entry.guild, ("audit", actor), report, hold=machine,
+                               limit=BOT_LIMIT if machine else PERSON_LIMIT)
 
     bot.community_log = log
+    bot.add_listener(joined, "on_member_join")
+    bot.add_listener(left, "on_member_remove")
     bot.add_listener(deleted, "on_raw_message_delete")
     bot.add_listener(edited, "on_raw_message_edit")
     bot.add_listener(audit, "on_audit_log_entry_create")

@@ -1,11 +1,19 @@
 {
-  "version": "2026.12.28.8",
-  "title": "Downloads from X",
-  "description": "?download and ?dl now take X (Twitter) posts too.",
+  "version": "2026.12.29.2",
+  "title": "Invites that give roles",
+  "description": "Stop invites from handing out roles, and tidier replies.",
   "sections": [
     {
-      "name": "Downloads",
-      "value": "Paste a link from **x.com** or **twitter.com**. Posts that X marks as sensitive can only be shared in age-restricted channels."
+      "name": "Invites that give roles",
+      "value": "Discord lets staff add roles to an invite. `?protection inviteroles quarantine` deletes those as soon as they're made, with any message linking to them, and punishes whoever made one. Anyone who still joined through it is quarantined."
+    },
+    {
+      "name": "Who it covers",
+      "value": "Everyone except the server owner and people the owner exempted by name, so administrators too. It's off until the owner turns it on. `?protection inviteroles` shows the invites that already give roles."
+    },
+    {
+      "name": "Replies",
+      "value": "Every short reply is a card now, such as the one for `?prefix`."
     }
   ]
 }

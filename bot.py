@@ -289,6 +289,15 @@ async def guild_context(ctx):
     return True
 
 
+@bot.check
+async def owner_never_waits(ctx):
+    from core.permissions import no_waiting
+
+    if ctx.command.cooldown and await no_waiting(ctx.bot, ctx.author):
+        ctx.command.reset_cooldown(ctx)
+    return True
+
+
 unknown_command_cooldown = commands.CooldownMapping.from_cooldown(
     1, 15, commands.BucketType.user
 )
@@ -386,6 +395,9 @@ async def on_message(message):
         return
     words = bot.get_cog("BadWords")
     if words and await words.enforce(message):
+        return
+    invite_links = bot.get_cog("InviteLinks")
+    if invite_links and await invite_links.enforce(message):
         return
     if await bot.protection.moderate(message):
         return

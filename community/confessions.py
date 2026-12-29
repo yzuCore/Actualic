@@ -8,7 +8,7 @@ from discord.ext import commands, tasks
 from core.command_input import TextChannelReference
 from core.command_ui import UsageError, card, field
 from core.paths import RUNTIME
-from core.permissions import confirm_permission
+from core.permissions import confirm_permission, no_waiting
 from core.theme import COMMUNITY
 from database.configuration import Configuration
 
@@ -148,7 +148,8 @@ class Confessions(commands.Cog, name="Confessions"):
         except discord.HTTPException:
             await interaction.followup.send("Actualic couldn't post your confession.", ephemeral=True)
             return
-        self.recent[(guild.id, interaction.user.id)] = time.monotonic()
+        if not await no_waiting(self.bot, interaction.user):
+            self.recent[(guild.id, interaction.user.id)] = time.monotonic()
         await asyncio.to_thread(self.store.put, entry_key(guild.id, number), {
             "guild": guild.id, "channel": channel.id, "message": message.id,
             "author": interaction.user.id, "created": time.time()})

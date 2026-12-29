@@ -85,6 +85,8 @@ class CustomResponseTests(CommunityCase):
             self.assertIsNone(compact.footer.text)
             self.assertEqual(len(receipt.fields), 3)
             await ctx.send("Saved settings for @everyone.")
+            self.assertIn("Saved settings for @everyone.", send.await_args.kwargs["embed"].description)
+            await ctx.send("Saved settings for @everyone.", as_written=True)
             self.assertNotIn("embed", send.await_args.kwargs)
             self.assertEqual(send.await_args.args[0], "Saved settings for @everyone.")
             self.assertFalse(send.await_args.kwargs["allowed_mentions"].everyone)

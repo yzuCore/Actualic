@@ -12,7 +12,7 @@ from core.paths import RUNTIME
 from database.storage import _connection
 from core import metrics, theme
 from core.application_emojis import icon, prefix
-from core.command_ui import card, embed_text, safe
+from core.command_ui import card, embed_text, embeds_allowed, safe
 from lastfm.artwork import dominant_colour, download_artwork, trusted_artwork
 
 
@@ -245,7 +245,7 @@ async def shazam(ctx, link: str = None):
         pass
     try:
         me = getattr(ctx.guild, "me", None)
-        if me and not ctx.channel.permissions_for(me).embed_links:
+        if me and not embeds_allowed(ctx.channel, me):
             await progress.edit(content=embed_text(embed), embed=None, view=view)
         else:
             await progress.edit(content=None, embed=embed, view=view)

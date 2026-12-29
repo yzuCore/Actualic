@@ -374,6 +374,7 @@ DESCRIPTIONS = {
     "protection staff": "Choose which roles can see quarantine rooms. Administrators always can.",
     "protection status": "See what's protected, the current limits and whether alerts work.",
     "protection threshold": "How many bans, kicks or deletions (1–10) in 5–60 seconds set off anti-nuke. 1 reacts to any.",
+    "protection inviteroles": "Server owner: delete invites that hand out roles, punish the maker and quarantine who joined.",
     "protection watch": "Get alerts about new permissions, heavy moderation and server changes.",
     "purge": "Delete the last 1–1,000 messages in this channel.",
     "quarantine": "Cut a member off from the server while you look into it: ?q @member [reason]. Careful: using it again on the same member lets them out.",

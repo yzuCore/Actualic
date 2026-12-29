@@ -13,6 +13,10 @@ from tests.fixtures import PROJECT, CommunityCase
 
 MAKERS = {
     "community/panels.py Panel.open_ticket": "a member presses Open ticket",
+    "community/server_backup.py ServerBackup.progress_channel": "the owner confirms loading a server backup",
+    "community/server_load.py ServerLoad.make_role": "the owner confirms loading a server backup",
+    "community/server_load.py ServerLoad.make_category": "the owner confirms loading a server backup",
+    "community/server_load.py ServerLoad.create": "the owner confirms loading a server backup",
     "community/server_setup.py create_private_channel": "the owner confirms automatic setup",
     "community/server_setup.py read_only_channel": "the owner confirms automatic setup",
     "community/server_setup.py build_extra": "the owner confirms automatic setup",

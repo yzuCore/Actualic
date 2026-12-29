@@ -247,7 +247,8 @@ class Citrus(commands.Cog, name="Citrus"):
             if reply.get("kind") == "embed":
                 await ctx.send(embed=build_embed(reply), allowed_mentions=discord.AllowedMentions.none())
             elif reply.get("text"):
-                await ctx.send(str(reply["text"])[:2000], allowed_mentions=discord.AllowedMentions.none())
+                await ctx.send(str(reply["text"])[:2000], as_written=True,
+                               allowed_mentions=discord.AllowedMentions.none())
         if not result.replies:
             try:
                 await ctx.message.add_reaction("🍊")

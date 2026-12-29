@@ -74,7 +74,9 @@ MODULES = (
     "voicerooms",
     "downloads",
     "screenshots",
+    "invitelinks",
 )
+TITLES = {"invitelinks": "Invite Links"}
 VARIABLES = {
     "user",
     "server",
@@ -217,6 +219,7 @@ EXAMPLES = {
     "voicerooms": "voice setup #voice-controls",
     "downloads": "download https://www.tiktok.com/@creator/video/7300000000000000000",
     "screenshots": "screenshot example.com",
+    "invitelinks": "invitelinks allow #partners",
 }
 
 
@@ -268,7 +271,7 @@ class ModuleView(OwnedView):
         if not owner(self.ctx) and self.feature in {"prefix", "responses"}:
             self.enable.disabled = self.disable.disabled = True
         result = card(
-            self.feature.title(),
+            TITLES.get(self.feature, self.feature.title()),
             "**Enabled**" if active else "**Disabled**",
             ctx=self.ctx,
         )
@@ -297,7 +300,7 @@ class ModuleView(OwnedView):
 
     @discord.ui.select(
         placeholder="Choose a feature",
-        options=[discord.SelectOption(label=key.title(), value=key) for key in MODULES],
+        options=[discord.SelectOption(label=TITLES.get(key, key.title()), value=key) for key in MODULES],
     )
     async def select(self, interaction, menu):
         self.feature = menu.values[0]
@@ -373,9 +376,8 @@ def install(bot, root):
                     "Choose a prefix of 1 to 8 characters, without spaces, @mentions, < or >."
                 )
             await asyncio.to_thread(service.change, ctx.guild.id, prefix=value)
-        await ctx.send(
-            f"Current prefix: {discord.utils.escape_markdown(service.prefixes(bot,ctx.message)[-1])}"
-        )
+        current = discord.utils.escape_markdown(service.prefixes(bot, ctx.message)[-1])
+        await ctx.send(f"✅ The prefix is now **{current}**" if value is not None else f"The prefix here is **{current}**")
 
     @bot.command(
         help="Server owner: ?greeting welcome|goodbye #channel text|embed Your message with {user} and {server}."

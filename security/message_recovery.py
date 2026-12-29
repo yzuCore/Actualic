@@ -14,7 +14,7 @@ from discord import app_commands
 from core import metrics
 from core.command_input import CategoryReference, TextChannelReference
 from core.command_ui import UsageError, card, safe
-from core.permissions import confirm_permission, has_permission
+from core.permissions import confirm_permission, has_permission, no_waiting
 from security.recovery_store import (
     CHANNEL_LIMIT,
     RECOVERY_CHOICES,
@@ -322,7 +322,7 @@ class MessageRecovery(commands.Cog):
             )
             return
         cooldown = self.menu_limits.get_bucket(interaction)
-        if cooldown.update_rate_limit():
+        if not await no_waiting(self.bot, interaction.user) and cooldown.update_rate_limit():
             await interaction.followup.send(
                 "Try again in a few seconds.", ephemeral=True
             )

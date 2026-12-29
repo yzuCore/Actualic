@@ -471,7 +471,7 @@ class LastFmFeatures:
         interaction = getattr(ctx, "interaction", None)
         try:
             if interaction:
-                message = await ctx.send("Preparing your private Last.fm authorisation link…", ephemeral=True)
+                message = await ctx.send("Preparing your private Last.fm authorisation link…", ephemeral=True, as_written=True)
             else:
                 message = await ctx.author.send(
                     "Preparing your private Last.fm authorisation link…",

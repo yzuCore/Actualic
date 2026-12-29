@@ -11,6 +11,13 @@ def has_permission(member, permission):
     return bool(getattr(getattr(member, "guild_permissions", None), permission, False))
 
 
+async def no_waiting(bot, user):
+    try:
+        return await bot.is_owner(user)
+    except discord.HTTPException:
+        return False
+
+
 async def confirm_permission(guild, user_id, permission, error=None):
     error = error or commands.MissingPermissions([permission])
     try:

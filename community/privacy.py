@@ -19,6 +19,7 @@ from security.chat_backup_store import (
     author_messages as chat_backup_messages,
 )
 from security.chat_backup_store import forget_author as forget_chat_backup, prepare as prepare_chat_backup
+from community.server_backup_store import owned as owned_server_backups
 from security.web_verification_store import forget_member as forget_verification_reviews
 from core.modules import known_modules
 from core.permissions import has_permission
@@ -141,6 +142,7 @@ def export_profile(root, uid):
         opted_out = [guild for (guild,) in db.execute(
             "SELECT guild FROM chat_backup_optout WHERE author=? ORDER BY guild", (uid,),
         )] if "chat_backup_optout" in tables else []
+        server_backups = owned_server_backups(db, uid)
         chat_backup = chat_backup_messages(db, uid) if "chat_backup_channels" in tables else []
         verification_reviews = db.execute(
             "SELECT guild,reasons,created FROM verification_reviews WHERE member=? ORDER BY guild", (uid,),
@@ -179,6 +181,7 @@ def export_profile(root, uid):
         "chat_backup": [{"guild_id": guild, "channel_id": channel, "sent": created, "text": text}
                         for guild, channel, created, text in chat_backup],
         "chat_backup_opted_out": opted_out,
+        "server_backups": server_backups,
         "xp": [{"guild_id": guild, "xp": points, "last_activity": last} for guild, points, last in xp],
         "recovery_consent": [{"guild_id": guild, "enabled_since": since} for guild, since in consents],
         "recovery_storage": [
@@ -550,7 +553,7 @@ class Privacy(commands.Cog):
     async def forgetprofile(self, ctx, confirmation: str = ""):
         if confirmation != "DELETE":
             await ctx.send(
-                "Use forgetprofile DELETE to erase your Last.fm account link, preferences, music library, saved message copies, chat backup copies, suggestion votes and XP from Actualic. Suggestions you posted stay, without your name, and chat backup opt-outs stay so nothing new is kept. Moderation records and rotating backups have separate retention."
+                "Use forgetprofile DELETE to erase your Last.fm account link, preferences, music library, saved message copies, chat backup copies, server backups you saved, suggestion votes and XP from Actualic. Suggestions you posted stay, without your name, and chat backup opt-outs stay so nothing new is kept. Moderation records and rotating backups have separate retention."
             )
             return
         await self.delete_profile(ctx.author.id)

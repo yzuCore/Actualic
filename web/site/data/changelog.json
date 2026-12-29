@@ -2,6 +2,31 @@
   "source": "Production release notes (config/release_notes.json) for each production release. Add the new entry at the top when a production release ships.",
   "releases": [
     {
+      "version": "2026.12.29.2",
+      "title": "Invites that give roles",
+      "description": "?protection inviteroles deletes invites that hand out roles, acts on whoever made one and quarantines anyone who joined through it. Off until the server owner turns it on. Every short reply is a card now too."
+    },
+    {
+      "version": "2026.12.29.1",
+      "title": "Server backups and better logs",
+      "description": "?serverbackup create saves how your server is set up, and ?serverbackup load adds it to a new server you own. Server logs have new cards, can include joins and leaves, and give one summary when a lot changes at once."
+    },
+    {
+      "version": "2026.12.28.16",
+      "title": "Invite links",
+      "description": "?modules invitelinks on removes members' invites to other servers and warns whoever posted them. Your own invites, staff and the channels you choose are always allowed."
+    },
+    {
+      "version": "2026.12.28.10",
+      "title": "A clearer honeypot warning",
+      "description": "The honeypot's warning is shorter, easier to spot, and counts the accounts it has caught. Run ?honeypot to give an existing one the new warning."
+    },
+    {
+      "version": "2026.12.28.9",
+      "title": "X downloads get their logo",
+      "description": "Downloads from X now show its logo, like TikTok and Instagram."
+    },
+    {
       "version": "2026.12.28.8",
       "title": "Downloads from X",
       "description": "?download and ?dl take links from x.com and twitter.com. Posts that X marks as sensitive can only be shared in age-restricted channels."
