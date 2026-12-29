@@ -41,7 +41,9 @@ DEFAULT_SETTINGS = {
     "buttons": True,
     "reactions": "off",
 }
-PERIODS = {"7day", "1month", "3month", "6month", "12month", "overall"}
+PERIOD_LABELS = {"7day": "Last 7 days", "1month": "Last month", "3month": "Last 3 months", "6month": "Last 6 months",
+                 "12month": "Last year", "overall": "All time"}
+PERIODS = set(PERIOD_LABELS)
 
 
 SYNC_IDLE_SECONDS = 10
@@ -578,8 +580,10 @@ class LastFmFeatures:
         await ctx.send(embed=embed)
 
     async def listing(self, ctx, kind, username=None, period="7day"):
-        from lastfm.profile_cards import DetailPages
+        from lastfm.listening import name_key
+        from lastfm.profile_cards import DetailPages, glyph
 
+        crown, star = glyph("lastfm_top") or "👑 ", glyph("starboard_star") or "🌍 "
         generation = self.generation(ctx.author.id)
         username = self.account(ctx.author.id, username)
         if kind in {"topartists", "toptracks", "topalbums"}:
@@ -605,7 +609,7 @@ class LastFmFeatures:
                     }[kind]
                 )
             )
-            title = f'{kind.replace("top", "Top ").title()} · {username} · {period}'
+            title = icons.prefix("lastfm_top", f'{kind.replace("top", "Top ").title()} · {username}', limit=256)
         else:
             method = (
                 "user.getRecentTracks" if kind == "recent" else "user.getLovedTracks"
@@ -617,26 +621,47 @@ class LastFmFeatures:
                 ).get("track")
             )
             title = f"{kind.title()} tracks · {username}"
+        first = {name_key(text_value(item.get("name"))) for item in items[:30]} if kind == "topartists" else ()
+        here, everywhere, notes = set(), set(), []
+        if first:
+            target = next((uid for uid, record in self.users().items() if record.get("authenticated")
+                           and name_key(record.get("lastfm_username", "")) == name_key(username)), None)
+            if target is not None:
+                here, everywhere, crowns = await self.index.top_spots(target, getattr(ctx, "guild", None), sorted(first))
+                if crowns:
+                    notes.append(f"{crown}**{crowns:,}** crown{'s' * (crowns != 1)} in this server")
         lines = []
         for index, item in enumerate(
             items[:30] if kind.startswith("top") else items[:10], 1
         ):
-            name = discord.utils.escape_markdown(text_value(item.get("name")))[:150]
+            key = name_key(text_value(item.get("name")))
+            name = f'**{discord.utils.escape_markdown(text_value(item.get("name")))[:150]}**'
             if kind != "topartists":
-                name = f'{discord.utils.escape_markdown(text_value(item.get("artist")))[:120]} — {name}'
+                name += f' · {discord.utils.escape_markdown(text_value(item.get("artist")))[:120]}'
             extra = (
                 f' · {count(item.get("playcount")):,} plays'
                 if kind.startswith("top")
                 else ""
             )
+            if key in here:
+                extra += f" {crown}".rstrip()
+            if key in everywhere:
+                extra += f" {star}".rstrip()
             if item.get("@attr", {}).get("nowplaying") == "true":
                 extra = " · ▶ Now playing"
-            lines.append(f"**{index}.** {name}{extra}")
+            lines.append(f"`{index:>2}` {name}{extra}")
+        if here:
+            notes.append(f"{crown}#1 in this server")
+        if everywhere:
+            notes.append(f"{star}#1 on Actualic")
+        if kind.startswith("top"):
+            notes.insert(0, PERIOD_LABELS[period])
+        note = "-# " + " · ".join(notes) + "\n\n" if notes else ""
         colour = self.embed_colour(self.settings(ctx.author.id))
         pages = [
             discord.Embed(
                 title=title[:256],
-                description="\n".join(lines[i : i + 10]),
+                description=note + "\n".join(lines[i : i + 10]),
                 colour=colour,
             )
             for i in range(0, len(lines), 10)

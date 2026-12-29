@@ -428,23 +428,44 @@ def github_regressions():
 
     states = {}
     for instance, branch in (("production", "main"), ("beta", "development")):
-        query = urlencode({"branch": branch, "status": "completed", "per_page": 1})
-        request = Request(
-            "https://api.github.com/repos/yzuCore/Actualic-Development/actions/workflows/tests.yml/runs?" + query,
-            headers={"Accept": "application/vnd.github+json", "User-Agent": "Actualic-Control-Centre"},
-        )
-        request.add_unredirected_header("Authorization", f"Bearer {token}")
-        try:
-            with urlopen(request, timeout=5) as response:
-                runs = json.loads(response.read(512 * 1024))["workflow_runs"]
-            conclusion = runs[0]["conclusion"] if runs else None
-        except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError):
-            continue
-        if conclusion in ("failure", "timed_out"):
-            states[instance] = "failed"
-        elif conclusion == "success":
-            states[instance] = "passed"
+        state = workflow_state(token, "tests.yml", branch)
+        if state == "passed" and workflow_state(token, "control-centre.yml", branch) == "failed":
+            state = "failed"
+        if state:
+            states[instance] = state
     return states
+
+
+def github_json(token, path):
+    request = Request(
+        "https://api.github.com/repos/yzuCore/Actualic-Development/actions/" + path,
+        headers={"Accept": "application/vnd.github+json", "User-Agent": "Actualic-Control-Centre"},
+    )
+    request.add_unredirected_header("Authorization", f"Bearer {token}")
+    with urlopen(request, timeout=5) as response:
+        return json.loads(response.read(512 * 1024))
+
+
+def workflow_state(token, workflow, branch):
+    query = urlencode({"branch": branch, "status": "completed", "per_page": 1})
+    try:
+        runs = github_json(token, f"workflows/{workflow}/runs?{query}")["workflow_runs"]
+        conclusion = runs[0]["conclusion"] if runs else None
+        if conclusion == "success":
+            return "passed"
+        if conclusion not in ("failure", "timed_out"):
+            return None
+        run = int(runs[0]["id"])
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError):
+        return None
+    try:
+        jobs = github_json(token, f"runs/{run}/jobs?per_page=100")["jobs"]
+        failed = [job for job in jobs if job["conclusion"] in ("failure", "timed_out")]
+        if failed and not any(job["steps"] for job in failed):
+            return "not_run"
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        pass
+    return "failed"
 
 
 class VpsBackend:

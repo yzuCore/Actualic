@@ -174,6 +174,18 @@ class LastFmCommandTests(LastFmCase):
                 "No tracks", self.ctx.send.call_args.kwargs["embed"].description
             )
 
+    async def test_top_artists_marks_who_leads_and_counts_crowns(self):
+        self.users["1"].update(authenticated=True, lastfm_username="tester")
+        self.request.return_value = {"topartists": {"artist": [
+            {"name": "Muse", "playcount": "1200"}, {"name": "A*b", "playcount": "3"}]}}
+        with patch.object(self.service.index, "top_spots", AsyncMock(return_value=({"muse"}, {"muse"}, 2))):
+            await self.service.listing(self.ctx, "topartists")
+        embed = self.ctx.send.call_args.kwargs["embed"]
+        self.assertIn("**2** crowns in this server", embed.description)
+        self.assertIn("**Muse** · 1,200 plays 👑 🌍", embed.description)
+        self.assertIn("**A\\*b** · 3 plays", embed.description)
+        self.assertIn("#1 on Actualic", embed.description)
+
     async def test_top_artists_refuses_an_unknown_period(self):
         with self.assertRaises(LastFmError):
             await self.service.listing(self.ctx, "topartists", None, "bad")

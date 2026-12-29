@@ -10,7 +10,7 @@ from security.ops_policy import MODULES
 GUIDES = {
     "staff": (
         "Staff",
-        "staff note @Member Follow-up needed",
+        "staff infract @Member",
         "Private notes, infractions and team activity.",
     ),
     "appeals": (
@@ -83,7 +83,9 @@ class StaffSetup(OwnedView):
         embed = card(name, summary, colour=theme.SECURITY)
         field(embed, "Status", "Enabled" if active else "Disabled")
         if cfg.get("channel"):
-            field(embed, "Staff channel", f"<#{cfg['channel']}>")
+            field(embed, "Infraction log" if self.selected == "staff" else "Staff channel", f"<#{cfg['channel']}>")
+        elif self.selected == "staff":
+            field(embed, "Infraction log", f"Not set. `{self.ctx.clean_prefix}staff channel #channel`")
         if self.selected == "verification" and cfg.get("server") and not active:
             field(embed, "Channels are still hidden", "Verification is off, but channels are still hidden from "
                   f"<@&{cfg.get('unverified')}>. The server owner can put them back with "

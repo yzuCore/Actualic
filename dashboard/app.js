@@ -138,6 +138,14 @@ function remember(key, value) {
   }
 }
 const slug = (name) => name.toLowerCase().replaceAll(" ", "-");
+const songInAddress = () => (location.hash.match(/^#song=(\d{15,20})$/) || [])[1];
+if (songInAddress()) {
+  remember("song", songInAddress());
+  el("login").href = "/login?song=" + songInAddress();
+  document.title = "Now playing · Actualic";
+  el("signin-title").textContent = "See what's playing.";
+  el("signin-text").textContent = "Sign in with Discord to follow the words and the music in your server. You need to be a member of it.";
+}
 const everyPage = () => [...new Set(["Overview", ...tools, ...(data?.cards || []).map((card) => card.page)])];
 const pageInAddress = () => everyPage().find((name) => "#" + slug(name) === location.hash);
 function openPage(next, setting) {
@@ -424,6 +432,8 @@ async function connect() {
   csrf = result.csrf;
   serverDirectory = result.servers;
   el("logout").hidden = false;
+  const song = songInAddress() || remember("song");
+  if (song) document.dispatchEvent(new CustomEvent("actualic:song", {detail: song}));
   if (!result.servers.length) {
     el("workspace").hidden = true;
     el("no-servers").hidden = false;

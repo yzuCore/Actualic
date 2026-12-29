@@ -100,7 +100,9 @@ class CommandUITests(unittest.IsolatedAsyncioTestCase):
         names = {command.qualified_name for command in view.commands()}
         self.assertLessEqual({"modules", "antinuke", "protection approval", "musicdj"}, names)
         self.assertFalse(names & {"play", "ban", "help"})
-        self.assertIn(OWNER, [option.label for option in help_ui.help_options(OWNER)])
+        self.assertEqual(help_ui.help_options(OWNER)[-1].label, OWNER)
+        with patch.object(help_ui.icons, "icon", return_value="<:mod_warn:1>"):
+            self.assertEqual(help_ui.owner_note(), "<:mod_warn:1> Owner only")
         for field in view.embed().fields:
             self.assertIn("\n-# ⚠️ Owner only\n-# `", field.value)
         for command in botmod.bot.walk_commands():

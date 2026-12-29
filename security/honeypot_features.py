@@ -5,6 +5,7 @@ import sqlite3
 import discord
 from discord.ext import commands, tasks
 
+from core.application_emojis import icon
 from security.protection_common import StateFile
 from core.permissions import has_permission
 
@@ -49,7 +50,8 @@ def card_text(record):
 
 
 def warning_card(record):
-    parts = [discord.ui.TextDisplay("## ⚠️ DO NOT SEND MESSAGES HERE! ⚠️"), discord.ui.Separator(),
+    sign = icon("mod_warn", "⚠️")
+    parts = [discord.ui.TextDisplay(f"## {sign} DO NOT SEND MESSAGES HERE! {sign}"), discord.ui.Separator(),
              discord.ui.TextDisplay(card_text(record))]
     if record.get("action") != "alert":
         parts.append(discord.ui.TextDisplay(f"🍯 Accounts caught: {record.get('caught', 0):,}"))

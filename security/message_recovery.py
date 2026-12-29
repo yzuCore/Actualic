@@ -11,7 +11,7 @@ import discord
 from discord.ext import commands, tasks
 from discord import app_commands
 
-from core import metrics
+from core import metrics, theme
 from core.command_input import CategoryReference, TextChannelReference
 from core.command_ui import UsageError, card, safe
 from core.permissions import confirm_permission, has_permission, no_waiting
@@ -193,12 +193,10 @@ class MessageRecovery(commands.Cog):
                 "This copy of Actualic isn't allowed to read messages, so it can't save them automatically."
             )
         await self.set_auto(ctx.guild.id, ctx.author.id, mode == "on")
-        await ctx.send(
-            "Your future messages can be saved in eligible channels in this server. Turn it off to erase your copies here. "
-            "This doesn't change your chat backup choice."
-            if mode == "on"
-            else "Automatic saving is off, and your copies in this server were erased, including any in its chat backup."
-        )
+        await ctx.send(embed=card(None, "Your new messages here will be saved.\n"
+                                  "-# Turn it off to erase them. Chat backup is a separate choice." if mode == "on" else
+                                  "Your messages are no longer saved here.\n"
+                                  "-# The copies were erased, including any in the chat backup.", colour=theme.SUCCESS))
 
     @commands.Cog.listener()
     async def on_message(self, message):

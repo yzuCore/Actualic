@@ -61,6 +61,16 @@ class Operations:
         )
 
     @staticmethod
+    def staff_only(guild, channel):
+        if not isinstance(channel, discord.TextChannel) or channel.guild.id != guild.id:
+            raise UsageError("Choose a text channel in this server.")
+        bot = channel.permissions_for(guild.me)
+        if channel.permissions_for(guild.default_role).view_channel:
+            raise UsageError("Everyone can see that channel. Choose one that's hidden from @everyone.")
+        if not (bot.view_channel and bot.send_messages and bot.embed_links):
+            raise UsageError(f"I need View Channel, Send Messages and Embed Links in {channel.mention} first.")
+
+    @staticmethod
     def private(guild, channel):
         if not isinstance(channel, discord.TextChannel) or channel.guild.id != guild.id:
             raise UsageError("Choose a text channel in this server.")
@@ -309,7 +319,7 @@ class Operations:
                 return
             channel = policy.get("channel")
             if channel:
-                self.private(guild, guild.get_channel(int(channel)))
+                (self.staff_only if section == "staff" else self.private)(guild, guild.get_channel(int(channel)))
             if (section == "scam" and "punish" in patch
                     and patch["punish"] != current.get(section, {}).get("punish", "alert")
                     and not has_permission(actor, "administrator")):
@@ -537,6 +547,12 @@ class Operations:
         ):
             raise UsageError("Choose a different member below your highest role.")
 
+    async def infraction_count(self, guild, subject, kind):
+        rows = await self.store.read(lambda db: db.execute(
+            "SELECT value FROM ops_records WHERE guild=? AND kind='infraction' AND CAST(subject AS TEXT)=? "
+            "AND (expires IS NULL OR expires>?)", (guild.id, str(subject), int(time.time()))).fetchall())
+        return sum(json.loads(value).get("outcome", "infraction") == kind for value, in rows)
+
     async def staff_action(self, guild, actor, action, target, text, *, outcome=None):
         if action not in ("note", "infraction"):
             raise UsageError("Choose note or infraction.")
@@ -545,8 +561,8 @@ class Operations:
         self.check_target(guild, actor, target)
         details = {"text": message(text)}
         if outcome is not None:
-            if action != "infraction" or outcome not in {"strike", "suspension", "termination"}:
-                raise UsageError("Choose strike, suspension or termination.")
+            if action != "infraction" or outcome not in {"strike", "demotion", "suspension", "termination"}:
+                raise UsageError("Choose strike, demotion, suspension or termination.")
             details["outcome"] = outcome
         return await self.record(
             guild,

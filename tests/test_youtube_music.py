@@ -72,6 +72,15 @@ class MatchingTests(YouTubeCase):
         single = upload("Heroes", "David Bowie", 360)
         self.assertIs(youtube.official([single, remaster], "Heroes", "David Bowie", 371_000), remaster)
 
+    def test_a_wrong_length_from_the_catalogue_does_not_hide_the_real_song(self):
+        song, preview, loop = (upload("One More Time", "Daft Punk", seconds) for seconds in (321, 30, 3600))
+        mix = upload("One More Time (12 Mix)", "Daft Punk", 481)
+        self.assertIs(youtube.official([mix, loop, preview, song], "One More Time", "Daft Punk", 100_000), song)
+        self.assertIsNone(youtube.official([mix, loop, preview], "One More Time", "Daft Punk", 100_000))
+        self.assertIsNone(youtube.official([upload("One More Time", "C-YU", 172)], "One More Time", "Daft Punk", 100_000))
+        right = upload("One More Time", "Daft Punk", 101)
+        self.assertIs(youtube.official([song, right], "One More Time", "Daft Punk", 100_000), right)
+
     def test_joint_songs_need_the_first_result_and_exact_length(self):
         joint = upload("Sprinter", "Santan Dave", 230)
         self.assertIs(youtube.official([joint], "Sprinter", "Central Cee", 229_000), joint)

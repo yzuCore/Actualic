@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, Mock, patch
 import discord
 
 import bot as actualic
-from security.honeypot_features import HONEYPOT_ACTIONS, Honeypot, WARNING, card_text, warning_card
+from security.honeypot_features import HONEYPOT_ACTIONS, Honeypot, WARNING, card_text, shows_warning, warning_card
 from tests.fixtures import context
 from tests.support import off_loop_database
 
@@ -78,6 +78,11 @@ class HoneypotTests(unittest.IsolatedAsyncioTestCase):
         self.guild.create_text_channel.assert_awaited_once()
         self.channel.send.assert_awaited_once()
         self.assertIn("DO NOT SEND MESSAGES HERE", words(self.view))
+        with patch("security.honeypot_features.icon", return_value="<:mod_warn:1>"):
+            ours = warning_card(self.trap.settings.data[str(self.guild.id)])
+        self.assertIn("<:mod_warn:1> DO NOT SEND", words(ours))
+        self.warning.components = shown(ours)
+        self.assertTrue(shows_warning(self.warning, self.trap.settings.data[str(self.guild.id)]))
         self.assertIn("result in a **softban**.", words(self.view))
         await self.trap.configure(self.ctx, "off")
         self.assertEqual(words(self.view), "Honeypot disabled by an administrator.")

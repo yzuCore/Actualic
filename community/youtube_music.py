@@ -16,6 +16,7 @@ HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"}
 LINK = re.compile(r"(?:https?://)?(?:(?:[\w-]+\.)*youtube\.com|youtu\.be)(?:[/:?#]|$)", re.I)
 FAILURES = 3
 REST_SECONDS = 600
+NORMAL = 60_000, 600_000
 
 
 class Health:
@@ -105,6 +106,7 @@ def official(tracks, title, artist, length=None):
             if place or gap is None or gap > AGREEMENT or name_key(plain.title) != name_key(title):
                 continue
         elif gap is not None and gap > SNIPPET_TOLERANCE:
-            continue
+            if name_key(plain.title) != name_key(title) or not NORMAL[0] <= track.duration <= NORMAL[1]:
+                continue
         found.append(((gap or 0) > AGREEMENT, place, track))
     return min(found, key=lambda row: row[:2])[2] if found else None

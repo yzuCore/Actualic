@@ -296,6 +296,7 @@ class ListeningTests(unittest.IsolatedAsyncioTestCase):
         service.request = AsyncMock(side_effect=request)
         service.account = lambda _: "tester"
         service.artwork_colours.get = AsyncMock(side_effect=lambda url: 0x123456 if url else None)
+        service.artwork_colours.resolution = AsyncMock(return_value=0)
         await self.index.report(ctx, kind, False, query)
         url = ctx.send.await_args.kwargs["embed"].thumbnail.url
         return url and url.rpartition("/")[2].removesuffix(".jpg")
@@ -347,6 +348,7 @@ class ListeningTests(unittest.IsolatedAsyncioTestCase):
             return None
 
         self.index.service.artwork_colours.get = AsyncMock(side_effect=changed)
+        self.index.service.artwork_colours.resolution = AsyncMock(return_value=0)
         with self.assertRaisesRegex(LastFmError, "expired"):
             await self.index.report(ctx, "artist", False, "Artist")
         ctx.send.assert_not_awaited()

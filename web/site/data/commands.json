@@ -11,7 +11,7 @@
     "Fun",
     "Utilities"
   ],
-  "total": 473,
+  "total": 480,
   "commands": [
     {
       "name": "about",
@@ -232,6 +232,18 @@
       "context": "dm",
       "slash": false,
       "category": "Staff & safety"
+    },
+    {
+      "name": "applemusic",
+      "description": "Send an Apple Music link to the song you're playing.",
+      "usage": "?applemusic",
+      "example": "?applemusic",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Music"
     },
     {
       "name": "applications",
@@ -2501,7 +2513,7 @@
     },
     {
       "name": "loop",
-      "description": "Repeat the current song (track), the whole queue (queue), or nothing (off).",
+      "description": "Loop the current song (track), the whole queue (queue), or nothing (off).",
       "usage": "?loop [query]",
       "example": "?loop track",
       "aliases": [],
@@ -2539,7 +2551,7 @@
     },
     {
       "name": "lyrics",
-      "description": "Follow the words of the song on your Last.fm. Add a few words to find that line, or name a song.",
+      "description": "Follow the words of what you're playing. Connect stats.fm to keep time. Add a few words to find that line, or name a song.",
       "usage": "?lyrics [text]",
       "example": "?lyrics popstar by OsamaSon",
       "aliases": [],
@@ -2900,7 +2912,7 @@
     },
     {
       "name": "nowplaying",
-      "description": "See the song playing now, with buttons to control it. Add lyrics to follow the words.",
+      "description": "See the song playing now, with buttons to pause, skip and loop. Add lyrics to follow the words.",
       "usage": "?nowplaying [query]",
       "example": "?nowplaying lyrics",
       "aliases": [
@@ -3165,6 +3177,34 @@
       "example": "?play Stay by Rihanna",
       "aliases": [
         "p"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Music"
+    },
+    {
+      "name": "playalbum",
+      "description": "Play a whole album in order. Add shuffle at the end to mix it up.",
+      "usage": "?playalbum <album> [by artist] [shuffle]",
+      "example": "?playalbum Blonde by Frank Ocean",
+      "aliases": [
+        "pa"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "category": "Music"
+    },
+    {
+      "name": "playartist",
+      "description": "Play an artist's 50 biggest songs, most popular first. Add least popular or shuffle to change that.",
+      "usage": "?playartist <artist> [most popular|least popular|shuffle]",
+      "example": "?playartist Rihanna least popular",
+      "aliases": [
+        "discography"
       ],
       "permissions": [],
       "owner_only": false,
@@ -4514,7 +4554,7 @@
     },
     {
       "name": "shuffle",
-      "description": "Turn shuffle on or off.",
+      "description": "Play the queue in a random order, or go back to normal.",
       "usage": "?shuffle",
       "example": null,
       "aliases": [],
@@ -4674,6 +4714,18 @@
       "category": "Fun"
     },
     {
+      "name": "spotify",
+      "description": "Send a Spotify link to the song you're playing.",
+      "usage": "?spotify",
+      "example": "?spotify",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Music"
+    },
+    {
       "name": "staff",
       "description": "Set up your staff team: notes, warnings for staff, and activity.",
       "usage": "?staff",
@@ -4696,6 +4748,17 @@
           "slash": false
         },
         {
+          "name": "staff channel",
+          "description": "Choose the staff-only channel where infractions are logged, or turn the log off.",
+          "usage": "?staff channel <#channel|off>",
+          "example": "?staff channel #infractions",
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
           "name": "staff configlog",
           "description": "Compare recent staff settings privately, and go back to an earlier version.",
           "usage": "?staff configlog [record_id] [confirmation]",
@@ -4704,6 +4767,17 @@
           "permissions": [
             "Administrator"
           ],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "staff demotion",
+          "description": "Record that a staff member was demoted. Actualic doesn't change their roles.",
+          "usage": "?staff demotion <@member> [reason]",
+          "example": "?staff demotion @Member Inactive for a month",
+          "aliases": [],
+          "permissions": [],
           "owner_only": false,
           "context": "any",
           "slash": false
@@ -4743,10 +4817,12 @@
         },
         {
           "name": "staff infraction",
-          "description": "Record a warning for a staff member. It doesn't punish them on Discord.",
-          "usage": "?staff infraction <@member> <reason>",
-          "example": "?staff infraction @Member Missed assigned review",
-          "aliases": [],
+          "description": "Give a staff member a warning, strike, demotion, suspension or termination. It's logged in your infraction channel.",
+          "usage": "?staff infraction <@member> [reason]",
+          "example": "?staff infract @Member",
+          "aliases": [
+            "staff infract"
+          ],
           "permissions": [],
           "owner_only": false,
           "context": "any",
@@ -4853,7 +4929,7 @@
         },
         {
           "name": "staff strike",
-          "description": "Give a staff member a strike. Only staff records show it.",
+          "description": "Give a staff member a strike. It's saved in staff records and your infraction channel.",
           "usage": "?staff strike <member> [reason=No reason provided.]",
           "example": "?staff strike @Member Missed assigned review",
           "aliases": [],
@@ -4898,6 +4974,20 @@
       "context": "any",
       "slash": false,
       "category": "Community"
+    },
+    {
+      "name": "statsfm",
+      "description": "Connect stats.fm, so lyrics keep time with Spotify or Apple Music.",
+      "usage": "?statsfm",
+      "example": "?statsfm",
+      "aliases": [
+        "stats.fm"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Music"
     },
     {
       "name": "stickymessage",

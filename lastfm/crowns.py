@@ -80,9 +80,13 @@ def claim(root, guild, kind, key, name, rows, now=None):
 
     def work(db):
         row = db.execute("SELECT enabled, minimum FROM fm_crown_guilds WHERE guild=?", (guild,)).fetchone()
-        if not row or not row[0]:
-            return None
-        minimum = row[1]
+        return claim_one(db, guild, row[1], kind, key, name, rows, now) if row and row[0] else None
+
+    return _run(root, work)
+
+
+def claim_one(db, guild, minimum, kind, key, name, rows, now):
+    def settle():
         current = db.execute("SELECT holder, plays, since FROM fm_crowns WHERE guild=? AND kind=? AND key=?",
                              (guild, kind, key)).fetchone()
         plays = {member: count for member, _, count, *_ in rows}
@@ -112,7 +116,47 @@ def claim(root, guild, kind, key, name, rows, now=None):
                    (guild, guild, HISTORY_KEPT))
         return {**result, "holder": holder, "plays": count, "since": now, "previous": previous, "changed": True}
 
-    return _run(root, work)
+    return settle()
+
+
+def claim_artists(root, guild, rankings, now=None):
+    from lastfm.listening import display_names
+
+    now = int(now or time.time())
+
+    def work(db):
+        row = db.execute("SELECT enabled, minimum FROM fm_crown_guilds WHERE guild=?", (guild,)).fetchone()
+        if not row or not row[0]:
+            return
+        leading = {}
+        for key, rows in rankings.items():
+            leading.setdefault(rows[0][0], []).append(key)
+        names = {}
+        for member, keys in leading.items():
+            names.update(display_names(db, member, "artist", keys))
+        for key, rows in rankings.items():
+            claim_one(db, guild, row[1], "artist", key, names[key], rows, now)
+
+    _run(root, work)
+
+
+SETTLE_SECONDS = 600
+settled = {}
+
+
+async def settle_server(index, guild):
+    root = index.service.root
+    enabled, minimum = await asyncio.to_thread(settings, root, guild.id)
+    if not enabled or not guild.chunked:
+        return enabled
+    now = time.monotonic()
+    if now - settled.get(guild.id, -SETTLE_SECONDS) >= SETTLE_SECONDS:
+        settled[guild.id] = now
+        async with index.service.write_lock:
+            people = await index.listeners(guild, False)
+            rankings = await asyncio.to_thread(index.artist_rankings, people, minimum)
+            await asyncio.to_thread(claim_artists, root, guild.id, rankings)
+    return enabled
 
 
 def held_by(root, guild, member):
@@ -164,6 +208,11 @@ class Crowns(commands.Cog):
     def __init__(self, bot, root):
         self.bot, self.root = bot, root
 
+    async def settle(self, guild):
+        service = getattr(self.bot, "lastfm_service", None)
+        if service is not None:
+            await settle_server(service.index, guild)
+
     def member_name(self, guild, member_id):
         member = guild.get_member(int(member_id))
         return safe(member.display_name, 60) if member else "a former member"
@@ -178,11 +227,12 @@ class Crowns(commands.Cog):
         if not enabled:
             return await ctx.send(embed=card(None, "👑 Crowns are off in this server. Someone with Manage Server can use "
                                              f"`{p}crowns on`.", colour=theme.MUSIC))
+        await self.settle(ctx.guild)
         rows = await asyncio.to_thread(held_by, self.root, ctx.guild.id, member.id)
         who = safe(member.display_name, 80)
         if not rows:
             return await ctx.send(embed=card(
-                title(f"{who}'s crowns"), f"No crowns yet. Be #1 in `{p}wk` with at least **{minimum:,}** plays to get one. "
+                title(f"{who}'s crowns"), f"No crowns yet. Be the top listener of an artist here, with at least **{minimum:,}** plays. "
                 f"You need `{p}fmindex on` first.", colour=theme.MUSIC))
         lines = [f"`{i:>3}.` **{safe(name, 90)}** · {KINDS[kind]} · {plays:,} plays · since <t:{since}:d>"
                  for i, (kind, name, plays, since) in enumerate(rows, 1)]
@@ -197,6 +247,7 @@ class Crowns(commands.Cog):
     @commands.guild_only()
     async def top(self, ctx):
         """The members holding the most crowns in this server."""
+        await self.settle(ctx.guild)
         rows = [row for row in await asyncio.to_thread(leaders, self.root, ctx.guild.id)
                 if ctx.guild.get_member(int(row[0]))]
         if not rows:
@@ -232,8 +283,9 @@ class Crowns(commands.Cog):
     async def turn_on(self, ctx):
         """Turn crowns on in this server."""
         await asyncio.to_thread(configure, self.root, ctx.guild.id, enabled=True)
+        settled.pop(ctx.guild.id, None)
         _, minimum = await asyncio.to_thread(settings, self.root, ctx.guild.id)
-        await ctx.send(embed=card(None, f"👑 Crowns are on. The top listener in `{ctx.clean_prefix}wk` takes the crown, "
+        await ctx.send(embed=card(None, "👑 Crowns are on. Whoever plays an artist most here holds their crown, "
                                   f"with at least **{minimum:,}** plays.", colour=theme.SUCCESS))
 
     @crowns.command(name="off")
@@ -252,6 +304,7 @@ class Crowns(commands.Cog):
         if not 5 <= plays <= 10_000:
             raise UsageError("Choose a minimum between 5 and 10,000 plays.")
         await asyncio.to_thread(configure, self.root, ctx.guild.id, minimum=plays)
+        settled.pop(ctx.guild.id, None)
         await ctx.send(embed=card(None, f"👑 New crowns now need at least **{plays:,}** plays.", colour=theme.SUCCESS))
 
     @commands.Cog.listener()

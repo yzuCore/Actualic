@@ -28,6 +28,7 @@ STAFF_ACTION_STYLE = {
     "note": ("Staff note", "reply_info", theme.INFORMATION),
     "infraction": ("Staff infraction", "mod_warn", theme.WARNING),
     "strike": ("Staff strike", "mod_warn", theme.WARNING),
+    "demotion": ("Staff demotion", "log_role_remove", theme.WARNING),
     "suspension": ("Staff suspension", "mod_timeout", theme.ERROR),
     "termination": ("Staff termination", "mod_ban", theme.CRITICAL),
 }
@@ -83,13 +84,13 @@ class StaffCommands(commands.Cog):
             raise commands.CommandOnCooldown(bucket, retry, commands.BucketType.member)
         return True
 
-    async def configure(self, ctx, section, patch=None, *, edit=None):
+    async def configure(self, ctx, section, patch=None, *, edit=None, said="Settings saved."):
         try:
             await self.ops.configure(ctx.guild, ctx.author, section, patch, edit=edit)
         except (ValueError, TypeError) as error:
             raise UsageError(plain_reason(error)) from None
         name = GUIDES[section][0] if section in GUIDES else "Retention"
-        await ctx.send(embed=card(name, "Settings saved.", colour=theme.SUCCESS))
+        await ctx.send(embed=card(name, said, colour=theme.SUCCESS))
 
     async def guide(self, ctx, section):
         if not self.ops.allowed(ctx.guild, ctx.author, section):
@@ -118,23 +119,45 @@ class StaffCommands(commands.Cog):
         await self.private_result(ctx, "note", f"{member.id} {text}")
 
     @staff.command(
-        name="infraction",
-        help="Record a staff infraction without applying a Discord punishment.",
+        name="infraction", aliases=["infract"],
+        help="Give a staff member a warning, strike, demotion, suspension or termination, and log it.",
     )
-    async def infraction(self, ctx, member: MemberReference, *, text: str):
-        await self.typed_infraction(ctx, member, "infraction", text)
+    async def infraction(self, ctx, member: MemberReference, *, text: str = ""):
+        from security.staff_infractions import InfractionCard
+
+        self.ops.staff_only(ctx.guild, ctx.channel)
+        if not self.ops.enabled(ctx.guild, "staff"):
+            raise UsageError(f"Staff records are turned off in this server. Turn them on from `{ctx.clean_prefix}staff`.")
+        self.ops.check_target(ctx.guild, ctx.author, member)
+        view = InfractionCard(ctx, self.ops, member, text)
+        view.message = await ctx.send(embed=view.embed(), view=view, allowed_mentions=discord.AllowedMentions.none(),
+                                      as_written=True)
+
+    @staff.command(name="channel", help="Choose where infractions are logged, or use off to stop.")
+    async def infraction_channel(self, ctx, channel: str):
+        if channel.casefold() in ("off", "none"):
+            await self.configure(ctx, "staff", {"channel": None})
+            return
+        target = await TextChannelReference().convert(ctx, channel)
+        await self.configure(ctx, "staff", {"channel": str(target.id)}, said=f"Infractions will be logged in {target.mention}.")
+
+    @staff.command(name="demotion", help="Record a staff demotion handled outside Actualic.")
+    async def demotion(self, ctx, member: MemberReference, *, reason: str = "No reason provided."):
+        await self.typed_infraction(ctx, member, "demotion", reason)
 
     async def typed_infraction(self, ctx, member, kind, text):
+        from security.staff_infractions import record_infraction
+
         guild = ctx.guild
         self.ops.private(guild, ctx.channel)
         actor, target = await asyncio.gather(guild.fetch_member(ctx.author.id), guild.fetch_member(member.id))
         self.ops.private(guild, ctx.channel)
-        number = await self.ops.staff_action(
-            guild, actor, "infraction", target, text, outcome=None if kind == "infraction" else kind,
-        )
+        number, note = await record_infraction(self.ops, guild, actor, target, kind, text)
         self.ops.private(guild, ctx.channel)
         created = int(discord.utils.utcnow().timestamp())
         embed = staff_record_card(kind, number, target.id, actor.id, created)
+        if note:
+            embed.description += f"\n{note}"
         field(embed, "Private case history", f"`{ctx.clean_prefix}staff records {number}`", inline=False)
         await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none(), delete_after=30)
 

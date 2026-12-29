@@ -65,7 +65,7 @@ FIELDS = {
     "scam": {"enabled", "mode", "trusted", "channel", "punish", "punish_seconds"},
     "verification": {"enabled", "min_days", "role", "channel", "gates", "method", "review", "extra", "lobby", "panel", "posted",
                      "unverified", "server"},
-    "staff": {"enabled", "infraction_days"},
+    "staff": {"enabled", "infraction_days", "channel"},
     "appeals": {"enabled", "channel"},
     "incidents": {"enabled"},
     "automation": {"enabled", "rules"},

@@ -101,6 +101,8 @@ def meaning(snap: Snapshot, mood: Mood) -> str:
 def health_note(snap: Snapshot) -> str | None:
     if snap.github_checks == "failed":
         return github_failure(snap)
+    if snap.github_checks == "not_run":
+        return "GitHub couldn't run the tests"
     if snap.recent_errors and snap.recent_errors < ERROR_BURST:
         return f"{snap.recent_errors} recoverable error{'s' * (snap.recent_errors != 1)} recently"
     if snap.tests == "warning":

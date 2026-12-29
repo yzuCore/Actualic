@@ -41,7 +41,7 @@
         <div class="signin-copy">
           <span class="ac-logo ac-logo--once ac-logo--glow signin__logo" role="img" aria-label="Actualic"><span class="ac-logo__icon"></span><span class="ac-logo__clip ac-logo__clip--1"><span class="ac-logo__glyph ac-logo__glyph--1"></span></span><span class="ac-logo__clip ac-logo__clip--2"><span class="ac-logo__glyph ac-logo__glyph--2"></span></span><span class="ac-logo__clip ac-logo__clip--3"><span class="ac-logo__glyph ac-logo__glyph--3"></span></span><span class="ac-logo__clip ac-logo__clip--4"><span class="ac-logo__glyph ac-logo__glyph--4"></span></span><span class="ac-logo__clip ac-logo__clip--5"><span class="ac-logo__glyph ac-logo__glyph--5"></span></span><span class="ac-logo__clip ac-logo__clip--6"><span class="ac-logo__glyph ac-logo__glyph--6"></span></span><span class="ac-logo__clip ac-logo__clip--7"><span class="ac-logo__glyph ac-logo__glyph--7"></span></span></span>
           <h1 id="signin-title">Your server, in one place.</h1>
-          <p>Set up Actualic without typing a command. Sign in with Discord, choose your server and change what you like.</p>
+          <p id="signin-text">Set up Actualic without typing a command. Sign in with Discord, choose your server and change what you like.</p>
           <a id="login" class="primary" href="/login">Sign in with Discord</a>
           <ul class="signin-facts">
             <li><svg class="ac-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Actualic only asks Discord who you are. It never sees your password.</span></li>
@@ -292,18 +292,21 @@
           <h2 id="stage-title"></h2>
           <p id="stage-artist" class="stage__by"></p>
           <p id="stage-source" class="stage__source"></p>
-          <div class="stage__progress">
+          <div id="stage-progress" class="stage__progress">
             <input id="stage-seek" type="range" min="0" max="1" value="0" step="1" aria-label="Place in the song" />
             <div class="stage__times"><span id="stage-time">0:00</span><span id="stage-length">0:00</span></div>
           </div>
           <div id="stage-controls" class="stage__buttons" hidden>
+            <button id="stage-shuffle" class="stage__mode" type="button" aria-label="Shuffle" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3.5c5 0 6 10 11 10H21M3 17h3.5c1.7 0 2.9-1.2 3.9-2.700M13.6 9.700C14.6 8.2 15.8 7 17.5 7H21M18 4l3 3-3 3M18 14l3 3-3 3"/></svg></button>
             <button id="stage-toggle" class="stage__round" type="button" aria-label="Pause"><svg class="pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg><svg class="play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
             <button id="stage-skip" class="stage__round" type="button" aria-label="Skip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v14l10-7zM16 5h3v14h-3z"/></svg></button>
+            <button id="stage-loop" class="stage__mode" type="button" aria-label="Loop: off" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11V9.500A3.5 3.5 0 0 1 7.5 6H20M17 3l3 3-3 3M20 13v1.500a3.5 3.5 0 0 1-3.5 3.500H4M7 15l-3 3 3 3"/></svg><b aria-hidden="true">1</b></button>
+            <span class="stage__break" aria-hidden="true"></span>
             <button type="button" data-preset="flat" aria-pressed="false">Flat</button>
             <button type="button" data-preset="bass" aria-pressed="false">Bass boost</button>
             <label class="stage__volume">Volume<input id="stage-volume" type="range" min="0" max="100" value="100" /></label>
           </div>
-          <p id="stage-hint" class="stage__hint" hidden>Join Actualic’s voice channel with DJ access to change the music.</p>
+          <p id="stage-hint" class="stage__hint" role="status" hidden></p>
         </div>
         <ol id="stage-lyrics" class="stage__lyrics" aria-label="Lyrics"></ol>
       </div>

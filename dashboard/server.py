@@ -176,12 +176,17 @@ class Dashboard(DashboardAuth):
             from dashboard.staff_api import staff_api
 
             return await staff_api(req, guild, actor, ops)
-        if not guild or guild.unavailable or guild.owner_id != uid:
+        if not guild or guild.unavailable:
             raise web.HTTPForbidden()
         if req.path.startswith("/api/tools/"):
-            from dashboard.tools import dashboard_tools
+            from dashboard.tools import dashboard_tools, PLAYER_PAGES
+
+            if guild.owner_id != uid and req.query.get("page") not in PLAYER_PAGES:
+                raise web.HTTPForbidden()
 
             return await dashboard_tools(self.bot, req, guild, uid, ops)
+        if guild.owner_id != uid:
+            raise web.HTTPForbidden()
         if not write:
             config = self.bot.community.config(guild.id)
             from community.activity_insights import activity_summary

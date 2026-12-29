@@ -1,0 +1,212 @@
+import asyncio
+import time
+
+import discord
+
+from community.lyrics import LEAD
+from community.song_clock import FAILED, carried_on, place, same_song
+
+STEP = 3
+AFTER = 8
+CHECK = 3
+PAUSED = 300
+WATCH = 5
+FINDING = 45
+
+
+class Step(discord.ui.Button):
+    def __init__(self, label, pressed, *, style=discord.ButtonStyle.secondary):
+        super().__init__(label=label, style=style)
+        self.pressed = pressed
+
+    async def callback(self, interaction):
+        await self.pressed(interaction)
+
+
+class Follower:
+    def __init__(self, card, lyrics, *, profile=None, watch=None, song=None, seconds=None, line=None, controls=True, linked=False):
+        self.card, self.lyrics, self.profile, self.song = card, lyrics, profile, song
+        self.controls, self.linked = controls, linked
+        self.exact = profile is not None
+        self.seconds, self.watch = seconds, None if profile else watch
+        self.placed = time.time() if line is not None else 0
+        self.watching = asyncio.create_task(self.keep_watching()) if self.watch else None
+        self.line = line if line is not None else next((n for n, text in enumerate(lyrics.lines) if text), 0)
+        self.started = None
+        self.estimated = self.paused = False
+        self.task = None
+        self.back = Step("Back", lambda press: self.move(press, -1))
+        self.now = Step("Now", self.toggle, style=discord.ButtonStyle.primary)
+        self.forward = Step("Forward", lambda press: self.move(press, 1))
+
+    def buttons(self):
+        if self.exact or not self.controls:
+            return []
+        return [self.back, self.now, self.forward] if self.lyrics.timed else [self.back, self.forward]
+
+    def text(self, ended=False):
+        if self.started is None and not self.controls:
+            return "-# Paused" if self.paused else "-# Finding your place. This can take up to half a minute."
+        text = self.lyrics.excerpt(self.line)
+        if ended:
+            return text
+        if not self.lyrics.timed:
+            return text + "\n\n-# Nobody has timed this song yet, so it can't follow along."
+        if self.paused:
+            return text + "\n\n-# Paused"
+        if self.started is None:
+            text += "\n\n-# Press **Now** when you hear the big line."
+            if self.linked:
+                return text + " Or wait a moment, and stats.fm will find your place."
+            return text + (" Your next song will follow by itself.\n-# To sync every song by itself, connect `statsfm`."
+                           if self.watch else "")
+        return text + ("\n\n-# Timed from Last.fm. Use Back or Forward if it's off."
+                       if self.estimated and self.controls else "")
+
+    def position(self):
+        return (time.time() - self.started) * 1000
+
+    def follow_from(self, line):
+        self.line = max(0, min(line, len(self.lyrics.lines) - 1))
+        self.begin(time.time() - self.lyrics.times[self.line] / 1000, by_ear=True)
+
+    def begin(self, started, *, estimated=False, by_ear=False):
+        self.halt()
+        self.started, self.estimated, self.paused = started, estimated, False
+        self.exact = not (estimated or by_ear)
+        if not by_ear:
+            self.line = self.lyrics.at(self.position() + LEAD)
+        self.now.label, self.now.style = "Pause", discord.ButtonStyle.secondary
+        self.task = asyncio.create_task(self.run())
+
+    def lose_place(self):
+        self.halt()
+        self.started, self.estimated, self.exact = None, False, False
+        self.now.label, self.now.style = "Now", discord.ButtonStyle.primary
+
+    def halt(self):
+        if self.task is not None and self.task is not asyncio.current_task():
+            self.task.cancel()
+        self.task = None
+
+    def finish(self):
+        self.halt()
+        if self.watching is not None and self.watching is not asyncio.current_task():
+            self.watching.cancel()
+        self.watching = None
+
+    async def keep_watching(self):
+        quiet, finding, looked = 0, 0, time.time()
+        while quiet < PAUSED and (self.controls or finding < FINDING):
+            await asyncio.sleep(WATCH)
+            finding = 0 if self.started is not None or self.paused else finding + WATCH
+            try:
+                sight = await self.watch()
+            except FAILED:
+                quiet += WATCH
+                continue
+            before_that, looked = looked, time.time()
+            stopped = sight is None or (sight.reading is not None and not sight.reading.playing)
+            if stopped and (sight is None or same_song(sight.current, *self.song)):
+                quiet += WATCH
+                if not await self.pause(sight, quiet):
+                    break
+                continue
+            quiet = 0
+            if not same_song(sight.current, *self.song):
+                began, exact = place(sight, None)
+                if began is None and sight.before is not None:
+                    began = carried_on(self.song, sight.before, self.seconds, before_that)
+                await self.card.changed(sight.current._replace(began=began), exact)
+                return
+            began, exact = place(sight, self.seconds)
+            if self.paused and began is None:
+                self.paused = False
+                if not await self.redraw():
+                    break
+            newer = sight.reading.taken > self.placed if exact else not self.placed
+            if (began is None or not newer or not self.lyrics.timed
+                    or (self.started is not None and abs(self.started - began) < 1.5 and (self.exact or not exact))):
+                continue
+            self.begin(began, estimated=not exact)
+            if not await self.redraw():
+                break
+        await self.card.closed()
+
+    async def pause(self, sight, quiet):
+        if sight is not None:
+            if self.paused or sight.reading.taken <= self.placed:
+                return True
+            self.lose_place()
+            self.paused = True
+            return await self.redraw()
+        if self.started is None:
+            return True
+        if quiet >= 2 * WATCH and not self.placed and self.position() < (self.seconds or 0) * 1000:
+            self.lose_place()
+            return await self.redraw()
+        return True
+
+    async def redraw(self):
+        try:
+            await self.card.draw()
+        except discord.HTTPException:
+            return False
+        return True
+
+    async def run(self):
+        try:
+            following = await self.follow()
+        except discord.HTTPException:
+            following = None
+        else:
+            if following is None and self.watch:
+                return
+        if following is None:
+            await self.card.closed()
+        else:
+            await self.card.changed(following)
+
+    async def follow(self):
+        waited = 0
+        while True:
+            if self.profile is not None:
+                playing = self.profile()
+                if playing is not None and not same_song(playing, *self.song):
+                    return playing
+                if (playing is None) != self.paused:
+                    self.paused, waited = playing is None, 0
+                    await self.card.draw()
+                if playing is None:
+                    if waited >= PAUSED:
+                        return None
+                    waited += CHECK
+                    await asyncio.sleep(CHECK)
+                    continue
+                self.started = playing.began
+            position = self.position() + LEAD
+            line = self.lyrics.at(position)
+            if line != self.line:
+                self.line = line
+                await self.card.draw()
+            if self.profile is None and line >= len(self.lyrics.lines) - 1:
+                await asyncio.sleep(AFTER)
+                return None
+            wait = self.lyrics.wait(self.position() + LEAD)
+            await asyncio.sleep(wait if self.profile is None else min(wait, CHECK))
+
+    async def move(self, interaction, direction):
+        self.placed = time.time()
+        if self.started is None:
+            self.line = max(0, min(self.line + direction * STEP, len(self.lyrics.lines) - 1))
+        else:
+            self.follow_from(self.line + direction)
+        await self.card.draw(interaction)
+
+    async def toggle(self, interaction):
+        self.placed = time.time()
+        if self.started is None:
+            self.follow_from(self.line)
+        else:
+            self.lose_place()
+        await self.card.draw(interaction)

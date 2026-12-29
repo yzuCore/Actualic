@@ -211,9 +211,7 @@ class ChatBackup(commands.Cog):
         require_server_owner(guild, actor)
         await asyncio.to_thread(set_autorestore, self.root, guild.id, on)
         (self.autorestore.add if on else self.autorestore.discard)(guild.id)
-        return ("Backed-up channels now come back automatically when anyone deletes them, staff included, "
-                "and their messages are reposted. To delete one for good, turn chat backup off for it first."
-                if on else "Backed-up channels follow the normal deletion recovery rules again.")
+        return "Chat backup will now restore channels automatically." if on else "Chat backup won't restore channels automatically any more."
 
     def notice(self, prefix):
         return (f"Actualic now keeps a copy of this channel's newest {MESSAGE_LIMIT} text messages for up to "
@@ -453,7 +451,11 @@ class ChatBackup(commands.Cog):
         """Bring backed-up channels and their messages back whoever deletes them: on or off. Server owner only."""
         if mode.casefold() not in ("on", "off"):
             raise UsageError(f"Use `{ctx.clean_prefix}chatbackup autorestore on` or `off`.")
-        await ctx.send(await self.change_autorestore(ctx.guild, ctx.author, mode.casefold() == "on"))
+        on = mode.casefold() == "on"
+        text = await self.change_autorestore(ctx.guild, ctx.author, on)
+        if on:
+            text += "\n-# To delete one for good, turn chat backup off for it first."
+        await ctx.send(embed=card(None, text, colour=theme.SUCCESS))
 
     async def opt_out(self, guild_id, author_id, out):
         async with self.writing:
@@ -470,8 +472,9 @@ class ChatBackup(commands.Cog):
         recovery = getattr(self.bot, "get_cog", lambda _: None)("MessageRecovery")
         if recovery:
             await recovery.erase_member(ctx.guild.id, ctx.author.id)
-        await ctx.send(f"Your messages won't be backed up here. {removed} saved copies were deleted."
-                       + (" Your saved messages here were deleted too." if recovery else ""))
+        await ctx.send(embed=card(None, "Your messages won't be backed up here.\n"
+                                  f"-# {removed} saved cop{'y was' if removed == 1 else 'ies were'} deleted"
+                                  + (", and your saved messages here too." if recovery else "."), colour=theme.SUCCESS))
 
     @chatbackup.command(name="optin")
     @commands.guild_only()

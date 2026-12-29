@@ -20,6 +20,9 @@ class Icon:
     def circle(self, x, y, r, colour):
         self.pen.ellipse([(x - r) * SCALE, (y - r) * SCALE, (x + r) * SCALE, (y + r) * SCALE], fill=colour)
 
+    def oval(self, x, y, rx, ry, colour):
+        self.pen.ellipse([(x - rx) * SCALE, (y - ry) * SCALE, (x + rx) * SCALE, (y + ry) * SCALE], fill=colour)
+
     def line(self, points, width, colour):
         self.pen.line([(x * SCALE, y * SCALE) for x, y in points], fill=colour, width=int(width * SCALE))
         for x, y in points:
@@ -164,7 +167,50 @@ def bar(end, filled):
     return draw
 
 
+def notes(icon):
+    icon.shape([(42, 24), (108, 12), (108, 36), (42, 48)], LILAC, 4)
+    icon.line([(43, 30), (43, 98)], 11, LILAC)
+    icon.line([(107, 18), (107, 86)], 11, LILAC)
+    for x, y in ((29, 99), (93, 87)):
+        icon.oval(x, y, 21, 16, LILAC)
+
+
+def gift(icon):
+    for side in (-1, 1):
+        icon.line([(64, 40), (64 + side * 12, 16), (64 + side * 32, 14), (64 + side * 34, 30), (64, 40)], 10, AMBER)
+    icon.box(20, 60, 108, 118, 12, LILAC)
+    icon.box(10, 38, 118, 66, 10, LILAC)
+    icon.box(10, 64, 118, 69, 0, DARK)
+    icon.box(54, 38, 74, 118, 0, AMBER)
+
+
+def hammer(icon):
+    def turned(points):
+        c, s = cos(radians(45)), sin(radians(45))
+        return [(64 + (x - 64) * c - (y - 64) * s, 64 + (x - 64) * s + (y - 64) * c) for x, y in points]
+    icon.line(turned([(64, 40), (64, 122)]), 17, AMBER)
+    icon.shape(turned([(34, 12), (94, 12), (94, 40), (34, 40)]), LILAC, 6)
+    icon.line(turned([(46, 9), (46, 43)]), 5, DARK)
+    icon.line(turned([(82, 9), (82, 43)]), 5, DARK)
+
+
+def repeat(icon, colour, once=False):
+    icon.line([(16, 62), (16, 50), (30, 34), (92, 34)], 13, colour)
+    icon.line([(112, 66), (112, 78), (98, 94), (36, 94)], 13, colour)
+    icon.shape([(86, 14), (86, 54), (112, 34)], colour, 4)
+    icon.shape([(42, 74), (42, 114), (16, 94)], colour, 4)
+    if once:
+        icon.circle(98, 30, 34, CLEAR)
+        icon.circle(98, 30, 27, colour)
+        icon.line([(92, 22), (100, 16), (100, 44)], 8, DARK)
+
+
 ICONS = {
+    "giveaway_gift": gift,
+    "staff_hammer": hammer,
+    "music_lyrics": notes,
+    "music_repeat_on": lambda icon: repeat(icon, GREEN),
+    "music_repeat_one": lambda icon: repeat(icon, GREEN, once=True),
     **{f"log_role_{kind}": with_badge(tag, kind) for kind in ("add", "remove", "edit")},
     **{f"log_channel_{kind}": with_badge(channel, kind) for kind in ("add", "remove", "edit")},
     "log_member_edit": with_badge(member, "edit"),

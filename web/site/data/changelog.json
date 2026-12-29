@@ -2,6 +2,11 @@
   "source": "Production release notes (config/release_notes.json) for each production release. Add the new entry at the top when a production release ships.",
   "releases": [
     {
+      "version": "2026.12.29.16",
+      "title": "Lyrics in time",
+      "description": "Connect stats.fm with ?statsfm and lyrics keep time with your song, on ?lyrics and ?fm. ?spotify and ?applemusic link to what you're playing, ?playalbum and ?playartist queue the lot, and ?staff infract records a punishment on one card."
+    },
+    {
       "version": "2026.12.29.7",
       "title": "Music, grown up",
       "description": "Music is no longer experimental. ?play finds far more songs, ?radio keeps playing music picked from your Last.fm, and lyrics move with the song on the music card or with ?lyrics."

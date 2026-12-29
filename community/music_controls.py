@@ -11,6 +11,10 @@ from core.command_ui import card, safe, UsageError
 from core.permissions import has_permission, no_waiting
 from community.music_ui import PlaybackControls
 from community.player_controls import (
+    AFTER_LOOP,
+    LOOPS,
+    change_loop,
+    change_shuffle,
     player_revision,
     set_audio_filter,
     signal_player,
@@ -25,22 +29,27 @@ VOTE_QUORUM = 50
 
 
 def add_dashboard_controls(bot, locks, validate_voice, require_dj):
-    def dashboard_controls(guild, actor):
+    def dashboard_locked(guild, actor):
+        try:
+            require_dj(guild, actor)
+        except UsageError:
+            return "You need the DJ role to change this."
         voice = actor.voice.channel if actor.voice else None
         try:
             if voice is not None and validate_voice(guild, actor, voice):
-                require_dj(guild, actor)
-                return True
+                return None
         except UsageError:
             pass
-        return False
+        return "Join the voice channel to change this."
 
     async def dashboard_playback(guild, actor, action, expected, index=None, value=None):
         async with locks.setdefault(guild.id, asyncio.Lock()):
-            if bot.get_guild(guild.id) is not guild or guild.unavailable or guild.owner_id != actor.id:
+            if bot.get_guild(guild.id) is not guild or guild.unavailable:
                 raise UsageError("You can't control the music in that server any more.")
-            if bot.feature_state.data.get("maintenance") or not dashboard_controls(guild, actor):
-                raise UsageError("Join the voice channel Actualic is in, then try again.")
+            if bot.feature_state.data.get("maintenance"):
+                raise UsageError("Actualic is being worked on. Try again soon.")
+            if locked := dashboard_locked(guild, actor):
+                raise UsageError(locked)
             audio = vars(bot).get("audio")
             player = audio.player_manager.get(guild.id) if audio else None
             if not player or not player.is_connected:
@@ -58,6 +67,10 @@ def add_dashboard_controls(bot, locks, validate_voice, require_dj):
                 await player.seek(value)
             elif action == "volume" and type(value) is int and 0 <= value <= 100:
                 await player.set_volume(value)
+            elif action == "loop" and type(value) is int and value in LOOPS:
+                change_loop(player, value)
+            elif action == "shuffle" and type(value) is bool:
+                change_shuffle(player, value)
             elif action == "preset" and isinstance(value, str):
                 await set_audio_filter(player, value)
             elif action in {"remove", "up"} and type(index) is int and 0 <= index < len(tracks):
@@ -75,7 +88,7 @@ def add_dashboard_controls(bot, locks, validate_voice, require_dj):
             signal_player(player)
 
     bot.dashboard_playback = dashboard_playback
-    bot.dashboard_music_controls = dashboard_controls
+    bot.dashboard_music_locked = dashboard_locked
 
 
 def player_controls(bot, locks, validate_voice, require_dj, view_for=None):
@@ -129,6 +142,10 @@ def player_controls(bot, locks, validate_voice, require_dj, view_for=None):
                     elif action == "skip":
                         await skip_track(player)
                         reply = "Skipped."
+                    elif action == "loop":
+                        reply = change_loop(player, AFTER_LOOP[player.loop])
+                    elif action == "shuffle":
+                        reply = change_shuffle(player, not player.shuffle)
                     elif action == "lyrics":
                         player.store("lyrics", player.fetch("lyrics") is not True)
                         reply = "Lyrics hidden."
@@ -153,6 +170,7 @@ def player_controls(bot, locks, validate_voice, require_dj, view_for=None):
             return None
         view = view_for(ctx, apply, shown) if view_for else PlaybackControls(ctx, apply)
         view.displayed_track = shown
+        view.follow(player)
         return view
     return controls
 
@@ -293,7 +311,7 @@ def add_shortcuts(bot, music):
     add_shortcut(
         "musicfilter", "Set the audio preset to flat or bass.", takes_query=True
     )
-    add_shortcut("shuffle", "Switch queue shuffle on or off.")
+    add_shortcut("shuffle", "Play the queue in a random order. Run it again to go back to normal.")
     add_shortcut(
         "remove", "Remove a queued track by its queue position.", takes_query=True
     )
@@ -304,7 +322,7 @@ def add_shortcuts(bot, music):
     add_shortcut("skip", "Skip the current track.", ("next",))
     add_shortcut("pause", "Pause playback.")
     add_shortcut("resume", "Resume playback.")
-    add_shortcut("loop", "Set repeat mode to off, track, or queue.", takes_query=True)
+    add_shortcut("loop", "Loop the current song, or the whole queue: loop track, queue or off.", takes_query=True)
     add_shortcut(
         "disconnect", "Disconnect Actualic from your voice channel.", ("leavevoice", "leave", "dc")
     )

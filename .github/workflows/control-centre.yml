@@ -1,0 +1,46 @@
+name: Control centre on Windows
+
+# The same tests run on Linux in tests.yml. Windows minutes count double on private repositories,
+# so this only runs when something the control centre uses has changed.
+on:
+  pull_request:
+    branches: [main, development]
+    paths: &files
+      - "management/**"
+      - "!management/source-manifest.txt"
+      - "ecosystem/**"
+      - "config/requirements.txt"
+      - "config/requirements-console.txt"
+      - "tests/test_control_*"
+      - "tests/test_shell_language.py"
+      - "tests/test_eye_themes.py"
+      - "tests/test_ecosystem_*"
+      - "tests/operator_checks/**"
+      - ".github/workflows/control-centre.yml"
+  push:
+    branches: [main, development]
+    paths: *files
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  control-centre:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - name: Install console dependencies
+        run: python -m pip install -r config/requirements.txt -r config/requirements-console.txt
+      - name: Run control centre tests
+        run: python -B -m unittest tests.test_control_centre tests.test_control_shell tests.test_shell_language tests.test_eye_themes tests.operator_checks.test_replay tests.test_ecosystem_terminal tests.test_ecosystem_native tests.test_ecosystem_studio tests.test_ecosystem_studio_live

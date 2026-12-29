@@ -64,6 +64,7 @@ class ListeningSearchTests(LastFmCase):
 
             self.request.side_effect = history
             self.service.artwork_colours.get = AsyncMock(return_value=None)
+            self.service.artwork_colours.resolution = AsyncMock(return_value=0)
             await bot.get_command("milestone").callback(self.ctx, number="1000")
             embed = self.ctx.send.call_args.kwargs["embed"]
             self.assertEqual(embed.title, "1,000th scrobble")

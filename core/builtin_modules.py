@@ -112,6 +112,7 @@ BUILTIN = (
     "utilities.fun_commands",
     "utilities.fun_games",
     "community.families",
+    "community.stats_fm",
     "security.invite_links",
     "community.server_backup",
     cog("giveaways", "Giveaways", "community.giveaways", "Giveaways", args=("bot", "root"), background=True),

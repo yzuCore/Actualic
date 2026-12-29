@@ -16,7 +16,7 @@ ARTWORK_HOSTS = {
     "lastfm-img2.akamaized.net",
     "userserve-ak.last.fm",
 }
-MUSIC_HOSTS = {"i1.sndcdn.com", "a1.sndcdn.com", "i.ytimg.com", "yt3.googleusercontent.com", "lh3.googleusercontent.com"}
+MUSIC_HOSTS = {"i1.sndcdn.com", "a1.sndcdn.com", "i.ytimg.com", "i.scdn.co", "yt3.googleusercontent.com", "lh3.googleusercontent.com"}
 MAX_BYTES = 2 * 1024 * 1024
 MAX_PIXELS = 4_000_000
 

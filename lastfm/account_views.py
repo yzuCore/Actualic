@@ -213,6 +213,8 @@ class TrackView(PersonalView):
         self.busy = False
         self.last_action = 0.0
         self.show_status(loved)
+        self.words.emoji = icons.icon("music_lyrics")
+        self.lyrics = None
 
     def show_status(self, loved):
         self.toggle_love.label = (
@@ -258,14 +260,24 @@ class TrackView(PersonalView):
         finally:
             self.busy = False
 
-    @discord.ui.button(label="Settings", style=discord.ButtonStyle.secondary)
-    async def settings(self, interaction, button):
+    @discord.ui.button(label="Lyrics", style=discord.ButtonStyle.secondary)
+    async def words(self, interaction, button):
+        from community.lyrics_command import CardLyrics
+
         self.service.require_generation(self.owner_id, self.epoch)
-        await interaction.response.send_message(
-            embeds=self.service.settings_embeds(self.owner_id),
-            view=SettingsView(self.service, self.owner_id),
-            ephemeral=True,
-        )
+        if self.busy:
+            await interaction.response.send_message("One moment, still finding the words.", ephemeral=True)
+            return
+        self.busy = True
+        try:
+            self.lyrics = self.lyrics or CardLyrics(self, self.service.bot, self.owner_id, self.artist, self.track)
+            await self.lyrics.toggle(interaction)
+        finally:
+            self.busy = False
+
+    async def on_timeout(self):
+        if self.lyrics is not None:
+            await self.lyrics.close()
 
 
 class LoginView(PersonalView):

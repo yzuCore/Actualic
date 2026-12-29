@@ -57,6 +57,8 @@ Use the development dashboard's **Actualic Studio** panel to save one reusable t
 
 Use the search to jump to Studio, Timeline, Insights, Music, Mixtapes, Personas, Passport or Sandbox. Personas previews each look's avatar and banner without applying it; applying one and the seasonal switch use the same checks and cooldown as `?persona`. Studio drafts stay in the tab while you browse or switch servers. Reloading or closing the tab discards that unsaved work. Unsaved settings are kept while you move between pages, and you're warned before leaving with any left. Recent moderation records and Timeline have independent search controls. Timeline refreshes while open and rechecks staff access on every load.
 
-The Music page reads the selected server's SoundCloud playback. The server owner needs access to Actualic's current voice channel and the normal DJ permissions to use pause, skip or queue controls. Passport editing changes your own profile. Hide custom details to keep your bio, artwork preferences and optional Last.fm statistics private.
+The Music page reads the selected server's playback. Changing anything needs the same as in Discord: being in Actualic's voice channel, and a DJ role when the server has one.
+
+`/#song=<server ID>` opens the full player for one server, and music cards link to it as **View on website**. Any member who can see the voice channel can open it. They get the player pages and nothing else, their membership and roles are read again before every change, and what they can't change is greyed out. Passport editing changes your own profile. Hide custom details to keep your bio, artwork preferences and optional Last.fm statistics private.
 
 The beta bot's dashboard has no public address. Reach it with the SSH dashboard launcher and the callback above. Pulse has its own public address and shares only uptime, latency and published notices.

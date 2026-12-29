@@ -7,6 +7,9 @@ community/levels.py
 community/activity_insights.py
 community/lyrics.py
 community/lyrics_command.py
+community/lyrics_sync.py
+community/song_clock.py
+community/stats_fm.py
 community/music.py
 community/music_controls.py
 community/player_controls.py
@@ -166,6 +169,7 @@ tests/test_moderation_journal.py
 tests/test_moderation_notices.py
 tests/test_music_cards.py
 tests/test_music_playback.py
+tests/test_music_sets.py
 tests/test_music_profile_cards.py
 tests/test_music_search.py
 tests/test_lyrics.py
@@ -227,10 +231,12 @@ security/threat_feed.py
 security/ops_cog.py
 dashboard/staff_api.py
 dashboard/staff.js
+tests/test_staff_infractions.py
 tests/test_staff_operations.py
 dashboard/STAFF_OPERATIONS.md
 community/music_ui.py
 security/staff_commands.py
+security/staff_infractions.py
 security/staff_panel.py
 COMMAND_GUIDE.md
 lastfm/artwork.py
@@ -254,6 +260,7 @@ moderation/reconciliation.py
 security/doctor.py
 lastfm/wrapped.py
 community/music_library.py
+community/music_sets.py
 community/music_status.py
 community/radio.py
 community/radio_picks.py

@@ -27,14 +27,41 @@ from security.ops_policy import snowflake
 IMAGES = ((b"\xff\xd8\xff", "image/jpeg"), (b"\x89PNG", "image/png"), (b"RIFF", "image/webp"))
 
 
+PLAYER_PAGES = frozenset({"player", "song", "cover"})
+OWNER_ACTIONS = frozenset({"remove", "up"})
+PLAYER_ACTIONS = OWNER_ACTIONS | {"toggle", "skip", "seek", "volume", "preset", "loop", "shuffle"}
+
+
+def current_player(bot, guild):
+    audio = vars(bot).get("audio")
+    player = audio.player_manager.get(guild.id) if audio else None
+    return player if player and player.is_connected else None
+
+
+async def member_of(guild, uid):
+    try:
+        return guild.get_member(uid) or await guild.fetch_member(uid)
+    except discord.NotFound:
+        return None
+
+
+def may_watch(bot, guild, member):
+    if member is None or guild.unavailable or bot.get_guild(guild.id) is not guild:
+        return False
+    if guild.owner_id == member.id:
+        return True
+    player = current_player(bot, guild)
+    channel = guild.get_channel(int(player.channel_id)) if player and player.channel_id else None
+    return player is None or (channel is not None and channel.permissions_for(member).view_channel)
+
+
 def track_key(track):
     return sha256(f"{id(track)} {track.title}".encode()).hexdigest()[:16]
 
 
-async def song_details(bot, req, guild, uid, action):
-    audio = vars(bot).get("audio")
-    player = audio.player_manager.get(guild.id) if audio else None
-    track = player.current if player and player.is_connected else None
+async def song_details(bot, req, guild, member, action):
+    player = current_player(bot, guild)
+    track = player.current if player else None
     if not bot.community.enabled(guild.id, "music") or not playable_track(track) or req.query.get("key") != track_key(track):
         raise web.HTTPNotFound(text="That song has finished.")
     artwork = getattr(track, "artwork_url", None)
@@ -43,7 +70,7 @@ async def song_details(bot, req, guild, uid, action):
         kind = next((kind for start, kind in IMAGES if data and data.startswith(start)), None)
     else:
         lyrics, colour = await asyncio.gather(bot.lyrics.for_track(track), covers.get(artwork))
-    if guild.owner_id != uid or guild.unavailable or bot.get_guild(guild.id) is not guild:
+    if not may_watch(bot, guild, await member_of(guild, member.id)):
         raise web.HTTPForbidden()
     if action == "cover":
         if kind is None:
@@ -55,39 +82,48 @@ async def song_details(bot, req, guild, uid, action):
     })
 
 
+def player_state(bot, guild, member):
+    player = current_player(bot, guild)
+    current = player and player.current
+    if not bot.community.enabled(guild.id, "music") or not playable_track(current):
+        return None
+    length = None if current.is_stream else current.duration
+    tracks = [track for track in player.queue if playable_track(track)]
+    owner, radio = guild.owner_id == member.id, player.fetch("radio") is True
+    check = vars(bot).get("dashboard_music_locked")
+    locked = check(guild, member) if check else "Music controls aren't available right now."
+    return {
+        "server": guild.name,
+        "title": current.title[:200], "artist": (current.author or "")[:160],
+        "position": player.position, "duration": length, "paused": player.paused,
+        "queued": len(tracks),
+        "queue": [{"title": track.title[:160], "artist": (track.author or "")[:100]}
+                  for track in tracks[:100]] if owner else [],
+        "controls": locked is None, "locked": locked,
+        "loop": None if radio else player.loop, "shuffle": None if radio else player.shuffle,
+        "revision": player_revision(player, tracks),
+        "key": track_key(current), "source": "YouTube" if from_youtube(current) else "SoundCloud",
+        "volume": getattr(player, "volume", 100), "preset": audio_preset(player),
+        "seekable": length is not None and getattr(current, "is_seekable", False) is True,
+    }
+
+
+async def player_page(bot, req, guild, uid, action):
+    member = await member_of(guild, uid)
+    if not may_watch(bot, guild, member):
+        raise web.HTTPForbidden(text="You need to be in that server, and able to see its voice channel.")
+    if action == "player":
+        return web.json_response({"player": player_state(bot, guild, member)})
+    return await song_details(bot, req, guild, member, action)
+
+
 async def dashboard_tools(bot, req, guild, uid, ops):
     action = req.query.get("page", "")
-    if not bot.is_ready() or guild.unavailable or guild.owner_id != uid:
+    if not bot.is_ready() or guild.unavailable or (guild.owner_id != uid and action not in PLAYER_PAGES):
         raise web.HTTPForbidden()
     if req.method == "GET":
-        if action == "player":
-            if not bot.community.enabled(guild.id, "music"):
-                return web.json_response({"player": None})
-            audio = vars(bot).get("audio")
-            player = audio.player_manager.get(guild.id) if audio else None
-            current = player and player.current
-            if player and not player.is_connected:
-                current = None
-            if not playable_track(current):
-                return web.json_response({"player": None})
-            length = None if current.is_stream else current.duration
-            tracks = [track for track in player.queue if playable_track(track)]
-            actor = guild.get_member(uid) if hasattr(guild, "get_member") else None
-            check = vars(bot).get("dashboard_music_controls")
-            return web.json_response({"player": {
-                "title": current.title[:200], "artist": (current.author or "")[:160],
-                "position": player.position, "duration": length, "paused": player.paused,
-                "queued": len(tracks),
-                "queue": [{"title": track.title[:160], "artist": (track.author or "")[:100]}
-                          for track in tracks[:100]],
-                "controls": bool(actor and check and check(guild, actor)),
-                "revision": player_revision(player, tracks),
-                "key": track_key(current), "source": "YouTube" if from_youtube(current) else "SoundCloud",
-                "volume": getattr(player, "volume", 100), "preset": audio_preset(player),
-                "seekable": length is not None and getattr(current, "is_seekable", False) is True,
-            }})
-        if action in {"song", "cover"}:
-            return await song_details(bot, req, guild, uid, action)
+        if action in PLAYER_PAGES:
+            return await player_page(bot, req, guild, uid, action)
         if action == "insights":
             enabled = bot.community.config(guild.id).get("insights") is True
             stats, insights = await asyncio.gather(
@@ -172,15 +208,19 @@ async def dashboard_tools(bot, req, guild, uid, ops):
             result = await apply(bot, guild, uid, fixes, getattr(bot, "protection", None))
             return web.json_response(dict(result, failed=[{"text": a, "reason": b} for a, b in result["failed"]]))
         if action == "player":
-            if data.get("op") not in ("toggle", "skip", "remove", "up", "seek", "volume", "preset") or not isinstance(data.get("revision"), str):
+            op = data.get("op")
+            if not isinstance(op, str) or op not in PLAYER_ACTIONS or not isinstance(data.get("revision"), str):
                 raise UsageError("Choose a playback action.")
-            actor = await guild.fetch_member(uid)
-            if not bot.is_ready() or guild.owner_id != uid or guild.unavailable or bot.get_guild(guild.id) is not guild:
+            try:
+                actor = await guild.fetch_member(uid)
+            except discord.NotFound:
+                raise web.HTTPForbidden() from None
+            if not bot.is_ready() or not may_watch(bot, guild, actor) or (op in OWNER_ACTIONS and guild.owner_id != uid):
                 raise web.HTTPForbidden()
             from lavalink.errors import LavalinkError
 
             try:
-                await bot.dashboard_playback(guild, actor, data["op"], data["revision"], data.get("index"),
+                await bot.dashboard_playback(guild, actor, op, data["revision"], data.get("index"),
                                              data.get("value"))
             except (TimeoutError, OSError, LavalinkError):
                 raise web.HTTPServiceUnavailable() from None

@@ -17,6 +17,7 @@ from database.configuration import Configuration
 log = logging.getLogger(__name__)
 
 ENTER_ID = "actualic:giveaway:enter"
+REFRESH = 5
 MIN_SECONDS, MAX_SECONDS = 60, 30 * 86400
 MAX_WINNERS = 20
 MAX_ACTIVE = 50
@@ -111,6 +112,7 @@ class Giveaways(commands.Cog, name="Giveaways"):
         self.root = root
         self.store = Configuration(root / "giveaways.json")
         self.locks = {}
+        self.refreshing = {}
 
     async def cog_load(self):
         self.bot.add_view(GiveawayView(self))
@@ -122,9 +124,30 @@ class Giveaways(commands.Cog, name="Giveaways"):
 
     async def cog_unload(self):
         self.expire.cancel()
+        for task in self.refreshing.values():
+            task.cancel()
 
     def lock(self, key):
         return self.locks.setdefault(key, asyncio.Lock())
+
+    def refresh_soon(self, key):
+        if key not in self.refreshing:
+            self.refreshing[key] = asyncio.create_task(self.refresh(key))
+
+    async def refresh(self, key):
+        try:
+            await asyncio.sleep(REFRESH)
+        finally:
+            self.refreshing.pop(key, None)
+        async with self.lock(key):
+            record = self.store.data.get(key)
+            guild = record and not record.get("ended") and self.bot.get_guild(record["guild"])
+            channel = guild and guild.get_channel_or_thread(record["channel"])
+            if channel:
+                try:
+                    await channel.get_partial_message(int(key)).edit(embed=self.embed(record))
+                except discord.HTTPException:
+                    pass
 
     async def level(self, guild_id, member_id):
         from community.levels import member_xp
@@ -178,6 +201,8 @@ class Giveaways(commands.Cog, name="Giveaways"):
             await interaction.response.send_message("You're already in this giveaway. Do you want to leave it?",
                                                     view=LeaveView(self, key, interaction), ephemeral=True)
             return
+        if result["state"] == "entered":
+            self.refresh_soon(key)
         text = {
             "ended": "This giveaway has ended.",
             "full": "This giveaway is full.",
@@ -196,23 +221,29 @@ class Giveaways(commands.Cog, name="Giveaways"):
             return dict(current, entrants=[entrant for entrant in current.get("entrants", ()) if entrant != member_id])
 
         await asyncio.to_thread(self.store.mutate, key, change)
+        if told[-1].startswith("You left"):
+            self.refresh_soon(key)
         return told[-1]
 
 
     def embed(self, record, winners=None):
-        ended = record.get("ended")
-        lines = [f"Hosted by <@{record['host']}>"]
+        ended, count, ends = record.get("ended"), len(record.get("entrants", ())), int(record["ends"])
+        guild = self.bot.get_guild(record["guild"])
+        embed = card(prefix("giveaway_gift", record["prize"], limit=256), None, colour=SUCCESS if ended else COMMUNITY)
         if ended:
-            lines.append("Ended <t:%d:R>" % int(record["ends"]))
+            names = " ".join(f"<@{w}>" for w in winners or ())
+            lines = [prefix("starboard_featured", f"**Won by** {names}") if names else "Nobody could win this one.",
+                     f"-# Ended <t:{ends}:R> · {count:,} {'entry' if count == 1 else 'entries'} · Hosted by <@{record['host']}>"]
         else:
-            lines.append(f"Ends <t:{int(record['ends'])}:R> (<t:{int(record['ends'])}:f>)")
-        embed = card(record["prize"], "\n".join(lines), colour=SUCCESS if ended else COMMUNITY)
-        field(embed, "Winners", str(record["winners"]))
-        field(embed, "Entries", f"{len(record.get('entrants', ())):,}")
-        if requirement_text(record):
-            field(embed, "Requirements", requirement_text(record), inline=False)
-        if ended:
-            field(embed, "Won by", " ".join(f"<@{w}>" for w in (winners or [])) or "No eligible entries", inline=False)
+            lines = ["Press **Enter** for a chance to win!", "", f"**Ends** <t:{ends}:R>\n-# <t:{ends}:F>"]
+            field(embed, "Winners", f"**{record['winners']}**")
+            field(embed, "Entries", f"**{count:,}**")
+            field(embed, "Hosted by", f"<@{record['host']}>")
+        embed.description = "\n".join(lines)
+        if not ended and requirement_text(record):
+            field(embed, "To enter you need", requirement_text(record).replace(" · ", "\n"), inline=False)
+        if url := getattr(getattr(guild, "icon", None), "url", None):
+            embed.set_thumbnail(url=url)
         return embed
 
 

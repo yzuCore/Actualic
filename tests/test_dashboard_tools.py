@@ -3,6 +3,7 @@ from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock
 
 from aiohttp import web
+import discord
 
 from dashboard.staff_api import staff_api
 from security.ops_policy import config_revision
@@ -34,11 +35,14 @@ class DashboardToolTests(TempFolderCase):
         from aiohttp import web
         from dashboard.tools import dashboard_tools
         req = NS(query={"page": "player"}, method="GET")
-        guild = NS(id=10, owner_id=1, unavailable=False)
+        stranger = discord.NotFound(NS(status=404, reason="Not Found"), "Unknown Member")
+        guild = NS(id=10, owner_id=1, unavailable=False, name="Fixture", get_member=lambda uid: NS(id=1) if uid == 1 else None,
+                   fetch_member=AsyncMock(side_effect=stranger))
         track = NS(source_name="soundcloud", title="Track", author="Artist", is_stream=False, duration=20000)
-        player = NS(current=track, is_connected=True, position=9000, paused=False, queue=[])
+        player = NS(current=track, is_connected=True, position=9000, paused=False, queue=[], loop=0, shuffle=False,
+                    channel_id="20", fetch=lambda _: None)
         audio = NS(player_manager=NS(get=lambda gid: player if gid == 10 else None))
-        bot = NS(is_ready=lambda: True, community=NS(enabled=lambda *_: True), audio=audio)
+        bot = NS(is_ready=lambda: True, community=NS(enabled=lambda *_: True), audio=audio, get_guild=lambda _: guild)
         with self.assertRaises(web.HTTPForbidden):
             await dashboard_tools(bot, req, guild, 2, None)
         response = await dashboard_tools(bot, req, guild, 1, None)
@@ -61,7 +65,8 @@ class DashboardToolTests(TempFolderCase):
         from aiohttp import web
         from dashboard.tools import dashboard_tools
 
-        guild = NS(id=10, unavailable=False, owner_id=1)
+        hidden = NS(permissions_for=lambda _: NS(view_channel=False))
+        guild = NS(id=10, unavailable=False, owner_id=1, get_channel=lambda _: hidden)
 
         async def fetch(_):
             guild.owner_id = 2
@@ -71,7 +76,7 @@ class DashboardToolTests(TempFolderCase):
         request = NS(method="POST", query={"page":"player"},
                      json=AsyncMock(return_value={"op":"skip","revision":"demo"}))
         bot = NS(is_ready=lambda: True, get_guild=lambda _: guild, dashboard_playback=AsyncMock(),
-                 feature_state=NS(data={}))
+                 feature_state=NS(data={}), audio=NS(player_manager=NS(get=lambda _: NS(is_connected=True, channel_id="20"))))
         with self.assertRaises(web.HTTPForbidden):
             await dashboard_tools(bot, request, guild, 1, None)
         bot.dashboard_playback.assert_not_awaited()

@@ -138,7 +138,7 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
         self.bot.guilds = [self.guild, NS(id=12, owner_id=43)]
         self.site = Dashboard(self.bot, "http://127.0.0.1:8765")
         self.site.sessions["session"] = (monotonic() + 60, 42, "csrf")
-        self.req = NS(
+        self.req = NS(query={}, 
             cookies={"actualic": "session"},
             method="GET",
             path="/api/servers",
@@ -434,8 +434,14 @@ class CloudDashboardTests(unittest.IsolatedAsyncioTestCase):
         import aiohttp
         from dashboard.server import start_dashboard
 
+        import discord
+
+        async def not_there(_):
+            raise discord.NotFound(NS(status=404, reason="Not Found"), "Unknown Member")
+
         bot = NS(application_id=123, guilds=[NS(id=11, owner_id=42, name="Mine", unavailable=False)],
-                 is_ready=lambda: True, get_guild=lambda _: NS(owner_id=9, unavailable=False))
+                 is_ready=lambda: True, get_guild=lambda _: NS(id=12, owner_id=9, unavailable=False,
+                                                                       get_member=lambda _: None, fetch_member=not_there))
         http = aiohttp.ClientSession(cookie_jar=aiohttp.DummyCookieJar())
         self.addAsyncCleanup(http.close)
         bind = web.TCPSite
@@ -448,10 +454,10 @@ class CloudDashboardTests(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(runner.cleanup)
         return http, "http://127.0.0.1:" + str(runner.addresses[0][1])
 
-    async def begin_login(self, http, base):
+    async def begin_login(self, http, base, query=""):
         from urllib.parse import parse_qs, urlsplit
 
-        async with http.get(base + "/login", headers=self.EDGE, allow_redirects=False) as login:
+        async with http.get(base + "/login" + query, headers=self.EDGE, allow_redirects=False) as login:
             self.assertEqual(login.status, 302)
             query = parse_qs(urlsplit(login.headers["Location"]).query)
             self.assertEqual(query["redirect_uri"], [self.ORIGIN + "/callback"])
@@ -487,6 +493,17 @@ class CloudDashboardTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(cookie["samesite"], "Lax")
         async with http.get(callback, headers=signed, allow_redirects=False) as replay:
             self.assertEqual(replay.status, 403)
+
+    async def test_signing_in_from_a_song_link_returns_to_that_song_only(self):
+        http, base = await self.edge_dashboard()
+        self.discord_accepts_sign_in()
+        song = "/#song=123456789012345678"
+        for query, ends in (("?song=123456789012345678", song), ("", "/"), ("?song=//evil.example", "/"),
+                            ("?song=123456789012345678%0d%0aX:1", "/"), ("?song=12", "/")):
+            callback, state_cookie = await self.begin_login(http, base, query)
+            signed = {**self.EDGE, "Cookie": "actualic_login=" + state_cookie.value}
+            async with http.get(callback, headers=signed, allow_redirects=False) as success:
+                self.assertEqual((success.status, success.headers["Location"]), (302, ends))
 
     async def test_cloud_session_only_works_on_its_own_address_and_ends_at_logout(self):
         http, base = await self.edge_dashboard()

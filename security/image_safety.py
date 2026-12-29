@@ -14,7 +14,7 @@ from core.application_emojis import icon
 from core.command_input import TextChannelReference, require_server_owner
 from core.command_ui import BriefUsageError, OwnedView, card, field
 from core.permissions import has_permission
-from core.theme import COMMUNITY, WARNING
+from core.theme import COMMUNITY, SUCCESS, WARNING
 from security.image_classifier import (
     concerning,
     Classifier,
@@ -750,9 +750,9 @@ class ImageSafety(commands.Cog, name="Image moderation"):
             await self.set_review(ctx.guild, ctx.author.id, review)
         await self.set_enabled(ctx.guild, ctx.author.id, True)
         review = ctx.guild.get_channel(self.config(ctx.guild.id).get("review"))
-        await ctx.send(f"✅ Image checks are on. Possible matches go to {review.mention}. "
-                       f"Cover everything with `{ctx.clean_prefix}imagescan server`, or add channels with "
-                       f"`{ctx.clean_prefix}imagescan add #channel`.")
+        await ctx.send(embed=card(None, f"Image checks are on. Possible matches go to {review.mention}.\n"
+                                  f"-# Next, choose what to check: `{ctx.clean_prefix}imagescan server` or "
+                                  f"`{ctx.clean_prefix}imagescan add #channel`.", colour=SUCCESS))
 
     @imagescan.command(name="off")
     @commands.guild_only()

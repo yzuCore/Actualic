@@ -580,6 +580,20 @@ pre { background: var(--sunken); padding: 12px; border-radius: var(--radius-sm);
 #stage-skip, .stage__close, .stage [data-preset] { background: rgb(255 255 255 / .12); border: 0; }
 #stage-skip:hover, .stage__close:hover, .stage [data-preset]:hover { background: rgb(255 255 255 / .24); }
 .stage [data-preset][aria-pressed="true"] { background: rgb(255 255 255 / .9); color: #111; }
+.stage__mode { position: relative; width: 46px; height: 46px; padding: 0; border: 0; border-radius: 50%; background: none; }
+.stage__mode:hover { background: rgb(255 255 255 / .12); }
+.stage__mode svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.stage .stage__mode[aria-pressed="true"] { color: #1ed760; }
+.stage__mode[aria-pressed="true"]::after { content: ""; position: absolute; left: calc(50% - 2px); bottom: 3px; width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
+.stage__mode b { position: absolute; top: 4px; right: 3px; width: 15px; height: 15px; border-radius: 50%; background: #1ed760; color: #07060b; font: 700 10px/15px var(--ac-font-display); display: none; }
+.stage__mode[data-one="yes"] b { display: block; }
+.stage__break { flex-basis: 100%; height: 0; }
+.stage [data-locked] { position: relative; cursor: not-allowed; }
+.stage [data-locked] > :not(.stage__times) { opacity: .4; pointer-events: none; }
+.stage [data-locked]:hover::after {
+  content: attr(data-locked); position: absolute; z-index: 2; left: 0; bottom: calc(100% + 8px); padding: 7px 11px; border-radius: 8px;
+  background: #07060b; color: #fff; font-size: .85rem; box-shadow: 0 6px 24px rgb(0 0 0 / .5); pointer-events: none;
+}
 .stage__volume { flex: 1 1 100%; display: flex; align-items: center; gap: 12px; margin: 0; color: rgb(255 255 255 / .75); }
 .stage__close { position: absolute; z-index: 1; top: 18px; right: 18px; }
 .stage button:focus-visible, .stage input:focus-visible { outline: 2px solid #fff; outline-offset: 3px; box-shadow: none; }
@@ -607,7 +621,7 @@ pre { background: var(--sunken); padding: 12px; border-radius: var(--radius-sm);
   .stage__cover { grid-row: span 3; width: 72px; border-radius: 8px; align-self: start; }
   .stage__song > .stage__progress, .stage__song > .stage__buttons, .stage__song > .stage__hint { grid-column: 1 / -1; margin-right: -48px; }
   .stage h2 { margin: 0; font-size: 1.15rem; -webkit-line-clamp: 1; }
-  .stage__volume { display: none; }
+  .stage__volume, .stage__break { display: none; }
   .stage__lyrics { padding-top: 14vh; }
 }
 @media (prefers-reduced-motion: reduce) {

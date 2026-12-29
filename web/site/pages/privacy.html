@@ -99,7 +99,7 @@
           <tr><th scope="row">Daily word</th><td data-label="What's stored">Your guesses for the latest word, your wins and streaks, and your wins in each server.</td><td data-label="When">When you play {{ cmd:wordle }}.</td></tr>
           <tr><th scope="row">Fake permissions</th><td data-label="What's stored">Which roles and members can moderate through Actualic, and who was stopped for reaching a limit.</td><td data-label="When">When the server owner sets up {{ cmd:fakepermissions }}.</td></tr>
           <tr><th scope="row">Polls and games</th><td data-label="What's stored">Votes and game progress.</td><td data-label="When">While a poll or game is running.</td></tr>
-          <tr><th scope="row">Dashboard</th><td data-label="What's stored">Your Discord user ID, and a sign-in session cookie that lasts an hour. Actualic only asks Discord who you are, using the basic "identify" permission, and doesn't keep Discord's access token.</td><td data-label="When">When you sign in to the dashboard.</td></tr>
+          <tr><th scope="row">Dashboard</th><td data-label="What's stored">Your Discord user ID, and a sign-in session cookie that lasts an hour. Actualic only asks Discord who you are, using the basic "identify" permission, and doesn't keep Discord's access token.</td><td data-label="When">When you sign in to the dashboard, or to the website's music player.</td></tr>
           <tr><th scope="row">Support</th><td data-label="What's stored">What you send us and your contact details.</td><td data-label="When">When you email us or ask for help in the support server.</td></tr>
         </tbody>
       </table>
@@ -146,7 +146,9 @@
       <li><strong>Last.fm</strong>, when you link your account or use Last.fm commands.</li>
       <li><strong>SoundCloud</strong>, which receives your music searches and the tracks you play, through Actualic's own audio server.</li>
       <li><strong>YouTube</strong>, which receives the same music searches and the songs it plays. They come from Actualic's server and don't say who asked.</li>
-      <li><strong>LRCLIB</strong>, which receives the title, artist and length of a song when someone asks for its lyrics. The request comes from Actualic's server and doesn't say who asked.</li>
+      <li><strong>LRCLIB</strong>, which receives the title, artist and length of a song when someone asks for its lyrics. The request comes from Actualic's server and doesn't say who asked. To keep the words in time, <code>?lyrics</code> and <code>?fm</code> read the song shown on your own Discord profile, stats.fm profile or Last.fm while the card is open. None of it is saved.</li>
+      <li><strong>stats.fm</strong>, if you connect your public profile. We keep its ID until you disconnect it or delete your Actualic profile, and only ask what you're playing while you use lyrics or a song link.</li>
+      <li><strong>Apple and stats.fm</strong>, which receive a song's title and artist when <code>?applemusic</code> or <code>?spotify</code> has to look it up. The request doesn't say who asked.</li>
       <li><strong>TikTok, Instagram and X</strong>, which receive the public link you ask Actualic to download, through Actualic's own download server.</li>
       <li><strong>Tenor, Klipy and Giphy</strong>, which receive a request for the GIF when you ask Actualic to edit one of theirs. They don't receive who asked.</li>
       <li><strong>Cloudflare</strong>, which receives the link you ask Actualic to screenshot, checks the site and opens it.</li>

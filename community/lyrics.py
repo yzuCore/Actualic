@@ -139,6 +139,22 @@ class LyricsFinder:
             task.add_done_callback(lambda _: self.waiting.pop(key, None))
         return await asyncio.shield(self.waiting[key])
 
+    async def length(self, title, artist):
+        if self.clock() < self.resting:
+            return None
+        title = clean_title(title, artist)[:200]
+        try:
+            async with self.slots, asyncio.timeout(4):
+                records = await self.ask("search", {"track_name": title, "artist_name": str(artist)[:200]})
+        except (aiohttp.ClientError, TimeoutError, ValueError):
+            return None
+        lengths = sorted(
+            record["duration"] for record in (records if isinstance(records, list) else ()) if isinstance(record, dict)
+            and isinstance(record.get("duration"), (int, float)) and record["duration"] > 0
+            and name_key(clean_title(record.get("trackName"), record.get("artistName"))) == name_key(title)
+            and words(artist) & words(record.get("artistName")))
+        return lengths[len(lengths) // 2] if lengths else None
+
     async def look_up(self, key, title, artist, seconds):
         if self.clock() < self.resting:
             return None

@@ -349,6 +349,9 @@ class ControlCentre(App):
                 self.checks_flash[name] = time.monotonic() + CHECKS_FLASH
             elif state != "failed":
                 self.checks_flash.pop(name, None)
+                if state == "not_run" and self.github_states.get(name) != "not_run":
+                    self.write_log(LogLine(time.strftime("%H:%M:%S"), "WARNING", name,
+                                           "GitHub couldn't start the tests. Check Billing & plans on GitHub.", True))
         self.github_states.update(states)
         self._refresh_panels()
 

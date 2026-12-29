@@ -1,16 +1,21 @@
 from core import application_emojis as icons
 
 import asyncio
+import json
 import logging
+import os
 import time
+from functools import cache
+from pathlib import Path
 
 import discord
 from core import theme
 from community.lyrics import LEAD
 from community.music_library import playable_track
+from community.player_controls import LOOPS
 from community import youtube_music as youtube
 from core.command_ui import OwnedView, card, field, safe
-from lastfm.artwork import MusicColours
+from lastfm.artwork import MusicColours, large_cover
 
 log = logging.getLogger(__name__)
 covers = MusicColours()
@@ -32,9 +37,28 @@ def track_line(track):
     return f"**{title}** · {safe(artist, 80)}" if artist else f"**{title}**"
 
 
-def source_line(track):
+@cache
+def test_copy():
+    notes = Path(__file__).resolve().parents[1] / "config" / "release_notes.json"
+    return json.loads(notes.read_text(encoding="utf-8-sig"))["version"].endswith("-dev")
+
+
+def website_link(guild_id):
+    if not os.getenv("ACTUALIC_DASHBOARD_SECRET") or test_copy():
+        return None
+    for name in ("ACTUALIC_DASHBOARD_CLOUD_ORIGIN", "ACTUALIC_DASHBOARD_ORIGIN"):
+        address = os.getenv(name, "").rstrip("/")
+        if address.startswith("https://"):
+            return f"[View on website]({address}/#song={guild_id})"
+    return None
+
+
+def source_line(track, player=None):
     name, logo = ("YouTube", "app_youtube") if youtube.from_youtube(track) else ("SoundCloud", "app_soundcloud")
-    return f"-# {icons.prefix(logo, name)}"
+    stop = player.fetch("radio_off") if player is not None and player.fetch("radio") is True else None
+    link = website_link(player.guild_id) if isinstance(getattr(player, "guild_id", None), int) else None
+    return " · ".join(filter(None, (f"-# {icons.prefix(logo, name)}", link,
+                                    f"`{stop}` stops the radio" if isinstance(stop, str) else None)))
 
 
 def radio_note(track):
@@ -47,6 +71,12 @@ def radio_note(track):
     if choice.new:
         return f"New for <@{choice.user}>"
     return f"<@{choice.user}> last played this <t:{choice.last}:R>" if choice.last else f"One <@{choice.user}> already plays"
+
+
+def set_note(track):
+    extra = getattr(track, "extra", None)
+    found = extra.get("set") if isinstance(extra, dict) else None
+    return found[0].note(found[1]) if found else None
 
 
 def clock(milliseconds):
@@ -126,14 +156,16 @@ def music_card(player, action, *, track=None, status=None, lyrics=None):
             field(embed, "Queue", str(queued))
         if note := radio_note(track):
             field(embed, "Radio", note, inline=False)
+        if note := set_note(track):
+            field(embed, "Playing from", note, inline=False)
         artwork = getattr(track, "artwork_url", None)
         if isinstance(artwork, str) and artwork.startswith("https://"):
-            embed.set_thumbnail(url=artwork)
+            embed.set_thumbnail(url=large_cover(artwork))
     problem = player.fetch("last_problem")
     if isinstance(problem, str):
         field(embed, "Last playback issue", safe(problem, 250), inline=False)
     if action != "queue" and track is not None:
-        field(embed, "\u200b", source_line(track), inline=False)
+        field(embed, "\u200b", source_line(track, player), inline=False)
     embed.timestamp = None
     return embed
 
@@ -209,10 +241,12 @@ async def refresh_playback_card(
                         continue
                     if abs(prior - following) <= 2:
                         item["value"] = previous_fields["Ends"]
-            if current != previous:
+            follow = getattr(displayed, "follow", None)
+            changed = {"view": displayed} if follow is not None and not ended and follow(player) else {}
+            if current != previous or changed:
                 embed = discord.Embed.from_dict(current)
                 try:
-                    await message.edit(embed=embed)
+                    await message.edit(embed=embed, **changed)
                 except discord.HTTPException as error:
                     if error.status not in {408, 429} and error.status < 500:
                         raise
@@ -235,6 +269,34 @@ class PlaybackControls(OwnedView):
         self.apply = apply
         self.pause.emoji = icons.icon("music_pause")
         self.skip.emoji = icons.icon("music_skip")
+        self.words.emoji = icons.icon("music_lyrics")
+        self.shuffle.emoji = icons.icon("music_shuffle")
+        self.shown = None
+        self.arrange()
+
+    def buttons(self, loop, shuffle, several, lyrics):
+        found = [self.filter, self.pause, self.skip, self.loop]
+        found += [self.shuffle] if several or shuffle else []
+        return found + [self.words] + ([self.everything] if lyrics else [])
+
+    def arrange(self, *state):
+        loop, shuffle, several, lyrics = state or (0, False, False, False)
+        self.loop.emoji = icons.icon(LOOPS[loop][0])
+        self.loop.style = discord.ButtonStyle.success if loop else discord.ButtonStyle.secondary
+        self.loop.label = "Loop song" if loop == 1 else "Loop"
+        self.shuffle.style = discord.ButtonStyle.success if shuffle else discord.ButtonStyle.secondary
+        self.clear_items()
+        for item in self.buttons(loop, shuffle, several, lyrics):
+            self.add_item(item)
+
+    def follow(self, player):
+        loop = player.loop if player.loop in LOOPS else 0
+        shown = (loop, player.shuffle is True, len(player.queue) > 1, player.fetch("lyrics") is True)
+        if shown == self.shown:
+            return False
+        self.shown = shown
+        self.arrange(*shown)
+        return True
 
     async def interaction_check(self, interaction):
         return interaction.guild_id == self.ctx.guild.id
@@ -261,6 +323,26 @@ class PlaybackControls(OwnedView):
     async def skip(self, interaction, button):
         await self.handle(interaction, "skip")
 
+    @discord.ui.button(label="Loop", style=discord.ButtonStyle.secondary)
+    async def loop(self, interaction, button):
+        await self.handle(interaction, "loop")
+
+    @discord.ui.button(label="Shuffle", style=discord.ButtonStyle.secondary)
+    async def shuffle(self, interaction, button):
+        await self.handle(interaction, "shuffle")
+
     @discord.ui.button(label="Lyrics", style=discord.ButtonStyle.secondary)
     async def words(self, interaction, button):
         await self.handle(interaction, "lyrics")
+
+    @discord.ui.button(label="All lyrics", style=discord.ButtonStyle.secondary, row=2)
+    async def everything(self, interaction, button):
+        from community.lyrics_command import show_whole_song
+
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        track = self.displayed_track
+        if track is None:
+            await interaction.followup.send("Nothing is playing right now.", ephemeral=True)
+            return
+        found = await interaction.client.lyrics.for_track(track)
+        await show_whole_song(interaction, (track.title, track.author), found, await cover_colour(track))

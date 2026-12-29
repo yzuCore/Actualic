@@ -30,8 +30,11 @@ from community.music_ui import cover_colour, music_card, refresh_playback_card
 from community.music_voice import Voice, search_player_type
 from community.track_search import SearchSuggestions, source_problem, select_track
 from community import youtube_music as youtube
+from community.music_sets import install_sets
 from community.radio import before_radio, install_radio
 from community.player_controls import (
+    change_loop,
+    change_shuffle,
     choose_recording,
     move_queued_track,
     PlaybackStartError,
@@ -496,6 +499,7 @@ def install(bot):
             }:
                 require_dj(guild, ctx.author)
             if action == "disconnect":
+                sets.stop(guild.id)
                 await vc.disconnect(force=True)
                 await ctx.send("👋 Disconnected.")
                 return
@@ -576,6 +580,7 @@ def install(bot):
                 moved, position = move_queued_track(player.queue, query)
                 message = f"Moved {moved.title[:130]} to queue position {position}."
             elif action == "clearqueue":
+                sets.stop(guild.id)
                 player.queue.clear()
                 message = "Queue cleared. The current track will continue."
             elif action == "seek":
@@ -617,18 +622,16 @@ def install(bot):
             elif action == "filter":
                 message = await set_audio_filter(player, query.strip().casefold())
             elif action == "shuffle":
-                player.set_shuffle(not player.shuffle)
-                message = "Shuffle enabled." if player.shuffle else "Shuffle disabled."
+                message = change_shuffle(player, not player.shuffle)
             elif action == "loop":
-                modes = {"off": 0, "track": 1, "queue": 2}
+                modes = {"off": 0, "track": 1, "song": 1, "queue": 2, "album": 2}
                 query = query.strip().casefold()
                 if query not in modes:
                     raise UsageError("Choose off, track or queue.")
-                player.set_loop(modes[query])
-                message = f"Loop: {query}"
+                message = change_loop(player, modes[query])
             else:
                 message = f"Connected to {voice.mention}."
-            if action in {"play", "pause", "resume", "seek", "skip", "remove", "movequeue", "clearqueue"}:
+            if action in {"play", "pause", "resume", "seek", "skip", "remove", "movequeue", "clearqueue", "loop", "shuffle"}:
                 signal_player(player)
             if action == "queue" and query.strip():
                 from community.music_ui import track_line
@@ -698,6 +701,7 @@ def install(bot):
 
     radio = install_radio(bot, locks=locks, backend=backend, run_music=run_music, validate_voice=validate_voice,
                           require_dj=require_dj, library=library_path)
+    sets = install_sets(bot, locks=locks, backend=backend, run_music=run_music, finder=radio.finder, check=radio.check)
     add_shortcuts(bot, music)
     install_lyrics(bot)
     add_vote_skip(bot, locks, validate_voice)

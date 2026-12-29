@@ -18,22 +18,38 @@ HAS_NUMPY = importlib.util.find_spec("numpy") is not None
 
 class GitHubChecksTests(unittest.TestCase):
     def test_checks_are_scoped_to_the_two_release_branches(self):
+        self.assertEqual(self.states({"tests.yml main": "failure"}, steps=[{"name": "Run"}]),
+                         {"production": "failed", "beta": "passed"})
+
+    def states(self, conclusions, steps=()):
         from management.control_centre.live import github_regressions
 
         def result(request, *, timeout):
-            branch = "main" if "branch=main&" in request.full_url else "development"
-            conclusion = "failure" if branch == "main" else "success"
+            url = request.full_url
+            if "/jobs" in url:
+                answer = {"jobs": [{"conclusion": "failure", "steps": list(steps)}, {"conclusion": "cancelled", "steps": []}]}
+            else:
+                self.assertIn("status=completed", url)
+                key = f"{url.split('/workflows/')[1].split('/')[0]} {'main' if 'branch=main&' in url else 'development'}"
+                answer = {"workflow_runs": [{"id": 7, "conclusion": conclusions.get(key, "success")}]}
             response = mock.MagicMock()
-            response.__enter__.return_value.read.return_value = json.dumps(
-                {"workflow_runs": [{"conclusion": conclusion}]}
-            ).encode()
-            self.assertIn("status=completed", request.full_url)
+            response.__enter__.return_value.read.return_value = json.dumps(answer).encode()
             return response
 
         with mock.patch.dict("os.environ", {"ACTUALIC_GITHUB_ACTIONS_TOKEN": "fixture"}):
-            with mock.patch("management.control_centre.live.urlopen", side_effect=result) as fetch:
-                self.assertEqual(github_regressions(), {"production": "failed", "beta": "passed"})
-                self.assertEqual(fetch.call_count, 2)
+            with mock.patch("management.control_centre.live.urlopen", side_effect=result):
+                return github_regressions()
+
+    def test_tests_github_refused_to_start_are_not_called_failures(self):
+        self.assertEqual(self.states({"tests.yml main": "failure"}), {"production": "not_run", "beta": "passed"})
+        snap = Snapshot(name="production", service="active", discord=True, uptime=3600, github_checks="not_run")
+        self.assertEqual(classify(snap), Mood.ONLINE)
+        self.assertEqual(health_note(snap), "GitHub couldn't run the tests")
+
+    def test_windows_control_centre_failures_count_but_refused_runs_do_not(self):
+        broken = {"control-centre.yml main": "failure"}
+        self.assertEqual(self.states(broken, steps=[{"name": "Run"}])["production"], "failed")
+        self.assertEqual(self.states(broken)["production"], "passed")
 
     def test_unreachable_github_does_not_report_a_regression(self):
         from management.control_centre.live import github_regressions

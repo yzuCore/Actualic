@@ -305,7 +305,7 @@ async function openStaff(guild, api, note) {
         return () => Object.fromEntries(boxes.map(([name, input]) => [name, input.value.trim()]));
       },
     },
-    staff: { enabled: onOff, infraction_days: number("Forget infractions after this many days", "0 keeps them.", 365) },
+    staff: { enabled: onOff, channel: channel("Infraction log", "Where infractions are posted. Pick a channel only your staff can see."), infraction_days: number("Forget infractions after this many days", "0 keeps them.", 365) },
     appeals: { enabled: onOff, channel: channel("Appeals channel", "A channel only your staff can see.") },
     incidents: { enabled: onOff },
     automation: { enabled: onOff, rules: (form, value) => automationBuilder(form, value || []) },

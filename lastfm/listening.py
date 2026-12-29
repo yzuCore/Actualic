@@ -10,7 +10,7 @@ from core.command_ui import card, safe
 from database.storage import _connection
 from lastfm.lastfm_client import LastFmError
 from lastfm.artwork import placeholder_artwork, trusted_artwork
-from lastfm.profile_cards import artist_art
+from lastfm.profile_cards import artist_art, sharper_cover
 from lastfm.sync_checkpoints import (
     PAGE_SIZES, UNIT, SyncCheckpoints, lane_position, prepare_cursors, request_page,
 )
@@ -498,6 +498,7 @@ class ListeningIndex:
         if cover is None and kind == "artist":
             cover, _ = await artist_art(self.service, artist, [])
         colour = await self.service.artwork_colours.get(cover)
+        cover = await sharper_cover(self.service, cover)
         snapshot = await asyncio.to_thread(self.totals, artist, title, kind, submitted)
         async with self.service.write_lock:
             self.service.require_generation(ctx.author.id, requester)
@@ -533,15 +534,7 @@ class ListeningIndex:
             if snapshot is not None
             else await asyncio.to_thread(self.totals, artist, title, kind, submitted)
         )
-        coverage = await asyncio.to_thread(self.coverage)
-        profiles = self.service.users()
-        valid = {
-            uid: (partial, refreshed, generation)
-            for uid, partial, refreshed, generation, username in coverage
-            if (global_scope or guild.get_member(int(uid)))
-            and profiles.get(uid, {}).get("authenticated")
-            and username == name_key(profiles[uid].get("lastfm_username", ""))
-        }
+        valid = await self.listeners(guild, global_scope)
         cutoff = int(time.time()) - FRESH_SECONDS
         rows = [
             row
@@ -549,13 +542,71 @@ class ListeningIndex:
             if row[0] in valid
             and valid[row[0]][1] >= cutoff
             and row[4] == valid[row[0]][2]
-            and row[1] == name_key(profiles[row[0]].get("lastfm_username", ""))
+            and row[1] == name_key(self.service.users()[row[0]].get("lastfm_username", ""))
         ]
         incomplete = sum(
             bool(partial or refreshed < cutoff)
             for partial, refreshed, _ in valid.values()
         )
         return rows, incomplete
+
+    async def listeners(self, guild, global_scope):
+        coverage = await asyncio.to_thread(self.coverage)
+        profiles = self.service.users()
+        return {
+            uid: (partial, refreshed, generation)
+            for uid, partial, refreshed, generation, username in coverage
+            if (global_scope or guild.get_member(int(uid)))
+            and profiles.get(uid, {}).get("authenticated")
+            and username == name_key(profiles[uid].get("lastfm_username", ""))
+        }
+
+    def artist_rankings(self, members, minimum, artists=None):
+        found = {}
+        members = [str(member) for member in members]
+        wanted = [name_key(artist) for artist in artists] if artists is not None else []
+        if not members or (artists is not None and not wanted):
+            return found
+        only = f" AND l.artist IN ({','.join('?' * len(wanted))})" if wanted else ""
+        with _connection(self.service.root) as db:
+            prepare(db)
+            rows = db.execute(
+                f"""WITH plays AS (
+                    SELECT l.artist,l.member,p.username,sum(l.copies) total FROM fm_listens l
+                    JOIN fm_participants p ON l.member=p.member
+                    JOIN fm_reconciled v ON v.member=p.member AND v.generation=p.generation
+                    WHERE l.member IN ({','.join('?' * len(members))}) AND p.refreshed>=?{only}
+                    GROUP BY l.artist,l.member)
+                SELECT artist,member,username,total FROM plays
+                WHERE artist IN (SELECT artist FROM plays WHERE total>=?) ORDER BY artist,total DESC,member""",
+                (*members, int(time.time()) - FRESH_SECONDS, *wanted, minimum)).fetchall()
+        for artist, *row in rows:
+            found.setdefault(artist, []).append(tuple(row))
+        return found
+
+    async def top_spots(self, member, guild, artists):
+        from lastfm import crowns
+
+        async with self.service.write_lock:
+            everyone = await self.listeners(None, True)
+            if str(member) not in everyone:
+                return set(), set(), None
+            ranked = await asyncio.to_thread(self.artist_rankings, everyone, crowns.DEFAULT_MINIMUM, artists)
+            here = {uid for uid in everyone if guild.get_member(int(uid))} if guild is not None and guild.chunked else set()
+
+        def led(people):
+            leading = set()
+            for artist, rows in ranked.items():
+                rows = [row for row in rows if row[0] in people]
+                if (rows and rows[0][0] == str(member) and rows[0][2] >= crowns.DEFAULT_MINIMUM
+                        and (len(rows) < 2 or rows[1][2] < rows[0][2])):
+                    leading.add(artist)
+            return leading
+
+        held = None
+        if here and await crowns.settle_server(self, guild):
+            held = len(await asyncio.to_thread(crowns.held_by, self.service.root, guild.id, member))
+        return led(here), led(everyone), held
 
     async def send_report(
         self, ctx, kind, global_scope, artist, title, cover, colour, rows, incomplete, *, crown=None

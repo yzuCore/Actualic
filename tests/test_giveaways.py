@@ -60,6 +60,29 @@ class GiveawayTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(press.response.edit_message.await_args.kwargs["view"])
         return press.response.edit_message.await_args.kwargs["content"]
 
+    async def test_several_entries_update_the_card_once_with_the_new_count(self):
+        self.add(ends=time.time() + 600)
+        card = NS(edit=AsyncMock())
+        self.channel.get_partial_message = lambda _: card
+        with patch.object(g, "REFRESH", 0):
+            for uid in (1, 2, 3):
+                await self.cog.toggle(self.click(self.members[uid]))
+            while self.cog.refreshing:
+                await next(iter(self.cog.refreshing.values()))
+        shown = card.edit.await_args.kwargs["embed"]
+        self.assertEqual({part.name: part.value for part in shown.fields}["Entries"], "**3**")
+        self.assertNotIn("view", card.edit.await_args.kwargs)
+
+    async def test_an_ended_card_is_never_changed_by_a_late_update(self):
+        record = self.add(ended=True, entrants=[1])
+        card = NS(edit=AsyncMock())
+        self.channel.get_partial_message = lambda _: card
+        with patch.object(g, "REFRESH", 0):
+            await self.cog.refresh("1500000000000000500")
+        card.edit.assert_not_awaited()
+        self.assertIn("**Won by** <@1>", self.cog.embed(record, [1]).description)
+        self.assertIn("Nobody could win", self.cog.embed(record).description)
+
     async def test_staying_or_not_answering_keeps_the_entry(self):
         record = self.add(ends=time.time() + 600, entrants=[1, 2])
         view = g.LeaveView(self.cog, "1500000000000000500", NS(edit_original_response=AsyncMock()))

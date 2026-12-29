@@ -16,7 +16,7 @@ class MusicProfileCardTests(unittest.IsolatedAsyncioTestCase):
         urls = [base + "small.jpg", base + "bad.jpg", "https://invalid.example/no.jpg"]
         colour = AsyncMock(side_effect=[None, 0])
         result = await choose_art(
-            NS(artwork_colours=NS(get=colour)), [{"#text": u} for u in urls]
+            NS(artwork_colours=NS(get=colour, best=AsyncMock(return_value=(None, 0)))), [{"#text": u} for u in urls]
         )
         self.assertEqual(result, (urls[0], 0))
         self.assertEqual(

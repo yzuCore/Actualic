@@ -1,14 +1,16 @@
+import asyncio
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace as NS
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import discord
 
 from database.storage import _connection
 from lastfm import crowns
-from lastfm.listening import ListeningIndex, clear_index
+from lastfm.listening import ListeningIndex, clear_index, prepare
 
 G = 10
 
@@ -133,6 +135,56 @@ class CrownCommandTests(unittest.IsolatedAsyncioTestCase):
     def test_settings_commands_need_manage_server(self):
         for command in (self.cog.turn_on, self.cog.turn_off, self.cog.minimum):
             self.assertTrue(any("has_guild_permissions" in repr(check) for check in command.checks))
+
+
+class AutomaticCrownTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        crowns.settled.clear()
+        self.users = {uid: {"authenticated": True, "lastfm_username": f"user{uid}"} for uid in "1234"}
+        self.service = NS(root=self.root, users=lambda: self.users, write_lock=asyncio.Lock())
+        self.index = self.service.index = ListeningIndex(self.service)
+        now = int(time.time())
+        with _connection(self.root) as db:
+            prepare(db)
+            for uid in "1234":
+                db.execute("INSERT INTO fm_participants VALUES (?,?,1,?,0,'g')", (uid, f"user{uid}", now))
+                db.execute("INSERT INTO fm_reconciled(member,generation) VALUES (?,'g')", (uid,))
+            plays = {"1": {"muse": 90, "abba": 40, "blur": 5}, "2": {"muse": 50, "abba": 40}, "3": {"muse": 200}}
+            for uid, artists in plays.items():
+                for artist, count in artists.items():
+                    db.execute("INSERT INTO fm_listens VALUES (?,?,?,'track','',?)", (uid, now, artist, count))
+            db.execute("INSERT INTO fm_names(member,kind,key,display) VALUES ('1','artist','muse','Muse')")
+        self.guild = NS(id=G, chunked=True, get_member=lambda uid: NS(id=uid, display_name="Ana") if uid in (1, 2, 4) else None)
+
+    async def test_leading_here_and_on_actualic_are_told_apart(self):
+        here, everywhere, held = await self.index.top_spots("1", self.guild, ["Muse", "ABBA", "Blur"])
+        self.assertEqual((here, everywhere, held), ({"muse"}, set(), None))
+        here, everywhere, _ = await self.index.top_spots("3", self.guild, ["Muse"])
+        self.assertEqual((here, everywhere), (set(), {"muse"}))
+        self.assertEqual(await self.index.top_spots("99", self.guild, ["Muse"]), (set(), set(), None))
+
+    async def test_crowns_are_claimed_without_a_who_knows_search(self):
+        crowns.configure(self.root, G, enabled=True)
+        _, _, held = await self.index.top_spots("1", self.guild, ["Muse"])
+        self.assertEqual(held, 1)
+        self.assertEqual(crowns.held_by(self.root, G, 1)[0][:3], ("artist", "Muse", 90))
+        self.assertEqual(crowns.held_by(self.root, G, 3), [])
+
+    async def test_someone_who_unlinked_never_counts(self):
+        crowns.configure(self.root, G, enabled=True)
+        self.users["1"]["authenticated"] = False
+        await crowns.settle_server(self.index, self.guild)
+        self.assertEqual([row[0] for row in crowns.leaders(self.root, G)], ["2"])
+
+    async def test_a_server_is_worked_out_at_most_every_ten_minutes(self):
+        crowns.configure(self.root, G, enabled=True)
+        with patch.object(self.index, "artist_rankings", wraps=self.index.artist_rankings) as ranked:
+            await crowns.settle_server(self.index, self.guild)
+            await crowns.settle_server(self.index, self.guild)
+        ranked.assert_called_once()
 
 
 class WhoKnowsCrownTests(unittest.IsolatedAsyncioTestCase):

@@ -4,7 +4,8 @@ function addStage({address, playback, refresh, clock}) {
   const stage = el("stage"), list = el("stage-lyrics"), seek = el("stage-seek");
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   const EARLY = 250;
-  let now = null, readAt = 0, shown = "", times = [], lines = [], active = -2, frame = 0, handsOff = 0, seeking = false;
+  const LOOPS = ["off", "this song", "the queue"];
+  let hint = 0, now = null, readAt = 0, shown = "", times = [], lines = [], active = -2, frame = 0, handsOff = 0, seeking = false;
 
   function position() {
     if (!now) return 0;
@@ -85,18 +86,41 @@ function addStage({address, playback, refresh, clock}) {
     else stage.style.removeProperty("--cover");
     drawLyrics(song.lines);
   }
+  function tell(text) {
+    hint = performance.now() + 6000;
+    el("stage-hint").textContent = text;
+    el("stage-hint").hidden = false;
+  }
+  function lock(id, reason) {
+    if (reason) el(id).dataset.locked = reason;
+    else delete el(id).dataset.locked;
+  }
   function update(latest, at) {
     now = latest; readAt = at;
-    el("stage-open").hidden = !latest;
     if (!stage.open) return;
     el("stage-title").textContent = latest?.title || "Nothing is playing";
     el("stage-artist").textContent = latest?.artist || "";
-    el("stage-source").textContent = latest?.source || "";
+    el("stage-source").textContent = latest ? [latest.source, latest.server].filter(Boolean).join(" · ") : "";
     seek.max = latest?.duration || 1;
     seek.disabled = !latest?.controls || !latest.seekable;
     el("stage-length").textContent = latest?.duration ? clock(latest.duration) : latest ? "Live" : "0:00";
-    el("stage-controls").hidden = !latest?.controls;
-    el("stage-hint").hidden = !latest || latest.controls;
+    const locked = latest && !latest.controls ? latest.locked : "";
+    el("stage-controls").hidden = !latest;
+    lock("stage-controls", locked);
+    lock("stage-progress", latest?.seekable && locked);
+    for (const control of el("stage-controls").querySelectorAll("button, input")) control.disabled = Boolean(locked);
+    if (performance.now() > hint) {
+      el("stage-hint").textContent = locked;
+      el("stage-hint").hidden = !locked;
+    }
+    const loop = latest?.loop, looping = el("stage-loop"), shuffling = el("stage-shuffle");
+    looping.hidden = shuffling.hidden = !latest || loop === null;
+    looping.dataset.one = loop === 1 ? "yes" : "";
+    looping.setAttribute("aria-pressed", String(Boolean(loop)));
+    looping.setAttribute("aria-label", "Loop: " + (LOOPS[loop] || "off"));
+    looping.title = locked ? "" : "Loop: " + (LOOPS[loop] || "off");
+    shuffling.setAttribute("aria-pressed", String(Boolean(latest?.shuffle)));
+    shuffling.title = locked ? "" : "Shuffle: " + (latest?.shuffle ? "on" : "off");
     el("stage-toggle").dataset.paused = latest?.paused ? "yes" : "";
     el("stage-toggle").setAttribute("aria-label", latest?.paused ? "Resume" : "Pause");
     stage.dataset.paused = !latest || latest.paused ? "yes" : "";
@@ -108,17 +132,21 @@ function addStage({address, playback, refresh, clock}) {
     else if (latest.key !== shown) loadSong(latest.key);
   }
 
-  el("stage-open").onclick = () => {
-    stage.showModal();
+  function open() {
+    if (!stage.open) stage.showModal();
     shown = "";
+    hint = 0;
     update(now, readAt);
     if (!frame) tick();
     refresh();
-  };
+  }
+  el("stage-open").onclick = open;
   el("stage-close").onclick = () => stage.close();
   stage.addEventListener("close", () => { shown = ""; message(""); });
   el("stage-toggle").onclick = () => playback("toggle");
   el("stage-skip").onclick = () => playback("skip");
+  el("stage-loop").onclick = () => playback("loop", {value: {0: 2, 2: 1, 1: 0}[now?.loop] ?? 0});
+  el("stage-shuffle").onclick = () => playback("shuffle", {value: !now?.shuffle});
   for (const button of stage.querySelectorAll("[data-preset]"))
     button.onclick = () => playback("preset", {value: button.dataset.preset});
   el("stage-volume").onchange = (event) => playback("volume", {value: Number(event.target.value)});
@@ -130,10 +158,9 @@ function addStage({address, playback, refresh, clock}) {
   };
   for (const kind of ["wheel", "touchmove"])
     list.addEventListener(kind, () => { handsOff = performance.now() + 4000; }, {passive: true});
-  document.addEventListener("actualic:server-loading", () => stage.close());
   addEventListener("resize", () => { if (stage.open) centre(lines[Math.max(0, active)], false); });
   setInterval(() => { if (stage.open) refresh(); }, 3000);
-  return {update};
+  return {update, open, tell, message, close: () => stage.close(), closed: (run) => stage.addEventListener("close", run)};
 }
 
 function addTools() {
@@ -145,6 +172,37 @@ function addTools() {
   function error(err) { note(err.message); }
   const status = el("player-state");
   let latest = null, readAt = 0, busy = false, writing = false, queueKey = "";
+
+  let linked = "", song = null, songAt = 0, songBusy = false;
+  const address = () => linked ? "/api/tools/" + linked + "?page=" : base();
+  async function linkedSong() {
+    if (songBusy || document.hidden) return;
+    const gid = linked;
+    songBusy = true;
+    try {
+      const result = await api(address() + "player");
+      if (gid !== linked) return;
+      song = result.player;
+      songAt = performance.now();
+      stage.update(song, songAt);
+    } catch (err) {
+      if (gid !== linked) return;
+      if (sessionExpired) { linked = ""; stage.close(); return; }
+      if (!song || err.status === 403) {
+        song = null;
+        stage.update(null, 0);
+        stage.message(err.message);
+        el("stage-title").textContent = "Can't show this player";
+      } else stage.tell(err.message);
+    } finally { songBusy = false; }
+  }
+  document.addEventListener("actualic:song", (event) => {
+    linked = event.detail;
+    song = null;
+    stage.update(null, 0);
+    stage.open();
+  });
+  document.addEventListener("actualic:server-loading", () => { if (!linked) stage.close(); });
 
   async function player() {
     if (!el("workspace").dataset.guild || page !== "Music" || sessionExpired || document.hidden || busy) return;
@@ -169,7 +227,15 @@ function addTools() {
       }
     } finally { busy = false; }
   }
+  async function linkedPlayback(op, extra) {
+    if (!song?.controls || writing) return;
+    writing = true;
+    try { await api(address() + "player", {op, ...extra, revision: song.revision}); }
+    catch (err) { stage.tell(err.message); }
+    finally { writing = false; linkedSong(); }
+  }
   async function playback(op, extra = {}) {
+    if (linked) return linkedPlayback(op, extra);
     if (!latest?.controls || writing) return;
     const gid = el("workspace").dataset.guild, version = revision;
     writing = true;
@@ -177,18 +243,19 @@ function addTools() {
       const result = await api(base() + "player", {op, ...extra, revision: latest.revision});
       if (current(gid, version)) note(result.message, "done");
     } catch (err) {
-      if (current(gid, version)) note(err.message);
+      if (current(gid, version)) { note(err.message); stage.tell(err.message); }
     } finally {
       writing = false;
       player();
     }
   }
   function drawQueue() {
-    stage.update(latest, readAt);
+    el("stage-open").hidden = !latest;
+    if (!linked) stage.update(latest, readAt);
     el("player-controls").hidden = !latest?.controls;
     el("player-toggle").textContent = latest?.paused ? "Resume" : "Pause";
     el("player-hint").textContent = latest && !latest.controls
-      ? "Join Actualic’s voice channel with DJ access to change playback." : "";
+      ? latest.locked : "";
     const key = JSON.stringify([latest?.revision, latest?.controls, latest?.queue]);
     if (key === queueKey) return;
     queueKey = key;
@@ -222,7 +289,15 @@ function addTools() {
     const seconds = Math.floor(Math.max(0, ms) / 1000);
     return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
   }
-  const stage = addStage({address: base, playback, refresh: player, clock});
+  const stage = addStage({address, playback, refresh: () => linked ? linkedSong() : player(), clock});
+  stage.closed(() => {
+    if (!linked || sessionExpired) return;
+    linked = "";
+    remember("song", "");
+    if (songInAddress()) history.replaceState(null, "", data ? "#" + slug(page) : location.pathname);
+    document.title = data ? page + " · " + data.name + " · Actualic" : "Dashboard · Actualic";
+    drawQueue();
+  });
   function paintPlayer() {
     const progress = el("player-position");
     progress.hidden = !latest?.duration;

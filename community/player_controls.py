@@ -1,7 +1,7 @@
 import discord
 
 from community.track_search import TrackPicker
-from core import theme
+from core import application_emojis as icons, theme
 from core.command_input import ServiceError
 from core.command_ui import UsageError, card
 
@@ -72,6 +72,24 @@ async def skip_track(player):
         player.set_loop(previous)
 
 
+LOOPS = {
+    0: ("music_repeat", "Looping is off."),
+    1: ("music_repeat_one", "The current song will now loop."),
+    2: ("music_repeat_on", "The queue will now loop."),
+}
+AFTER_LOOP = {0: 2, 2: 1, 1: 0}
+
+
+def change_loop(player, mode):
+    player.set_loop(mode)
+    return icons.prefix(*LOOPS[mode])
+
+
+def change_shuffle(player, on):
+    player.set_shuffle(on)
+    return icons.prefix("music_shuffle", "The queue will play in a random order." if on else "The queue will play in order.")
+
+
 def audio_preset(player):
     return "bass" if (getattr(player, "filters", None) or {}).get("equalizer") else "flat"
 
@@ -117,6 +135,4 @@ class PlaybackStartError(ServiceError):
 
 
 def skip_card(heading, text, colour=theme.MUSIC):
-    from core import application_emojis as icons
-
     return card(icons.prefix("music_skip", heading, limit=256), text, colour=colour)

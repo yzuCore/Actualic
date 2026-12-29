@@ -20,13 +20,14 @@ from core.help_catalogue import CATEGORIES, HELP_STYLE, OWNER
 from core.theme import BRAND
 
 
-OWNER_NOTE = "-# ⚠️ Owner only"
+def owner_note():
+    return f"{icons.icon('mod_warn', '⚠️')} Owner only"
 
 
 def described(ctx, command, limit=None):
     text = command_description(ctx, command)
     text = clipped(text, limit) if limit else text
-    return f"{text}\n{OWNER_NOTE}" if owner_only(command) else text
+    return f"{text}\n-# {owner_note()}" if owner_only(command) else text
 
 
 def command_detail(ctx, command):
@@ -55,7 +56,7 @@ def command_detail(ctx, command):
                 "Subcommands",
                 "\n".join(
                     f"`{child.name}` · {command_description(ctx,child)[:72]}"
-                    + (" · ⚠️ Owner only" if owner_only(child) and not owner_only(command) else "")
+                    + (f" · {owner_note()}" if owner_only(child) and not owner_only(command) else "")
                     for child in children[:12]
                 ),
                 inline=False,
@@ -167,7 +168,7 @@ def help_options(selected):
             emoji=icons.icon(HELP_STYLE.get(name, ("",))[0]),
             default=name == selected,
         )
-        for name in ("Getting started", "All commands", OWNER, *CATEGORIES)
+        for name in ("Getting started", "All commands", *CATEGORIES, OWNER)
     ]
 
 
@@ -259,7 +260,7 @@ class HelpView(OwnedView):
                 embed,
                 usage,
                 f"{usage_text(self.ctx, description)}\n"
-                + (f"{OWNER_NOTE}\n" if owner_only(command) else "")
+                + (f"-# {owner_note()}\n" if owner_only(command) else "")
                 + f"-# `{syntax.replace('`', '')}`",
                 inline=False,
             )

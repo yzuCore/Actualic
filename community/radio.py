@@ -62,13 +62,15 @@ class Session:
 
 class RadioControls(PlaybackControls):
     def __init__(self, ctx, apply, radio, group):
+        self.radio, self.group = radio, group
         super().__init__(ctx, apply)
-        self.radio = radio
         self.love.emoji = icons.icon("lastfm_loved")
         self.never.emoji = icons.icon("voice_block")
         self.join.emoji = icons.icon("lastfm_brand")
-        if not group:
-            self.remove_item(self.join)
+
+    def buttons(self, loop, shuffle, several, lyrics):
+        found = [self.filter, self.pause, self.skip, self.words, self.love, self.never]
+        return found + ([self.join] if self.group else []) + ([self.everything] if lyrics else [])
 
     async def answer(self, interaction, action):
         await interaction.response.defer(ephemeral=True, thinking=True)
@@ -92,10 +94,6 @@ class RadioControls(PlaybackControls):
     @discord.ui.button(label="Add my taste", style=discord.ButtonStyle.success, row=2)
     async def join(self, interaction, button):
         await self.answer(interaction, self.radio.join)
-
-    @discord.ui.button(label="Stop radio", style=discord.ButtonStyle.danger, row=2)
-    async def end(self, interaction, button):
-        await self.answer(interaction, self.radio.stop_pressed)
 
 
 class Radio:
@@ -270,6 +268,8 @@ class Radio:
         if session.player is None:
             return self.close(session)
         session.player.store("radio", True)
+        session.player.store("radio_off", f"{ctx.clean_prefix}radio off")
+        signal_player(session.player)
         if session.player.loop:
             session.player.set_loop(0)
         self.refill(session)
@@ -303,9 +303,6 @@ class Radio:
             raise UsageError("The radio isn't on. Start it with `?radio`.")
         self.close(session)
         return "Radio off. This song and anything you queued will still play."
-
-    async def stop_pressed(self, guild, member, _):
-        return await self.stop(guild, member)
 
     def current(self, guild, member, track):
         session, choice = self.session(guild), picked(track)

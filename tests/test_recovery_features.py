@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace as NS
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, Mock, patch
 
 import discord
 from discord.ext import commands
@@ -139,11 +139,14 @@ class RecoveryTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_many_deletions_at_once_share_one_alert(self):
         self.mode("approval")
-        self.recovery.notice_delay = 0.05
-        for _ in range(12):
-            self.channel.id += 1
-            await self.recovery.deleted(self.channel)
-        await asyncio.gather(*self.recovery.pending_notices)
+        self.recovery.notice_delay = 0
+        all_deleted = asyncio.Event()
+        with patch("security.recovery_features.asyncio.sleep", lambda seconds: all_deleted.wait()):
+            for _ in range(12):
+                self.channel.id += 1
+                await self.recovery.deleted(self.channel)
+            all_deleted.set()
+            await asyncio.gather(*self.recovery.pending_notices)
         self.service.alert.assert_awaited_once()
         self.assertIn("12 channels and roles were deleted", self.service.alert.await_args.args[2])
         self.assertEqual(self.recovery.unsent, {})

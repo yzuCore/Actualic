@@ -97,11 +97,15 @@ def art_urls(images):
     )
 
 
+async def sharper_cover(service, url):
+    return (await service.artwork_colours.best([url]))[0] or url if url else url
+
+
 async def choose_art(service, images):
     for url in art_urls(images)[:3]:
         colour = await service.artwork_colours.get(url)
         if colour is not None:
-            return url, colour
+            return await sharper_cover(service, url), colour
     return None, None
 
 
