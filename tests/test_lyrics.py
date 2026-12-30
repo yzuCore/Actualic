@@ -182,7 +182,12 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
             self.lastfm_says(("Song", 0), ("Before", ago))
             view = await self.open_card()
             self.assertIsNone(view.words.started)
+            self.assertIn("Finding your place", view.embed().description)
+            self.assertEqual([item.label for item in view.children], ["All lyrics"])
+            view.words.since = 0
+            view.set_buttons()
             self.assertIn("Press **Now**", view.embed().description)
+            self.assertIn("Now", [item.label for item in view.children])
             await view.closed()
 
     def lastfm_says(self, *rows, seconds="100000"):
@@ -205,6 +210,8 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
         view = await self.open_card()
         self.bot.lyrics.find.assert_awaited_once_with("Song", "Artist", 100)
         self.assertEqual((view.words.line, view.words.estimated), (1, True))
+        self.assertNotIn("Timed from Last.fm", view.embed().description)
+        view.words.since = 0
         self.assertIn("Timed from Last.fm", view.embed().description)
         await view.closed()
 
@@ -250,8 +257,8 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
             await asyncio.sleep(0.1)
             self.assertIsNone(view.words.started)
             shown = self.message.edit.await_args.kwargs
-            self.assertIn("Press **Now**", shown["embed"].description)
-            self.assertIn("Now", [item.label for item in shown["view"].children])
+            self.assertIn("Paused", shown["embed"].description)
+            self.assertEqual([item.label for item in shown["view"].children], ["All lyrics"])
             await view.closed()
 
     async def test_a_scrobble_corrects_the_card_unless_they_found_their_own_place(self):
@@ -268,6 +275,19 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(view.words.line, 0 if own_place else 3)
                 self.assertEqual(view.words.started == began, own_place)
                 await view.closed()
+
+    async def test_the_next_lastfm_song_keeps_its_colour_and_a_sharp_cover(self):
+        small = "https://lastfm.freetls.fastly.net/i/u/300x300/" + "a" * 32 + ".png"
+        self.lastfm_says(("Song", 0), ("Before", 900))
+        view = await self.open_card()
+        with patch("lastfm.artwork.ArtworkColours.lookup", AsyncMock(return_value=(b"", 174, 0x123456))) as lookup, \
+             patch("lastfm.artwork.ArtworkColours.resolution", AsyncMock(side_effect=lambda url: 300 if "300x300" in url else 1500)):
+            await view.changed(song_clock.Playing("Next", "Artist", None, None, small))
+        shown = self.message.edit.await_args.kwargs["embed"]
+        self.assertEqual(shown.colour.value, 0x123456)
+        self.assertEqual(shown.thumbnail.url, small.replace("300x300/", "").replace(".png", ".jpg"))
+        self.assertIn("/174s/", lookup.await_args.args[0])
+        await view.closed()
 
     async def test_a_phrase_opens_at_its_line_and_a_wrong_one_explains(self):
         self.assertEqual((await self.open_card("second line")).words.line, 1)
@@ -340,7 +360,7 @@ class FollowTests(unittest.IsolatedAsyncioTestCase):
         holder.closed.assert_not_awaited()
 
     async def test_the_next_song_carries_on_with_its_own_words(self):
-        following = AsyncMock(return_value=(None, 5))
+        following = AsyncMock(return_value=(None, 5, None))
         view = LyricsView(NS(author=NS(id=7)), ("Song", "Artist"), words.read(record()), following=following,
                           profile=lambda: song_clock.Playing("Next", "Artist", time.time()))
         view.message = NS(edit=AsyncMock())

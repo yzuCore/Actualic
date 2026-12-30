@@ -8,6 +8,7 @@ community/activity_insights.py
 community/lyrics.py
 community/lyrics_command.py
 community/lyrics_sync.py
+community/song_bars.py
 community/song_clock.py
 community/stats_fm.py
 community/music.py

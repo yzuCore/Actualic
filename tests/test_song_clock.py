@@ -11,7 +11,7 @@ from community import lyrics_sync as sync, song_clock, stats_fm
 from community.lyrics import Lyrics
 from community.lyrics_command import CardLyrics, LyricsView, install_lyrics
 from community.song_clock import Playing, Reading, Sight, place, start_from
-from community.stats_fm import LinkPanel, StatsFmCommands, profile_name
+from community.stats_fm import LinkPanel, StatsFm, StatsFmCommands, profile_name
 from core.command_ui import UsageError
 from database.storage import _connection
 
@@ -164,6 +164,18 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(UsageError, "Connect stats.fm"):
             await self.cog.song_link(self.ctx, "spotify")
 
+    async def test_album_covers_need_the_same_name_and_artist(self):
+        row = lambda name, artist, image: {"name": name, "artists": [{"name": artist}], "image": image}
+        rows = [row("Album (Deluxe)", "Artist", "deluxe"), row("Album", "Someone Else", "other"), row("Album - Single", "Artist", "right")]
+        service = StatsFm(".")
+        service.ask = AsyncMock(return_value=({"items": {"albums": rows}}, True))
+        self.assertEqual(await service.cover("Album", "Artist"), "right")
+        self.assertEqual(await service.cover("album - single", "ARTIST"), "right")
+        self.assertEqual(service.ask.await_count, 1)
+        self.assertIsNone(await service.cover("Missing", "Artist"))
+        self.assertIsNone(await service.cover("+", "Artist"))
+        self.assertEqual(service.ask.await_count, 2)
+
     async def test_lookups_only_accept_the_same_song_from_the_real_store(self):
         wrong = {"trackName": "Song", "artistName": "Artist", "trackViewUrl": "https://example.com/1"}
         right = {**wrong, "trackViewUrl": "https://music.apple.com/us/album/song/1?i=2&uo=4"}
@@ -192,8 +204,9 @@ class CardTests(unittest.IsolatedAsyncioTestCase):
         view = LyricsView(NS(author=NS(id=7), clean_prefix="?"), ("Song", "Artist"), lines, seconds=100, linked=True,
                           watch=AsyncMock(return_value=Sight(song, None, reading(None))))
         view.message = NS(edit=AsyncMock())
-        self.assertIn("stats.fm will find your place", view.embed().description)
+        self.assertIn("Finding your place", view.embed().description)
         labels = lambda: [child.label for child in view.children]
+        self.assertEqual(labels(), ["All lyrics"])
 
         async def after(**said):
             view.words.watch.return_value = Sight(song, None, reading(**said))
@@ -207,8 +220,55 @@ class CardTests(unittest.IsolatedAsyncioTestCase):
             await after(began=None, playing=False)
             self.assertIn("Paused", view.embed().description)
             self.assertIsNone(view.words.started)
+            self.assertEqual(labels(), ["All lyrics"])
             await after(began=now - 45)
             self.assertEqual((view.words.line, view.words.paused), (4, False))
+            await view.closed()
+
+    async def test_skipping_says_it_is_syncing_until_the_new_place_is_known(self):
+        lines = Lyrics(tuple("abcdefghij"), tuple(range(0, 100_000, 10_000)))
+        now, song = time.time(), Playing("Song", "Artist", None)
+        vague = lambda ago: Sight(song, None, reading(None)._replace(between=(now - ago - 5, now - ago)))
+        watch = AsyncMock(return_value=Sight(song, None, reading(now - 25)))
+        with patch.object(sync, "WATCH", 0.01):
+            view = LyricsView(NS(author=NS(id=7), clean_prefix="?"), ("Song", "Artist"), lines, seconds=100, linked=True, watch=watch)
+            view.message = NS(edit=AsyncMock())
+            await asyncio.sleep(0.1)
+            for sight, line, syncing in ((vague(23), 2, False), (vague(60), 2, True), (Sight(song, None, None), 2, True),
+                                         (Sight(song, None, reading(now - 65)), 6, False), (vague(20), 6, True), (vague(63), 6, False)):
+                watch.return_value = sight
+                await asyncio.sleep(0.1)
+                shown = view.message.edit.await_args.kwargs["embed"].description
+                self.assertEqual((view.words.line, "Syncing lyrics..." in shown), (line, syncing))
+                self.assertEqual([child.label for child in view.children], ["All lyrics"])
+            await view.closed()
+
+    async def test_a_rough_time_never_replaces_an_exact_one(self):
+        lines = Lyrics(tuple("abcdefghij"), tuple(range(0, 100_000, 10_000)))
+        now, song = time.time(), Playing("Song", "Artist", None)
+        scrobble = Playing("Song", "Artist", now - 65)
+        watch = AsyncMock(return_value=Sight(song, None, reading(now - 25)))
+        with patch.object(sync, "WATCH", 0.01):
+            view = LyricsView(NS(author=NS(id=7), clean_prefix="?"), ("Song", "Artist"), lines, seconds=100, linked=True, watch=watch)
+            view.message = NS(edit=AsyncMock())
+            await asyncio.sleep(0.1)
+            watch.return_value = Sight(song, scrobble, None)
+            await asyncio.sleep(0.1)
+            self.assertEqual((view.words.line, view.words.exact), (2, True))
+            self.assertEqual([child.label for child in view.children], ["All lyrics"])
+            await view.closed()
+
+    async def test_the_buttons_come_back_when_nothing_finds_the_place(self):
+        lines = Lyrics(tuple("abcdefghij"), tuple(range(0, 100_000, 10_000)))
+        watch = AsyncMock(return_value=Sight(Playing("Song", "Artist", None), None, None))
+        with patch.object(sync, "WATCH", 0.01), patch.object(sync, "FINDING", 0.05):
+            view = LyricsView(NS(author=NS(id=7), clean_prefix="?"), ("Song", "Artist"), lines, seconds=100, linked=True, watch=watch)
+            view.message = NS(edit=AsyncMock())
+            self.assertEqual([child.label for child in view.children], ["All lyrics"])
+            await asyncio.sleep(0.2)
+            shown = view.message.edit.await_args.kwargs
+            self.assertIn("Press **Now**", shown["embed"].description)
+            self.assertIn("Now", [child.label for child in shown["view"].children])
             await view.closed()
 
     async def test_older_news_never_moves_someone_who_found_their_own_place(self):

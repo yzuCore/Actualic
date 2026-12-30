@@ -167,6 +167,19 @@ def bar(end, filled):
     return draw
 
 
+def bar_with_circle(end, step):
+    at = (28, 64, 100)[step]
+
+    def draw(icon):
+        bar(end, False)(icon)
+        done = Icon()
+        bar(end, True)(done)
+        done.pen.rectangle([at * SCALE, 0, 128 * SCALE, 128 * SCALE], fill=CLEAR)
+        icon.image.alpha_composite(done.image)
+        icon.circle(at, 64, 28, (255, 255, 255, 255))
+    return draw
+
+
 def notes(icon):
     icon.shape([(42, 24), (108, 12), (108, 36), (42, 48)], LILAC, 4)
     icon.line([(43, 30), (43, 98)], 11, LILAC)
@@ -223,6 +236,7 @@ ICONS = {
     "log_plus": dot(GREEN, "add"), "log_minus": dot(RED, "remove"),
     "backup_box": package, "step_done": done, "step_now": now, "step_wait": waiting, "step_stop": stopped,
     **{f"bar_{end}_{'full' if filled else 'empty'}": bar(end, filled) for end in ("left", "mid", "right") for filled in (True, False)},
+    **{f"bar_{end}_at{step + 1}": bar_with_circle(end, step) for end in ("left", "mid", "right") for step in range(3)},
 }
 
 if __name__ == "__main__":

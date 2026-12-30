@@ -102,10 +102,10 @@ class MusicCardTests(unittest.IsolatedAsyncioTestCase):
             [embed.title for embed in edits],
             ["Now playing", "Paused", "Now playing", "Now playing", "Playback ended"],
         )
-        self.assertIn("▰▱▱▱▱▱▱▱", edits[0].fields[0].value)
+        self.assertIn("▰●▱▱▱▱▱▱", edits[0].fields[0].value)
         self.assertIn("0:10 / 1:20", edits[0].fields[0].value)
         self.assertNotIn("`", edits[0].fields[0].value)
-        self.assertTrue(edits[0].fields[0].inline)
+        self.assertFalse(edits[0].fields[0].inline)
         self.assertIn("0:20 / 1:20", edits[1].fields[0].value)
         self.assertIn("0:20 / 1:20", edits[2].fields[0].value)
         self.assertIn("0:30 / 1:20", edits[3].fields[0].value)

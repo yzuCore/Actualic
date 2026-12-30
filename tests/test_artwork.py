@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, Mock, patch
 from PIL import Image
 from lastfm.artwork import ArtworkColours, MAX_BYTES, dominant_colour, trusted_artwork
 import asyncio
-from lastfm.artwork import cover_variants
+from lastfm.artwork import cover_copy, measure_artwork
 
 
 def png(colour, size=(20, 20)):
@@ -82,19 +82,79 @@ class ArtworkTests(unittest.IsolatedAsyncioTestCase):
 
 
 class CoverResolutionTests(unittest.IsolatedAsyncioTestCase):
-    async def test_artwork_uses_measured_resolution_and_rejects_corrupt_original(self):
-        source = "https://lastfm.freetls.fastly.net/i/u/300x300/" + "a" * 32 + ".png"
-        original, larger = cover_variants(source)
-        data = {original: b"corrupt", larger: png((0, 0, 0, 255), (770, 770)),
-                source: png((0, 0, 0, 255), (300, 300))}
-        with patch("lastfm.artwork.download_artwork", AsyncMock(side_effect=data.get)) as download:
-            artwork = ArtworkColours()
-            self.assertEqual(await artwork.best([source]), (larger, 770))
-            self.assertEqual(await artwork.best([source]), (larger, 770))
-            self.assertEqual(download.await_count, 3)
-        self.assertEqual(cover_variants(source + "?url=other"), ())
+    SOURCE = "https://lastfm.freetls.fastly.net/i/u/300x300/" + "a" * 32 + ".png"
 
-    async def test_simultaneous_size_palette_and_bytes_share_one_decode(self):
+    @staticmethod
+    def answers(pictures, *, length=None):
+        read = {}
+
+        def get(url, **_):
+            data = pictures.get(url)
+
+            async def chunks(size):
+                for start in range(0, len(data), size):
+                    read[url] = read.get(url, 0) + 1
+                    yield data[start:start + size]
+
+            response = Mock(status=200 if data else 404, content_length=length or len(data or b""))
+            response.content.iter_chunked = chunks
+            request = AsyncMock()
+            request.__aenter__.return_value = response
+            return request
+        return Mock(get=Mock(side_effect=get)), read
+
+    async def test_the_uploaded_copy_wins_unless_it_is_broken_and_is_measured_once(self):
+        original = cover_copy(self.SOURCE)
+        self.assertTrue(original.endswith("/i/u/" + "a" * 32 + ".jpg"))
+        small = png((0, 0, 0, 255), (300, 300))
+        for uploaded, expected in ((png((0, 0, 0, 255), (3000, 3000)), (original, 3000)), (b"corrupt", (self.SOURCE, 300)),
+                                   (small, (original, 300))):
+            session, _ = self.answers({original: uploaded, self.SOURCE: small})
+            with patch("lastfm.artwork.artwork_session", return_value=session):
+                artwork = ArtworkColours()
+                self.assertEqual(await artwork.best([self.SOURCE]), expected)
+                self.assertEqual(await artwork.best([self.SOURCE]), expected)
+                self.assertEqual(session.get.call_count, 2)
+        for other in (self.SOURCE + "?url=other", "https://example.com/i/u/" + "a" * 32 + ".png", None):
+            self.assertIsNone(cover_copy(other))
+
+    async def test_measuring_reads_the_start_and_refuses_what_discord_may_not_load(self):
+        noise = BytesIO()
+        Image.effect_noise((1200, 1200), 90).save(noise, "PNG")
+        session, read = self.answers({"u": noise.getvalue()})
+        with patch("lastfm.artwork.artwork_session", return_value=session):
+            self.assertEqual(await measure_artwork("u"), (1200, False))
+        self.assertLessEqual(read["u"], 2)
+        session, _ = self.answers({"u": noise.getvalue()}, length=9 * 1024 * 1024)
+        with patch("lastfm.artwork.artwork_session", return_value=session):
+            self.assertEqual(await measure_artwork("u"), (0, False))
+
+    async def test_a_moving_cover_stays_moving_and_its_colour_comes_from_a_small_copy(self):
+        source = self.SOURCE.replace(".png", ".gif")
+        original, moving = cover_copy(source), BytesIO()
+        self.assertTrue(original.endswith(".gif"))
+        frames = [Image.new("RGB", (500, 500), colour) for colour in ("red", "blue")]
+        frames[0].save(moving, "GIF", save_all=True, append_images=frames[1:])
+        session, _ = self.answers({original: moving.getvalue()})
+        with patch("lastfm.artwork.artwork_session", return_value=session), \
+             patch("lastfm.artwork.download_artwork", AsyncMock(return_value=png((1, 2, 3, 255)))) as download:
+            artwork = ArtworkColours()
+            self.assertEqual(await artwork.best([source]), (original, 500))
+            self.assertTrue(artwork.animated(original))
+            self.assertEqual(await artwork.get(original), 0x010203)
+        download.assert_awaited_once_with(cover_copy(source, "174s"))
+
+    async def test_every_copy_gets_the_whole_time_to_answer(self):
+        original, artwork = cover_copy(self.SOURCE), ArtworkColours()
+
+        async def size(url):
+            await asyncio.sleep(0.12 if url == original else 0.2)
+            return 1500 if url == original else 300
+
+        with patch.object(artwork, "resolution", side_effect=size):
+            self.assertEqual(await artwork.best([self.SOURCE], timeout=0.17), (original, 1500))
+
+    async def test_simultaneous_palette_and_bytes_share_one_decode(self):
         import lastfm.artwork as artwork_module
 
         url = "https://lastfm.freetls.fastly.net/i/u/cover.png"
@@ -102,8 +162,8 @@ class CoverResolutionTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(artwork_module, "download_artwork", AsyncMock(return_value=data)) as fetch, \
              patch.object(artwork_module, "inspect_artwork", wraps=artwork_module.inspect_artwork) as decode:
             artwork = ArtworkColours()
-            self.assertEqual(await asyncio.gather(artwork.download(url), artwork.resolution(url), artwork.get(url)),
-                             [data, 32, 0x0F1E2D])
+            self.assertEqual(await asyncio.gather(artwork.download(url), artwork.get(url)),
+                             [data, 0x0F1E2D])
         self.assertEqual(fetch.await_count, 1)
         self.assertEqual(decode.call_count, 1)
 

@@ -4,11 +4,14 @@ import time
 import discord
 
 from community.lyrics import LEAD
-from community.song_clock import FAILED, carried_on, place, same_song
+from community.music_ui import song_bar
+from community.song_clock import FAILED, carried_on, moved, place, same_song
+from core.application_emojis import icon
 
 STEP = 3
 AFTER = 8
 CHECK = 3
+MOVE = 8
 PAUSED = 300
 WATCH = 5
 FINDING = 45
@@ -23,6 +26,10 @@ class Step(discord.ui.Button):
         await self.pressed(interaction)
 
 
+def busy(text):
+    return f"-# {icon('shazam_loading') or icon('reply_loading') or ''} {text}".replace("#  ", "# ")
+
+
 class Follower:
     def __init__(self, card, lyrics, *, profile=None, watch=None, song=None, seconds=None, line=None, controls=True, linked=False):
         self.card, self.lyrics, self.profile, self.song = card, lyrics, profile, song
@@ -33,6 +40,9 @@ class Follower:
         self.watching = asyncio.create_task(self.keep_watching()) if self.watch else None
         self.line = line if line is not None else next((n for n, text in enumerate(lyrics.lines) if text), 0)
         self.started = None
+        self.since = time.time()
+        self.skipped = None
+        self.held = None
         self.estimated = self.paused = False
         self.task = None
         self.back = Step("Back", lambda press: self.move(press, -1))
@@ -40,28 +50,44 @@ class Follower:
         self.forward = Step("Forward", lambda press: self.move(press, 1))
 
     def buttons(self):
-        if self.exact or not self.controls:
+        if self.exact or not self.controls or self.settling or (self.paused and self.linked and not self.placed):
             return []
         return [self.back, self.now, self.forward] if self.lyrics.timed else [self.back, self.forward]
 
+    @property
+    def settling(self):
+        return (self.linked and self.lyrics.timed and not self.exact and not self.placed
+                and time.time() - self.since < FINDING)
+
+    def bar(self):
+        position = self.held if self.paused else self.position() if self.started is not None else None
+        return "\n\n" + song_bar(position, self.seconds * 1000) if self.seconds and position is not None else ""
+
     def text(self, ended=False):
         if self.started is None and not self.controls:
-            return "-# Paused" if self.paused else "-# Finding your place. This can take up to half a minute."
+            return self.bar().lstrip() + "\n-# Paused" if self.paused else busy("Finding your place. This can take up to half a minute.")
         text = self.lyrics.excerpt(self.line)
         if ended:
             return text
         if not self.lyrics.timed:
             return text + "\n\n-# Nobody has timed this song yet, so it can't follow along."
+        if bar := self.bar():
+            text += bar
+        gap = "\n" if bar else "\n\n"
         if self.paused:
-            return text + "\n\n-# Paused"
+            return text + gap + "-# Paused"
+        if self.skipped:
+            return text + gap + busy("Syncing lyrics...")
         if self.started is None:
+            if self.settling:
+                return text + "\n\n" + busy("Finding your place. This can take up to half a minute.")
             text += "\n\n-# Press **Now** when you hear the big line."
             if self.linked:
                 return text + " Or wait a moment, and stats.fm will find your place."
             return text + (" Your next song will follow by itself.\n-# To sync every song by itself, connect `statsfm`."
                            if self.watch else "")
-        return text + ("\n\n-# Timed from Last.fm. Use Back or Forward if it's off."
-                       if self.estimated and self.controls else "")
+        return text + (gap + "-# Timed from Last.fm. Use Back or Forward if it's off."
+                       if self.estimated and self.controls and not self.settling else "")
 
     def position(self):
         return (time.time() - self.started) * 1000
@@ -72,7 +98,7 @@ class Follower:
 
     def begin(self, started, *, estimated=False, by_ear=False):
         self.halt()
-        self.started, self.estimated, self.paused = started, estimated, False
+        self.started, self.estimated, self.paused, self.skipped, self.held = started, estimated, False, None, None
         self.exact = not (estimated or by_ear)
         if not by_ear:
             self.line = self.lyrics.at(self.position() + LEAD)
@@ -81,7 +107,9 @@ class Follower:
 
     def lose_place(self):
         self.halt()
-        self.started, self.estimated, self.exact = None, False, False
+        self.skipped = None
+        self.held = self.position() if self.started is not None else self.held
+        self.started, self.estimated, self.exact, self.since = None, False, False, time.time()
         self.now.label, self.now.style = "Now", discord.ButtonStyle.primary
 
     def halt(self):
@@ -98,7 +126,10 @@ class Follower:
     async def keep_watching(self):
         quiet, finding, looked = 0, 0, time.time()
         while quiet < PAUSED and (self.controls or finding < FINDING):
+            settling = self.settling
             await asyncio.sleep(WATCH)
+            if settling and not (self.settling or self.exact or self.paused) and not await self.redraw():
+                break
             finding = 0 if self.started is not None or self.paused else finding + WATCH
             try:
                 sight = await self.watch()
@@ -120,10 +151,14 @@ class Follower:
                 await self.card.changed(sight.current._replace(began=began), exact)
                 return
             began, exact = place(sight, self.seconds)
+            if not await self.notice_skip(sight.reading, exact):
+                break
             if self.paused and began is None:
-                self.paused = False
+                self.paused, self.since = False, time.time()
                 if not await self.redraw():
                     break
+            if self.exact and not exact and self.started is not None and self.position() < (self.seconds or 0) * 1000:
+                continue
             newer = sight.reading.taken > self.placed if exact else not self.placed
             if (began is None or not newer or not self.lyrics.timed
                     or (self.started is not None and abs(self.started - began) < 1.5 and (self.exact or not exact))):
@@ -133,17 +168,35 @@ class Follower:
                 break
         await self.card.closed()
 
+    async def notice_skip(self, reading, exact):
+        if self.started is None or self.placed or not self.lyrics.timed:
+            return True
+        if self.skipped is None:
+            if not moved(reading, self.started):
+                return True
+            self.skipped = time.time()
+        elif exact and abs(self.started - reading.began) >= 1.5:
+            return True
+        elif exact or time.time() - self.skipped > FINDING or (reading and not moved(reading, self.started)):
+            self.skipped = None
+        else:
+            return True
+        return await self.redraw()
+
     async def pause(self, sight, quiet):
         if sight is not None:
             if self.paused or sight.reading.taken <= self.placed:
                 return True
             self.lose_place()
             self.paused = True
+            if sight.reading.between:
+                self.held = (sight.reading.taken - sight.reading.between[1]) * 1000
             return await self.redraw()
         if self.started is None:
             return True
         if quiet >= 2 * WATCH and not self.placed and self.position() < (self.seconds or 0) * 1000:
             self.lose_place()
+            self.paused = self.linked
             return await self.redraw()
         return True
 
@@ -168,13 +221,14 @@ class Follower:
             await self.card.changed(following)
 
     async def follow(self):
-        waited = 0
+        waited, drawn = 0, time.monotonic()
         while True:
             if self.profile is not None:
                 playing = self.profile()
                 if playing is not None and not same_song(playing, *self.song):
                     return playing
                 if (playing is None) != self.paused:
+                    self.held = self.position() if playing is None else None
                     self.paused, waited = playing is None, 0
                     await self.card.draw()
                 if playing is None:
@@ -186,13 +240,17 @@ class Follower:
                 self.started = playing.began
             position = self.position() + LEAD
             line = self.lyrics.at(position)
-            if line != self.line:
-                self.line = line
+            moving = self.seconds and self.position() < self.seconds * 1000
+            if line != self.line or (moving and time.monotonic() - drawn >= MOVE):
+                self.line, drawn = line, time.monotonic()
                 await self.card.draw()
-            if self.profile is None and line >= len(self.lyrics.lines) - 1:
+            over = line >= len(self.lyrics.lines) - 1
+            if self.profile is None and over and not (moving and self.watch):
                 await asyncio.sleep(AFTER)
                 return None
-            wait = self.lyrics.wait(self.position() + LEAD)
+            wait = MOVE if over else self.lyrics.wait(self.position() + LEAD)
+            if moving:
+                wait = min(wait, MOVE)
             await asyncio.sleep(wait if self.profile is None else min(wait, CHECK))
 
     async def move(self, interaction, direction):

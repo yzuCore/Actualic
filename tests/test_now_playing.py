@@ -1,5 +1,6 @@
 import unittest
-from unittest.mock import AsyncMock, patch
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock, patch
 
 import bot as botmod
 from database.storage import load_json
@@ -8,6 +9,7 @@ from lastfm.lastfm_features import DEFAULT_SETTINGS, LastFmFeatures
 from lastfm.account_views import SettingsView, TrackView
 from tests.fixtures import LastFmCase, context
 from lastfm import track_lookup
+from lastfm.now_playing import NowPlaying
 
 
 class NowPlayingCardTests(LastFmCase):
@@ -102,6 +104,19 @@ class NowPlayingCardTests(LastFmCase):
         self.assertEqual(embed.colour.value, 0x123456)
         self.assertIn("**Artist**", embed.description)
 
+    async def test_a_small_cover_is_replaced_by_a_sharper_one_but_a_moving_one_is_kept(self):
+        small, sharp = "https://lastfm.freetls.fastly.net/i/u/300x300/cover.png", "https://i.scdn.co/image/abc"
+        colours, store = self.service.artwork_colours, AsyncMock(return_value=sharp)
+        colours.get = AsyncMock(return_value=0x194E80)
+        for size, moves, expected in ((300, False, sharp), (300, True, small), (900, False, small)):
+            colours.resolution = AsyncMock(side_effect=lambda url: 640 if url == sharp else size)
+            track = {"artist": "Artist", "album": "Album", "cover": small}
+            with patch.object(self.service, "bot", SimpleNamespace(stats_fm=SimpleNamespace(cover=store))), \
+                 patch.object(colours, "animated", return_value=moves):
+                await self.service.track_colour(1, track)
+            self.assertEqual(track["cover"], expected)
+        store.assert_awaited_once_with("Album", "Artist")
+
     async def test_placeholder_track_art_uses_real_album_cover(self):
         prefix = "https://lastfm.freetls.fastly.net/i/u/300x300/"
         track = {
@@ -116,6 +131,23 @@ class NowPlayingCardTests(LastFmCase):
         self.assertEqual(await self.service.track_colour(1, track), 0x194E80)
         self.assertEqual(track["cover"], cover)
         self.service.artwork_colours.get.assert_awaited_once_with(cover)
+
+    async def test_the_song_bar_is_off_until_someone_turns_it_on(self):
+        ctx = context()
+        bars = SimpleNamespace(follow=Mock())
+        playing = {"song": "Song", "artist": "Artist", "album": "Album", "cover": None, "url": None, "now_playing": True}
+        card = NowPlaying(self.service, AsyncMock(return_value={}), lambda: {str(ctx.author.id): {"verified": True, "lastfm_username": "someone"}})
+        with patch.object(card, "current", AsyncMock(return_value=playing)), \
+             patch.object(self.service, "track_metadata", AsyncMock(return_value=(1, False))), \
+             patch.object(self.service, "track_colour", AsyncMock(return_value=None)), \
+             patch.object(self.service, "bot", SimpleNamespace(song_bars=bars)):
+            await card.send(ctx)
+            bars.follow.assert_not_called()
+            self.assertNotIn("●", self.service.preview(ctx.author.id).description)
+            self.service.update_setting(ctx.author.id, "bar", "on")
+            self.assertIn("●", self.service.preview(ctx.author.id).description)
+            await card.send(ctx)
+        bars.follow.assert_called_once()
 
     def test_scrobbles_off_hides_footer_in_all_layouts(self):
         for layout in ("detailed", "compact", "minimal"):

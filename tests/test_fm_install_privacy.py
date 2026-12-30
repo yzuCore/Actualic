@@ -82,42 +82,27 @@ class FmReplyTests(unittest.IsolatedAsyncioTestCase):
         from lastfm.lastfm_features import LastFmFeatures
 
         covers = [f"https://lastfm.freetls.fastly.net/i/u/300x300/{i:032x}.png" for i in range(4)]
-        real_covers = set(covers)
-        data = png((15, 30, 45, 255), (300, 300))
-        started, active, peak, queued = [], 0, 0, 0
-        secondaries_started = asyncio.Event()
-        finish_secondaries = asyncio.Event()
+        measured, stalled = [], asyncio.Event()
 
-        async def fetch(url):
-            nonlocal active, peak, queued
-            started.append(url)
-            queued = max(queued, len(service.artwork_colours.inflight))
-            active += 1
-            peak = max(peak, active)
-            try:
-                if url in real_covers:
-                    await asyncio.sleep(0.05)
-                    return data
-                secondaries_started.set()
-                await finish_secondaries.wait()
-            finally:
-                active -= 1
+        async def measure(url):
+            measured.append(url)
+            if url not in covers:
+                await stalled.wait()
+            return 300, False
 
         with tempfile.TemporaryDirectory() as directory:
             service = LastFmFeatures(None, Path(directory), NS(), AsyncMock(), dict, None)
             tracks = [dict(song="Song", artist="Artist", album="Album", cover=url,
                            covers=[url, url.replace("300x300", "174s"), url.replace("300x300", "64s")])
                       for url in covers]
-            with patch("lastfm.artwork.download_artwork", side_effect=fetch):
+            with patch("lastfm.artwork.measure_artwork", side_effect=measure), \
+                 patch("lastfm.artwork.download_artwork", AsyncMock(return_value=png((15, 30, 45, 255), (174, 174)))):
                 requests = asyncio.gather(*(service.track_colour(i + 1, item) for i, item in enumerate(tracks)))
                 try:
-                    await asyncio.wait_for(secondaries_started.wait(), 1)
-                    self.assertEqual(set(started[:4]), real_covers)
                     self.assertEqual(await asyncio.wait_for(requests, 3.5), [0x0F1E2D] * 4)
                     self.assertEqual([item["cover"] for item in tracks], covers)
-                    self.assertEqual(peak, 4)
-                    self.assertLessEqual(queued, 16)
-                    self.assertEqual(len(service.artwork_colours.inflight), 16)
+                    self.assertEqual(len(measured), 8)
+                    self.assertEqual(len(service.artwork_colours.measuring), 4)
                 finally:
-                    finish_secondaries.set()
-                    await asyncio.gather(*service.artwork_colours.inflight.values())
+                    stalled.set()
+                    await asyncio.gather(*service.artwork_colours.measuring.values())

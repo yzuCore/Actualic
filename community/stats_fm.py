@@ -15,6 +15,7 @@ from community.lyrics import clean_title
 from community.song_clock import (
     FAILED, REFRESH, Playing, Reading, lastfm_name, look, on_profile, same_song, start_from,
 )
+from community.track_matching import name_key
 from core import application_emojis as icons
 from core.command_ui import OwnedView, UsageError, card
 from core.modules import Module
@@ -27,6 +28,7 @@ GREEN = 0x1ED760
 MAX_BYTES = 1024 * 1024
 EVERY = 4
 LINK = re.compile(r"(?:https?://)?(?:www\.)?stats\.fm/(?:user/)?([^/?#\s]{1,64})/?(?:[?#]\S*)?", re.I)
+SHORT_RELEASE = re.compile(r"\s+-\s+(?:single|ep)$", re.I)
 NAME = re.compile(r"[^/?#\s]{1,64}")
 STORES = {
     "spotify": ("Spotify", re.compile(r"[A-Za-z0-9]{22}"), "https://open.spotify.com/track/{}", "https://open.spotify.com/search/{}"),
@@ -76,6 +78,7 @@ class StatsFm:
         self.root = root
         self.seen = OrderedDict()
         self.asking = {}
+        self.covers = OrderedDict()
 
     async def linked(self, member):
         def read():
@@ -158,11 +161,31 @@ class StatsFm:
         track, playing = item["track"], item["isPlaying"] is True
         ids, albums = track.get("externalIds") or {}, track.get("albums") or ()
         changed = datetime.fromisoformat(item["date"]).timestamp()
-        began = start_from(item["progressMs"] / 1000, changed, earliest, latest) if playing else None
+        progress = item["progressMs"] / 1000
+        began = start_from(progress, changed, earliest, latest) if playing else None
         return Reading(track["name"], ", ".join(artist["name"] for artist in track["artists"]), began,
                        track["durationMs"] / 1000 if track.get("durationMs") else None,
                        albums[0].get("image") if albums else None, playing, latest,
-                       first_id(ids, "spotify"), first_id(ids, "appleMusic"))
+                       first_id(ids, "spotify"), first_id(ids, "appleMusic"), (earliest - progress, latest - progress))
+
+    async def cover(self, album, artist):
+        def name(text):
+            return name_key(SHORT_RELEASE.sub("", text))
+
+        key = name(album), name_key(artist)
+        if not all(key):
+            return None
+        until, address = self.covers.get(key, (0, None))
+        if time.time() < until:
+            return address
+        answer, _ = await self.ask(f"{ADDRESS}search", query=SHORT_RELEASE.sub("", album)[:200], type="album", limit="20")
+        address = next((row["image"] for row in ((answer or {}).get("items") or {}).get("albums", ())
+                        if row.get("image") and name(row["name"]) == key[0]
+                        and any(name_key(person["name"]) == key[1] for person in row["artists"])), None)
+        self.covers[key] = time.time() + (86400 if address else 3600), address
+        while len(self.covers) > 500:
+            self.covers.popitem(last=False)
+        return address
 
     async def find(self, store, title, artist):
         title = clean_title(title, artist)

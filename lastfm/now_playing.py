@@ -108,6 +108,8 @@ class NowPlaying:
         )
         view = self.features.track_view(ctx.author.id, track, loved)
         message = await ctx.send(embed=embed, view=view)
+        if settings["bar"] and track.get("now_playing") and (bars := getattr(self.features.bot, "song_bars", None)):
+            bars.follow(ctx, message, view, track["song"], track["artist"])
         if interaction is None or (not private and interaction.is_guild_integration() and ctx.guild and ctx.guild.me):
             await self.features.react(ctx.author.id, message)
 

@@ -84,6 +84,19 @@ def clock(milliseconds):
     return f"{minutes}:{seconds:02}"
 
 
+BAR = 8
+
+
+def song_bar(position, length):
+    position = max(0, min(position, length))
+    at, place = divmod(min(BAR * 3 - 1, int(position * BAR * 3 / length)), 3)
+    ends = {0: "left", BAR - 1: "right"}
+    pieces = [icons.icon(f"bar_{ends.get(n, 'mid')}_" + (f"at{place + 1}" if n == at else "full" if n < at else "empty"))
+              for n in range(BAR)]
+    bar = "".join(map(str, pieces)) if all(pieces) else "▰" * at + "●" + "▱" * (BAR - 1 - at)
+    return f"{bar}\n-# {clock(position)} / {clock(length)}"
+
+
 def music_card(player, action, *, track=None, status=None, lyrics=None):
     current = player._next or player.current
     if not playable_track(current):
@@ -141,13 +154,7 @@ def music_card(player, action, *, track=None, status=None, lyrics=None):
                 and status not in {"Playback ended", "Added to queue"}
             ):
                 position = max(0, min(player.position, length))
-                filled = position * 8 // length
-                bar = "▰" * filled + "▱" * (8 - filled)
-                field(
-                    embed,
-                    "Progress",
-                    f"{bar}\n{clock(position)} / {clock(length)}",
-                )
+                field(embed, "Progress", song_bar(position, length), inline=False)
                 if not player.paused and position < length and not singing:
                     field(embed, "Ends", f"<t:{int(time.time() + (length - position) / 1000)}:R>")
             else:
@@ -194,7 +201,7 @@ async def refresh_playback_card(
     try:
         while loop.time() < deadline:
             waiting = player._next is shown and loop.time() < starting_until
-            pause = 1 if waiting else 30
+            pause = 1 if waiting else 30 if player.paused else 10
             if words is not None and words.timed and not waiting and not player.paused:
                 pause = words.wait(player.position + LEAD)
             if wake is None:

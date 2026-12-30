@@ -1,31 +1,19 @@
 {
-  "version": "2026.12.29.16",
-  "title": "Turn it up",
-  "description": "Synced lyrics, albums, and a better staff log.",
+  "version": "2026.12.30.3",
+  "title": "Sharper and smoother",
+  "description": "Better album covers, steadier lyrics, and a bar that shows how far into a song you are.",
   "sections": [
     {
+      "name": "Song bar",
+      "value": "`?lyrics` and Now Playing have a coloured bar with a white circle showing where you are. Want it on `?fm` too? Use `?fmsettings bar on`."
+    },
+    {
+      "name": "Album covers",
+      "value": "Covers now use the full-size picture, and animated covers are sharper too. When Last.fm only has a small one, stats.fm's is used."
+    },
+    {
       "name": "Lyrics",
-      "value": "`?lyrics` now keeps time by itself once you connect stats.fm with `?statsfm`. `?spotify` and `?applemusic` link to your song. `?fm` has a **Lyrics** button, and **All lyrics** shows the whole song just to you."
-    },
-    {
-      "name": "Albums and artists",
-      "value": "`?playalbum` and `?playartist` queue the lot, in order or shuffled. Now Playing has **Loop** and **Shuffle** buttons."
-    },
-    {
-      "name": "Website player",
-      "value": "Now Playing has a **View on website** link. Anyone in the server can follow the song there, and the DJ rules still apply."
-    },
-    {
-      "name": "Staff infractions",
-      "value": "`?staff infract @User` opens a card where you pick the punishment, add a reason and press **Complete**. Choose where it's logged with `?staff channel #channel`."
-    },
-    {
-      "name": "Last.fm",
-      "value": "Sharper covers, a nicer top artists card, and #1s that are found for you."
-    },
-    {
-      "name": "Also",
-      "value": "A new giveaway card, shorter replies, and Owner commands at the bottom of the help menu."
+      "value": "The old card no longer pops up between songs, and the colour follows the next song. Skip part of a song and it says it's syncing until the words catch up."
     }
   ]
 }

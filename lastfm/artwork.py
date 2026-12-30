@@ -16,8 +16,11 @@ ARTWORK_HOSTS = {
     "lastfm-img2.akamaized.net",
     "userserve-ak.last.fm",
 }
-MUSIC_HOSTS = {"i1.sndcdn.com", "a1.sndcdn.com", "i.ytimg.com", "i.scdn.co", "yt3.googleusercontent.com", "lh3.googleusercontent.com"}
+MUSIC_HOSTS = ARTWORK_HOSTS | {f"is{n}-ssl.mzstatic.com" for n in range(1, 6)} | {
+    "i1.sndcdn.com", "a1.sndcdn.com", "i.ytimg.com", "i.scdn.co", "yt3.googleusercontent.com", "lh3.googleusercontent.com"}
 MAX_BYTES = 2 * 1024 * 1024
+SHOWN_BYTES = 8 * 1024 * 1024
+HEADER = 256 * 1024
 MAX_PIXELS = 4_000_000
 
 
@@ -100,15 +103,14 @@ def valid_dimensions(data):
 
 
 
-def cover_variants(url):
+def cover_copy(url, size=None):
     if not trusted_artwork(url) or placeholder_artwork(url):
-        return ()
+        return None
     parsed = urlsplit(url)
-    image = re.fullmatch(r"/i/u/(?:\d+(?:x\d+|s)/)?([a-f0-9]{32}\.(?:jpg|jpeg|png|webp))", parsed.path)
+    image = re.fullmatch(r"/i/u/(?:\d+(?:x\d+|s)/)?([a-f0-9]{32})\.(jpg|jpeg|png|webp|gif)", parsed.path)
     if not image or parsed.query:
-        return ()
-    base = f"{parsed.scheme}://{parsed.netloc}/i/u/"
-    return base + image[1], base + "770x0/" + image[1]
+        return None
+    return f"https://{parsed.hostname}/i/u/{size + '/' if size else ''}{image[1]}.{'gif' if image[2] == 'gif' else 'jpg'}"
 
 
 class ArtworkColours:
@@ -117,9 +119,12 @@ class ArtworkColours:
         self.inflight = {}
         self.download_slots = asyncio.Semaphore(4)
         self.capacity_changed = asyncio.Event()
+        self.measured = OrderedDict()
+        self.measuring = {}
+        self.measure_slots = asyncio.Semaphore(12)
 
     def trusted(self, url):
-        return trusted_artwork(url) and not placeholder_artwork(url)
+        return trusted_artwork(url, hosts=MUSIC_HOSTS) and not placeholder_artwork(url)
 
     async def fetch(self, url):
         return await download_artwork(url)
@@ -176,46 +181,53 @@ class ArtworkColours:
         return (await self.lookup(url))[0]
 
     async def resolution(self, url):
-        return (await self.lookup(url))[1]
+        if not self.trusted(url):
+            return 0
+        known = self.measured.get(url)
+        if known and known[0] > time.monotonic():
+            self.measured.move_to_end(url)
+            return known[1]
+        task = self.measuring.get(url)
+        if task is None:
+            if len(self.measuring) >= 32:
+                return 0
+            task = self.measuring[url] = asyncio.create_task(self.measure(url))
+            task.add_done_callback(lambda _: self.measuring.pop(url, None))
+        return await asyncio.shield(task)
+
+    async def measure(self, url):
+        async with self.measure_slots:
+            side, moves = await measure_artwork(url)
+        self.measured[url] = time.monotonic() + (86400 if side else 60), side, moves
+        self.measured.move_to_end(url)
+        while len(self.measured) > 2000:
+            self.measured.popitem(last=False)
+        return side
+
+    def animated(self, url):
+        return url in self.measured and self.measured[url][2]
 
     async def best(self, urls, *, timeout=2.5):
-        advertised = [url for url in urls[:4] if trusted_artwork(url) and not placeholder_artwork(url)]
-        originals, resized = [], []
-        for url in advertised:
-            variants = cover_variants(url)
-            if variants:
-                originals.append(variants[0])
-                resized.append(variants[1])
-        candidates = list(dict.fromkeys([*originals[:2], *advertised, *resized[:2]]))
+        advertised = {}
+        for url in urls[:4]:
+            if self.trusted(url):
+                advertised.setdefault(cover_copy(url) or url, url)
+        candidates = list(dict.fromkeys([*advertised, *advertised.values()]))
         if not candidates:
             return None, 0
-        loop = asyncio.get_running_loop()
-        deadline = loop.time() + timeout
-        preferred = advertised[0]
-        primary = asyncio.create_task(self.resolution(preferred))
-        tasks = {preferred: primary}
+        tasks = [asyncio.create_task(self.resolution(url)) for url in candidates]
         try:
-            await asyncio.wait((primary,), timeout=timeout * 0.6)
-            for url in candidates:
-                if url != preferred:
-                    tasks[url] = asyncio.create_task(self.resolution(url))
-            done, _ = await asyncio.wait(tasks.values(), timeout=max(0, deadline - loop.time()))
-            sizes = []
-            for url in candidates:
-                task = tasks[url]
-                sizes.append(
-                    task.result() if task in done and not task.cancelled() and task.exception() is None else 0
-                )
+            await asyncio.wait(tasks, timeout=timeout)
+            sizes = [task.result() if task.done() and not task.cancelled() and task.exception() is None else 0 for task in tasks]
         finally:
-            for task in tasks.values():
-                if not task.done():
-                    task.cancel()
-            await asyncio.gather(*tasks.values(), return_exceptions=True)
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
         best = max(range(len(sizes)), key=sizes.__getitem__)
         return (candidates[best], sizes[best]) if sizes[best] else (None, 0)
 
     async def get(self, url):
-        return (await self.lookup(url))[2]
+        return (await self.lookup(cover_copy(url, "174s") or url))[2]
 
 
 def large_cover(url):
@@ -226,9 +238,6 @@ def large_cover(url):
 
 
 class MusicColours(ArtworkColours):
-    def trusted(self, url):
-        return trusted_artwork(url, hosts=MUSIC_HOSTS)
-
     async def fetch(self, url):
         return await download_artwork(url, hosts=MUSIC_HOSTS)
 
@@ -251,7 +260,7 @@ def artwork_session():
     if session is None:
         session = aiohttp.ClientSession(
             timeout=aiohttp.ClientTimeout(total=4),
-            connector=aiohttp.TCPConnector(limit=8, ttl_dns_cache=300),
+            connector=aiohttp.TCPConnector(limit=16, ttl_dns_cache=300),
         )
         _sessions[loop] = session
     return session
@@ -263,7 +272,29 @@ async def close_artwork_session():
         await session.close()
 
 
-async def download_artwork(url, *, hosts=ARTWORK_HOSTS):
+async def measure_artwork(url):
+    from PIL import Image, ImageFile
+
+    try:
+        async with artwork_session().get(url, allow_redirects=False, timeout=aiohttp.ClientTimeout(total=10)) as response:
+            if response.status != 200 or (response.content_length or 0) > SHOWN_BYTES:
+                return 0, False
+            parser, read = ImageFile.Parser(), 0
+            async for chunk in response.content.iter_chunked(8192):
+                parser.feed(chunk)
+                read += len(chunk)
+                if parser.image is not None or read > HEADER:
+                    break
+            image = parser.image
+            if image is None or image.format not in {"JPEG", "PNG", "WEBP", "GIF"} or min(image.size) < 16:
+                return 0, False
+            return min(image.size), image.format == "GIF"
+    except (aiohttp.ClientError, TimeoutError, OSError, ValueError, SyntaxError, Image.DecompressionBombError) as exc:
+        LOG.debug("Artwork measuring failed (%s).", type(exc).__name__)
+        return 0, False
+
+
+async def download_artwork(url, *, hosts=MUSIC_HOSTS):
     if not trusted_artwork(url, hosts=hosts):
         return None
     try:

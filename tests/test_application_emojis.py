@@ -27,6 +27,15 @@ class ApplicationEmojiTests(unittest.IsolatedAsyncioTestCase):
             await icons.activate(app)
             self.assertEqual(icons.icon("lastfm_loved", "❤️"), "❤️")
 
+    async def test_only_the_loading_emoji_may_be_animated(self):
+        entries = [SimpleNamespace(name=name, id=number, available=True, animated=True)
+                   for number, name in ((1, "shazam_loading"), (2, "mod_warn"))]
+        app = SimpleNamespace(application_id=1, fetch_application_emojis=AsyncMock(return_value=entries))
+        with patch.object(icons, "MAPPINGS", {"1": {"shazam_loading": 1, "mod_warn": 2}}), \
+             patch.object(icons, "ASSET_NAMES", {}), patch.object(icons, "_active", {}):
+            await icons.activate(app)
+            self.assertEqual((icons.icon("shazam_loading"), icons.icon("mod_warn")), (entries[0], None))
+
     def test_rendering_keeps_copy_and_respects_limits(self):
         emoji = discord.PartialEmoji(name="mod_warn", id=123456789012345678)
         with patch.object(icons, "_active", {"mod_warn": emoji}):

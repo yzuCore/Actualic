@@ -36,6 +36,7 @@ class Reading(NamedTuple):
     taken: float
     spotify: str | None = None
     apple: str | None = None
+    between: tuple[float, float] | None = None
 
 
 class Sight(NamedTuple):
@@ -146,6 +147,11 @@ async def look(bot, user_id):
         return Sight(Playing(reading.title, reading.artist, None, reading.seconds, reading.cover), None, reading)
     current, before = found
     return Sight(current, before, reading if reading is not None and same_song(reading, current.title, current.artist) else None)
+
+
+def moved(reading, began):
+    return (reading is not None and reading.playing and reading.began is None and reading.between is not None
+            and not reading.between[0] - CLOSE <= began <= reading.between[1] + CLOSE)
 
 
 def place(sight, seconds):

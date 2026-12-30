@@ -10,8 +10,10 @@ import re
 import time
 import uuid
 
+import aiohttp
 import discord
 from discord.ext import commands
+from community.music_ui import song_bar
 from database.configuration import Configuration
 from core.command_ui import usage_text
 from lastfm.lastfm_client import LastFmError, SessionStore, valid_auth_value
@@ -40,12 +42,14 @@ DEFAULT_SETTINGS = {
     "scrobbles": True,
     "buttons": True,
     "reactions": "off",
+    "bar": False,
 }
 PERIOD_LABELS = {"7day": "Last 7 days", "1month": "Last month", "3month": "Last 3 months", "6month": "Last 6 months",
                  "12month": "Last year", "overall": "All time"}
 PERIODS = set(PERIOD_LABELS)
 
 
+SHARP = 600
 SYNC_IDLE_SECONDS = 10
 SYNC_BUSY_SECONDS = 1
 SYNC_BATCH = 4
@@ -239,12 +243,12 @@ class LastFmFeatures:
                     f'Choose {", ".join(sorted(choices[option]))} for {option}.'
                 )
             return value
-        if option in {"album", "scrobbles", "buttons"}:
+        if option in {"album", "scrobbles", "buttons", "bar"}:
             if value not in {"on", "off", "true", "false"}:
                 raise LastFmError("Choose on or off.")
             return value in {"on", "true"}
         raise LastFmError(
-            "Choose one of these: layout, colour, artwork, album, scrobbles, buttons, reactions, reset or preview."
+            "Choose one of these: layout, colour, artwork, album, scrobbles, buttons, bar, reactions, reset or preview."
         )
 
     def update_setting(self, user_id, option, value):
@@ -273,7 +277,7 @@ class LastFmFeatures:
         deadline = asyncio.get_running_loop().time() + 5
         cover, size = await self.artwork_colours.best(urls)
         album, artist = track.get("album"), track.get("artist")
-        minimum = {"large": 770, "thumbnail": 300, "off": 16}[settings["artwork"]]
+        minimum = 16 if settings["artwork"] == "off" else 300
         if size < minimum and album and album != "Unknown Album" and artist:
             try:
                 async with asyncio.timeout_at(deadline):
@@ -290,7 +294,17 @@ class LastFmFeatures:
                     extra, timeout=max(0, deadline - asyncio.get_running_loop().time())
                 )
                 if fallback_size > size:
-                    cover = fallback
+                    cover, size = fallback, fallback_size
+        store = getattr(self.bot, "stats_fm", None)
+        if (store and album and album != "Unknown Album" and artist and settings["artwork"] != "off" and size < SHARP
+                and not (cover and self.artwork_colours.animated(cover))):
+            try:
+                async with asyncio.timeout_at(deadline):
+                    other = await store.cover(album, artist)
+                    if other and await self.artwork_colours.resolution(other) > size:
+                        cover = other
+            except (aiohttp.ClientError, TimeoutError, ValueError, LookupError, TypeError, AttributeError):
+                pass
         track["cover"] = cover
         if auto and cover:
             try:
@@ -355,7 +369,7 @@ class LastFmFeatures:
         return embed
 
     def preview(self, user_id):
-        return self.render_track(
+        embed = self.render_track(
             user_id,
             "your-profile",
             {
@@ -368,6 +382,9 @@ class LastFmFeatures:
             42,
             track_scrobbles=8,
         )
+        if self.settings(user_id)["bar"]:
+            embed.description += "\n\n" + song_bar(75_000, 180_000)
+        return embed
 
     def settings_embeds(self, user_id):
         settings = self.settings(user_id)

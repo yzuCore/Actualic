@@ -174,6 +174,7 @@ class SettingsView(PersonalView):
                 ("Show album", "album"),
                 ("Show personal scrobbles", "scrobbles"),
                 ("Show track controls", "buttons"),
+                ("Show song bar", "bar"),
                 ("Cycle reactions: off / heart / thumbs", "reactions"),
             )
         ],
@@ -215,6 +216,7 @@ class TrackView(PersonalView):
         self.show_status(loved)
         self.words.emoji = icons.icon("music_lyrics")
         self.lyrics = None
+        self.plain = None
 
     def show_status(self, loved):
         self.toggle_love.label = (
@@ -364,6 +366,7 @@ def settings_card(settings, colour):
         f"Album · {switch(settings['album'])}\n"
         f"Your scrobbles · {switch(settings['scrobbles'])}\n"
         f"Track controls · {switch(settings['buttons'])}\n"
+        f"Song bar · {switch(settings['bar'])}\n"
         f"Reactions · {switch(False) if settings['reactions'] == 'off' else '**' + settings['reactions'].title() + '**'}"))
 
     return embed

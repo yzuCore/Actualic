@@ -7,12 +7,14 @@ from discord.ext import commands
 
 from community.lyrics import Lyrics
 from community.lyrics_sync import Follower
+from community.song_bars import SongBars
 from community.song_clock import FAILED, Playing, look, on_profile, place, same_song, song_length
 from community.music_ui import covers, website_link
 from community.stats_fm import LinkPanel
 from community.track_matching import split_request
 from core import application_emojis as icons, theme
 from core.command_ui import OwnedView, PagesView, UsageError, card, safe
+from lastfm.artwork import trusted_artwork
 
 PAGE = 3000
 FOLLOWING = 1800
@@ -145,11 +147,11 @@ class LyricsView(OwnedView):
         watch = self.words.watch
         if watch is not None:
             playing = playing._replace(seconds=playing.seconds or await song_length(self.ctx.bot, playing.title, playing.artist))
-        lyrics, colour = await self.following(playing)
+        lyrics, colour, cover = await self.following(playing)
         if self.is_finished():
             return
         self.colour = colour
-        self.song, self.cover = (playing.title, playing.artist), playing.cover
+        self.song, self.cover = (playing.title, playing.artist), cover
         self.lyrics = lyrics if lyrics is not None and lyrics.timed else Lyrics()
         self.words = Follower(self, self.lyrics, profile=self.words.profile, watch=watch, song=self.song,
                               seconds=playing.seconds, linked=self.words.linked)
@@ -232,7 +234,7 @@ class CardLyrics:
             why = "You don't seem to be playing this song any more, so here are all the words." if lyrics.timed else None
             await show_whole_song(interaction, self.song, lyrics, colour, why)
             return
-        self.original, self.press = interaction.message.embeds[0], interaction
+        self.original, self.press = getattr(self.view, "plain", None) or interaction.message.embeds[0], interaction
         self.words = Follower(self, lyrics, profile=profile if live else None, watch=lambda: look(self.bot, self.user_id),
                               song=self.song, seconds=seconds, controls=False, linked=linked)
         self.view.timeout = self.LIMIT
@@ -297,15 +299,19 @@ async def listening_to(bot, ctx):
 
 def install_lyrics(bot):
     views = bot.lyric_cards = {}
+    bot.song_bars = SongBars(bot)
 
     def finished(view):
         if views.get(view.ctx.author.id) is view:
             del views[view.ctx.author.id]
 
     async def look_up(playing):
-        found, colour = await asyncio.gather(
-            bot.lyrics.find(playing.title, playing.artist, playing.seconds), covers.get(playing.cover))
-        return found, theme.MUSIC if colour is None else colour
+        async def sharpest():
+            return (await covers.best([playing.cover]))[0] if trusted_artwork(playing.cover) else None
+
+        found, colour, cover = await asyncio.gather(
+            bot.lyrics.find(playing.title, playing.artist, playing.seconds), covers.get(playing.cover), sharpest())
+        return found, theme.MUSIC if colour is None else colour, cover or playing.cover
 
     @bot.command(help="Follow the words of the song you're listening to.")
     @commands.cooldown(3, 10, commands.BucketType.user)
@@ -322,8 +328,8 @@ def install_lyrics(bot):
         cover, colour, line, began, watch, reading, exact, linked = None, theme.MUSIC, None, None, None, None, False, False
         if found is None:
             if playing is not None:
-                title, artist, cover, seconds = playing.title, playing.artist, playing.cover, playing.seconds
-                found, colour = await look_up(playing)
+                title, artist, seconds = playing.title, playing.artist, playing.seconds
+                found, colour, cover = await look_up(playing)
             else:
                 track = await listening_to(bot, ctx)
                 if track is None:

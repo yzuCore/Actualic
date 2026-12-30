@@ -2,6 +2,11 @@
   "source": "Production release notes (config/release_notes.json) for each production release. Add the new entry at the top when a production release ships.",
   "releases": [
     {
+      "version": "2026.12.30.3",
+      "title": "Sharper and smoother",
+      "description": "Album covers use the full-size picture, animated ones included. Lyrics stay steady between songs and when you skip, and ?lyrics and Now Playing have a coloured bar that shows how far in you are. ?fmsettings bar on adds it to ?fm."
+    },
+    {
       "version": "2026.12.29.16",
       "title": "Lyrics in time",
       "description": "Connect stats.fm with ?statsfm and lyrics keep time with your song, on ?lyrics and ?fm. ?spotify and ?applemusic link to what you're playing, ?playalbum and ?playartist queue the lot, and ?staff infract records a punishment on one card."
