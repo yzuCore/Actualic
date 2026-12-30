@@ -11,15 +11,17 @@ import discord
 from discord.ext import commands, tasks
 
 from core.command_input import TextChannelReference, duration_seconds, require_server_owner
-from core.command_ui import OwnedView, UsageError
+from core.command_ui import OwnedView, UsageError, card, safe
 from core import application_emojis as icons
-from core.theme import NEUTRAL, SUCCESS, WARNING
+from core.theme import NEUTRAL, SECURITY, SUCCESS, WARNING
 from security.protection_common import StateFile, administrator
 
 log = logging.getLogger(__name__)
 MAX_CHANNELS = 25
+AT_ONCE = 10
+MAX_REASON = 400
 FAILURES = (discord.HTTPException, OSError, TimeoutError, sqlite3.Error)
-DEFAULT = {"lock": True, "invites": False, "raid": True, "slow": 0, "duration": 900, "exempt": []}
+DEFAULT = {"hide": True, "lock": True, "invites": False, "raid": True, "slow": 0, "duration": 900, "exempt": []}
 
 
 def invite_state(guild):
@@ -38,7 +40,32 @@ def lock_plan(channel, everyone, staff):
             "after": False, "existed": everyone in channel.overwrites}
 
 
+def hide_plan(channel, staff):
+    guild, everyone = channel.guild, channel.guild.default_role
+    held = {target.id: (target, access) for target, access in channel.overwrites.items()}
+
+    def stays(target):
+        permissions = getattr(target, "guild_permissions", None) or getattr(target, "permissions", None)
+        return (target.id in staff or target.id == guild.owner_id or (permissions and permissions.administrator)
+                or any(role.id in staff for role in getattr(target, "roles", ())))
+
+    before = held[everyone.id][1].view_channel if everyone.id in held else None
+    changes = [] if before is False else [[everyone.id, before, False, everyone.id in held]]
+    changes += [[target.id, True, False, True] for target, access in held.values()
+                if target.id != everyone.id and access.view_channel and not stays(target)]
+    if not changes:
+        return None
+    for role in guild.roles:
+        if role.id not in staff or role.permissions.administrator or not channel.permissions_for(role).view_channel:
+            continue
+        before = held[role.id][1].view_channel if role.id in held else None
+        if not before:
+            changes.append([role.id, before, True, role.id in held])
+    return {"kind": "hide", "channel": channel.id, "changes": changes}
+
+
 PANIC_STEPS = {
+    "hide": ("mod_lock", "Hide {n} channel{s}"),
     "lock": ("mod_lock", "Lock {n} public channel{s}"),
     "slow": ("mod_timeout", "Slow down {n} channel{s}"),
     "invites": ("ticket_open", "Pause invites"),
@@ -47,7 +74,7 @@ PANIC_STEPS = {
 
 
 def panic_card(icon, title, text, colour):
-    return discord.Embed(title=icons.prefix(icon, title, limit=256), description=text, colour=colour)
+    return card(icons.prefix(icon, title, limit=256), text, colour=colour)
 
 
 def panic_preview(jobs):
@@ -58,17 +85,25 @@ def panic_preview(jobs):
             steps.append(icons.prefix(icon, label.format(n=f"**{count:,}**", s="s" * (count != 1))))
     if not steps:
         return panic_card("reply_info", "Nothing to change", "Panic has no eligible settings to change here.", NEUTRAL)
-    embed = panic_card("security_panic", "Activate panic?", "\n".join(steps), WARNING)
+    if any(job["kind"] == "hide" for job in jobs):
+        steps.append("-# Administrators and your staff roles can still see them.")
+    embed = panic_card("security_panic", "Activate panic?", "\n".join(steps), SECURITY)
     embed.set_footer(text="Everything is restored when panic ends")
     return embed
 
 
-def lockdown_notice(locked, actor):
-    embed = panic_card("security_panic", "Server locked",
-                       "Public channels are read-only while the staff team responds.", WARNING)
-    embed.add_field(name="Channels", value=f"{locked:,} locked")
-    embed.add_field(name="Authorised by", value=f"<@{actor}>")
+def lockdown_notice(actor, reason="", *, hidden=True):
+    embed = panic_card("security_panic", "This server is on lockdown",
+                       "Every channel is hidden until the staff team ends it." if hidden else
+                       "You can read the channels, but not talk in them, until the staff team ends it.", SECURITY)
+    embed.add_field(name="Reason", value=safe(reason, MAX_REASON) if reason else "No reason given", inline=False)
+    embed.add_field(name="Started by", value=f"<@{actor}>")
     return embed
+
+
+def lockdown_room(channel):
+    return (isinstance(channel, discord.TextChannel) and channel.name == "lockdown"
+            and channel.topic == "Actualic emergency lockdown notice")
 
 
 class PanicService:
@@ -129,12 +164,20 @@ class PanicService:
         staff = set(protect["staff_roles"])
         exempt = set(cfg["exempt"]) | {control_channel, protect["alert_channel"]}
         skipped = 0
-        if cfg["lock"] or cfg["slow"]:
+        if cfg["hide"]:
+            for channel in await guild.fetch_channels():
+                if isinstance(channel, discord.CategoryChannel) or lockdown_room(channel):
+                    continue
+                if {channel.id, channel.category_id} & {*cfg["exempt"], protect["alert_channel"]} - {None}:
+                    continue
+                if job := hide_plan(channel, staff):
+                    jobs.append(job)
+        elif cfg["lock"] or cfg["slow"]:
             channels = await guild.fetch_channels()
             for channel in channels:
                 if not isinstance(channel, discord.TextChannel) or channel.id in exempt or channel.category_id in exempt:
                     continue
-                if channel.name == "lockdown" and channel.topic == "Actualic emergency lockdown notice":
+                if lockdown_room(channel):
                     continue
                 everyone = guild.default_role
                 if not channel.permissions_for(everyone).view_channel:
@@ -198,6 +241,73 @@ class PanicService:
                 reason=reason,
             )
 
+    async def change_views(self, guild, jobs, reason, actor, *, back=False):
+        channels = {channel.id: channel for channel in await guild.fetch_channels()}
+        went, newer = {}, 0
+
+        async def change(job):
+            nonlocal newer
+            channel = channels.get(job["channel"])
+            if channel is None:
+                went[job["channel"]] = "done"
+                return
+            held = {target.id: (target, access) for target, access in channel.overwrites.items()}
+            changed = False
+            for target_id, before, after, existed in job["changes"]:
+                target, access = held.get(target_id) or (guild.get_role(target_id), discord.PermissionOverwrite())
+                old, new = (after, before) if back else (before, after)
+                if access.view_channel != old:
+                    if access.view_channel != new:
+                        if not back:
+                            went[channel.id] = "refused"
+                            return
+                        newer += 1
+                    continue
+                if target is None:
+                    continue
+                changed = True
+                access.view_channel = new
+                if back and not existed and access.is_empty():
+                    del held[target_id]
+                else:
+                    held[target_id] = target, access
+            try:
+                if changed:
+                    await channel.edit(overwrites=dict(held.values()), reason=reason)
+                went[channel.id] = "done"
+            except discord.HTTPException as error:
+                if error.code == 10003:
+                    went[channel.id] = "done"
+                else:
+                    sure = 400 <= error.status < 500 and error.status not in {408, 429}
+                    went[channel.id] = "refused" if sure else "unsure"
+            except FAILURES:
+                went[channel.id] = "unsure"
+
+        try:
+            for start in range(0, len(jobs), AT_ONCE):
+                if actor is not None:
+                    await self.authorise(guild, actor)
+                await asyncio.gather(*map(change, jobs[start:start + AT_ONCE]))
+        except (UsageError, *FAILURES):
+            log.warning("Panic stopped part way through the channels of guild %s", guild.id)
+        return went, newer
+
+    async def hide(self, guild, actor, run, reason):
+        jobs = [job for job in run["jobs"] if job["kind"] == "hide"]
+        if not jobs:
+            return
+        for job in jobs:
+            job["state"] = "uncertain"
+        await self.store(guild.id, active=copy.deepcopy(run))
+        try:
+            went, _ = await self.change_views(guild, jobs, reason, actor)
+        except FAILURES:
+            went = {}
+        for job in jobs:
+            job["state"] = {"done": "applied", "unsure": "uncertain"}.get(went.get(job["channel"]), "planned")
+        await self.store(guild.id, active=copy.deepcopy(run))
+
     async def audit(self, guild, actor, label, text, token):
         log.info("Panic %s guild=%s actor=%s case=%s", label, guild.id, actor, token)
         try:
@@ -206,22 +316,23 @@ class PanicService:
         except (OSError, RuntimeError, discord.HTTPException, TimeoutError):
             log.warning("Could not deliver panic alert for guild %s", guild.id)
 
-    async def announce_lockdown(self, guild, actor, channels):
+    async def announce_lockdown(self, guild, actor, notice):
         channel = await guild.create_text_channel(
             "lockdown",
             topic="Actualic emergency lockdown notice",
             overwrites={
                 guild.default_role: discord.PermissionOverwrite(
-                    view_channel=True, read_message_history=True, send_messages=False
+                    view_channel=True, read_message_history=True, send_messages=False, add_reactions=False,
+                    create_public_threads=False, create_private_threads=False, send_messages_in_threads=False,
                 ),
             },
+            position=0,
             reason=f"Actualic lockdown notice authorised by {actor}",
         )
-        message = await channel.send(embed=lockdown_notice(channels, actor),
-                                     allowed_mentions=discord.AllowedMentions.none())
+        message = await channel.send(embed=notice, allowed_mentions=discord.AllowedMentions.none())
         return [channel.id, message.id]
 
-    async def activate(self, guild, actor, cfg, control_channel, preview):
+    async def activate(self, guild, actor, cfg, control_channel, preview, why=""):
         async with self.guard(guild.id):
             await self.authorise(guild, actor)
             if self.record(guild.id).get("active") or cfg != self.config(guild.id):
@@ -240,7 +351,10 @@ class PanicService:
             await self.store(guild.id, active=copy.deepcopy(run))
             log.info("Panic activation started guild=%s actor=%s",guild.id,actor)
             reason = f"Actualic panic activated by {actor} ({run['token']})"
+            await self.hide(guild, actor, run, reason)
             for job in run["jobs"]:
+                if job["kind"] == "hide":
+                    continue
                 try:
                     await self.authorise(guild, actor)
                     current, resource = await self.read_job(guild, job)
@@ -269,26 +383,27 @@ class PanicService:
             run["phase"] = "active" if all(job["state"] == "applied" for job in run["jobs"]) else "partial"
             await self.store(guild.id, active=copy.deepcopy(run))
             summary = self.summary(guild.id)
-            locked = sum(job["kind"] == "lock" and job["state"] == "applied" for job in run["jobs"])
-            if locked:
+            missed = [f"<#{job['channel']}>" for job in run["jobs"] if job["kind"] == "hide" and job["state"] != "applied"]
+            if missed:
+                more = f" and {len(missed) - 10} more" if len(missed) > 10 else ""
+                summary += f"\nStill visible: {', '.join(missed[:10])}{more}. Discord may need them to stay open."
+            closed = {job["kind"] for job in run["jobs"] if job["state"] == "applied"} & {"hide", "lock"}
+            if closed:
+                announcement = lockdown_notice(actor, why, hidden="hide" in closed)
                 try:
                     await self.authorise(guild, actor)
                     room = next(
                         (c for c in await guild.fetch_channels()
-                         if isinstance(c, discord.TextChannel) and c.name == "lockdown"
-                         and c.topic == "Actualic emergency lockdown notice"
+                         if lockdown_room(c)
                          and c.permissions_for(guild.default_role).view_channel
                          and not c.permissions_for(guild.default_role).send_messages),
                         None,
                     )
                     if room is not None:
-                        message = await room.send(
-                            embed=lockdown_notice(locked, actor),
-                            allowed_mentions=discord.AllowedMentions.none(),
-                        )
+                        message = await room.send(embed=announcement, allowed_mentions=discord.AllowedMentions.none())
                         notice = [room.id, message.id]
                     else:
-                        notice = await self.announce_lockdown(guild, actor, locked)
+                        notice = await self.announce_lockdown(guild, actor, announcement)
                     run["notice"] = notice
                     await self.store(guild.id, active=copy.deepcopy(run))
                 except (UsageError, *FAILURES):
@@ -307,8 +422,15 @@ class PanicService:
             await self.store(guild.id, active=copy.deepcopy(run))
             failures, preserved = [], 0
             reason = f"Actualic panic ended by {actor or 'automatic expiry'}"
+            hidden = [job for job in run["jobs"] if job["kind"] == "hide" and job["state"] != "planned"]
+            if hidden:
+                try:
+                    went, preserved = await self.change_views(guild, hidden, reason, actor, back=True)
+                except FAILURES:
+                    went = {}
+                failures += [job for job in hidden if went.get(job["channel"]) != "done"]
             for job in reversed(run["jobs"]):
-                if job["state"] == "planned":
+                if job["state"] == "planned" or job["kind"] == "hide":
                     continue
                 try:
                     if actor is not None:
@@ -379,9 +501,9 @@ class DeactivatePanicView(OwnedView):
 
 
 class PanicView(OwnedView):
-    def __init__(self, ctx, service, config, jobs):
+    def __init__(self, ctx, service, config, jobs, reason=""):
         super().__init__(ctx)
-        self.service, self.config, self.jobs = service, config, jobs
+        self.service, self.config, self.jobs, self.reason = service, config, jobs, reason
         self.confirm.disabled = not jobs
         self.used = False
 
@@ -397,7 +519,7 @@ class PanicView(OwnedView):
             if self.service.bot.feature_state.data.get("maintenance"):
                 raise UsageError("Actualic is being updated. Try again in a few minutes.")
             result = await self.service.activate(
-                self.ctx.guild, interaction.user.id, self.config, self.ctx.channel.id, self.jobs
+                self.ctx.guild, interaction.user.id, self.config, self.ctx.channel.id, self.jobs, self.reason
             )
         except (UsageError, *FAILURES) as error:
             result = str(error) if isinstance(error, UsageError) else "Panic could not finish. Check its status before retrying."
@@ -410,7 +532,9 @@ class PanicView(OwnedView):
                     await self.message.edit(
                         embed=panic_card(
                             "security_panic", "Panic is active",
-                            "Emergency settings are in place. Deactivate to restore the saved settings.", SUCCESS,
+                            (f"<#{active['notice'][0]}> tells members why. " if active.get("notice") else "")
+                            + (f"Everything comes back <t:{active['expires']}:R>, or sooner if you deactivate it."
+                               if active["expires"] else "Deactivate it to put everything back."), SECURITY,
                         ) if active["phase"] == "active" else panic_card(
                             "mod_warn", "Panic applied partially",
                             "Some settings couldn't be changed. Check its status or deactivate to restore "
@@ -439,11 +563,14 @@ class PanicView(OwnedView):
 def install_panic(bot, root):
     service = bot.panic_service = PanicService(bot, root)
 
-    @bot.group(invoke_without_command=True, case_insensitive=True, help="Preview emergency protection before activating it.")
+    @bot.group(invoke_without_command=True, case_insensitive=True, aliases=["lockdown"],
+               help="Preview emergency protection before activating it.")
     @commands.guild_only()
     @commands.has_guild_permissions(administrator=True)
     @commands.cooldown(2, 12, commands.BucketType.guild)
-    async def panic(ctx):
+    async def panic(ctx, *, reason: str = ""):
+        if len(reason) > MAX_REASON:
+            raise UsageError(f"Keep the reason under {MAX_REASON} characters.")
         await service.authorise(ctx.guild, ctx.author.id, require_bot=False)
         active = service.record(ctx.guild.id).get("active")
         if active:
@@ -453,7 +580,7 @@ def install_panic(bot, root):
         await service.authorise(ctx.guild, ctx.author.id)
         cfg = service.config(ctx.guild.id)
         jobs, _ = await service.plan(ctx.guild, cfg, ctx.channel.id)
-        view = PanicView(ctx, service, cfg, jobs)
+        view = PanicView(ctx, service, cfg, jobs, reason.strip())
         view.message = await ctx.send(
             embed=panic_preview(jobs),
             view=view,
@@ -471,11 +598,11 @@ def install_panic(bot, root):
     async def off(ctx):
         await ctx.send(await service.restore(ctx.guild, ctx.author.id))
 
-    @panic.command(name="set", help="Set lock/invites/raid on or off, slowmode 0–120s, or expiry like 15m or off.")
+    @panic.command(name="set", help="Set hide/lock/invites/raid on or off, slowmode 0–120s, or expiry like 15m or off.")
     @commands.has_guild_permissions(administrator=True)
     async def setting(ctx, action: str, value: str):
         action, value = action.casefold(), value.casefold()
-        if action in {"lock","invites","raid"} and value in {"on","off"}:
+        if action in {"hide","lock","invites","raid"} and value in {"on","off"}:
             parsed = value == "on"
         elif action in {"slow","duration"}:
             cap = 120 if action == "slow" else 23*3600
@@ -486,7 +613,7 @@ def install_panic(bot, root):
                     else "Use 1s–23h, for example 15m or 2h, or off for manual release."
                 )
         else:
-            raise UsageError("Choose lock, invites, raid, slow or duration.")
+            raise UsageError("Choose hide, lock, invites, raid, slow or duration.")
         async with service.guard(ctx.guild.id):
             await service.authorise(ctx.guild,ctx.author.id, require_bot=False)
             require_server_owner(ctx.guild, ctx.author)

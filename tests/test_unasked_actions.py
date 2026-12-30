@@ -6,7 +6,6 @@ from unittest.mock import AsyncMock, Mock, patch
 import discord
 
 from community.server_setup import for_reading, welcome_channel
-from core.command_ui import BriefUsageError
 from moderation import sticky as sticky_module
 from security import image_safety
 from tests.fixtures import PROJECT, CommunityCase
@@ -61,7 +60,7 @@ class NothingStartsByItselfTests(CommunityCase):
         self.assertEqual(callers({"apply_plan", "apply_extras"}), {"community/onboarding.py AutoSetupView.apply"})
 
 
-class ImageNoticeTests(CommunityCase):
+class QuietImageChecksTests(CommunityCase):
     def setUp(self):
         super().setUp()
         self.sticky = sticky_module.install(self.bot)
@@ -97,38 +96,14 @@ class ImageNoticeTests(CommunityCase):
             return NS(id=channel.last_message_id)
         return send
 
-    async def cover_server(self, **where):
-        text = await self.cog.set_scope(self.guild, self.guild.owner_id, True, **where)
+    async def test_checking_the_whole_server_posts_nothing_anywhere(self):
+        text = await self.cog.set_scope(self.guild, self.guild.owner_id, True)
         while self.sticky.tasks:
             await asyncio.gather(*self.sticky.tasks)
-            await asyncio.sleep(0)
-        return text
-
-    def scope(self):
-        return self.cog.config(self.guild.id).get("scope")
-
-    async def test_checking_the_server_leaves_the_rules_channel_and_its_sticky_alone(self):
-        text = await self.cover_server(here=self.general)
-        self.assertEqual(self.sent, ["general"])
-        self.assertIn(self.general.mention, text)
-        self.assertEqual(self.sticky.records[self.rules.id]["message_id"], 5)
-        self.assertEqual(self.scope(), "server")
-
-    async def test_it_asks_for_a_channel_instead_of_choosing_one(self):
-        for here in (self.staff, self.rules, None):
-            with self.subTest(here=getattr(here, "name", None)), self.assertRaisesRegex(BriefUsageError, "Choose a channel"):
-                await self.cover_server(here=here)
         self.assertEqual(self.sent, [])
-        self.assertNotEqual(self.scope(), "server")
-
-    async def test_the_channel_the_owner_names_gets_one_notice(self):
-        await self.cover_server(chosen=self.general, here=self.staff)
-        self.assertEqual(await self.cover_server(chosen=self.general, here=self.staff), "The whole server is checked.")
-        self.assertEqual(self.sent, ["general"])
-
-    async def test_the_owner_can_still_choose_the_rules_channel(self):
-        await self.cover_server(chosen=self.rules, here=self.staff)
-        self.assertEqual(self.sent[0], "rules")
+        self.assertIn("whole server", text)
+        self.assertEqual(self.sticky.records[self.rules.id]["message_id"], 5)
+        self.assertEqual(self.cog.config(self.guild.id).get("scope"), "server")
 
 
 class ChoosingChannelsTests(CommunityCase):

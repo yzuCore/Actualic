@@ -629,7 +629,7 @@ class WebPlayerTests(unittest.IsolatedAsyncioTestCase):
 
         player = self.bot.audio.player_manager.get(10)
         player._next, player.seek, player.set_volume, player.fetch = None, AsyncMock(), AsyncMock(), lambda _: None
-        self.bot.feature_state = NS(data={})
+        self.bot.feature_state, self.bot.community = NS(data={}), None
         actor, deny = NS(id=3, voice=NS(channel=object())), Mock()
         add_dashboard_controls(self.bot, {}, lambda *_: True, deny)
 

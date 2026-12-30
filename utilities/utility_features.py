@@ -685,7 +685,8 @@ def install_utility_commands(bot, root):
     async def lock(ctx, channel: TextChannelReference = None):
         target = channel or ctx.channel
         result = await state.channel_lock(ctx, target)
-        await ctx.send(embed=lock_card(target, result))
+        embed = lock_card(target, result)
+        await ctx.send(embed=embed, finished=embed.colour == discord.Colour(theme.SUCCESS))
 
     @bot.command(
         help="Restore a channel’s saved @everyone Send Messages setting after ?lock."
@@ -694,7 +695,8 @@ def install_utility_commands(bot, root):
     async def unlock(ctx, channel: TextChannelReference = None):
         target = channel or ctx.channel
         result = await state.channel_lock(ctx, target, unlock=True)
-        await ctx.send(embed=lock_card(target, result, unlock=True))
+        embed = lock_card(target, result, unlock=True)
+        await ctx.send(embed=embed, finished=embed.colour == discord.Colour(theme.SUCCESS))
 
     @bot.command(
         hidden=True,

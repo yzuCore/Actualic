@@ -204,7 +204,7 @@ class RadioTests(unittest.IsolatedAsyncioTestCase):
         self.players = {10: self.player}
         self.service = NS(account=lambda user: "someone", request=AsyncMock(return_value={}), love=AsyncMock())
         self.bot = NS(audio=NS(player_manager=NS(get=self.players.get)), lastfm_service=self.service,
-                      community=NS(enabled=lambda *_: True))
+                      community=NS(enabled=lambda *_: True, config=lambda *_: {}))
         self.dj = Mock()
         self.radio = rd.Radio(self.bot, locks={}, backend=AsyncMock(return_value=self), run_music=self.run_music,
                               validate_voice=Mock(), require_dj=self.dj, library=self.library)
@@ -367,7 +367,7 @@ class RadioTests(unittest.IsolatedAsyncioTestCase):
             await self.radio.lyrics(ctx)
             sent = ctx.send.await_args.kwargs
             self.assertEqual([item.label for item in sent["view"].children], ["Previous", "Next"])
-            self.assertEqual((sent["embed"].colour, sent["as_written"]), (None, True))
+            self.assertEqual((sent["embed"].colour.value, sent["as_written"]), (0x9D3FFD, True))
             self.assertIn("> made up 0", sent["embed"].description)
             self.bot.lyrics.for_track.return_value = None
             with self.assertRaisesRegex(UsageError, "no lyrics"):

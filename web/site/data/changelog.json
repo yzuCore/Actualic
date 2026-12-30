@@ -2,6 +2,16 @@
   "source": "Production release notes (config/release_notes.json) for each production release. Add the new entry at the top when a production release ships.",
   "releases": [
     {
+      "version": "2026.12.30.18",
+      "title": "The big one",
+      "description": "An economy with jobs, heists and a shop, ?stats pictures, a rebuilt help menu, ?access limits, ?panic lockdowns, and new picture commands such as ?quote and a moving ?billboard."
+    },
+    {
+      "version": "2026.12.30.9",
+      "title": "More lyrics, on shorter pages",
+      "description": "Lyrics are looked for in a second place, and All lyrics shows a verse or two at a time. ?radio lyrics does the same for the song on the radio."
+    },
+    {
       "version": "2026.12.30.7",
       "title": "Your listening time",
       "description": "?listening shows how long you've listened, your top artist and genre, and when you listen most, once you connect stats.fm. ?wk and ?gwk now show the artist's picture, genre, total plays and average."

@@ -27,59 +27,51 @@ ALBUM_WEEK = 7 * 86400
 
 PERSONAS = {
     "default": dict(
-        label="Default", nick=None, bio=None, colour=0xB9A6FF,
+        label="Default", nick=None, colour=0xB9A6FF,
         blurb="Actualic’s usual look: the global avatar, banner and name.",
     ),
     "custom": dict(
-        label="Custom", nick=None, bio=None, colour=0xB9A6FF,
+        label="Custom", nick=None, colour=0xB9A6FF,
         blurb="Your own name, name style, picture, banner and bio.",
     ),
     "cute": dict(
         style=dict(font=3, effect=2, colours=[0xFF9CCB, 0xC9A7FF]),
         label="Cute", nick="actualic ♡", colour=0xFFB3D4,
-        bio="soft beats & sweet scrobbles ♡ here to keep this server cosy",
         blurb="Pastel pinks, hearts and sparkles.",
     ),
     "dark": dict(
         style=dict(font=14, effect=3, colours=[0x8F66FF]),
         label="Dark", nick="Actualic", colour=0x7C4DFF,
-        bio="Quiet nights, loud playlists. Keeping watch over this server after dark.",
         blurb="Midnight purple with a soft neon glow.",
     ),
     "y2k": dict(
         style=dict(font=14, effect=2, colours=[0x9FDCFF, 0xE7B6FF]),
         label="Y2K", nick="✦ actualic ✦", colour=0x9FDCFF,
-        bio="chrome beats & dial-up dreams ✦ your server’s favourite bot since 2000-ish",
         blurb="Chrome logo, iridescent sky and a retro grid.",
     ),
     "christmas": dict(
         style=dict(font=3, effect=2, colours=[0xE5484D, 0x46A758]),
         label="Christmas", nick="❄ Actualic ❄", colour=0xD63A48,
-        bio="Snow on the roof, carols in the queue. Merry Christmas from Actualic ❄",
         blurb="Snowy night, red glow and a golden star.",
     ),
     "halloween": dict(
         style=dict(font=15, effect=3, colours=[0xF07818]),
         label="Halloween", nick="Actualic ☾", colour=0xF07818,
-        bio="Spooky playlists and a full moon. Watching this server from the shadows ☾",
         blurb="Pumpkin orange under a full moon, with bats.",
     ),
     "newyear": dict(
         style=dict(font=12, effect=2, colours=[0xF0C45C, 0xFFF1C2]),
         label="New Year", nick="★ Actualic ★", colour=0xF0C45C,
-        bio="Counting down with fireworks. Happy New Year from Actualic ★",
         blurb="Gold star and fireworks on a midnight sky.",
     ),
     "aprilfools": dict(
         style=dict(font=13, effect=2, colours=[0x50AAFF, 0xFF6FB5]),
         label="April Fools", nick="ɔılɐnʇɔ∀", colour=0x50AAFF,
-        bio="ʎɐp sꞁooɟ ꞁıɹdɐ ʎddɐɥ. Everything is fine. Nothing is upside down.",
         blurb="Upside down on rainbow stripes. For 1 April.",
     ),
     "nowplaying": dict(
         style=dict(font=6, effect=1, colours=[0x1DB954]),
         label="Now playing", nick="Actualic ♪", colour=0x1DB954, beta=True,
-        bio=None,
         blurb="Beta: the cover of this server’s top album this week, from opted-in listening.",
     ),
 }
@@ -306,9 +298,9 @@ class Personas(commands.Cog, name="Personas"):
             raise UsageError("Actualic is still loading this server. Try again shortly.")
         state["current_nick"] = me.nick
         persona = PERSONAS[name]
-        extra, style = {}, persona.get("style")
+        extra, style, bio = {}, persona.get("style"), None
         if name == "default":
-            avatar = banner = bio = None
+            avatar = banner = None
         elif name == "nowplaying":
             avatar, banner, bio, extra = await self.album_profile(guild)
         elif name == "custom":
@@ -322,7 +314,6 @@ class Personas(commands.Cog, name="Personas"):
             from community.persona_art import render
 
             avatar, banner = await asyncio.to_thread(render, name)
-            bio = persona["bio"]
         notes = []
         edits = dict(avatar=avatar, banner=banner, bio=bio)
         if me.guild_permissions.change_nickname:
@@ -347,7 +338,7 @@ class Personas(commands.Cog, name="Personas"):
                             raise
                         edits.pop("banner")
                         await me.edit(**edits, reason=f"Persona: {persona['label']}")
-                        notes.append("Discord didn’t accept the banner, so only the avatar, name and bio changed.")
+                        notes.append("Discord didn’t accept the banner, but the rest changed.")
             except TimeoutError:
                 raise UsageError("Discord took too long to update the profile. Try again later.") from None
             except discord.Forbidden:
@@ -478,7 +469,7 @@ class Personas(commands.Cog, name="Personas"):
 
     def embed(self, guild, name, notes=()):
         persona = PERSONAS[name]
-        bio = persona["bio"] or self.current(guild.id).get("album", "").replace("\n", " · ")
+        album = self.current(guild.id).get("album", "").replace("\n", " · ")
         embed = card(
             f"Persona · {persona['label']}",
             persona["blurb"] + ("\n\n" + "\n".join(notes) if notes else ""),
@@ -488,8 +479,8 @@ class Personas(commands.Cog, name="Personas"):
         if name != "default":
             field(embed, "Name", f"`{persona['nick']}`")
             field(embed, "Name style", persona_custom.style_text(persona["style"]))
-            if bio:
-                field(embed, "Bio" if persona["bio"] else "Album", bio, inline=False)
+            if album and name == "nowplaying":
+                field(embed, "Album", album, inline=False)
             embed.set_image(url="attachment://persona.png")
 
         return embed
@@ -656,7 +647,7 @@ class Personas(commands.Cog, name="Personas"):
             ],
             "personas": [
                 {"key": key, "label": PERSONAS[key]["label"], "blurb": PERSONAS[key]["blurb"],
-                 "nick": PERSONAS[key]["nick"], "bio": PERSONAS[key]["bio"],
+                 "nick": PERSONAS[key]["nick"],
                  "style": PERSONAS[key].get("style"),
                  "colour": f"#{PERSONAS[key]['colour']:06x}", "season": key in SEASONS}
                 for key in available(self.beta())

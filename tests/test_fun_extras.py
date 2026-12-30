@@ -9,7 +9,7 @@ from core.command_ui import BriefUsageError
 from database.storage import _connection
 from tests.fixtures import CommunityCase
 from utilities import fun_commands as fun
-from utilities.fun_images import drawable, petpet, quote_picture, ship_card, swatches
+from utilities.fun_images import drawable, petpet, ship_card, swatches
 from utilities.message_effects import transform_text
 
 
@@ -32,11 +32,6 @@ class PictureTests(CommunityCase):
                 self.assertEqual(image.size, (760, 300))
         with Image.open(swatches([0, 0xFFFFFF, 0x3366FF, 0xFFCC00])) as image:
             self.assertEqual(image.size, (800, 200))
-
-    def test_longest_quotes_fit_including_one_huge_word(self):
-        for text in ("word " * 60, "w" * 300, "hi"):
-            with Image.open(quote_picture(avatar(), text[:300], "Mocha", "mocha")) as image:
-                self.assertEqual(image.size, (1200, 630))
 
     def test_emojis_the_font_cannot_draw_are_left_out(self):
         self.assertEqual(drawable("pizza 🍕 <:kek:123456789012345678>"), "pizza :kek:")
@@ -101,11 +96,6 @@ class FunTests(CommunityCase):
         fun.forget_guild(self.root, 9)
         with _connection(self.root) as db:
             self.assertEqual(db.execute("SELECT count(*) FROM fun_counts").fetchone()[0], 0)
-
-    async def test_quotepic_needs_a_reply_with_text(self):
-        self.ctx.message = NS(reference=None)
-        with self.assertRaises(BriefUsageError):
-            await fun.FunCommands.quotepic.callback(self.cog, self.ctx)
 
 
 class FamilyTests(CommunityCase):

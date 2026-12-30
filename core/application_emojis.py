@@ -518,17 +518,18 @@ def replace_leading(text, *, limit=4096):
 
 ACCENTS = {
     **dict.fromkeys(("music_play", "music_pause", "music_queue", "music_repeat",
-                     "music_shuffle", "music_skip", "reply_help", "reply_loading",
-                     "starboard_featured"), 0xDDD1FF),
-    **dict.fromkeys(("diag_server", "diag_uptime", "reply_info"), 0x60D9FA),
+                     "music_shuffle", "music_skip", "music_volume", "music_lyrics", "reply_help",
+                     "reply_loading", "starboard_featured", "giveaway_gift", "staff_hammer"), 0xDDD1FF),
+    **dict.fromkeys(("diag_backup", "diag_server", "diag_uptime", "reply_info", "ticket_open"), 0x60D9FA),
     **dict.fromkeys(("diag_bug", "reply_success"), 0xCEFFE3),
     **dict.fromkeys(("diag_latency", "mod_warn", "mod_timeout", "mod_lock",
-                     "starboard_star"), 0xFFD263),
+                     "starboard_star", "backup_box"), 0xFFD263),
     **dict.fromkeys(("lastfm_brand", "lastfm_loved", "lastfm_scrobble",
                      "starboard_pin"), 0xFFCAD5),
     **dict.fromkeys(("reply_error", "mod_ban"), 0xFF718F),
     "lastfm_top": 0xFFD263,
-    "mod_kick": 0xFF9B62,
+    **dict.fromkeys(("mod_kick", "security_panic"), 0xFF9B62),
+    **dict.fromkeys(("mod_unlock", "recovery_restore"), 0xCEFFE3),
     **dict.fromkeys(("voice_room", "voice_rename", "voice_limit", "voice_transfer"), 0xDDD1FF),
     **dict.fromkeys(("voice_hide", "voice_reveal"), 0x60D9FA),
     "voice_permit": 0xCEFFE3,
@@ -582,6 +583,7 @@ CATEGORY_ICONS = {
     "Staff & safety": "security_panic",
     "Community": "starboard_star",
     "Server tools": "diag_server",
+    "Economy": "lastfm_top",
     "Fun": "starboard_featured",
     "Utilities": "diag_uptime",
 }
@@ -627,6 +629,8 @@ def lead(embed, command, *, done=False):
         return embed
     display = embed.copy()
     display.description = f"{mark} {text}"[:4096]
+    if colour in {None, theme.PRIMARY, theme.SECURITY}:
+        display.colour = emoji_colour(display.description) or colour
     return display
 
 
@@ -637,6 +641,7 @@ def starts_with_emoji(text):
 
 def leading_icon(text):
     if isinstance(text, str):
+        text = text.lstrip("# ")
         for original, name in _ICON_PREFIXES.items():
             if text.startswith(original):
                 return name
@@ -649,33 +654,35 @@ def leading_icon(text):
     return None
 
 
+def emoji_colour(*texts):
+    return ACCENTS.get(next((name for text in texts if (name := leading_icon(text))), None))
+
+
 def decorate_embed(embed, command):
     from core import theme
 
     if command == "ping":
         return embed
     colour = embed.colour.value if embed.colour is not None else None
-    ordinary = colour is None or colour in {
-        theme.PRIMARY, theme.NEUTRAL, theme.SUCCESS, theme.MUSIC, theme.COMMUNITY,
-    }
+    ordinary = colour in {None, theme.PRIMARY, theme.SUCCESS}
     if not ordinary and colour != theme.SECURITY:
         return embed
     name = leading_icon(embed.title) or leading_icon(embed.description)
     prefix = None
-    recolour = True
-    if name is None:
+    if name is None and embed.title and not starts_with_emoji(embed.title):
         if command in COMMAND_ACCENTS:
             name, fallback = COMMAND_ACCENTS[command]
         else:
-            name, fallback, recolour = category_icon(command), None, False
+            name, fallback = category_icon(command), None
         prefix = icon(name, fallback) if name else None
-    if not (ordinary and recolour and name in ACCENTS) and prefix is None:
+        if prefix is None or len(f"{prefix} {embed.title}") > 256:
+            name = prefix = None
+    recolour = ordinary and name in ACCENTS
+    if not recolour and prefix is None:
         return embed
     display = embed.copy()
-    if ordinary and recolour and name in ACCENTS:
+    if recolour:
         display.colour = ACCENTS[name]
-    if prefix and display.title and not starts_with_emoji(display.title):
-        title = f"{prefix} {display.title}"
-        if len(title) <= 256:
-            display.title = title
+    if prefix:
+        display.title = f"{prefix} {display.title}"
     return display

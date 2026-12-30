@@ -6,9 +6,9 @@ from unittest.mock import AsyncMock
 import discord
 from discord.ext import commands
 import bot as app
-from core.command_ui import UsageError
+from core.command_ui import UsageError, public_command
 from security.protection_commands import install_protection
-from tests.fixtures import shown
+from tests.fixtures import menu_text, shown
 from tests.support import Guild
 
 
@@ -170,12 +170,12 @@ class FinalUIRegressionTests(unittest.IsolatedAsyncioTestCase):
         view.stop()
 
     async def test_v2_help_navigation_renders_and_checks_owner(self):
-        from core.help_ui import HelpLayout, search_help_pages
+        from core.help_ui import HelpLayout, search_commands
 
         ctx = NS(clean_prefix=".", author=NS(id=7))
         view = HelpLayout(ctx, app.bot)
         self.assertTrue(view.has_components_v2())
-        self.assertIn(".help mute", repr(view.to_components()))
+        self.assertRegex(repr(view.to_components()), r"\*\*\d+\*\* commands")
         response = NS(edit_message=AsyncMock(), send_message=AsyncMock())
         self.assertFalse(
             await view.interaction_check(NS(user=NS(id=8), response=response))
@@ -186,8 +186,8 @@ class FinalUIRegressionTests(unittest.IsolatedAsyncioTestCase):
         select._values = ["All commands"]
         await select.callback(NS(response=response))
         response.edit_message.assert_awaited_once_with(view=view)
-        self.assertIn("Page 1/", repr(view.to_components()))
-        self.assertGreater(len(search_help_pages(ctx, app.bot, "server")), 1)
+        self.assertIn("1 of ", repr(view.to_components()))
+        self.assertGreater(len(search_commands(ctx, app.bot, "server")), 1)
         view.stop()
 
 
@@ -198,23 +198,29 @@ class FinalUIRegressionTests(unittest.IsolatedAsyncioTestCase):
         view = HelpLayout(NS(clean_prefix="?", author=NS(id=7)), app.bot)
         self.addCleanup(view.stop)
         seen = []
+
+        def check(place):
+            view.rebuild()
+            seen.append(menu_text(view))
+            with self.subTest(place=place):
+                self.assertNotRegex(seen[-1], r"@(everyone|here)|<@[!&]?\d")
+                self.assertLessEqual(view.content_length(), 4000)
+
         for category in ("Getting started", "All commands", *CATEGORIES):
-            view.guide.category = category
-            for page in range(max(1, (len(view.guide.commands()) + 4) // 5)):
-                view.guide.page = page
-                view.rebuild()
-                text = repr([item.content for item in view.walk_children() if isinstance(item, discord.ui.TextDisplay)])
-                with self.subTest(category=category, page=page + 1):
-                    self.assertNotRegex(text, r"@(everyone|here)|<@[!&]?\d")
-                seen.append(text)
+            view.category = category
+            for page in range(len(view.pages()) if category != "Getting started" else 1):
+                view.page = page
+                check((category, page))
+        for command in app.bot.walk_commands():
+            if public_command(command):
+                view.command = command
+                check(command.qualified_name)
         self.assertIn("everyone talking in a channel", "".join(seen))
 
     def test_help_accepts_a_slash_command_name_with_a_custom_prefix(self):
-        from core.help_ui import search_help_pages
+        from core.help_ui import search_commands
 
-        ctx = NS(clean_prefix="!")
-        pages = search_help_pages(ctx, app.bot, " /fm ")
-        self.assertEqual([page.title for page in pages], ["!fm"])
+        self.assertEqual([c.name for c in search_commands(NS(clean_prefix="!"), app.bot, " /fm ")], ["fm"])
 
     def test_natural_duration_and_validation(self):
         from core.command_input import duration_seconds

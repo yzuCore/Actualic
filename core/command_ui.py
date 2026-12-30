@@ -79,7 +79,9 @@ def avatar_url(user):
     return str(avatar.url) if avatar else None
 
 
-def card(title, description=None, *, ctx=None, colour=PRIMARY):
+def card(title, description=None, *, ctx=None, colour=None):
+    if colour is None or colour == PRIMARY:
+        colour = icons.emoji_colour(title, description) or PRIMARY
     return discord.Embed(
         title=None if title is None else clipped(title, 256),
         description=clipped(description, 4096) if description else None,
@@ -164,7 +166,7 @@ class ActualicContext(commands.Context):
             return super().clean_prefix
         return community.guild_prefix(self.guild.id if self.guild else None)
 
-    async def send(self, content=None, *, classic=None, as_written=False, **kwargs):
+    async def send(self, content=None, *, classic=None, as_written=False, finished=False, **kwargs):
         can_embed = True
         if getattr(self, "interaction", None) is not None:
             can_embed = self.interaction.app_permissions.embed_links
@@ -173,7 +175,7 @@ class ActualicContext(commands.Context):
         plain = content is not None and not any(kwargs.get(key) for key in ("embed", "embeds", "file", "files"))
         if plain and can_embed and not as_written and 0 < len(str(content)) <= 4096:
             done = str(content).startswith(("✅", icons.prefix("reply_success", "").strip() or "✅"))
-            colour = SUCCESS if done else PRIMARY
+            colour = SUCCESS if done else icons.emoji_colour(str(content)) or PRIMARY
             kwargs["embed"], content, plain = discord.Embed(description=clipped(content, 4096), colour=colour), None, False
         if plain:
             text = str(content)
@@ -188,7 +190,7 @@ class ActualicContext(commands.Context):
                     remaining = remaining[end:]
                 return await super().send(remaining, **kwargs)
             if len(text) > 2000 and can_embed:
-                kwargs["embed"] = discord.Embed(description=clipped(text, 4096), colour=PRIMARY)
+                kwargs["embed"] = discord.Embed(description=clipped(text, 4096))
                 content = None
             else:
                 content = icons.replace_leading(clipped(text, 2000), limit=2000)
@@ -198,7 +200,7 @@ class ActualicContext(commands.Context):
             and (self.command.extras.get("lastfm") or self.command.name == "fm")
         ):
             embed = discord.Embed.from_dict(deepcopy(kwargs["embed"].to_dict()))
-            if embed.colour is None and not as_written:
+            if embed.colour is None:
                 embed.colour = PRIMARY
             for index, item in enumerate(embed.fields):
                 if not item.name:
@@ -213,7 +215,8 @@ class ActualicContext(commands.Context):
         )
         embed = kwargs.get("embed")
         reaction = None
-        from community.settings import COMMON_TITLES, MOD_RECEIPTS, render
+        from community.responses import reword, saved
+        from community.settings import COMMON_TITLES, MOD_RECEIPTS
 
         name = getattr(self.command, "name", None)
         receipt = (
@@ -233,56 +236,19 @@ class ActualicContext(commands.Context):
                 receipt
                 or (name in COMMON_TITLES and (classic is not None or COMMON_TITLES[name] == embed.title))
                 or (name == "nickname" and embed.title == "Nickname reset")
+                or finished
             )
-            and service.enabled(self.guild.id, "responses")
         ):
-            cfg = service.config(self.guild.id).get("responses", {}).get(name, {})
+            cfg = saved(service, self.guild.id, name)
             if classic is not None and "text" in cfg:
                 colour = embed.colour
                 embed = kwargs["embed"] = classic.copy()
                 embed.colour = colour
             if cfg:
-                variables = {f.name: f.value for f in embed.fields}
-                context = dict(
-                    command=name,
-                    result=embed.description or "",
-                    target=variables.get("Member ID", ""),
-                    reason=variables.get("Reason", ""),
-                )
-                if receipt and "fields" in cfg:
-                    original = {item.name: item for item in embed.fields}
-                    embed.clear_fields()
-                    for label in cfg["fields"]:
-                        if label in original:
-                            item = original[label]
-                            embed.add_field(
-                                name=label, value=item.value, inline=item.inline
-                            )
-                if "title" in cfg:
-                    embed.title = render(cfg["title"], self.author, **context)[:256]
-                if "colour" in cfg:
-                    embed.colour = cfg["colour"]
-                reaction = cfg.get("reaction")
-                if "text" in cfg:
-                    message = render(cfg["text"], self.author, **context)
-                    if cfg["style"] == "emoji":
-                        content = cfg["text"]
-                        kwargs.pop("embed")
-                        reaction = None
-                    elif cfg["style"] == "embed":
-                        embed.description = message
-                    else:
-                        content = message
-                        kwargs.pop("embed")
-                        if receipt:
-                            details = "\n".join(
-                                f"**{f.name}:** {f.value}" for f in embed.fields
-                            )
-                            content = (
-                                message[: max(0, 1999 - len(details))]
-                                + "\n"
-                                + details[:1999]
-                            )
+                content, embed, reaction = reword(cfg, embed, self.author, name, self.channel, receipt=receipt)
+                kwargs["embed"] = embed
+                if embed is None:
+                    kwargs.pop("embed")
         if (receipt or (name == "nickname" and embed and embed.title in {
             "Nickname updated", "Nickname reset",
         })) and not cfg:
@@ -417,12 +383,13 @@ class OwnedView(discord.ui.View):
 
 
 class ProfileView(OwnedView):
-    def __init__(self, ctx, member, *, presences=False, badges="", music=None, xp=None):
+    def __init__(self, ctx, member, *, presences=False, badges="", music=None, xp=None, money=None):
         super().__init__(ctx)
         self.member, self.presences = member, presences
         self.badges = badges
         self.music = music or {}
         self.xp = xp
+        self.money = money
 
     def activate(self, selected):
         for item in self.children:
@@ -441,7 +408,7 @@ class ProfileView(OwnedView):
             description += f"\n{self.badges}"
         description += f"\n-# User ID `{member.id}`"
         embed = card(safe(getattr(member, "display_name", member.name), 220),
-                     description, colour=PRIMARY)
+                     description)
 
         if avatar := avatar_url(member):
             embed.set_thumbnail(url=avatar)
@@ -461,6 +428,8 @@ class ProfileView(OwnedView):
         if self.xp is not None:
             level = self.xp // 100
             field(embed, "Level", f"{level} · {self.xp:,} XP")
+        if self.money:
+            field(embed, "Money", self.money)
         if self.music.get("artist"):
             favourite = safe(self.music["artist"], 120)
             if self.music.get("album"):

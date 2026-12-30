@@ -118,7 +118,7 @@ def install(bot):
             await desk.add(guild, ("protection",), Happening(event, summary, "security_panic", "", embed),
                            title="Lots of protection alerts", limit=MESSAGE_LIMIT)
             return
-        await post(guild, card("Server log · " + event.title(), summary, colour=theme.COMMUNITY))
+        await post(guild, card("Server log · " + event.title(), summary, colour=theme.LOG))
 
     async def deleted(payload):
         await retract(

@@ -5,8 +5,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from core import theme
-from core.command_ui import PagesView
-from core.help_ui import HelpLayout, help_suggestions, search_help_pages
+from core.help_ui import HelpLayout, help_suggestions, total_commands
 
 
 @commands.command(name="updates", help="Get the most recent updates")
@@ -35,6 +34,11 @@ async def ping(ctx):
     await ctx.send(embed=embed, classic=classic)
 
 
+@commands.command(name="currentcmds", help="See how many commands Actualic has right now.")
+async def currentcmds(ctx):
+    await ctx.send(f"Actualic has **{total_commands(ctx.bot):,}** commands, and counting.")
+
+
 async def suggest_help(interaction, current):
     bot = interaction.client
     return help_suggestions(bot, current, bot.community.guild_prefix(interaction.guild_id))
@@ -46,19 +50,11 @@ async def suggest_help(interaction, current):
 async def help(ctx, *, name: str = ""):
     """Browse categories or look up a command by name or alias."""
     private = {"ephemeral": True} if getattr(ctx, "interaction", None) else {}
-    if name:
-        pages = search_help_pages(ctx, ctx.bot, name)
-        if len(pages) == 1:
-            await ctx.send(embed=pages[0], **private)
-        else:
-            view = PagesView(ctx, pages)
-            view.message = await ctx.send(embed=view.embed(), view=view, **private)
-        return
-    view = HelpLayout(ctx, ctx.bot)
+    view = HelpLayout(ctx, ctx.bot, query=name)
     view.message = await ctx.send(view=view, **private)
 
 
 def install(bot):
     bot.remove_command("help")
-    for command in (updates, ping, help):
+    for command in (updates, ping, currentcmds, help):
         bot.add_command(command)

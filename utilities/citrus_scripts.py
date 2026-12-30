@@ -19,8 +19,8 @@ CHECK_EVERY = 3
 LOADED = ".loaded.json"
 PROJECT = Path(__file__).resolve().parents[1]
 ORANGE = 0xFF8C1A
-COLOURS = {"info": theme.INFORMATION, "success": theme.SUCCESS, "warning": theme.WARNING, "danger": theme.ERROR,
-           "community": theme.COMMUNITY, "music": theme.MUSIC, "neutral": theme.NEUTRAL}
+COLOURS = {"info": 0x5865F2, "success": theme.SUCCESS, "warning": theme.WARNING, "danger": theme.ERROR,
+           "community": 0x2BBBAD, "music": 0x9B59B6, "neutral": 0x99AAB5}
 log = logging.getLogger("actualic.citrus")
 
 
@@ -115,8 +115,8 @@ def context(ctx, text):
 
 
 def build_embed(reply):
-    raw = reply.get("colour") or "info"
-    colour = int(raw[1:], 16) if raw.startswith("#") else COLOURS.get(raw, theme.INFORMATION)
+    raw = reply.get("colour") or ""
+    colour = int(raw[1:], 16) if raw.startswith("#") else COLOURS.get(raw)
     embed = card(reply.get("title") or None, reply.get("description") or None, colour=colour)
     for item in reply.get("fields") or []:
         field(embed, item.get("name") or "​", item.get("value") or "​", inline=bool(item.get("inline")))

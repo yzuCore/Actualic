@@ -33,11 +33,33 @@ def staff_permissions(action, **perms):
 
 
 def blocked_target(guild, actor, member):
-    return (
-        member.id in {actor.id, guild.owner_id, guild.me.id}
-        or (actor.id != guild.owner_id and member.top_role >= actor.top_role)
-        or member.top_role >= guild.me.top_role
-    )
+    if member.id == guild.me.id:
+        return "actualic"
+    if member.id == actor.id:
+        return "yourself"
+    if member.id == guild.owner_id:
+        return "owner"
+    if actor.id != guild.owner_id and member.top_role >= actor.top_role:
+        return "same role" if member.top_role == actor.top_role else "higher role"
+    return "above actualic" if member.top_role >= guild.me.top_role else None
+
+
+def target_problem(guild, actor, member):
+    fault = blocked_target(guild, actor, member)
+    if fault is None:
+        return None
+    if fault == "actualic":
+        return "Nice try."
+    if fault == "yourself":
+        return "You can't do that to yourself."
+    if fault == "owner":
+        return f"{member.mention} owns this server, so nobody can do that to them."
+    theirs = f"{member.mention}'s highest role, {member.top_role.mention},"
+    if fault == "same role":
+        return f"{theirs} is the same as yours. Yours has to be higher."
+    if fault == "higher role":
+        return f"{theirs} is above yours, {actor.top_role.mention}."
+    return f"{theirs} isn't below Actualic's. Move Actualic's role above it in Server Settings > Roles."
 
 
 def check_protected_member(ctx, target_id):
@@ -47,10 +69,8 @@ def check_protected_member(ctx, target_id):
 
 
 async def check_target(ctx, member):
-    if blocked_target(ctx.guild, ctx.author, member):
-        await ctx.send(
-            "You can't do that to this member. They're you, Actualic, the server owner, or have a role that's too high."
-        )
+    if problem := target_problem(ctx.guild, ctx.author, member):
+        await ctx.send(f"⚠️ {problem}")
         return False
     return True
 
@@ -110,10 +130,8 @@ async def recheck_removal(ctx, target, command, *, severity_warning=False, appro
             raise UsageError("You no longer have Manage Messages, so nothing was done.")
         require_moderation_scope(ctx, "mw", actor)
     require_moderation_scope(ctx, command, actor)
-    if member and blocked_target(guild, actor, member):
-        raise UsageError(
-            "That member's role is too high for you or Actualic to act on, so nothing was done."
-        )
+    if member and (problem := target_problem(guild, actor, member)):
+        raise UsageError(problem)
 
 
 async def approve_removal(ctx, target, action, reason):

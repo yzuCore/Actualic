@@ -38,9 +38,10 @@ Actualic is a free Discord bot that runs a server with you: it moderates, stops 
 | **Community** | Welcomes, levels, role panels, tickets, starboard, giveaways, birthdays, confessions and temporary voice rooms |
 | **Last.fm** | Listening cards in the colours of the artwork, reports, collages and server charts |
 | **Music** | Songs in voice with queues, playlists, filters, lyrics that follow along, and a radio picked from your Last.fm |
+| **Economy** | Pretend money with jobs, crimes, heists, a shop and milestones |
 | **Games** | Quizzes, riddles, word games and multiplayer games such as Connect Four |
 
-There are more than 400 commands and subcommands, and 24 slash commands. [Browse them on the website](https://actualic.net/commands) or read the [command guide](COMMAND_GUIDE.md).
+There are more than 500 commands and subcommands, and 24 slash commands. [Browse them on the website](https://actualic.net/commands) or read the [command guide](COMMAND_GUIDE.md).
 
 ## Dashboard
 
@@ -101,7 +102,7 @@ The setup wizard asks for your bot's token and creates its settings. [Self-hosti
 ## Privacy
 
 - Saved messages and the Last.fm listening index are off until each member turns them on.
-- Chat backup is off until the server owner turns it on. Members get a notice and can opt out with `?privacy`.
+- Chat backup is off until the server owner turns it on. Members can opt out with `?privacy`.
 - `?mydata` shows what Actualic keeps about you. `?forgetprofile DELETE` asks for your profile to be deleted.
 - Recovered messages go privately to the person who wrote them.
 

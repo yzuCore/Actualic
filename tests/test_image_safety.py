@@ -153,9 +153,9 @@ class PilotTests(unittest.IsolatedAsyncioTestCase):
         self.guild.system_channel = self.guild.rules_channel = None
         self.guild.text_channels = [self.review, self.general]
         self.channels[3] = Channel(3)
-        await self.cog.set_scope(self.guild, 99, True, here=self.general)
+        await self.cog.set_scope(self.guild, 99, True)
         self.review.send.assert_not_awaited()
-        self.general.send.assert_awaited_once()
+        self.general.send.assert_not_awaited()
         await self.cog.set_exempt(self.guild, 99, [self.channels[3]])
         cfg = self.cog.config(10)
         thread, skipped = Channel(40), Channel(41)
@@ -235,7 +235,7 @@ class PilotTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.cog.classifier.totals["10"], {"dismissed": 1})
         self.assertIn("Not a problem", reviewer.response.edit_message.await_args.kwargs["embed"].fields[-1].value)
 
-    async def test_owner_setup_checks_and_monitoring_notice(self):
+    async def test_owner_setup_is_checked_and_posts_nothing(self):
         owner = NS(guild=self.guild, author=NS(id=99), clean_prefix="?", send=AsyncMock())
         self.settings[10] = {}
         with self.assertRaises(OwnerSettingsRequired):
@@ -246,8 +246,8 @@ class PilotTests(unittest.IsolatedAsyncioTestCase):
             await s.ImageSafety.turn_on.callback(self.cog, owner, self.review)
             await s.ImageSafety.add_channel.callback(self.cog, owner, self.general)
         self.assertEqual(self.settings[10][s.CONFIG], {"enabled": True, "review": 2, "channels": [1]})
-        notice = self.general.send.await_args.kwargs["embed"]
-        self.assertIn("checked automatically", notice.description)
+        self.general.send.assert_not_awaited()
+        self.review.send.assert_not_awaited()
         with self.assertRaisesRegex(BriefUsageError, "70–99"):
             await s.ImageSafety.set_threshold.callback(self.cog, owner, 50)
 
@@ -319,15 +319,15 @@ class ReliabilityTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaisesRegex(BriefUsageError, "aren't available"):
                 await self.cog.set_enabled(self.guild, 99, True)
 
-    async def test_panel_channel_changes_post_notices_only_in_new_channels(self):
+    async def test_panel_channel_changes_are_saved_and_post_nothing(self):
         third = Channel(3)
         self.channels[3] = third
         with patch("security.image_safety.require_server_owner"):
             note = await self.cog.set_channels(self.guild, 99, [self.general, third])
-        third.send.assert_awaited_once()
+        third.send.assert_not_awaited()
         self.general.send.assert_not_awaited()
         self.assertEqual(self.settings[10][s.CONFIG]["channels"], [1, 3])
-        self.assertIn("1 new one", note)
+        self.assertEqual(note, "Checking 2 channels.")
         with self.assertRaisesRegex(BriefUsageError, "up to"):
             await self.cog.set_channels(self.guild, 99, [Channel(i) for i in range(11)])
 

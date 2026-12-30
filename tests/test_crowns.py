@@ -192,7 +192,7 @@ class WhoKnowsCrownTests(unittest.IsolatedAsyncioTestCase):
         index = ListeningIndex.__new__(ListeningIndex)
         index.service = NS(embed_colour=lambda *_: 0, settings=lambda *_: {})
         member = NS(display_name="Ana")
-        ctx = NS(guild=NS(get_member=lambda uid: member), author=NS(id=1), clean_prefix="?",
+        ctx = NS(guild=NS(name="Home", get_member=lambda uid: member), author=NS(id=1), clean_prefix="?",
                  send=AsyncMock())
         listed = [("1", "ana", 50, 0, "g")]
         await index.send_report(ctx, "artist", False, "Muse", "", None, None, listed, 0,
@@ -208,19 +208,20 @@ class WhoKnowsCrownTests(unittest.IsolatedAsyncioTestCase):
         rows = [(str(rank), f"listener {rank}", 100 - rank, 0, "g") for rank in range(1, 12)]
         await index.send_report(ctx, "artist", True, "Muse", "", None, None, rows, 1)
         embed = ctx.send.await_args.kwargs["embed"]
-        self.assertIn("Your rank **#11** · **89** plays", embed.description)
-        self.assertNotIn("listener 11", embed.description)
+        lines = embed.description.splitlines()
+        self.assertEqual(lines[0], "1\\. listener 1 · **99** plays")
+        self.assertEqual(lines[10:], ["**11\\. listener 11 · 89 plays**"])
         self.assertNotIn("indexed plays", embed.description)
         self.assertEqual(embed.footer.text, "11 listeners · 1,034 plays · 94 average\nSome members are still syncing")
-        self.assertEqual(embed.title, "Who knows Muse on Actualic?")
+        self.assertEqual(embed.title, "Muse on Actualic")
 
     async def test_the_footer_has_genres_and_no_average_for_one(self):
         index = ListeningIndex.__new__(ListeningIndex)
         index.service = NS(embed_colour=lambda *_: 0, settings=lambda *_: {})
-        ctx = NS(guild=NS(get_member=lambda uid: None), author=NS(id=1), clean_prefix="?", send=AsyncMock())
+        ctx = NS(guild=NS(name="Home", get_member=lambda uid: None), author=NS(id=1), clean_prefix="?", send=AsyncMock())
         await index.send_report(ctx, "artist", False, "Muse", "", None, None, [("1", "ana", 1, 0, "g")], 0, genres=["hip-hop/rap", "uk drill"])
         embed = ctx.send.await_args.kwargs["embed"]
-        self.assertEqual((embed.title, embed.footer.text), ("Who knows Muse?", "Hip-Hop/Rap · UK Drill\n1 listener · 1 play"))
+        self.assertEqual((embed.title, embed.footer.text), ("Muse in Home", "Hip-Hop/Rap · UK Drill\n1 listener · 1 play"))
         await index.send_report(ctx, "artist", False, "Muse", "", None, None, [], 0)
         self.assertIsNone(ctx.send.await_args.kwargs["embed"].footer.text)
 

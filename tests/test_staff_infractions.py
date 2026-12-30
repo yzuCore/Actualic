@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, Mock
 
 import discord
 
+from core import theme
 from core.command_ui import UsageError
 from security import staff_infractions as si
 from security.operations import Operations
@@ -49,7 +50,7 @@ class InfractionTests(unittest.IsolatedAsyncioTestCase):
         await self.ops.configure(self.guild, self.owner, "staff", {"channel": "500"})
         view = si.InfractionCard(self.ctx, self.ops, self.staff)
         embed = view.embed()
-        self.assertIsNone(embed.colour)
+        self.assertEqual(embed.colour.value, theme.BRAND)
         self.assertIn(f"Infracting <@{self.staff.id}>", embed.description.splitlines()[0])
         self.assertIn("**Punishment**\nWarning\n\n**Reason**\nNo reason provided.", embed.description)
         self.assertIn("<#500>", embed.description)

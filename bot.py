@@ -115,7 +115,19 @@ class ActualicTree(app_commands.CommandTree):
                 ephemeral=True,
             )
             return False
-        return True
+        return await self.has_access(interaction)
+
+    async def has_access(self, interaction):
+        from core.access import MENUS, problem
+
+        command = interaction.command
+        if command is None or isinstance(command, commands.hybrid.HybridAppCommand):
+            return True
+        name = MENUS.get(command.name)
+        reason = name and problem(self.client, interaction.guild, interaction.user, interaction.channel, name)
+        if reason:
+            await interaction.response.send_message(embed=problem_embed("You can’t use this here", reason), ephemeral=True)
+        return not reason
 
 
 class ActualicBot(commands.Bot):

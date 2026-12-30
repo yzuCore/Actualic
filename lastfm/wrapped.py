@@ -200,7 +200,8 @@ PAGES = (
 class WrappedView(OwnedView):
     def __init__(self, ctx, service, data, colour, covers, generation, artwork_colour=None):
         super().__init__(ctx)
-        self.service, self.data, self.colour, self.covers = service, data, colour, covers
+        self.service, self.data, self.covers = service, data, covers
+        self.colour = colour
         self.generation, self.artwork_colour = generation, artwork_colour
         self.images = {}
         self.lock = asyncio.Lock()

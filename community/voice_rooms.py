@@ -9,6 +9,7 @@ from discord.ext import commands
 
 from community.settings import require_module_access
 from core import application_emojis as icons
+from core.access import problem
 from core.command_input import CategoryReference, MemberReference, TextChannelReference
 from core.command_ui import BriefUsageError, card, field, safe
 from core.theme import COMMUNITY
@@ -695,6 +696,8 @@ class PanelView(discord.ui.View):
             await interaction.response.send_message("Use these controls in a server.", ephemeral=True)
             return
         try:
+            if reason := problem(self.cog.bot, member.guild, member, None, f"voice {action}"):
+                raise BriefUsageError(reason)
             self.cog.authorise(member, action)
             if action == "rename":
                 await interaction.response.send_modal(ValueModal(self.cog, "rename"))

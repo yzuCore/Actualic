@@ -134,15 +134,14 @@ class MusicCardTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(shown, [0x111111, 0x222222, 0x222222, 0x222222])
         get.assert_awaited_once_with("https://i1.sndcdn.com/two.jpg")
 
-    async def test_missing_or_broken_artwork_keeps_the_music_colour(self):
+    async def test_missing_or_broken_artwork_leaves_the_card_uncoloured(self):
         from community import music_ui
 
         track = NS(artwork_url="https://example.com/cover.jpg")
-        self.assertEqual(await music_ui.cover_colour(track), theme.MUSIC)
-        self.assertEqual(await music_ui.cover_colour(None), theme.MUSIC)
-        self.assertIsNone(await music_ui.cover_colour(None, None))
+        self.assertIsNone(await music_ui.cover_colour(track))
+        self.assertIsNone(await music_ui.cover_colour(None))
         with patch.object(music_ui.covers, "get", AsyncMock(side_effect=OSError)):
-            self.assertEqual(await music_ui.cover_colour(track), theme.MUSIC)
+            self.assertIsNone(await music_ui.cover_colour(track))
         with patch.object(music_ui.covers, "get", AsyncMock(return_value=0)):
             self.assertEqual(await music_ui.cover_colour(track), 0)
 

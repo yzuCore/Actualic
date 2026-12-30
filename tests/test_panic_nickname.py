@@ -11,7 +11,7 @@ from discord.ext import commands
 
 from core.command_ui import UsageError
 from moderation.nickname import NicknameTarget, install_nickname, nickname_value
-from security.panic import PanicService, install_panic, lock_plan
+from security.panic import PanicService, hide_plan, install_panic, lock_plan
 
 
 class EmergencyTests(unittest.IsolatedAsyncioTestCase):
@@ -116,6 +116,116 @@ class EmergencyTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertIsNone(lock_plan(channel, everyone, set()))
         self.assertFalse(lock_plan(channel, everyone, {staff.id})["after"])
+
+
+class FakeRole:
+    def __init__(self, number, admin=False):
+        self.id, self.permissions = number, discord.Permissions(administrator=admin)
+
+
+class FakeChannel:
+    category_id = None
+
+    def __init__(self, number, guild, access):
+        self.id, self.guild, self.access = number, guild, access
+        self.edit = AsyncMock(side_effect=self.save)
+
+    async def save(self, *, overwrites, reason):
+        self.access = overwrites
+
+    @property
+    def overwrites(self):
+        return {target: discord.PermissionOverwrite.from_pair(*access.pair()) for target, access in self.access.items()}
+
+    def permissions_for(self, target):
+        return SimpleNamespace(view_channel=True)
+
+
+class HiddenChannelTests(unittest.IsolatedAsyncioTestCase):
+    EVERYONE, STAFF, ADMIN, MEMBERS = FakeRole(1), FakeRole(2), FakeRole(3, admin=True), FakeRole(4)
+
+    def setUp(self):
+        roles = [self.EVERYONE, self.STAFF, self.ADMIN, self.MEMBERS]
+        self.guild = SimpleNamespace(id=1, owner_id=99, roles=roles, default_role=self.EVERYONE,
+                                     get_role=lambda number: next((r for r in roles if r.id == number), None))
+        self.live = {}
+        self.guild.fetch_channels = AsyncMock(side_effect=lambda: list(self.live.values()))
+        self.service = PanicService(SimpleNamespace(user=None), Path("unused"))
+        self.service.authorise = AsyncMock()
+
+    def channel(self, number, **views):
+        self.live[number] = FakeChannel(number, self.guild, {
+            getattr(self, name): discord.PermissionOverwrite(view_channel=view, attach_files=False)
+            for name, view in views.items()})
+        return self.live[number]
+
+    async def views(self, jobs, back=False):
+        went, newer = await self.service.change_views(self.guild, jobs, "test", 10, back=back)
+        return went, newer, {n: {r.id: o.view_channel for r, o in c.access.items()} for n, c in self.live.items()}
+
+    async def test_hides_every_channel_from_members_but_not_staff(self):
+        self.channel(10)
+        self.channel(11, EVERYONE=False, MEMBERS=True, ADMIN=True)
+        private = self.channel(12, EVERYONE=False, STAFF=True)
+        self.assertIsNone(hide_plan(private, {2}))
+        before = {n: c.overwrites for n, c in self.live.items()}
+        jobs = [job for c in self.live.values() if (job := hide_plan(c, {2}))]
+        went, _, seen = await self.views(jobs)
+        self.assertEqual(went, {10: "done", 11: "done"})
+        self.assertEqual(seen, {10: {1: False, 2: True}, 11: {1: False, 4: False, 3: True, 2: True}, 12: {1: False, 2: True}})
+        await self.views(jobs, back=True)
+        self.assertEqual({n: c.overwrites for n, c in self.live.items()}, before)
+
+    async def test_a_whole_lockdown_says_why_and_puts_everything_back(self):
+        for number in (10, 11, 12):
+            self.channel(number)
+        before = {n: c.overwrites for n, c in self.live.items()}
+        notice = SimpleNamespace(edit=AsyncMock())
+        room = SimpleNamespace(id=50, guild=self.guild, send=AsyncMock(return_value=SimpleNamespace(id=51)),
+                               get_partial_message=lambda number: notice)
+        self.guild.create_text_channel = AsyncMock(return_value=room)
+        self.guild.fetch_channel = AsyncMock(return_value=room)
+        with tempfile.TemporaryDirectory() as folder:
+            service = self.service = PanicService(SimpleNamespace(protection=SimpleNamespace(
+                config=lambda _: {"staff_roles": [2], "alert_channel": 12, "raid_mode": "alerts"})), Path(folder))
+            service.authorise, service.audit = AsyncMock(), AsyncMock()
+            cfg = service.config(1)
+            jobs, _ = await service.plan(self.guild, cfg, 10)
+            self.assertEqual([job["channel"] for job in jobs], [10, 11])
+            self.assertNotIn("Still visible", await service.activate(self.guild, 10, cfg, 10, jobs, "A *raid*"))
+            self.assertFalse(self.live[10].access[self.EVERYONE].view_channel)
+            access = self.guild.create_text_channel.await_args.kwargs["overwrites"][self.EVERYONE]
+            self.assertEqual((access.view_channel, access.send_messages), (True, False))
+            fields = [field.value for field in room.send.await_args.kwargs["embed"].fields]
+            self.assertEqual(fields, [r"A \*raid\*", "<@10>"])
+            self.assertIn("Panic is off", await service.restore(self.guild, 10))
+            self.assertIsNone(service.record(1).get("active"))
+        self.assertEqual({n: c.overwrites for n, c in self.live.items()}, before)
+        notice.edit.assert_awaited_once()
+
+    async def test_keeps_what_staff_changed_during_the_lockdown(self):
+        channel = self.channel(10, EVERYONE=None, MEMBERS=True)
+        jobs = [hide_plan(channel, set())]
+        await self.views(jobs)
+        channel.access[self.MEMBERS].view_channel = None
+        _, newer, seen = await self.views(jobs, back=True)
+        self.assertEqual((newer, seen), (1, {10: {1: None, 4: None}}))
+
+    async def test_one_refused_channel_does_not_stop_the_others(self):
+        jobs = [hide_plan(self.channel(number), set()) for number in range(10, 35)]
+        response = SimpleNamespace(status=400, reason="Bad Request")
+        self.live[12].edit = AsyncMock(side_effect=discord.HTTPException(response, {"code": 350001, "message": "no"}))
+        self.live[13].edit = AsyncMock(side_effect=TimeoutError())
+        del self.live[14]
+        went, _, seen = await self.views(jobs)
+        self.assertEqual((went[12], went[13], went[14]), ("refused", "unsure", "done"))
+        self.assertEqual(sum(view == {1: False} for view in seen.values()), 22)
+
+    async def test_stops_when_whoever_started_it_loses_administrator(self):
+        jobs = [hide_plan(self.channel(number), set()) for number in range(10, 35)]
+        self.service.authorise.side_effect = [None, UsageError("no")]
+        went, _, _ = await self.views(jobs)
+        self.assertEqual(len(went), 10)
 
 
 class NicknameTests(unittest.IsolatedAsyncioTestCase):

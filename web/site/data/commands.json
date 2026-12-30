@@ -8,10 +8,11 @@
     "Staff & safety",
     "Community",
     "Server tools",
+    "Economy",
     "Fun",
     "Utilities"
   ],
-  "total": 481,
+  "total": 538,
   "commands": [
     {
       "name": "about",
@@ -27,6 +28,100 @@
       "owner_only": false,
       "context": "any",
       "slash": true,
+      "category": "Server tools"
+    },
+    {
+      "name": "access",
+      "description": "Administrators: choose which roles can use a command or module, and in which channels.",
+      "usage": "?access",
+      "example": null,
+      "aliases": [],
+      "permissions": [
+        "Administrator"
+      ],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "subcommands": [
+        {
+          "name": "access channel",
+          "description": "Limit several commands to one channel or category. Leave them out to see what's limited to it.",
+          "usage": "?access channel <channel> [commands]",
+          "example": "?access channel #music play queue",
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "access command",
+          "description": "Limit a command to some roles or channels. Leave them out to see its limit.",
+          "usage": "?access command <command>",
+          "example": "?access command play @DJ #music",
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "access list",
+          "description": "See everything that's limited in this server.",
+          "usage": "?access list",
+          "example": null,
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "access module",
+          "description": "Limit everything in one of help's categories or topics, such as Music or Games.",
+          "usage": "?access module <module>",
+          "example": "?access module games #bot-games",
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "access reset",
+          "description": "Remove the limit on a command or module. Use all to remove every limit.",
+          "usage": "?access reset <name>",
+          "example": "?access reset play",
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "access role",
+          "description": "Limit several commands to one role. Leave them out to see what it opens.",
+          "usage": "?access role <role> [commands]",
+          "example": "?access role @DJ play skip queue",
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        }
+      ],
       "category": "Server tools"
     },
     {
@@ -417,7 +512,7 @@
         },
         {
           "name": "automation reply",
-          "description": "Make a command that replies with your message.",
+          "description": "Make a command that replies with your message. {user}, {server}, {channel}, {member_count} and {date} fill themselves in.",
           "usage": "?automation reply <command name> <reply>",
           "example": "?automation reply rules Read the rules before posting.",
           "aliases": [],
@@ -586,6 +681,22 @@
       "category": "Moderation"
     },
     {
+      "name": "balance",
+      "description": "See what you or someone else has.",
+      "usage": "?balance [member]",
+      "example": "?balance @Member",
+      "aliases": [
+        "bal",
+        "cash",
+        "wallet"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Economy"
+    },
+    {
       "name": "ban",
       "description": "Ban a member from the server.",
       "usage": "?ban <member mention, ID or exact name> [reason]",
@@ -613,7 +724,7 @@
     },
     {
       "name": "billboard",
-      "description": "Put a picture on a city billboard. Attach one, reply to one, or mention a member.",
+      "description": "Put a picture on a city billboard, as a moving GIF. Attach one, reply to one, or mention a member.",
       "usage": "?billboard [text]",
       "example": "?billboard @Alex",
       "aliases": [],
@@ -703,9 +814,9 @@
     },
     {
       "name": "blur",
-      "description": "Blur a picture. Attach one, reply to one, or mention a member.",
+      "description": "Blur a picture, from 1 (soft) to 10 (hidden). Attach one, reply to one, or mention a member.",
       "usage": "?blur [text]",
-      "example": "?blur",
+      "example": "?blur 8",
       "aliases": [],
       "permissions": [],
       "owner_only": false,
@@ -736,6 +847,18 @@
       "context": "any",
       "slash": false,
       "category": "Fun"
+    },
+    {
+      "name": "buy",
+      "description": "Buy something from the shop.",
+      "usage": "?buy <item or role> [how many]",
+      "example": "?buy fishing rod",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Economy"
     },
     {
       "name": "caption",
@@ -977,6 +1100,18 @@
       "category": "Utilities"
     },
     {
+      "name": "claim",
+      "description": "Take every reward that's ready.",
+      "usage": "?claim",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Economy"
+    },
+    {
       "name": "clap",
       "description": "Put 👏 between 👏 every 👏 word. Type it, or reply to a message.",
       "usage": "?clap [text]",
@@ -1135,6 +1270,18 @@
       "category": "Fun"
     },
     {
+      "name": "crime",
+      "description": "Pick one of three bad ideas.",
+      "usage": "?crime",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Economy"
+    },
+    {
       "name": "crowns",
       "description": "See the crowns a member holds in this server.",
       "usage": "?crowns [member]",
@@ -1217,6 +1364,30 @@
       "category": "Last.fm"
     },
     {
+      "name": "currentcmds",
+      "description": "See how many commands Actualic has right now.",
+      "usage": "?currentcmds",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Utilities"
+    },
+    {
+      "name": "daily",
+      "description": "Your daily money. It grows with every day in a row.",
+      "usage": "?daily",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Economy"
+    },
+    {
       "name": "deepfry",
       "description": "Deep-fry a picture or GIF. Attach one, or reply to one.",
       "usage": "?deepfry [text]",
@@ -1227,6 +1398,32 @@
       "context": "any",
       "slash": false,
       "category": "Fun"
+    },
+    {
+      "name": "deposit",
+      "description": "Put money in the bank, where nobody can rob it.",
+      "usage": "?deposit <amount|half|all>",
+      "example": "?deposit all",
+      "aliases": [
+        "dep"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Economy"
+    },
+    {
+      "name": "dig",
+      "description": "Dig up something to sell. You need a shovel.",
+      "usage": "?dig",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Economy"
     },
     {
       "name": "disconnect",
@@ -1347,6 +1544,196 @@
       "context": "server",
       "slash": true,
       "category": "Utilities"
+    },
+    {
+      "name": "economy",
+      "description": "Your money, what's ready and buttons for the quick things.",
+      "usage": "?economy",
+      "example": null,
+      "aliases": [
+        "cooldowns",
+        "eco",
+        "money"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "subcommands": [
+        {
+          "name": "economy cooldown",
+          "description": "Change how long a cooldown is for everyone. Leave it empty to see them.",
+          "usage": "?economy cooldown [thing] [time|none|default]",
+          "example": "?economy cooldown work 10m",
+          "aliases": [],
+          "permissions": [],
+          "owner_only": true,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "economy currency",
+          "description": "Choose the emoji this server uses for money.",
+          "usage": "?economy currency <emoji>",
+          "example": "?economy currency 🍪",
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "economy gambling",
+          "description": "Allow or stop slots and bets in this server.",
+          "usage": "?economy gambling <on|off>",
+          "example": "?economy gambling off",
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "economy give",
+          "description": "Add money to someone's wallet.",
+          "usage": "?economy give <member> <amount>",
+          "example": "?economy give @Member 1000",
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "economy item",
+          "description": "Set how many of something someone has. 0 takes it away.",
+          "usage": "?economy item <member> <item> [how many]",
+          "example": "?economy item @Member coffee 3",
+          "aliases": [],
+          "permissions": [],
+          "owner_only": true,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "economy payall",
+          "description": "Give everyone who uses the economy the same amount.",
+          "usage": "?economy payall <amount>",
+          "example": "?economy payall 1000",
+          "aliases": [],
+          "permissions": [],
+          "owner_only": true,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "economy peace",
+          "description": "Stop anyone robbing you. You can't rob anyone either.",
+          "usage": "?economy peace <on|off>",
+          "example": "?economy peace on",
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "economy ready",
+          "description": "Remove cooldowns for someone, or for everyone.",
+          "usage": "?economy ready <member|everyone> [thing|all]",
+          "example": "?economy ready @Member work",
+          "aliases": [
+            "economy clearcooldown",
+            "economy clearcooldowns",
+            "economy resetcooldown"
+          ],
+          "permissions": [],
+          "owner_only": true,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "economy reset",
+          "description": "Delete one person's money and items, or everyone's.",
+          "usage": "?economy reset [member]",
+          "example": "?economy reset @Member",
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "economy robbing",
+          "description": "Allow or stop robbing in this server.",
+          "usage": "?economy robbing <on|off>",
+          "example": "?economy robbing off",
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "economy role",
+          "description": "Sell a role in the shop, or use off to stop selling it.",
+          "usage": "?economy role <role> <price|off>",
+          "example": "?economy role @Sparkly 5000",
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "economy set",
+          "description": "Set how much someone has in their wallet or bank.",
+          "usage": "?economy set <member> <amount> [wallet|bank]",
+          "example": "?economy set @Member 5000",
+          "aliases": [],
+          "permissions": [],
+          "owner_only": true,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "economy take",
+          "description": "Take money from someone.",
+          "usage": "?economy take <member> <amount>",
+          "example": "?economy take @Member 1000",
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": false,
+          "context": "any",
+          "slash": false
+        },
+        {
+          "name": "economy wait",
+          "description": "Make someone wait before they can do something again.",
+          "usage": "?economy wait <member> <thing> <time>",
+          "example": "?economy wait @Member crime 2h",
+          "aliases": [],
+          "permissions": [],
+          "owner_only": true,
+          "context": "any",
+          "slash": false
+        }
+      ],
+      "category": "Economy"
     },
     {
       "name": "eightball",
@@ -1539,6 +1926,18 @@
       "context": "server",
       "slash": false,
       "category": "Fun"
+    },
+    {
+      "name": "fish",
+      "description": "Catch something to sell. You need a fishing rod.",
+      "usage": "?fish",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Economy"
     },
     {
       "name": "fisheye",
@@ -1793,6 +2192,34 @@
       "category": "Fun"
     },
     {
+      "name": "gamble",
+      "description": "Two dice each. Highest wins, and a draw costs a tenth.",
+      "usage": "?gamble <amount|half|all>",
+      "example": "?gamble 500",
+      "aliases": [
+        "bet"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Economy"
+    },
+    {
+      "name": "gif",
+      "description": "Turn a picture into a GIF, so you can favourite it. Attach one, reply to one, or mention a member.",
+      "usage": "?gif [text]",
+      "example": "?gif @Member",
+      "aliases": [
+        "togif"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
       "name": "giveaway",
       "description": "Run giveaways with a button to enter. Example: ?giveaway start 1d 1 Nitro",
       "usage": "?giveaway",
@@ -1979,6 +2406,18 @@
       "category": "Fun"
     },
     {
+      "name": "heist",
+      "description": "Plan a robbery together. More people, better odds.",
+      "usage": "?heist",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Economy"
+    },
+    {
       "name": "help",
       "description": "Find a command and see how to use it.",
       "usage": "?help [name]",
@@ -2124,8 +2563,8 @@
         },
         {
           "name": "imagescan server",
-          "description": "Check every channel, and tell members here or in the channel you name. Use off to go back.",
-          "usage": "?imagescan server [mode=on] [channel]",
+          "description": "Check every channel. Use off to go back to the ones you chose.",
+          "usage": "?imagescan server [mode=on]",
           "example": "?imagescan server on #general",
           "aliases": [],
           "permissions": [],
@@ -2213,6 +2652,21 @@
       "category": "Utilities"
     },
     {
+      "name": "inventory",
+      "description": "What you have, and what it's worth today.",
+      "usage": "?inventory [member]",
+      "example": "?inventory @Member",
+      "aliases": [
+        "bag",
+        "inv"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Economy"
+    },
+    {
       "name": "invert",
       "description": "Flip the colours of a picture or GIF. Attach one, or reply to one.",
       "usage": "?invert [text]",
@@ -2282,6 +2736,20 @@
         }
       ],
       "category": "Staff & safety"
+    },
+    {
+      "name": "job",
+      "description": "See the jobs, or take one. Better ones open up as you work.",
+      "usage": "?job [name]",
+      "example": "?job barista",
+      "aliases": [
+        "jobs"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Economy"
     },
     {
       "name": "join",
@@ -2588,6 +3056,18 @@
       "category": "Fun"
     },
     {
+      "name": "market",
+      "description": "What fish and finds sell for today.",
+      "usage": "?market",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Economy"
+    },
+    {
       "name": "marry",
       "description": "Propose to someone. They have to accept.",
       "usage": "?marry <member>",
@@ -2677,6 +3157,20 @@
       "category": "Last.fm"
     },
     {
+      "name": "milestones",
+      "description": "Things to aim for, and what each one pays.",
+      "usage": "?milestones [member]",
+      "example": "?milestones @Member",
+      "aliases": [
+        "achievements"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Economy"
+    },
+    {
       "name": "mixtape",
       "description": "A shared playlist for the server. Use open, add, play, close, remove or reset.",
       "usage": "?mixtape [action=show] [position=0]",
@@ -2739,6 +3233,18 @@
       "context": "server",
       "slash": false,
       "category": "Community"
+    },
+    {
+      "name": "monthly",
+      "description": "The biggest reward, every 30 days.",
+      "usage": "?monthly",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Economy"
     },
     {
       "name": "motherboard",
@@ -2980,10 +3486,12 @@
     },
     {
       "name": "panic",
-      "description": "Lock the server down in an emergency. Shows what will change first.",
-      "usage": "?panic",
-      "example": null,
-      "aliases": [],
+      "description": "Hide every channel in an emergency and post why. Shows what will change first.",
+      "usage": "?panic [reason]",
+      "example": "?panic Raid in progress",
+      "aliases": [
+        "lockdown"
+      ],
       "permissions": [
         "Administrator"
       ],
@@ -3019,8 +3527,8 @@
         },
         {
           "name": "panic set",
-          "description": "Choose what a lockdown does: lock, invites or raid alerts on/off, slowmode 0–120s, or how long it lasts.",
-          "usage": "?panic set <lock|invites|raid|slow|duration> <value>",
+          "description": "Choose what a lockdown does: hide, lock, invites or raid alerts on/off, slowmode 0–120s, or how long it lasts.",
+          "usage": "?panic set <hide|lock|invites|raid|slow|duration> <value>",
           "example": "?panic set duration 15m",
           "aliases": [],
           "permissions": [
@@ -3069,6 +3577,20 @@
       "context": "server",
       "slash": false,
       "category": "Music"
+    },
+    {
+      "name": "pay",
+      "description": "Give someone some of your money.",
+      "usage": "?pay <member> <amount>",
+      "example": "?pay @Member 500",
+      "aliases": [
+        "transfer"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Economy"
     },
     {
       "name": "permissiondoctor",
@@ -3579,25 +4101,29 @@
     },
     {
       "name": "quote",
-      "description": "Turn text into a quote card. Type it, or reply to a message.",
+      "description": "Turn a message into a quote picture. Reply to one, or type your own words.",
       "usage": "?quote [text]",
       "example": "?quote Music is the answer",
-      "aliases": [],
+      "aliases": [
+        "quotepic"
+      ],
       "permissions": [],
       "owner_only": false,
-      "context": "any",
+      "context": "server",
       "slash": false,
       "category": "Fun"
     },
     {
-      "name": "quotepic",
-      "description": "Reply to a message to turn it into a moody black and white picture.",
-      "usage": "?quotepic",
-      "example": null,
-      "aliases": [],
+      "name": "quotesettings",
+      "description": "Choose how the quote pictures you make look: colour or grey, light or dark, and which side the avatar is on.",
+      "usage": "?quotesettings [choices]",
+      "example": "?quotesettings colour light right",
+      "aliases": [
+        "quotestyle"
+      ],
       "permissions": [],
       "owner_only": false,
-      "context": "server",
+      "context": "any",
       "slash": false,
       "category": "Fun"
     },
@@ -3869,6 +4395,22 @@
       "category": "Music"
     },
     {
+      "name": "removebackground",
+      "description": "Cut the background out of a picture. Attach one, reply to one, or mention a member.",
+      "usage": "?removebackground [text]",
+      "example": "?removebg @Member",
+      "aliases": [
+        "cutout",
+        "nobg",
+        "removebg"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Fun"
+    },
+    {
       "name": "renamechannels",
       "description": "Rename a channel, or remove emojis from several at once. Shows the changes first.",
       "usage": "?renamechannels",
@@ -3886,9 +4428,9 @@
     },
     {
       "name": "response",
-      "description": "Change how a command replies: ?response COMMAND text|embed|title|colour|reaction|emoji VALUE, or ?response COMMAND reset. For moderation replies use fields with all, none or a list. {user}, {server} and {command} fill themselves in.",
-      "usage": "?response <command> <style> [value]",
-      "example": "?response ban text {target} was banned for {reason}.",
+      "description": "Use your own wording for Actualic's replies, and for the DM a member gets when they're banned, kicked, warned or muted. Run it on its own to see everything you can change. {user}, {server}, {channel}, {member_count} and {date} fill themselves in.",
+      "usage": "?response [command] [style] [value]",
+      "example": "?response ban embed {member} is gone. {reason}",
       "aliases": [],
       "permissions": [],
       "owner_only": true,
@@ -3921,6 +4463,21 @@
       "category": "Fun"
     },
     {
+      "name": "rich",
+      "description": "The richest people in this server.",
+      "usage": "?rich",
+      "example": null,
+      "aliases": [
+        "baltop",
+        "richest"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Economy"
+    },
+    {
       "name": "riddle",
       "description": "Solve a riddle. Pick from the choices.",
       "usage": "?riddle",
@@ -3943,6 +4500,20 @@
       "context": "server",
       "slash": false,
       "category": "Fun"
+    },
+    {
+      "name": "rob",
+      "description": "Try to take some of what someone's carrying. The bank is safe.",
+      "usage": "?rob <member>",
+      "example": "?rob @Member",
+      "aliases": [
+        "steal"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Economy"
     },
     {
       "name": "role",
@@ -4385,6 +4956,18 @@
       "category": "Music"
     },
     {
+      "name": "sell",
+      "description": "Sell something, or everything you've found.",
+      "usage": "?sell <item|all> [how many|all]",
+      "example": "?sell all",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Economy"
+    },
+    {
       "name": "serveractivity",
       "description": "Compare how active the server was over 7, 30 and 90 days.",
       "usage": "?serveractivity",
@@ -4567,6 +5150,18 @@
       "category": "Fun"
     },
     {
+      "name": "shop",
+      "description": "Tools, boosts, protection, pets and things to show off.",
+      "usage": "?shop",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Economy"
+    },
+    {
       "name": "shuffle",
       "description": "Play the queue in a random order, or go back to normal.",
       "usage": "?shuffle",
@@ -4603,6 +5198,18 @@
       "context": "server",
       "slash": false,
       "category": "Fun"
+    },
+    {
+      "name": "slots",
+      "description": "Three reels. A pair gives your bet back, three of a kind pays.",
+      "usage": "?slots <amount|half|all>",
+      "example": "?slots 200",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Economy"
     },
     {
       "name": "snipe",
@@ -4987,6 +5594,75 @@
       "owner_only": true,
       "context": "any",
       "slash": false,
+      "category": "Community"
+    },
+    {
+      "name": "stats",
+      "description": "A picture of how active this server is, over 7 or 30 days.",
+      "usage": "?stats [7|30]",
+      "example": "?stats 30",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": false,
+      "subcommands": [
+        {
+          "name": "stats channel",
+          "description": "How busy a channel is, and when.",
+          "usage": "?stats channel [#channel] [7|30]",
+          "example": "?stats channel #general",
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "stats compare",
+          "description": "Compare two members, two channels, or this week with the last one.",
+          "usage": "?stats compare [two members or two channels] [7|30]",
+          "example": "?stats compare @Ann @Ben",
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "stats leaderboard",
+          "description": "The most active members or the busiest channels.",
+          "usage": "?stats leaderboard [members|channels] [7|30]",
+          "example": "?stats leaderboard channels",
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "stats member",
+          "description": "Someone's XP, active days and level.",
+          "usage": "?stats member [member] [7|30]",
+          "example": "?stats member @Member 30",
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        },
+        {
+          "name": "stats server",
+          "description": "Messages, XP, joins and voice time, against the week or month before.",
+          "usage": "?stats server [7|30]",
+          "example": "?stats server 30",
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        }
+      ],
       "category": "Community"
     },
     {
@@ -5376,6 +6052,18 @@
       "context": "any",
       "slash": false,
       "category": "Utilities"
+    },
+    {
+      "name": "use",
+      "description": "Use something you have.",
+      "usage": "?use <item>",
+      "example": "?use coffee",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Economy"
     },
     {
       "name": "userinfo",
@@ -5931,6 +6619,32 @@
       "category": "Moderation"
     },
     {
+      "name": "wealth",
+      "description": "Someone's money story: earned, lost, shifts, crimes and streaks.",
+      "usage": "?wealth [member]",
+      "example": "?wealth @Member",
+      "aliases": [
+        "moneystats"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Economy"
+    },
+    {
+      "name": "weekly",
+      "description": "A bigger reward, once a week.",
+      "usage": "?weekly",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Economy"
+    },
+    {
       "name": "weeklyartists",
       "description": "See your top artists this week: ?weeklyartists [artist] [| Last.fm username]",
       "usage": "?weeklyartists [query]",
@@ -5955,6 +6669,20 @@
       "context": "any",
       "slash": false,
       "category": "Last.fm"
+    },
+    {
+      "name": "withdraw",
+      "description": "Take money out of the bank.",
+      "usage": "?withdraw <amount|half|all>",
+      "example": "?withdraw half",
+      "aliases": [
+        "with"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Economy"
     },
     {
       "name": "wk",
@@ -6045,6 +6773,18 @@
         }
       ],
       "category": "Fun"
+    },
+    {
+      "name": "work",
+      "description": "Do a shift. Some go better than others.",
+      "usage": "?work",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Economy"
     },
     {
       "name": "wouldyourather",

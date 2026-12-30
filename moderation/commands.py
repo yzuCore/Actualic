@@ -301,7 +301,8 @@ async def purge(ctx, amount: int):
             None,
             f"Deleted {count:,} {'message' if count == 1 else 'messages'}." if count else "There was nothing to delete.",
             colour=theme.SUCCESS if count else theme.PRIMARY,
-        )
+        ),
+        finished=bool(count),
     )
 
 

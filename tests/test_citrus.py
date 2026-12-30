@@ -304,7 +304,7 @@ class CitrusBotTests(unittest.IsolatedAsyncioTestCase):
         import discord
         from discord.ext import commands
 
-        from core.help_ui import HelpView, help_suggestions, search_help
+        from core.help_ui import help_suggestions, in_category, search_commands
         from core.presence import command_count
         from utilities.citrus_scripts import Citrus
 
@@ -321,10 +321,9 @@ class CitrusBotTests(unittest.IsolatedAsyncioTestCase):
             await cog.reload()
             self.assertIsNotNone(bot.get_command("citrus sparkle"), "it still runs")
             self.assertEqual(command_count(bot), before)
-            view = HelpView(ctx, bot)
-            for view.category in ("Utilities", "All commands"):
-                self.assertEqual([c.qualified_name for c in view.commands()], ["citrus", "citrus reload"])
-            self.assertEqual(search_help(ctx, bot, "citrus sparkle").title, "No matches")
+            for category in ("Utilities", "All commands"):
+                self.assertEqual([c.qualified_name for c in in_category(bot, category)], ["citrus", "citrus reload"])
+            self.assertEqual(search_commands(ctx, bot, "citrus sparkle"), [])
             self.assertEqual(help_suggestions(bot, "sparkle"), [])
             sent = []
             listing = SimpleNamespace(author=ctx.author, clean_prefix=".",

@@ -49,6 +49,7 @@ QUESTIONS = {
 }
 
 
+PRIZES = {"higherlower": 10, "hangman": 40, "memory": 40, "rps": 25, "tictactoe": 40, "connectfour": 40}
 WORDS = ("planet", "guitar", "basket", "cloud", "orchard", "lantern", "harbour",
          "compass", "thunder", "avocado", "notebook", "penguin", "diamond", "balloon",
          "library", "blanket", "pancake", "whisper", "volcano", "mountain", "cactus",
@@ -159,6 +160,7 @@ class Game(discord.ui.View):
         self.moves = {}
         self.done = False
         self.turn = 0
+        self.winner = None
         self.board = [""] * (42 if self.kind == "connectfour" else 9)
         if len(self.players) == 2:
             self.state = "invite"
@@ -199,7 +201,7 @@ class Game(discord.ui.View):
             self.description += "\nMissed letters: " + ", ".join(sorted(self.guesses - set(self.word))).upper()
         won = set(self.word) <= self.guesses
         if won or misses >= 6:
-            self.finish(f"{'You got it!' if won else 'Out of guesses.'} The word was **{self.word}**.")
+            self.finish(f"{'You got it!' if won else 'Out of guesses.'} The word was **{self.word}**.", 0 if won else None)
             return
         for letters in ("abcdefghijklm", "nopqrstuvwxyz"):
             options = [
@@ -228,7 +230,8 @@ class Game(discord.ui.View):
             self.add_control(letter if revealed else str(index + 1), index,
                              row=index // 4, disabled=index in self.found or index in self.picked and len(self.picked) == 1)
 
-    def finish(self, result):
+    def finish(self, result, winner=None):
+        self.winner = winner
         self.generation += 1
         self.done = True
         self.description += "\n\n" + result
@@ -300,7 +303,7 @@ class Game(discord.ui.View):
                         break
                     count += 1
             if count >= goal:
-                self.finish(f"{mark} wins.")
+                self.finish(f"{mark} wins.", player)
                 return
         if all(self.board):
             self.finish("Draw.")
@@ -367,7 +370,7 @@ class Game(discord.ui.View):
                                 "Host wins." if wins[first] == second else "Guest wins."
                             )
                         )
-                        self.finish(f"{first} vs {second} · {result}")
+                        self.finish(f"{first} vs {second} · {result}", None if first == second else 0 if wins[first] == second else 1)
                     else:
                         error = "Move locked."
             elif self.kind in {"tictactoe", "connectfour"} and isinstance(value, int):
@@ -390,7 +393,7 @@ class Game(discord.ui.View):
                         self.picked.clear()
                 self.render_memory()
                 if len(self.found) == len(self.memory):
-                    self.finish(f"All six pairs found in **{self.turns}** tries.")
+                    self.finish(f"All six pairs found in **{self.turns}** tries.", 0)
             elif self.kind in (QUESTIONS.keys() | {"higherlower"}) and isinstance(
                 value, int
             ):
@@ -402,12 +405,17 @@ class Game(discord.ui.View):
                     result = f"Correct! **{self.options[value]}**."
                 else:
                     result = f"You picked **{self.options[value]}**. The answer was **{self.options[self.answer]}**."
-                self.finish(result + (" " + self.reveal if self.reveal else ""))
+                self.finish(result + (" " + self.reveal if self.reveal else ""), 0 if value == self.answer else None)
             else:
                 error = "That control belongs to an earlier round."
             if error:
                 await interaction.followup.send(error, ephemeral=True)
             else:
+                if self.winner is not None:
+                    from community.economy import game_won
+
+                    winner, self.winner = self.players[self.winner], None
+                    self.description += await game_won(interaction.client, interaction.guild, winner, PRIZES.get(self.kind, 15))
                 await interaction.edit_original_response(embed=self.embed(), view=self)
 
     async def on_timeout(self):

@@ -22,6 +22,7 @@ from community.music_library import (
     playable_track,
 )
 from core.command_ui import PagesView, UsageError, card, safe
+from core.access import require_music
 from core.permissions import has_permission
 from community.lyrics import LyricsFinder
 from community.lyrics_command import install_lyrics
@@ -408,6 +409,7 @@ def install(bot):
         guild = ctx.guild
         if not bot.community.enabled(guild.id, "music"):
             raise UsageError("Music is turned off in this server. An administrator can turn it on with `?modules music on`.")
+        require_music(bot, guild, ctx.author, ctx.channel, action)
         voice = ctx.author.voice.channel if ctx.author.voice else None
         if not isinstance(voice, discord.VoiceChannel):
             raise UsageError("Join a voice channel first.")
@@ -691,7 +693,7 @@ def install(bot):
                 embed = card(None, message, colour=theme.MUSIC)
                 view = None
         if action in ("play", "nowplaying", "pause", "resume", "skip"):
-            embed.colour = await cover_colour(track or player._next or player.current)
+            embed.colour = await cover_colour(track or player._next or player.current) or theme.MUSIC
         if view is None:
             await ctx.send(embed=embed)
         else:

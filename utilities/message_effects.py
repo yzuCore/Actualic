@@ -5,12 +5,11 @@ import random
 import re
 
 import discord
-from discord import app_commands
 from discord.ext import commands
 
 from core import application_emojis, theme
 from core.command_ui import BriefUsageError, card, safe
-from utilities import linked_images
+from utilities import cutout, linked_images
 from utilities.picture_effects import EFFECTS as PICTURES, NeedsNumpy
 
 MAX_INPUT = linked_images.MAX_BYTES
@@ -21,7 +20,7 @@ MAX_TOTAL_PIXELS = 90_000_000
 MAX_KEPT_PIXELS = 24_000_000
 MAX_GIF_SIDE = 480
 MAX_OUTPUT = 8 * 1024 * 1024
-OTHER_NAMES = {"motherboard": ("circuitboard",), "speechbubble": ("bubble",), "grayscale": ("greyscale",), "motivate": ("poster",)}
+OTHER_NAMES = {"removebackground": ("removebg", "nobg", "cutout"), "gif": ("togif",), "motherboard": ("circuitboard",), "speechbubble": ("bubble",), "grayscale": ("greyscale",), "motivate": ("poster",)}
 PLAIN = ("uwuify", "reverse", "clap", "zalgo")
 
 
@@ -78,14 +77,6 @@ def transform_text(kind, content):
             letters += int(char.isalpha())
         return "".join(output)
     raise ValueError("Unknown text effect")
-
-
-def quote_card(text, source=None):
-    quote = safe(text, 1300)
-    embed = card(None, "\n".join("> " + line for line in quote.splitlines()), colour=theme.NEUTRAL)
-    if source is not None:
-        embed.description += f"\n— [{safe(source.author.display_name, 70)}]({source.jump_url})"
-    return embed
 
 
 def wrap_caption(text, font, stroke, width):
@@ -311,6 +302,32 @@ def render_picture(raw, effect, words=""):
     return output, name
 
 
+def make_gif(raw):
+    from PIL import Image, ImageOps
+
+    if len(raw) > MAX_INPUT:
+        raise ValueError("Image exceeds the byte limit")
+    with Image.open(BytesIO(raw), formats=FORMATS) as incoming:
+        count, loop = check_size(incoming), incoming.info.get("loop", 0)
+        if count == 1:
+            image = ImageOps.exif_transpose(incoming).convert("RGBA")
+            image.thumbnail((900, 900), Image.Resampling.LANCZOS)
+            frames, durations = [image], [100]
+        else:
+            frames, durations = read_frames(incoming, count, side=MAX_GIF_SIDE)
+    if all(frame.getchannel("A").getextrema()[0] >= 128 for frame in frames):
+        frames = [frame.convert("RGB") for frame in frames]
+    else:
+        for frame in frames:
+            frame.putalpha(frame.getchannel("A").point(lambda alpha: 255 if alpha >= 128 else 0))
+    output = BytesIO()
+    save_gif(frames, durations, loop, output)
+    if output.tell() > MAX_OUTPUT:
+        raise ResultTooLarge
+    output.seek(0)
+    return output, "actualic.gif"
+
+
 def render_image(raw, effect, caption=""):
     from PIL import Image, ImageOps
 
@@ -339,14 +356,15 @@ def render_image(raw, effect, caption=""):
     return output, name
 
 
+FILES = {"gif": make_gif, "removebackground": cutout.cut_out}
+
+
 class MessageEffects(commands.Cog, name="Message effects"):
     def __init__(self, bot):
         self.bot = bot
         self.image_slots = asyncio.Semaphore(2)
-        self.context = app_commands.ContextMenu(name="Quote message", callback=self.context_quote)
 
     async def cog_load(self):
-        self.bot.tree.add_command(self.context)
         self.registered = []
         try:
             install_effects(self)
@@ -355,17 +373,9 @@ class MessageEffects(commands.Cog, name="Message effects"):
             raise
 
     async def cog_unload(self):
-        self.bot.tree.remove_command(self.context.name, type=self.context.type)
         for command in self.registered:
             if self.bot.get_command(command.name) is command:
                 self.bot.remove_command(command.name)
-
-    async def context_quote(self, interaction: discord.Interaction, message: discord.Message):
-        if message.channel.id != interaction.channel_id or not message.content.strip():
-            await interaction.response.send_message("Choose a text message in this channel.", ephemeral=True)
-            return
-        await interaction.response.send_message(embed=quote_card(message.content, message),
-                                                ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
 
     async def text_effect(self, ctx, kind, content):
         source = await reply_message(ctx) if not content else None
@@ -377,9 +387,7 @@ class MessageEffects(commands.Cog, name="Message effects"):
         if kind in PLAIN:
             await ctx.send(transform_text(kind, text)[:2000], as_written=True, allowed_mentions=discord.AllowedMentions.none())
             return
-        if kind == "quote":
-            embed = quote_card(text, source)
-        elif kind == "achievement":
+        if kind == "achievement":
             embed = card(application_emojis.prefix("starboard_featured", "Achievement unlocked", limit=256),
                          safe(text, 1300), colour=theme.SUCCESS)
         else:
@@ -391,12 +399,7 @@ class MessageEffects(commands.Cog, name="Message effects"):
             raise BriefUsageError("Write a caption of 1–160 characters and attach or reply to an image.")
         make = render_picture if effect in PICTURES else render_image
         file = await self.edited(ctx, make, effect, caption, member=member)
-        if effect in ("caption", "motivate", "speechbubble"):
-            await ctx.send(file=file, allowed_mentions=discord.AllowedMentions.none())
-            return
-        embed = card(None, colour=theme.COMMUNITY)
-        embed.set_image(url=f"attachment://{file.filename}")
-        await ctx.send(embed=embed, file=file, allowed_mentions=discord.AllowedMentions.none())
+        await ctx.send(file=file, allowed_mentions=discord.AllowedMentions.none())
 
     async def edited(self, ctx, make, *details, member=None):
         message = None
@@ -415,7 +418,10 @@ class MessageEffects(commands.Cog, name="Message effects"):
                 raise BriefUsageError("I couldn't find a caption bar on that image. Uncaption removes a plain "
                                       "bar of text above or below the picture.") from None
             except NeedsNumpy:
-                raise BriefUsageError("Magik isn't set up on this copy of Actualic. It needs numpy.") from None
+                raise BriefUsageError("That isn't set up on this copy of Actualic. It needs numpy.") from None
+            except cutout.NothingToCut:
+                raise BriefUsageError("I couldn't tell the subject from its background. Try a clearer picture of one "
+                                      "person or thing.") from None
             except ResultTooLarge:
                 raise BriefUsageError("The result is too big to send. Try a shorter or smaller GIF.") from None
             except (discord.HTTPException, TimeoutError, ValueError, OSError, Image.DecompressionBombError):
@@ -423,8 +429,8 @@ class MessageEffects(commands.Cog, name="Message effects"):
                                       f"{MAX_FRAMES} frames, or a smaller picture.") from None
         return discord.File(output, filename=name)
 
-    async def uncaption(self, ctx):
-        file = await self.edited(ctx, remove_caption)
+    async def plain_file(self, ctx, make, member=None):
+        file = await self.edited(ctx, make, member=member)
         await ctx.send(file=file, allowed_mentions=discord.AllowedMentions.none())
 
 
@@ -432,13 +438,22 @@ def install_effects(cog):
     def register(kind, image=False):
         async def callback(ctx, *, text: str = ""):
             if image:
-                member = None
+                member, words = None, text
+                if kind == "blur":
+                    strength, _, rest = text.partition(" ")
+                    if strength.isdigit() and len(strength) < 3:
+                        if not 1 <= int(strength) <= 10:
+                            raise BriefUsageError("Choose a blur from 1 to 10.")
+                        words, text = strength, rest.strip()
                 if text and kind not in ("caption", "motivate"):
                     try:
                         member = await commands.MemberConverter().convert(ctx, text)
                     except commands.BadArgument:
                         raise BriefUsageError("Attach an image, reply to one, or mention a member.") from None
-                await cog.image_effect(ctx, kind, "" if member else text, member)
+                if kind in FILES:
+                    await cog.plain_file(ctx, FILES[kind], member)
+                    return
+                await cog.image_effect(ctx, kind, words if kind in ("caption", "motivate", "blur") else "", member)
             else:
                 await cog.text_effect(ctx, kind, text)
         callback = commands.cooldown(2, 12, commands.BucketType.user)(callback)
@@ -451,13 +466,13 @@ def install_effects(cog):
         cog.bot.add_command(command)
         cog.registered.append(command)
 
-    for kind in (*PLAIN, "brainrot", "mock", "quote", "achievement"):
+    for kind in (*PLAIN, "brainrot", "mock", "achievement"):
         register(kind)
-    for kind in ("deepfry", "pixelate", "invert", "caption", *PICTURES):
+    for kind in ("deepfry", "pixelate", "invert", "caption", *PICTURES, *FILES):
         register(kind, image=True)
 
     async def uncaption(ctx):
-        await cog.uncaption(ctx)
+        await cog.plain_file(ctx, remove_caption)
     command = commands.Command(commands.cooldown(2, 12, commands.BucketType.user)(uncaption), name="uncaption",
                                help="Attach a picture or GIF, or reply to one, to crop off its caption bar.")
     cog.bot.add_command(command)

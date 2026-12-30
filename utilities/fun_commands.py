@@ -12,7 +12,6 @@ from core.command_input import MemberReference
 from core.command_ui import BriefUsageError, UsageError, card, field, safe
 from core.modules import Module
 from database.storage import _connection
-from utilities.message_effects import reply_message
 
 VAPE_HOLD = 30
 FLAVOURS = ("blue razz", "strawberry ice", "watermelon", "mango", "cola", "mint", "banana milk", "grape",
@@ -205,23 +204,6 @@ class FunCommands(commands.Cog, name="Fun extras"):
         await ctx.send(file=discord.File(output, "petpet.gif"))
 
     @commands.command()
-    @commands.guild_only()
-    @commands.cooldown(2, 12, commands.BucketType.user)
-    async def quotepic(self, ctx):
-        """Reply to a message to turn it into a moody black and white picture."""
-        from utilities.fun_images import drawable, quote_picture
-
-        source = await reply_message(ctx)
-        text = source.clean_content.strip() if source else ""
-        if not drawable(text):
-            raise BriefUsageError("Reply to a message with some text in it.")
-        if len(text) > 300:
-            raise BriefUsageError("That's too long for a picture. Choose a message of up to 300 characters.")
-        author = source.author
-        output = await self.picture(lambda a: quote_picture(a, text, author.display_name, author.name), (author,))
-        await ctx.send(file=discord.File(output, "quote.png"))
-
-    @commands.command()
     async def rate(self, ctx, *, thing: str):
         """Get an honest rating out of 10 for anything."""
         if len(thing) > 150:
@@ -361,7 +343,7 @@ MODULE = Module(
     name="fun-extras",
     optional=True,
     title="Fun extras",
-    summary="Shipping, petting, hugging, roasting, quote pictures and a shared vape.",
+    summary="Shipping, petting, hugging, roasting and a shared vape.",
     category="Fun",
     cogs=(lambda ctx: FunCommands(ctx.bot, ctx.runtime),),
     files=("utilities/fun_commands.py", "utilities/fun_images.py"),

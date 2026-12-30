@@ -85,6 +85,7 @@ CATEGORY_DETAILS = {
     "Staff & safety": ("staff-safety", "users", "Staff records, applications, appeals, verification and automation."),
     "Community": ("community", "sparkles", "Levels, greetings, starboards, tickets, role panels and server settings."),
     "Server tools": ("server-tools", "sliders", "Setup checks, message copies, sticky messages and server information."),
+    "Economy": ("economy", "chart", "Pretend money to earn, risk and spend, with jobs, a shop and heists."),
     "Fun": ("fun", "smile", "Games, image and text effects, polls and quick lookups."),
     "Utilities": ("utilities", "terminal", "Profiles, help, reminders and everyday tools."),
 }

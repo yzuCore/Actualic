@@ -1,12 +1,12 @@
 import asyncio
+from datetime import datetime, timezone
 import re
 
 import discord
 from discord.ext import commands
 from core.theme import COMMUNITY
-from core.theme import BRAND
 from core.command_input import OwnerSettingsRequired, TextChannelReference, require_server_owner
-from core.command_ui import BriefUsageError, OwnedView, UsageError, card, field
+from core.command_ui import OwnedView, UsageError, card, field
 from security.protection_common import StateFile
 
 COMMON_TITLES = {
@@ -75,7 +75,9 @@ MODULES = (
     "downloads",
     "screenshots",
     "invitelinks",
+    "economy",
 )
+ON_BY_DEFAULT = {"prefix", "economy"}
 TITLES = {"invitelinks": "Invite Links"}
 VARIABLES = {
     "user",
@@ -86,33 +88,51 @@ VARIABLES = {
     "result",
     "target",
     "reason",
+    "channel",
+    "member",
+    "member_count",
+    "date",
+    "moderator",
+    "duration",
+    "case",
 }
+PLACEHOLDERS = ("user", "server", "channel", "member_count", "date", "member", "moderator", "reason", "duration", "case", "level", "result")
 TOKEN = re.compile(r"\{([^{}]*)\}")
 
 
 def validate(text):
     if len(text) > 1600 or any(v not in VARIABLES for v in TOKEN.findall(text)):
         raise UsageError(
-            "Use up to 1,600 characters. The only words in brackets that work are {user}, {server}, {count}, {level}, {command}, {result}, {target} and {reason}."
+            "Use up to 1,600 characters. The words in brackets that work are " + ", ".join(f"{{{name}}}" for name in PLACEHOLDERS) + "."
         )
     return text
 
 
-def render(text, member, *, level="", command="", result="", target="", reason=""):
-    values = dict(
+def today():
+    now = datetime.now(timezone.utc)
+    return f"{now.day} {now:%B %Y}"
+
+
+def render(text, member, /, **known):
+    values = dict.fromkeys(VARIABLES, "") | dict(
         user=member.display_name,
         server=member.guild.name,
-        count=member.guild.member_count or 0,
-        level=level,
-        command=command,
-        result=result,
-        target=target,
-        reason=reason,
-    )
+        count=getattr(member.guild, "member_count", None) or 0,
+        moderator=getattr(member, "mention", ""),
+        date=today(),
+    ) | known
+    values["member_count"] = f"{values['count']:,}"
     return TOKEN.sub(lambda match: str(values[match.group(1)]), text)[:2000]
 
 
-def render_mention(text, member, clean=str, **values):
+def fill(text, member, channel):
+    guild = member.guild
+    values = {"user": member.mention, "server": guild.name, "channel": getattr(channel, "mention", ""),
+              "member_count": f"{guild.member_count or 0:,}", "date": today()}
+    return TOKEN.sub(lambda match: str(values.get(match[1], match[0])), text)[:2000]
+
+
+def render_mention(text, member, clean=str, /, **values):
     return member.mention.join(clean(render(part, member, **values)) for part in text.split("{user}"))[:2000]
 
 
@@ -157,7 +177,7 @@ class Community:
         self.state.mutate(guild_id, change)
 
     def enabled(self, guild_id, module):
-        return self.config(guild_id).get("modules", {}).get(module, module == "prefix")
+        return self.config(guild_id).get("modules", {}).get(module, module in ON_BY_DEFAULT)
 
     def module_status(self, guild_id):
         return {key: self.enabled(guild_id, key) for key in MODULES}
@@ -173,6 +193,18 @@ class Community:
         prefix = self.guild_prefix(message.guild.id if message.guild else None)
         return commands.when_mentioned_or(prefix)(bot, message)
 
+    def greeting_text(self, cfg, member, event):
+        channel = member.guild.get_channel(cfg.get("channel"))
+        return (render_mention if event == "welcome" else render)(cfg.get("text", ""), member, channel=getattr(channel, "mention", ""))
+
+    def greeting_payload(self, cfg, member, event):
+        if cfg.get("studio"):
+            from dashboard.studio import message_payload
+
+            return message_payload(cfg["studio"], member, mention=event == "welcome")
+        text = self.greeting_text(cfg, member, event)
+        return {"content": text} if cfg.get("style") == "text" else {"embed": card(event.title(), text, colour=COMMUNITY)}
+
     async def greeting(self, member, event):
         cfg = self.config(member.guild.id).get(event)
         if not cfg or not self.enabled(member.guild.id, event):
@@ -180,22 +212,12 @@ class Community:
         channel = member.guild.get_channel(cfg["channel"])
         if isinstance(channel, discord.TextChannel):
             joining = event == "welcome"
-            text = (render_mention if joining else render)(cfg["text"], member)
-            if cfg.get("studio"):
-                from dashboard.studio import message_payload
-
-                payload = message_payload(cfg["studio"], member, mention=joining)
-            else:
-                payload = (
-                {"content": text}
-                if cfg["style"] == "text"
-                    else {"embed": card(event.title(), text, colour=COMMUNITY)}
-                )
+            payload = self.greeting_payload(cfg, member, event)
             permissions = channel.permissions_for(member.guild.me)
             if not permissions.view_channel or not permissions.send_messages:
                 return
             if "embed" in payload and not permissions.embed_links:
-                payload = {"content": text}
+                payload = {"content": self.greeting_text(cfg, member, event)}
             await channel.send(
                 **payload,
                 allowed_mentions=discord.AllowedMentions(
@@ -206,7 +228,7 @@ class Community:
 
 EXAMPLES = {
     "prefix": "prefix !",
-    "responses": "response warn text Warned {target} for {reason}",
+    "responses": "response warn embed Warned {member} for {reason}",
     "welcome": "greeting welcome #arrivals embed Welcome {user}!",
     "goodbye": "greeting goodbye #arrivals text Goodbye {user}.",
     "levels": "levelreward 5 @Regular",
@@ -220,6 +242,7 @@ EXAMPLES = {
     "downloads": "download https://www.tiktok.com/@creator/video/7300000000000000000",
     "screenshots": "screenshot example.com",
     "invitelinks": "invitelinks allow #partners",
+    "economy": "economy",
 }
 
 
@@ -258,7 +281,6 @@ class ModuleView(OwnedView):
                 "Choose a module to see its settings.",
                 ctx=self.ctx,
             )
-            result.colour = BRAND
             result.remove_footer()
             result.timestamp = None
             flags = self.service.module_status(guild_id)
@@ -401,7 +423,11 @@ def install(bot, root):
             ctx.guild.id,
             **{event: dict(channel=channel.id, style=style, text=validate(message))},
         )
-        await ctx.send(f"✅ Saved. Use {ctx.clean_prefix}modules {event} on to enable.")
+        from community.responses import PreviewView, greeting_preview
+
+        note = "" if service.enabled(ctx.guild.id, event) else f"\n-# It's off. Turn it on with `{ctx.clean_prefix}modules {event} on`."
+        view = PreviewView(ctx, {"Preview": greeting_preview(service, event)})
+        view.message = await ctx.send(f"✅ Your {event} message is saved.{note}", view=view)
 
     async def join(member):
         await service.greeting(member, "welcome")
@@ -411,58 +437,3 @@ def install(bot, root):
 
     bot.add_listener(join, "on_member_join")
     bot.add_listener(leave, "on_member_remove")
-
-    @bot.command(
-        help="Server owner: ?response COMMAND text|embed|title|colour|reaction|emoji VALUE. For moderation receipts use fields all, none or a comma-separated list, or ?response COMMAND reset. Use {user}, {server}, {command}."
-    )
-    @commands.guild_only()
-    @commands.check(owner)
-    async def response(ctx, command: str, style: str, *, value: str = ""):
-        command, style = command.casefold(), style.casefold()
-        allowed = MOD_RECEIPTS | COMMON_TITLES.keys()
-        if command not in allowed:
-            raise UsageError("You can change the reply for these commands: " + ", ".join(sorted(allowed)))
-
-        if style == "reset":
-            setting = None
-        elif (
-            style in ("text", "embed", "reaction", "title", "colour", "fields", "emoji")
-            and value
-        ):
-            setting = {}
-            if style == "fields":
-                if command not in MOD_RECEIPTS:
-                    raise UsageError("`fields` only works for moderation commands, such as ban or mute.")
-                setting["fields"] = receipt_fields(value.strip())
-            elif style == "emoji":
-                if not single_emoji(value.strip()):
-                    raise UsageError("Choose one emoji.")
-                setting.update(style="emoji", text=value.strip())
-            elif style == "reaction":
-                if not single_emoji(value.strip()):
-                    raise UsageError("Choose one emoji.")
-                setting["reaction"] = value.strip()
-            elif style == "title":
-                setting["title"] = validate(value)[:256]
-            elif style == "colour":
-                if not re.fullmatch("#?[0-9a-fA-F]{6}", value):
-                    raise UsageError("Use a colour code such as `#5865F2`.")
-                setting["colour"] = int(value.lstrip("#"), 16)
-            else:
-                setting.update(style=style, text=validate(value))
-        else:
-            raise UsageError(
-                "Choose embed, text, fields, title, colour, emoji, reaction or reset."
-            )
-
-        def update(current):
-            current = current or {}
-            responses = current.setdefault("responses", {})
-            if setting is None:
-                responses.pop(command, None)
-            else:
-                responses.setdefault(command, {}).update(setting)
-            return current
-
-        await asyncio.to_thread(service.state.mutate, ctx.guild.id, update)
-        await ctx.send("✅ Response settings saved.")

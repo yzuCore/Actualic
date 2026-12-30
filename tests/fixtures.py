@@ -56,6 +56,10 @@ def context():
     )
 
 
+def menu_text(view):
+    return "\n".join(item.content for item in view.walk_children() if isinstance(item, discord.ui.TextDisplay))
+
+
 def member():
     return NS(
         id=4,

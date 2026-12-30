@@ -86,6 +86,25 @@ class JobTests(unittest.IsolatedAsyncioTestCase):
             self.supervisor.check()
         self.bot.lastfm_service.start_sync_worker.assert_called_once_with()
 
+    async def test_a_stopped_phishing_edit_check_is_started_again(self):
+        async def broken():
+            raise SystemError
+
+        worker = asyncio.create_task(broken())
+        await asyncio.wait([worker])
+        cog = NS(edit_worker=worker, start_edit_worker=Mock())
+        self.bot.cogs = {"Staff": cog, "Other": NS()}
+        with self.assertLogs("actualic.supervisor") as logs:
+            self.supervisor.check()
+        cog.start_edit_worker.assert_called_once_with()
+        self.assertIn("security.edit_worker", logs.output[0])
+        cog.edit_worker = asyncio.create_task(asyncio.sleep(60))
+        cog.edit_worker.cancel()
+        await asyncio.wait([cog.edit_worker])
+        self.now += 31
+        self.supervisor.check()
+        cog.start_edit_worker.assert_called_once_with()
+
 
 class WatchdogTests(unittest.TestCase):
     def dog(self, answers):

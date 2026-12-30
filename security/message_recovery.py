@@ -16,10 +16,8 @@ from core.command_input import CategoryReference, TextChannelReference
 from core.command_ui import UsageError, card, safe
 from core.permissions import confirm_permission, has_permission, no_waiting
 from security.recovery_store import (
-    CHANNEL_LIMIT,
     RECOVERY_CHOICES,
     GUILD_MESSAGE_LIMIT,
-    GUILD_BYTE_LIMIT,
     finish_capture_io,
     recovery_retention,
     retention_text,
@@ -415,32 +413,20 @@ class MessageRecovery(commands.Cog):
             now, ctx.channel.id, getattr(ctx.channel, "category_id", None),
         )
         reason = self.recording_block(ctx.guild, ctx.channel, days)
-        if admin and not people:
-            reason = reason or "Nobody has opted into auto-save. Members can opt in under My saved messages."
-        if not admin and not auto_enabled:
-            reason = reason or "Your auto-save is off. You can save individual messages or opt in."
-        state = "Disabled" if not available else "Enabled but not recording" if reason else "Enabled"
-        lines = [
-            f"**{state}**",
-            "New saves are paused for this server." if not available else
-            reason or "Automatic saving is active for eligible messages in this channel.",
-            f"Latest saved capture · <t:{latest}:R>" if latest else "Latest saved capture · None yet",
-        ]
-        backup = getattr(self.bot, "get_cog", lambda _: None)("ChatBackup")
-        if backup:
-            covered = backup.covered(ctx.channel) if ctx.channel else False
-            lines.append("Chat backup here · " + ("On" if covered else "Off")
-                         + f" · `{ctx.clean_prefix}chatbackup` shows more")
-        if personal:
-            lines.append(f"Your auto-save · {'On' if auto_enabled else 'Off'}")
+        if not available:
+            state = "**Off** · nothing new is saved"
+        elif reason:
+            state = f"**On**, but not saving here\n-# {reason}"
+        elif admin and not people:
+            state = "**On** · nobody has opted in yet"
+        elif not admin and not auto_enabled:
+            state = "**Your auto-save is off**"
+        else:
+            state = "**On** · saving in this channel"
+        lines = []
+        if latest:
+            lines.append(f"Last saved <t:{latest}:R>")
         if admin:
-            lines.append(
-                f"Default retention · {retention_text(configured.get(0, 3))}\n"
-                f"Server storage · {total:,}/{GUILD_MESSAGE_LIMIT:,} copies · "
-                f"{size / 1048576:.2f}/{GUILD_BYTE_LIMIT / 1048576:g} MiB · {people:,} opted in\n"
-                f"Up to {CHANNEL_LIMIT} per channel. Oldest copies are replaced at capacity, "
-                "including copies without a time limit. Messages may be skipped while capture is busy."
-            )
             for scope, days in scopes:
                 if scope < 0:
                     continue
@@ -459,8 +445,6 @@ class MessageRecovery(commands.Cog):
                     and channel.permissions_for(ctx.guild.default_role).view_channel
                 ):
                     lines.append(f"{channel.mention} · {retention_text(days)}")
-        if admin:
-            lines.append("Use the channel picker for private overrides.")
         recoverable = 0
         sources = 0
         for original, count in (mine if personal else ()):
@@ -490,9 +474,12 @@ class MessageRecovery(commands.Cog):
                 )
         view = RecoveryStatusView(ctx, self, choices, admin=admin, personal=bool(personal),
                                   available=available, auto=auto_enabled)
-        headline, *details = lines[:24] or ["Open **My saved messages** to manage your copies and consent."]
-        embed = card("Your saved messages" if personal else "Saved messages",
-                     headline + ("\n\n" + "\n".join(details) if details else ""))
+        if admin:
+            backup = getattr(self.bot, "get_cog", lambda _: None)("ChatBackup")
+            lines.append(f"-# Kept {retention_text(configured.get(0, 3))} · {total:,} of {GUILD_MESSAGE_LIMIT:,} copies"
+                         + (f" · chat backup {'on' if ctx.channel and backup.covered(ctx.channel) else 'off'} here"
+                            if backup else ""))
+        embed = card("Your saved messages" if personal else "Saved messages", "\n".join([state, *lines[:24]]))
         embed.remove_footer()
         embed.timestamp = None
         if personal:

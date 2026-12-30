@@ -19,9 +19,11 @@ from security.chat_backup_store import (
     author_messages as chat_backup_messages,
 )
 from security.chat_backup_store import forget_author as forget_chat_backup, prepare as prepare_chat_backup
+from community.economy_store import export as export_economy
 from community.server_backup_store import owned as owned_server_backups
 from community.stats_fm import linked_profile as stats_fm_profile, saved_zone
 from security.web_verification_store import forget_member as forget_verification_reviews
+from utilities.quotes import saved_style
 from core.modules import known_modules
 from core.permissions import has_permission
 
@@ -144,6 +146,7 @@ def export_profile(root, uid):
             "SELECT guild FROM chat_backup_optout WHERE author=? ORDER BY guild", (uid,),
         )] if "chat_backup_optout" in tables else []
         server_backups = owned_server_backups(db, uid)
+        economy = export_economy(db, uid)
         chat_backup = chat_backup_messages(db, uid) if "chat_backup_channels" in tables else []
         verification_reviews = db.execute(
             "SELECT guild,reasons,created FROM verification_reviews WHERE member=? ORDER BY guild", (uid,),
@@ -155,6 +158,7 @@ def export_profile(root, uid):
             "SELECT artist,mark FROM fm_milestone_marks WHERE member=? ORDER BY artist", (str(uid),),
         ).fetchall() if "fm_milestone_marks" in tables else []
         stats_fm, stats_fm_zone = stats_fm_profile(db, uid), saved_zone(db, uid)
+        quote_style = sorted(saved_style(db, uid))
         away = db.execute(
             "SELECT guild,reason,since,expires FROM afk WHERE member=? ORDER BY guild", (uid,),
         ).fetchall() if "afk" in tables else []
@@ -184,6 +188,7 @@ def export_profile(root, uid):
                         for guild, channel, created, text in chat_backup],
         "chat_backup_opted_out": opted_out,
         "server_backups": server_backups,
+        "economy": economy,
         "xp": [{"guild_id": guild, "xp": points, "last_activity": last} for guild, points, last in xp],
         "recovery_consent": [{"guild_id": guild, "enabled_since": since} for guild, since in consents],
         "recovery_storage": [
@@ -195,6 +200,7 @@ def export_profile(root, uid):
         "lastfm_index": dict(zip(("username", "indexed_through", "last_update", "partial"), indexed)) if indexed else None,
         "stats_fm_profile": stats_fm,
         "stats_fm_time_zone": stats_fm_zone,
+        "quote_settings": quote_style,
         "passport": selected("passport.json", ("bio", "colour", "banner", "private", "lastfm", "favourites")),
         "birthday": selected("birthdays.json", ("day", "month")) or None,
         "applications": [
@@ -226,7 +232,7 @@ def member_choices(root, guild, uid):
                              (str(uid),)).fetchone()
         indexed = db.execute("SELECT 1 FROM sqlite_master WHERE name='fm_participants'").fetchone() and db.execute(
             "SELECT 1 FROM fm_participants WHERE member=?", (str(uid),)).fetchone()
-        choices = {"history": bool(library and json.loads(library[0]).get("keep_history")), "listening": bool(indexed)}
+        choices = {"history": bool(library and json.loads(library[0]).get("keep_history")), "listening": bool(indexed), "economy": len(export_economy(db, uid))}
         if guild is not None:
             choices["opted_out"] = bool(db.execute(
                 "SELECT 1 FROM chat_backup_optout WHERE guild=? AND author=?", (guild, uid)).fetchone())
@@ -276,6 +282,7 @@ class DataView(OwnedView):
         field(embed, "Last.fm", f"Account link · {stored('user_data.json')}\nAuthorisation · {stored('.lastfm_sessions.json')}\n"
               f"Preferences · {stored('lastfm_settings.json')}")
         field(embed, "Everything else", f"XP · {activity:,} {'server' if activity == 1 else 'servers'}\n"
+              f"Economy · {self.choices['economy']:,} {'server' if self.choices['economy'] == 1 else 'servers'}\n"
               f"Music library · {stored('music_library.json')}\nBirthday · {stored('birthdays.json')}")
         if ctx.guild:
             field(embed, f"Your choices in {safe(ctx.guild.name, 80)}",

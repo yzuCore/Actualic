@@ -11,18 +11,34 @@ from moderation import commands as mod_commands
 from tests.fixtures import context, member
 
 
+def target(number, role):
+    return NS(id=number, mention=f"<@{number}>", top_role=Rank(role))
+
+
+class Rank(int):
+    @property
+    def mention(self):
+        return f"<@&{int(self)}>"
+
+
 class TargetCheckTests(unittest.IsolatedAsyncioTestCase):
     async def test_cannot_act_on_yourself_the_owner_or_equal_and_higher_roles(self):
         ctx = context()
-        for uid, role in [(1, 1), (99, 1), (3, 1), (4, 10), (4, 30)]:
-            self.assertFalse(await botmod.check_target(ctx, NS(id=uid, top_role=role)))
-        self.assertTrue(await botmod.check_target(ctx, NS(id=4, top_role=2)))
+        ctx.author.top_role = Rank(10)
+        for uid, role, said in [(1, 1, "to yourself"), (99, 1, "owns this server"), (3, 1, "Nice try."),
+                                (4, 10, "the same as yours"), (4, 30, "is above yours, <@&10>")]:
+            self.assertFalse(await botmod.check_target(ctx, target(uid, role)))
+            reply = ctx.send.await_args.args[0]
+            self.assertTrue(reply.startswith("⚠️ "))
+            self.assertIn(said, reply)
+        self.assertTrue(await botmod.check_target(ctx, target(4, 2)))
 
     async def test_owner_may_moderate_lower_bot_role(self):
         ctx = context()
         ctx.author.id = 99
-        self.assertTrue(await botmod.check_target(ctx, NS(id=4, top_role=15)))
-        self.assertFalse(await botmod.check_target(ctx, NS(id=4, top_role=20)))
+        self.assertTrue(await botmod.check_target(ctx, target(4, 15)))
+        self.assertFalse(await botmod.check_target(ctx, target(4, 20)))
+        self.assertIn("isn't below Actualic's", ctx.send.await_args.args[0])
 
 
 class MuteAndWarnTests(unittest.IsolatedAsyncioTestCase):

@@ -241,7 +241,7 @@ class BuiltinTests(unittest.TestCase):
         for module in m.builtin_modules():
             if module.files[0].startswith(("security/", "moderation/", "database/")) or module.forget_member:
                 with self.subTest(module=module.name):
-                    self.assertNotIn(module.name, optional - {"families", "fun-games", "fun-extras", "crowns", "birthdays"})
+                    self.assertNotIn(module.name, optional - {"families", "fun-games", "fun-extras", "crowns", "birthdays", "economy"})
 
     def test_the_log_names_the_feature_that_failed_and_nothing_else(self):
         from management.monitor import SafeEvents

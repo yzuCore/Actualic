@@ -8,7 +8,7 @@ from core.command_ui import UsageError, card, field, safe
 from core.permissions import has_permission
 from core.theme import SUCCESS, WARNING
 from database.data_manager import abandon_intent, confirm_intent, prepare_intent
-from moderation.authorization import blocked_target, check_protected_member, has_access, require_moderation_scope
+from moderation.authorization import check_protected_member, has_access, require_moderation_scope, target_problem
 
 
 def nickname_value(value):
@@ -54,10 +54,8 @@ def install_nickname(bot, root):
                 raise UsageError("Discord only lets the server owner change their own nickname in Discord.")
             if target.top_role >= me.top_role:
                 raise UsageError("Actualic’s highest role must be above the member’s highest role.")
-            if (
-                staff.id != target.id and blocked_target(guild, staff, target)
-            ):
-                raise UsageError("That member's role is as high as yours or higher, so you can't change their nickname.")
+            if staff.id != target.id and (problem := target_problem(guild, staff, target)):
+                raise UsageError(problem)
             return target
 
         try:

@@ -154,7 +154,7 @@ class HoneypotTests(unittest.IsolatedAsyncioTestCase):
         await self.trap.configure(self.ctx, "setup")
         self.warning.content, self.warning.components = WARNING, []
         await self.trap.configure(self.ctx, "setup")
-        self.assertIn("up to date", self.ctx.send.await_args.args[0])
+        self.assertIn("Already set up in", self.ctx.send.await_args.args[0])
         self.assertIn("trap for compromised accounts", words(self.view))
         self.channel.fetch_message.side_effect = discord.NotFound(NS(status=404, reason="gone"), "gone")
         await self.trap.configure(self.ctx, "setup")
@@ -228,14 +228,16 @@ class HoneypotTests(unittest.IsolatedAsyncioTestCase):
         self.guild.unban.assert_not_awaited()
 
     async def test_manual_ban_checks_uncached_member_hierarchy(self):
-        self.member.top_role = self.ctx.author.top_role
+        role = type("Rank", (int,), {"mention": "<@&77>"})(self.ctx.author.top_role)
+        self.member.top_role = self.ctx.author.top_role = role
+        self.member.mention = "<@2>"
         with patch.object(
             actualic.bot, "fetch_user", AsyncMock(return_value=self.member)
         ):
             await actualic.ban.callback(self.ctx, str(self.member.id))
         self.guild.fetch_member.assert_awaited_once_with(self.member.id)
         self.guild.ban.assert_not_awaited()
-        self.assertIn("too high", self.ctx.send.await_args.args[0])
+        self.assertIn("<@&77>, is the same as yours", self.ctx.send.await_args.args[0])
 
     async def test_snipe_requires_history_for_both_spellings(self):
         for name in ("snipe", "s"):

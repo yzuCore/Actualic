@@ -1,138 +1,128 @@
+from copy import copy
+import re
+
 import discord
 from discord.ext import commands
 
 from core import application_emojis as icons
+from core.access import summary
 from core.aliases import find, names_here, other_names
-from core.command_ui import (
-    usage_text,
-    command_usage,
-    clipped,
-    no_pings,
-    card,
-    field,
-    OwnedView,
-    public_command,
-    command_description,
-    PagesView,
-)
+from core.command_examples import EXAMPLES, SIGNATURES
 from core.command_input import matching_choices, owner_only
-from core.help_catalogue import CATEGORIES, HELP_STYLE, OWNER
+from core.command_ui import OwnedView, clipped, command_description, no_pings, public_command, safe
+from core.help_catalogue import CATEGORIES, HELP_STYLE, OWNER, RUNNABLE, TOPICS
 from core.theme import BRAND
+
+HOME, EVERYTHING = "Getting started", "All commands"
+PICK = 25
+GOOD_STARTS = ("autosetup", "play", "fm", "balance", "remind", "poll", "download", "afk", "ticketpanel", "voice", "mydata", "about")
+FRONT_PAGE = ("fm", "play", "balance", "autosetup")
 
 
 def owner_note():
-    return f"{icons.icon('mod_warn', '⚠️')} Owner only"
+    return f"-# {icons.icon('mod_warn', '⚠️')} Owner only"
 
 
-def described(ctx, command, limit=None):
-    text = command_description(ctx, command)
-    text = clipped(text, limit) if limit else text
-    return f"{text}\n-# {owner_note()}" if owner_only(command) else text
+def prefix_of(ctx):
+    return getattr(ctx, "clean_prefix", None) or "?"
 
 
-def command_detail(ctx, command):
-    prefix = getattr(ctx, "clean_prefix", None) or "?"
-    embed = card(prefix + command.qualified_name, described(ctx, command))
-    use = type("CommandExample", (), {"command": command, "clean_prefix": prefix})()
-    field(embed, "How to run it", command_usage(use), inline=False)
+def category_of(command):
+    name = (command.root_parent or command).name
+    return next((category for category, names in CATEGORIES.items() if name in names), None)
+
+
+def subcommands(command):
+    children = command.commands if isinstance(command, commands.Group) else ()
+    return sorted((child for child in children if public_command(child)), key=lambda child: child.name)
+
+
+def total_commands(bot):
+    return sum(map(public_command, bot.walk_commands()))
+
+
+def first_sentence(text, limit=88):
+    text = re.split(r"(?<=[\w)`])[.:] (?=[A-Z?`])", text, maxsplit=1)[0].rstrip(".:")
+    return clipped(text, limit)
+
+
+def listed(ctx, command):
+    line = f"`{prefix_of(ctx)}{command.qualified_name}` {first_sentence(command_description(ctx, command))}"
+    if owner_only(command):
+        line += f"\n{owner_note()}"
+    names = [child.name for child in subcommands(command)]
+    if names:
+        shown = names[:6]
+        line += "\n-# " + " · ".join(shown) + (f" · +{len(names) - len(shown)}" if len(names) > len(shown) else "")
+    return line
+
+
+def usage(command, prefix):
+    name = command.qualified_name
+    return f"{prefix}{name} {SIGNATURES.get(name, command.signature)}".rstrip()
+
+
+def argument_lines(command):
+    options = getattr(getattr(command, "app_command", None), "parameters", None) or ()
+    return [f"`{option.display_name}` {option.description}" for option in options
+            if option.description and option.description != "…"]
+
+
+def command_parts(ctx, command):
+    prefix = prefix_of(ctx)
+    heading = f"## {prefix}{command.qualified_name}\n{command_description(ctx, command)}"
+    if owner_only(command):
+        heading += f"\n{owner_note()}"
+    typed = usage(command, prefix)
+    lines = [f"```\n{typed}\n```", *argument_lines(command)]
+    if example := EXAMPLES.get(command.qualified_name):
+        lines.append(f"**Example** `{prefix}{example}`")
+    notes = []
+    if "<" in typed or "[" in typed:
+        notes.append("`<needed>` `[optional]`")
     if names := other_names(command):
-        field(
-            embed,
-            "Also works",
-            " · ".join(f"`{prefix}{name}`" for name in names),
-            inline=False,
-        )
+        notes.append("Also " + " ".join(f"`{prefix}{name}`" for name in names))
     guild = getattr(ctx, "guild", None)
     if guild is not None and (names := names_here(ctx.bot, guild.id, command)):
-        field(embed, "In this server", " · ".join(f"`{prefix}{name}`" for name in names), inline=False)
-    if isinstance(command, commands.Group):
-        children = sorted(
-            (child for child in command.commands if public_command(child)),
-            key=lambda child: child.name,
-        )
-        if children:
-            field(
-                embed,
-                "Subcommands",
-                "\n".join(
-                    f"`{child.name}` · {command_description(ctx,child)[:72]}"
-                    + (f" · {owner_note()}" if owner_only(child) and not owner_only(command) else "")
-                    for child in children[:12]
-                ),
-                inline=False,
-            )
-    embed.timestamp = None
-
-    return embed
-
-
-def argument_legend(prefix):
-    return (
-        f"`<argument>` is required. `[argument]` is optional. Don’t type the brackets.\n"
-        f"Example: `{prefix}roll [dice]` → `{prefix}roll 2d6` or just `{prefix}roll`."
-    )
+        notes.append("In this server " + " ".join(f"`{prefix}{name}`" for name in names))
+    if guild is not None and (limits := summary(ctx.bot, guild, command.qualified_name)):
+        notes.append(f"Limited here to {limits}")
+    if notes:
+        lines.append("-# " + " · ".join(notes))
+    parts = [heading, "\n".join(lines)]
+    if children := subcommands(command):
+        lines = [f"`{child.name}` {first_sentence(command_description(ctx, child), 72)}"
+                 + (f"\n{owner_note()}" if owner_only(child) and not owner_only(command) else "") for child in children[:PICK]]
+        parts.append("\n".join(lines))
+    return parts
 
 
 def search_text(command, description):
     return " ".join((command.qualified_name, *other_names(command), description, command.help or "")).casefold()
 
 
-def search_help_pages(ctx, bot, query):
-    prefix = getattr(ctx, "clean_prefix", None) or "?"
-    typed = query.strip().casefold()
-    if typed.startswith(prefix.casefold()):
-        typed = typed[len(prefix):]
-    else:
-        typed = typed.removeprefix("/")
-    query = " ".join(typed.split())
+def cleaned(ctx, query):
+    prefix, typed = prefix_of(ctx).casefold(), query.strip().casefold()
+    typed = typed[len(prefix):] if typed.startswith(prefix) else typed.removeprefix("/")
+    return " ".join(typed.split())
+
+
+def search_commands(ctx, bot, query):
+    query = cleaned(ctx, query)
     guild = getattr(ctx, "guild", None)
     exact = find(bot, guild.id if guild else None, query)
     if exact and public_command(exact):
-        return [command_detail(ctx, exact)]
-    words = query.split()
-    matches = []
-    if words:
-        for command in bot.walk_commands():
-            if not public_command(command):
-                continue
+        return [exact]
+    words, matches = query.split(), []
+    for command in bot.walk_commands() if words else ():
+        if not public_command(command):
+            continue
+        body = search_text(command, command_description(ctx, command))
+        if all(word in body for word in words):
             names = " ".join((command.qualified_name, *other_names(command))).casefold()
-            description = command_description(ctx, command)
-            body = search_text(command, description)
-            if all(word in body for word in words):
-                rank = (
-                    0
-                    if command.qualified_name.casefold().startswith(query)
-                    else 1 if query in names else 2
-                )
-                matches.append((rank, command.qualified_name, described(ctx, command, 145)))
-    if len(matches) == 1:
-        return [command_detail(ctx, bot.get_command(matches[0][1]))]
-    if not matches:
-        return [
-            card(
-                "No matches",
-                "Try part of a command name or a keyword such as music or timeout.",
-            )
-        ]
-    results = sorted(matches)
-    pages = []
-    for start in range(0, len(results), 8):
-        embed = card(
-            "Matching commands",
-            "\n\n".join(
-                f"`{prefix}{name}`\n{description}"
-                for _, name, description in results[start : start + 8]
-            ),
-        )
-        embed.timestamp = None
-        embed.set_footer(
-            text=f"{prefix}help <command> for details"
-        )
-        pages.append(embed)
-    return pages
-
-
-GOOD_STARTS = ("autosetup", "play", "fm", "remind", "poll", "download", "afk", "ticketpanel", "voice", "mydata", "about")
+            rank = 0 if command.qualified_name.casefold().startswith(query) else 1 if query in names else 2
+            matches.append((rank, command.qualified_name, command))
+    return [command for *_, command in sorted(matches, key=lambda match: match[:2])]
 
 
 def help_suggestions(bot, typed, prefix="?"):
@@ -145,14 +135,10 @@ def help_suggestions(bot, typed, prefix="?"):
     shown = {c: (f"{c.qualified_name} · {'Owner only · ' if owner_only(c) else ''}{command_description(use, c)}",
                  c.qualified_name) for c in found}
     choices = matching_choices(shown.values(), typed)
-    listed = {choice.value for choice in choices}
+    chosen = {choice.value for choice in choices}
     others = [option for c, option in shown.items()
-              if option[1] not in listed and typed.casefold() in search_text(c, "")]
+              if option[1] not in chosen and typed.casefold() in search_text(c, "")]
     return (choices + matching_choices(others, ""))[:25]
-
-
-def search_help(ctx, bot, query):
-    return search_help_pages(ctx, bot, query)[0]
 
 
 def help_glyph(category):
@@ -168,213 +154,210 @@ def help_options(selected):
             emoji=icons.icon(HELP_STYLE.get(name, ("",))[0]),
             default=name == selected,
         )
-        for name in ("Getting started", "All commands", *CATEGORIES, OWNER)
+        for name in (HOME, EVERYTHING, *CATEGORIES, OWNER)
     ]
 
 
-class HelpView(OwnedView):
-    def __init__(self, ctx, bot):
-        super().__init__(ctx)
-        self.bot, self.category, self.page = bot, "Getting started", 0
-        self.search.emoji = icons.icon("reply_help")
-        self.refresh_buttons()
+def in_category(bot, category):
+    return sorted((c for c in bot.walk_commands() if public_command(c)
+                   and (category == EVERYTHING or (category == OWNER and owner_only(c)) or category_of(c) == category)),
+                  key=lambda c: c.qualified_name)
 
-    def commands(self):
-        return sorted(
-            (
-                c
-                for c in self.bot.walk_commands()
-                if public_command(c)
-                if self.category == "All commands"
-                or (self.category == OWNER and owner_only(c))
-                or (c.root_parent or c).name in CATEGORIES.get(self.category, set())
-            ),
-            key=lambda c: c.qualified_name,
-        )
 
-    def refresh_buttons(self):
-        total = max(1, (len(self.commands()) + 4) // 5)
-        self.previous.disabled = self.page == 0
-        self.next.disabled = self.page >= total - 1
+def pages_of(bot, category):
+    found = in_category(bot, category)
+    names = {command.qualified_name for command in found}
+    found = [c for c in found if c.parent is None or (category == OWNER and c.parent.qualified_name not in names)]
+    pages = []
+    for topic, wanted in TOPICS.get(category, {}).items():
+        by_name = {command.name: command for command in found}
+        if chosen := [by_name[name] for name in wanted if name in by_name]:
+            pages.append((topic, chosen))
+            found = [command for command in found if command not in chosen]
+    if pages and found and len(pages[-1][1]) + len(found) <= PICK:
+        pages[-1][1].extend(found)
+        found = []
+    size = 15 if len(found) > PICK else PICK
+    pages += [(None, found[start:start + size]) for start in range(0, len(found), size)]
+    return pages or [(None, [])]
 
-    def embed(self):
-        items = self.commands()
-        prefix = getattr(self.ctx, "clean_prefix", None) or "?"
-        if self.category == "Getting started":
-            embed = card(
-                help_glyph("Getting started") + "Actualic help",
-                "Pick a category below or search for a command.",
-            )
-            field(
-                embed,
-                "Try a command",
-                "\n".join(
-                    (
-                        f"`{prefix}fm` · Share what you’re listening to",
-                        f"`{prefix}play Stay by Rihanna` · Search for a song in voice",
-                        f"`{prefix}autosetup` · Set up the whole server (owner only)",
-                        f"`{prefix}help mute` · See how a command works",
-                    )
-                ),
-                inline=False,
-            )
-            counts = {name: 0 for name in (*CATEGORIES, OWNER)}
-            for command in self.bot.walk_commands():
-                if public_command(command):
-                    root = (command.root_parent or command).name
-                    counts[OWNER] += owner_only(command)
-                    for name, members in CATEGORIES.items():
-                        if root in members:
-                            counts[name] += 1
-            field(
-                embed,
-                "Categories",
-                "\n".join(
-                    f"{help_glyph(name)}**{name}** `{counts[name]}` · {HELP_STYLE.get(name, ('', ''))[1]}"
-                    for name in (*CATEGORIES, OWNER)
-                ),
-                inline=False,
-            )
-            field(embed, "Reading command usage", argument_legend(prefix), inline=False)
-            embed.timestamp = None
-            return embed
-        embed = card(
-            help_glyph(self.category) + self.category,
-            HELP_STYLE.get(self.category, ("", ""))[1] + ".\n-# `<argument>` is required · `[argument]` is optional",
-        )
-        embed.timestamp = None
-        for command in items[self.page * 5 : self.page * 5 + 5]:
-            usage = f"{prefix}{command.qualified_name}"
-            source = type(
-                "GuideUsage", (), {"command": command, "clean_prefix": prefix}
-            )()
-            syntax = command_usage(source).splitlines()[0].removeprefix("Usage: ")
-            description = command_description(self.ctx, command)
-            if command.name in {
-                "setup-antinuke",
-                "antinuke-status",
-                "setguild-antinuke",
-            }:
-                description = "Set up server protection and see what's on. Everything starts off."
-            field(
-                embed,
-                usage,
-                f"{usage_text(self.ctx, description)}\n"
-                + (f"-# {owner_note()}\n" if owner_only(command) else "")
-                + f"-# `{syntax.replace('`', '')}`",
-                inline=False,
-            )
-        embed.set_footer(
-            text=f"Page {self.page+1}/{max(1,(len(items)+4)//5)} · {prefix}help <command> for details"
-        )
-        return embed
 
-    @discord.ui.select(
-        placeholder="Browse command categories",
-        options=help_options("Getting started"),
-    )
-    async def category_menu(self, interaction, select):
-        self.category, self.page = select.values[0], 0
-        select.placeholder = "Category: " + self.category
-        for option in select.options:
-            option.default = option.label == self.category
-        self.refresh_buttons()
-        await interaction.response.edit_message(embed=self.embed(), view=self)
+def can_run(ctx, command):
+    return (command.qualified_name in RUNNABLE and getattr(ctx, "message", None) is not None
+            and getattr(ctx, "interaction", None) is None and not any(p.required for p in command.clean_params.values()))
 
-    @discord.ui.button(label="Search", style=discord.ButtonStyle.primary, row=1)
-    async def search(self, interaction, button):
-        await interaction.response.send_modal(HelpSearch(self))
 
-    @discord.ui.button(label="Previous", style=discord.ButtonStyle.secondary, row=1)
-    async def previous(self, interaction, button):
-        self.page = max(0, self.page - 1)
-        self.refresh_buttons()
-        await interaction.response.edit_message(embed=self.embed(), view=self)
-
-    @discord.ui.button(label="Next", style=discord.ButtonStyle.secondary, row=1)
-    async def next(self, interaction, button):
-        self.page = min(max(0, (len(self.commands()) - 1) // 5), self.page + 1)
-        self.refresh_buttons()
-        await interaction.response.edit_message(embed=self.embed(), view=self)
+async def run_from_help(ctx, command):
+    message = copy(ctx.message)
+    message.content, message.attachments, message.reference = f"{ctx.prefix}{command.qualified_name}", [], None
+    await ctx.bot.invoke(await ctx.bot.get_context(message))
 
 
 class HelpLayout(discord.ui.LayoutView):
-    def __init__(self, ctx, bot):
+    def __init__(self, ctx, bot, *, query=None):
         super().__init__(timeout=180)
-        self.guide = HelpView(ctx, bot)
+        self.ctx, self.bot, self.message = ctx, bot, None
+        self.category, self.page, self.command, self.results, self.query = HOME, 0, None, None, ""
+        if query:
+            self.look_up(query)
         self.rebuild()
 
     async def interaction_check(self, interaction):
-        return await self.guide.interaction_check(interaction)
+        return await OwnedView.interaction_check(self, interaction)
+
+    async def on_error(self, interaction, error, item):
+        await OwnedView.on_error(self, interaction, error, item)
+
+    def look_up(self, query):
+        self.query, self.results = query, search_commands(self.ctx, self.bot, query)
+        self.page, self.command = 0, None
+        if len(self.results) == 1:
+            self.command, self.results = self.results[0], None
+            self.category = category_of(self.command) or HOME
+            root = (self.command.root_parent or self.command).name
+            self.page = next((number for number, (_, found) in enumerate(pages_of(self.bot, self.category))
+                              if any(command.name == root for command in found)), 0)
+
+    def pages(self):
+        if self.results is not None:
+            return [(None, self.results[start:start + 15]) for start in range(0, len(self.results), 15)] or [(None, [])]
+        return pages_of(self.bot, self.category)
+
+    def front_page(self):
+        prefix, commands_ = prefix_of(self.ctx), [self.bot.get_command(name) for name in FRONT_PAGE]
+        counts = {name: len(in_category(self.bot, name)) for name in (*CATEGORIES, OWNER)}
+        me = (getattr(getattr(self.ctx, "guild", None), "me", None)
+              or getattr(getattr(self.ctx, "bot", None), "user", None) or getattr(self.bot, "user", None))
+        avatar = getattr(getattr(me, "display_avatar", None), "url", None)
+        heading = discord.ui.TextDisplay(
+            f"## Actualic help\n**{total_commands(self.bot):,}** commands, all free.\n-# Pick a category, or search for what you want to do.")
+        yield discord.ui.Section(heading, accessory=discord.ui.Thumbnail(avatar)) if avatar else heading
+        yield discord.ui.TextDisplay("\n".join(f"{help_glyph(name)}**{name}** · {count}" for name, count in counts.items()))
+        yield discord.ui.TextDisplay("### Good places to start\n" + "\n".join(
+            f"`{prefix}{command.name}` {first_sentence(command_description(self.ctx, command))}" for command in commands_ if command))
+
+    def list_page(self, topic, found):
+        if self.results is not None:
+            title, about = "Search", f"{len(self.results)} matches for **{safe(self.query, 70)}**" if found else (
+                f"Nothing matches **{safe(self.query, 70)}**. Try one word, such as `music` or `timeout`.")
+        else:
+            title = help_glyph(self.category) + self.category
+            about = f"{HELP_STYLE.get(self.category, ('', ''))[1]} · {len(in_category(self.bot, self.category))} commands"
+        yield discord.ui.TextDisplay(f"## {title}\n-# {about}" if found else f"## {title}\n{about}")
+        if found:
+            heading = f"### {topic}\n" if topic else ""
+            yield discord.ui.TextDisplay(heading + "\n".join(listed(self.ctx, command) for command in found))
+            yield discord.ui.TextDisplay(f"-# Pick a command below, or use `{prefix_of(self.ctx)}help <command>`")
+
+    def picker(self, found, placeholder):
+        menu = discord.ui.Select(placeholder=placeholder, options=[
+            discord.SelectOption(label=clipped(prefix_of(self.ctx) + command.qualified_name, 100), value=command.qualified_name,
+                                 description=first_sentence(command_description(self.ctx, command), 95)) for command in found[:PICK]])
+
+        async def choose(interaction):
+            self.command = self.bot.get_command(menu.values[0]) or self.command
+            await self.redraw(interaction)
+
+        menu.callback = choose
+        return menu
+
+    def categories(self):
+        menu = discord.ui.Select(placeholder="Choose a category", options=help_options(
+            None if self.results is not None else self.category))
+
+        async def choose(interaction):
+            self.category, self.page, self.command, self.results = menu.values[0], 0, None, None
+            await self.redraw(interaction)
+
+        menu.callback = choose
+        return menu
+
+    def button(self, label, action, *, style=discord.ButtonStyle.secondary, emoji=None, disabled=False):
+        button = discord.ui.Button(label=clipped(label, 80), style=style, emoji=emoji, disabled=disabled)
+
+        async def press(interaction):
+            action()
+            await self.redraw(interaction)
+
+        button.callback = press
+        return button
+
+    def turn_to(self, page):
+        self.page = page
+
+    def show(self, command):
+        self.command = command
+
+    def search_button(self):
+        button = discord.ui.Button(label="Search", style=discord.ButtonStyle.primary, emoji=icons.icon("reply_help"))
+
+        async def search(interaction):
+            await interaction.response.send_modal(HelpSearch(self))
+
+        button.callback = search
+        return button
+
+    def topic_buttons(self, pages):
+        if len(pages) < 2:
+            return []
+        if all(topic for topic, _ in pages):
+            return [self.button(topic, lambda number=number: self.turn_to(number), disabled=number == self.page)
+                    for number, (topic, _) in enumerate(pages[:5])]
+        return [self.button("Previous", lambda: self.turn_to(self.page - 1), disabled=self.page == 0),
+                discord.ui.Button(label=f"{self.page + 1} of {len(pages)}", disabled=True),
+                self.button("Next", lambda: self.turn_to(self.page + 1), disabled=self.page >= len(pages) - 1)]
+
+    def command_buttons(self):
+        buttons = []
+        if can_run(self.ctx, self.command):
+            run = discord.ui.Button(label=clipped(f"Run {prefix_of(self.ctx)}{self.command.qualified_name}", 80),
+                                    style=discord.ButtonStyle.success)
+
+            async def start(interaction):
+                await interaction.response.defer()
+                await run_from_help(self.ctx, self.command)
+
+            run.callback = start
+            buttons.append(run)
+        if parent := self.command.parent:
+            buttons.append(self.button(prefix_of(self.ctx) + parent.qualified_name, lambda: self.show(parent)))
+        place = "results" if self.results is not None else self.category
+        if place != HOME:
+            buttons.append(self.button(f"Back to {place}", lambda: self.show(None)))
+        return buttons
+
+    def colour(self):
+        if self.command is None and (self.category == HOME or self.results is not None):
+            return BRAND
+        return icons.ACCENTS.get(HELP_STYLE.get(self.category, ("",))[0], BRAND)
 
     def rebuild(self):
         self.clear_items()
-        guide = self.guide
-        embed = guide.embed()
-        header = discord.ui.TextDisplay(f"## {embed.title}\n{embed.description}")
-        me = (getattr(getattr(guide.ctx, "guild", None), "me", None)
-              or getattr(getattr(guide.ctx, "bot", None), "user", None) or getattr(guide.bot, "user", None))
-        avatar = getattr(getattr(me, "display_avatar", None), "url", None)
-        parts = [
-            discord.ui.Section(header, accessory=discord.ui.Thumbnail(avatar))
-            if avatar and guide.category == "Getting started" else header
-        ]
-        if guide.category == "Getting started":
-            for item in embed.fields:
-                parts.append(discord.ui.Separator())
-                parts.append(discord.ui.TextDisplay(f"### {item.name}\n{item.value}"))
+        rows = []
+        if self.command is not None:
+            parts = [discord.ui.TextDisplay(text) for text in command_parts(self.ctx, self.command)]
+            if children := subcommands(self.command):
+                rows.append([self.picker(children, "Pick a subcommand")])
+            rows.append([*self.command_buttons(), self.search_button()])
+        elif self.category == HOME and self.results is None:
+            parts = list(self.front_page())
+            rows.append([self.search_button()])
         else:
-            parts.append(discord.ui.Separator())
-            parts.append(discord.ui.TextDisplay("\n\n".join(
-                f"**`{item.name}`**\n{item.value}" for item in embed.fields
-            ) or "No commands here."))
-        if embed.footer.text:
-            parts.append(discord.ui.Separator(visible=False))
-            parts.append(discord.ui.TextDisplay(f"-# {embed.footer.text}"))
-
-        category = discord.ui.Select(
-            placeholder="Choose a command category",
-            options=help_options(guide.category),
-        )
-
-        async def choose(interaction):
-            guide.category, guide.page = category.values[0], 0
-            await self.redraw(interaction)
-
-        async def search(interaction):
-            await interaction.response.send_modal(HelpSearch(guide))
-
-        category.callback = choose
-        search_button = discord.ui.Button(
-            label="Search commands",
-            style=discord.ButtonStyle.primary,
-            emoji=icons.icon("reply_help"),
-        )
-        search_button.callback = search
-        buttons = [search_button]
-        if guide.category != "Getting started":
-            guide.refresh_buttons()
-            for label, delta, disabled in (
-                ("Previous", -1, guide.previous.disabled),
-                ("Next", 1, guide.next.disabled),
-            ):
-                button = discord.ui.Button(label=label, disabled=disabled)
-
-                async def move(interaction, step=delta):
-                    total_pages = max(1, (len(guide.commands()) + 4) // 5)
-                    guide.page = max(0, min(total_pages - 1, guide.page + step))
-                    await self.redraw(interaction)
-
-                button.callback = move
-                buttons.append(button)
-        self.add_item(
-            discord.ui.Container(
-                *parts,
-                discord.ui.ActionRow(category),
-                discord.ui.ActionRow(*buttons),
-                accent_colour=BRAND,
-            )
-        )
+            pages = self.pages()
+            self.page = max(0, min(self.page, len(pages) - 1))
+            topic, found = pages[self.page]
+            parts = list(self.list_page(topic, found))
+            if found:
+                rows.append([self.picker(found, "Pick a command")])
+            if buttons := self.topic_buttons(pages):
+                rows.append(buttons)
+            rows.append([self.search_button()])
+        rows.append([self.categories()])
+        items = [parts[0]]
+        for part in parts[1:]:
+            items += [discord.ui.Separator(), part]
+        self.add_item(discord.ui.Container(*items, discord.ui.Separator(), *(discord.ui.ActionRow(*row) for row in rows),
+                                           accent_colour=self.colour()))
         for item in self.walk_children():
             if isinstance(item, discord.ui.TextDisplay):
                 item.content = no_pings(item.content)
@@ -384,8 +367,7 @@ class HelpLayout(discord.ui.LayoutView):
         await interaction.response.edit_message(view=self)
 
     async def on_timeout(self):
-        self.guide.stop()
-        if getattr(self, "message", None):
+        if self.message:
             for item in self.walk_children():
                 if isinstance(item, (discord.ui.Select, discord.ui.Button)):
                     item.disabled = True
@@ -400,18 +382,11 @@ class HelpSearch(discord.ui.Modal, title="Find a command"):
         label="Command name or keyword", max_length=70, placeholder="verification setup"
     )
 
-    def __init__(self, guide):
+    def __init__(self, menu):
         super().__init__(timeout=120)
-        self.guide = guide
+        self.menu = menu
 
     async def on_submit(self, interaction):
-        if not await self.guide.interaction_check(interaction):
-            return
-        pages = search_help_pages(self.guide.ctx, self.guide.bot, self.query.value)
-        if len(pages) == 1:
-            await interaction.response.send_message(embed=pages[0], ephemeral=True)
-        else:
-            view = PagesView(self.guide.ctx, pages)
-            await interaction.response.send_message(
-                embed=view.embed(), view=view, ephemeral=True
-            )
+        if await self.menu.interaction_check(interaction):
+            self.menu.look_up(self.query.value)
+            await self.menu.redraw(interaction)

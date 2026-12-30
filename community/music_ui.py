@@ -21,14 +21,13 @@ log = logging.getLogger(__name__)
 covers = MusicColours()
 
 
-async def cover_colour(track, otherwise=theme.MUSIC):
+async def cover_colour(track):
     try:
         async with asyncio.timeout(2.5):
-            colour = await covers.get(getattr(track, "artwork_url", None))
+            return await covers.get(getattr(track, "artwork_url", None))
     except Exception as error:
         log.debug("No artwork colour (%s).", type(error).__name__)
-        colour = None
-    return otherwise if colour is None else colour
+        return None
 
 
 def track_line(track):
@@ -236,7 +235,7 @@ async def refresh_playback_card(
             embed.timestamp = original.timestamp
             if follow_queue and current_track is not None and current_track is not coloured:
                 colour, coloured = await cover_colour(current_track), current_track
-            embed.colour = colour
+            embed.colour = colour or theme.MUSIC
             current = embed.to_dict()
             previous_fields = {f["name"]: f["value"] for f in previous.get("fields", ())}
             for item in current.get("fields", ()):
@@ -352,4 +351,4 @@ class PlaybackControls(OwnedView):
             await interaction.followup.send("Nothing is playing right now.", ephemeral=True)
             return
         found = await interaction.client.lyrics.for_track(track)
-        await show_whole_song(interaction, (track.title, track.author), found, await cover_colour(track, None))
+        await show_whole_song(interaction, (track.title, track.author), found, await cover_colour(track))

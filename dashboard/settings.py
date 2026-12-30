@@ -5,7 +5,7 @@ import re
 import discord
 
 from community.events import LOG_EVENTS
-from community.settings import COMMON_TITLES, MOD_RECEIPTS
+from community.responses import EDITABLE
 from core.command_input import duration_label, duration_seconds
 from core.command_ui import UsageError, with_names
 from security.honeypot_features import HONEYPOT_ACTIONS
@@ -265,7 +265,7 @@ CARDS = (
           Field("count", "Accounts joining", "number", low=2, high=100, when=("mode", ("alerts", "contain"))),
           Field("seconds", "Within how many seconds", "number", low=5, high=300, when=("mode", ("alerts", "contain")))),
          lambda now: {"mode": now.protection["raid_mode"], "count": now.protection["raid_count"], "seconds": now.protection["raid_seconds"]}),
-    Card("panic", "Protection", "Panic mode", "Locks the server down during an attack. Start or stop it in Discord with ?panic.", "panic", None,
+    Card("panic", "Protection", "Panic mode", "Hides every channel during an attack. Start or stop it in Discord with ?panic.", "panic", None,
          state=lambda now: [now.bot.panic_service.summary(now.guild.id, markdown=False)] if vars(now.bot).get("panic_service") else []),
     Card("spam-limits", "Protection", "What counts as spam", "Lower numbers are stricter.", "protection spam",
          lambda v, _: [("protection spam", f"{v['mentions']} {v['repeats']} {v['seconds']}")],
@@ -358,12 +358,13 @@ CARDS = (
     module("responses", "Custom responses", "Custom replies", "Use your own wording for Actualic's replies."),
     Card("response", "Custom responses", "Change a reply", "Pick a command, then what to change about its reply.", "response",
          lambda v, _: [("response", f"{v['command']} {v['style']} {v.get('value', '')}".rstrip())],
-         (Field("command", "Command", "choice", tuple((name, "?" + name) for name in sorted(MOD_RECEIPTS | COMMON_TITLES.keys()))),
-          Field("style", "Change", "choice", (("text", "Plain text"), ("embed", "Text in a box"), ("title", "Title"), ("colour", "Colour"),
+         (Field("command", "Command", "choice", tuple((name, "?" + name) for name in sorted(EDITABLE))),
+          Field("style", "Change", "choice", (("text", "Plain text"), ("embed", "Text in a box"), ("title", "Title"), ("footer", "Footer"), ("image", "Picture"),
+                                              ("colour", "Colour"), ("dm", "The DM a member gets"),
                                               ("reaction", "Add a reaction"), ("emoji", "Emoji"), ("fields", "Details shown"),
                                               ("reset", "Back to normal"))),
-          Field("value", "New value", "long", longest=1500, help="In text, {user}, {server}, {command} and {result} are filled in for you.",
-                when=("style", ("text", "embed", "title", "colour", "reaction", "emoji", "fields")))), state=response_state),
+          Field("value", "New value", "long", longest=1500, help="{user}, {server}, {channel}, {member_count} and {date} are filled in for you, and {member}, {moderator}, {reason} and {duration} in moderation replies.",
+                when=("style", ("text", "embed", "title", "footer", "image", "dm", "colour", "reaction", "emoji", "fields")))), state=response_state),
     Card("sticky", "Sticky messages", "Sticky message", "Stays at the bottom of a channel. Each channel can have one.", "stickymessage set",
          lambda v, _: [("stickymessage set", f"{v['channel']} {v['message']}") if v["action"] == "set" else ("stickymessage clear", v["channel"])],
          (Field("action", "Change", "choice", (("set", "Add or replace"), ("clear", "Remove"))), Field("channel", "Channel", "channel"),

@@ -5,6 +5,7 @@ import discord
 from core.command_ui import card, field, safe, SUCCESS, WARNING
 
 DM_TIMEOUT = 5
+NO_DM = "Turned off in this server"
 
 
 def dm_embed(ctx, action, reason, *, duration=None, state="completed"):
@@ -42,8 +43,24 @@ async def deliver(target, embed, *, message=None):
         return None
 
 
+def own_words(ctx):
+    from community.responses import saved
+
+    name = getattr(getattr(ctx, "command", None), "name", None)
+    return saved(getattr(getattr(ctx, "bot", None), "community", None), getattr(ctx.guild, "id", None), name)
+
+
+def message_for(ctx, target, action, reason, *, duration=None, state="completed"):
+    from community.responses import direct_message
+
+    return direct_message(own_words(ctx), dm_embed(ctx, action, reason, duration=duration, state=state), target, ctx.guild,
+                          action=action, reason=reason, duration=duration, moderator=ctx.author)
+
+
 async def notify(ctx, target, action, reason, *, duration=None):
-    sent = await deliver(target, dm_embed(ctx, action, reason, duration=duration))
+    if own_words(ctx).get("dm") == "":
+        return NO_DM
+    sent = await deliver(target, message_for(ctx, target, action, reason, duration=duration))
     return "Delivered" if sent is not None else "Not delivered • DMs unavailable"
 
 
@@ -51,9 +68,10 @@ async def perform(
     ctx, target, action, reason, operation, *, removal=False, duration=None
 ):
     pending = None
-    if removal:
+    quiet = own_words(ctx).get("dm") == ""
+    if removal and not quiet:
         pending = await deliver(
-            target, dm_embed(ctx, action, reason, duration=duration, state="requested")
+            target, message_for(ctx, target, action, reason, duration=duration, state="requested")
         )
     try:
         await operation()
@@ -61,16 +79,18 @@ async def perform(
         if pending is not None:
             await deliver(
                 target,
-                dm_embed(ctx, action, reason, duration=duration, state="unconfirmed"),
+                message_for(ctx, target, action, reason, duration=duration, state="unconfirmed"),
                 message=pending,
             )
         raise
     if not removal:
         return await notify(ctx, target, action, reason, duration=duration)
+    if quiet:
+        return NO_DM
     if pending is None:
         return "Not delivered • DMs unavailable"
     updated = await deliver(
-        target, dm_embed(ctx, action, reason, duration=duration), message=pending
+        target, message_for(ctx, target, action, reason, duration=duration), message=pending
     )
     return (
         "Delivered"

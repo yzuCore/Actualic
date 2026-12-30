@@ -84,11 +84,13 @@ class Supervisor:
         self.start_workers()
 
     def start_workers(self):
-        service = getattr(self.bot, "lastfm_service", None)
-        worker = getattr(service, "sync_worker", None)
-        if worker is not None and worker.done() and not worker.cancelled():
-            LOG.warning(JOB_RESTARTED, "lastfm.sync_worker")
-            service.start_sync_worker()
+        workers = [(getattr(self.bot, "lastfm_service", None), "sync_worker", "lastfm.sync_worker")]
+        workers += [(cog, "edit_worker", "security.edit_worker") for cog in getattr(self.bot, "cogs", {}).values()]
+        for owner, attribute, name in workers:
+            worker = getattr(owner, attribute, None)
+            if worker is not None and worker.done() and not worker.cancelled():
+                LOG.warning(JOB_RESTARTED, name)
+                getattr(owner, f"start_{attribute}")()
 
     def report(self):
         return {"down": dict(self.down), "restarts": sum(count for count, *_ in self.attempts.values())}

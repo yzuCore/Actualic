@@ -6,6 +6,18 @@ from core.command_ui import UsageError, no_pings
 from core.theme import COMMUNITY
 
 
+def picture_link(item):
+    try:
+        url = urlsplit(item)
+        if url.scheme != "https" or url.username or url.password or any(c.isspace() for c in item) or len(item) > 400:
+            raise ValueError
+        if url.hostname not in {"cdn.discordapp.com", "media.discordapp.net"}:
+            raise ValueError
+    except ValueError:
+        raise UsageError("Use the link of a picture that's on Discord: right-click it and choose Copy Link.") from None
+    return item
+
+
 def template(value):
     if not isinstance(value, dict):
         raise UsageError("Send a message template.")

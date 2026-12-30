@@ -39,7 +39,7 @@ class Board:
     footer: str
     nonce: str
     icon: str | None = None
-    colour: int = theme.COMMUNITY
+    colour: int | None = None
 
 
 STARS = Board("starboard", "stars", "Starboard", "Actualic star", "star", "starboard_featured")

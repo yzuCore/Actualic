@@ -263,7 +263,7 @@ class LastFmFeatures:
     @staticmethod
     def embed_colour(settings, artwork_colour=None):
         if settings["color"] == "auto":
-            return theme.MUSIC if artwork_colour is None else artwork_colour
+            return theme.BRAND if artwork_colour is None else artwork_colour
         return int(settings["color"][1:], 16)
 
     async def track_colour(self, user_id, track):

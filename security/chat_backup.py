@@ -11,7 +11,7 @@ from discord.ext import commands, tasks
 from core import at_rest, theme
 from core.application_emojis import prefix
 from core.command_input import TextChannelReference, require_server_owner
-from core.command_ui import UsageError, card, field, safe
+from core.command_ui import OwnedView, UsageError, card, field, safe
 from core.permissions import has_permission
 from security.chat_backup_store import (
     advance,
@@ -140,6 +140,29 @@ def posts(rows):
     return grouped
 
 
+QUIET = "\n-# Members aren't told. They can keep theirs out with `{}chatbackup optout`."
+
+
+class LostChannels(OwnedView):
+    def __init__(self, ctx, cog, rows):
+        super().__init__(ctx)
+        self.cog = cog
+        self.pick.options = [
+            discord.SelectOption(label=f"#{name}"[:100], value=str(channel), description=f"{count} messages")
+            for channel, name, _, _, count, _ in rows]
+
+    @discord.ui.select(placeholder="Bring back a deleted channel's messages", options=[discord.SelectOption(label="-")])
+    async def pick(self, interaction, select):
+        member = interaction.guild.get_member(interaction.user.id)
+        if member is None or not has_permission(member, "administrator"):
+            return await interaction.response.send_message("You need Administrator to restore messages.", ephemeral=True)
+        await interaction.response.defer()
+        try:
+            await self.cog.restore.callback(self.cog, self.ctx, int(select.values[0]))
+        except UsageError as error:
+            await interaction.followup.send(str(error), ephemeral=True)
+
+
 class ChatBackup(commands.Cog):
     def __init__(self, bot, root):
         self.bot = bot
@@ -213,43 +236,12 @@ class ChatBackup(commands.Cog):
         (self.autorestore.add if on else self.autorestore.discard)(guild.id)
         return "Chat backup will now restore channels automatically." if on else "Chat backup won't restore channels automatically any more."
 
-    def notice(self, prefix):
-        return (f"Actualic now keeps a copy of this channel's newest {MESSAGE_LIMIT} text messages for up to "
-                f"{KEEP_DAYS} days, so they can be restored if the channel is deleted. Edits update the copy and "
-                f"deleted messages are removed. Use `{prefix}chatbackup optout` to keep your messages out.")
-
-    def server_notice(self, prefix):
-        embed = card("Chat backup", "Actualic now keeps an encrypted copy of recent text messages here, so they can be "
-                     "put back if a channel is deleted.", colour=theme.INFORMATION)
-        field(embed, "What's kept", f"The newest {MESSAGE_LIMIT} messages in each channel, for up to {KEEP_DAYS} days. "
-              "Editing or deleting a message changes the copy too. Attachments, age-restricted channels, tickets and "
-              "quarantine rooms aren't kept, and nothing sent before it starts is saved.", inline=False)
-        field(embed, "Don't want yours kept?", f"Use `{prefix}chatbackup optout`. It also deletes any copies of your "
-              f"messages. The server owner can turn this off for everyone with `{prefix}chatbackup server off`.", inline=False)
-        embed.timestamp = None
-        return embed
-
-    async def announce(self, guild, prefix):
-        from community.server_setup import welcome_channel
-
-        channel = welcome_channel(guild)
-        if channel is None:
-            return False
-        try:
-            await channel.send(embed=self.server_notice(prefix), allowed_mentions=discord.AllowedMentions.none())
-        except discord.HTTPException:
-            return False
-        return True
-
     async def change_server(self, guild, actor, on, prefix="?"):
         require_server_owner(guild, actor)
         if on:
             self.need_cipher()
             if self.server_on(guild.id) and self.servers[guild.id] <= time():
                 return "Chat backup already covers the whole server."
-            if not await self.announce(guild, prefix):
-                raise UsageError("Actualic couldn't post a notice for members, so backup stays off. It needs a public "
-                                 "channel where it can send messages and embed links.")
             now = int(time())
             async with self.writing:
                 await asyncio.to_thread(set_server, self.root, guild.id, now)
@@ -264,17 +256,13 @@ class ChatBackup(commands.Cog):
             self.lost = {key for key in self.lost if key[0] != guild.id}
         return "Chat backup is off, and every saved copy from this server is deleted."
 
-    async def change_exempt(self, guild, channel, on, prefix):
+    async def change_exempt(self, guild, channel, on):
         key = (guild.id, channel.id)
         if on:
             if key not in self.exempt:
                 return f"{channel.mention} isn't backed up." if channel.nsfw else f"{channel.mention} is already backed up.", False
             if channel.nsfw:
                 raise UsageError("Server-wide backup doesn't cover age-restricted channels.")
-            try:
-                await channel.send(self.notice(prefix), allowed_mentions=discord.AllowedMentions.none())
-            except discord.HTTPException:
-                raise UsageError(f"Actualic couldn't post the notice in {channel.mention}, so it stays left out.") from None
             await asyncio.to_thread(set_exempt, self.root, guild.id, channel.id, False)
             self.exempt.discard(key)
             return f"{channel.mention} is backed up again. New messages from now on are kept.", True
@@ -290,22 +278,14 @@ class ChatBackup(commands.Cog):
     async def change_channel(self, guild, actor, channel, on, prefix="?"):
         require_server_owner(guild, actor)
         if self.server_on(guild.id):
-            return await self.change_exempt(guild, channel, on, prefix)
+            return await self.change_exempt(guild, channel, on)
         if on:
             self.need_cipher()
-            perms = channel.permissions_for(guild.me)
-            if not (perms.view_channel and perms.send_messages):
-                raise UsageError(f"Actualic needs View Channel and Send Messages in {channel.mention} to tell members "
-                                 "before backup starts.")
+            if not channel.permissions_for(guild.me).view_channel:
+                raise UsageError(f"Actualic needs View Channel in {channel.mention} to back it up.")
             changed = await asyncio.to_thread(enable, self.root, guild.id, channel.id, channel.name, int(time()))
             if not changed:
                 return f"{channel.mention} is already backed up.", False
-            try:
-                await channel.send(self.notice(prefix), allowed_mentions=discord.AllowedMentions.none())
-            except discord.HTTPException:
-                await asyncio.to_thread(disable, self.root, guild.id, channel.id)
-                raise UsageError(f"Actualic couldn't post the notice in {channel.mention}, so chat backup stays off. "
-                                 "Check it can send messages there.") from None
             self.enabled.add((guild.id, channel.id))
             return f"Chat backup is on for {channel.mention}. New messages from now on are kept.", True
         async with self.writing:
@@ -377,11 +357,7 @@ class ChatBackup(commands.Cog):
     async def chatbackup(self, ctx):
         """Show which channels keep a restorable copy of their recent messages."""
         channels, out, mine = await asyncio.to_thread(status, self.root, ctx.guild.id, ctx.author.id)
-        p = ctx.clean_prefix
-        embed = card("Chat backup",
-                     f"Keeps the newest {MESSAGE_LIMIT} text messages in each channel for up to {KEEP_DAYS} days, "
-                     "so they can be put back if it's deleted.")
-        author = ctx.author
+        p, author = ctx.clean_prefix, ctx.author
         staff = has_permission(author, "administrator")
 
         def visible(channel_id):
@@ -390,31 +366,39 @@ class ChatBackup(commands.Cog):
 
         active = [f"<#{c}> · {n} messages" for c, _, lost, _, n, _ in channels
                   if lost is None and (staff or visible(c))]
-        lost = [f"**#{safe(name, 60)}** (`{c}`) · {n} messages"
-                + (f" · reposted in <#{to}>" if to and done
-                   else f" · partly reposted, `{p}chatbackup restore {c}` continues" if to
-                   else f" · `{p}chatbackup restore {c}`")
-                for c, name, gone, to, n, done in channels if gone is not None] if staff else []
-        if self.server_on(ctx.guild.id):
+        lost = [row for row in channels if row[2] is not None] if staff else []
+        server = self.server_on(ctx.guild.id)
+        if server:
             starts = self.servers[ctx.guild.id]
             exempt = [f"<#{c}>" for g, c in sorted(self.exempt) if g == ctx.guild.id and visible(c)]
-            text = f"Every text channel, starting <t:{starts}:R>." if starts > time() else "Every text channel."
+            text = "**On** for every text channel" + (f", starting <t:{starts}:R>" if starts > time() else "")
             if exempt:
-                text += f"\nLeft out: {' '.join(exempt[:20])}" + (f" and {len(exempt) - 20} more" if len(exempt) > 20 else "")
-            field(embed, "Backed up", text, inline=False)
+                text += f", except {' '.join(exempt[:20])}" + (f" and {len(exempt) - 20} more" if len(exempt) > 20 else "")
+        elif active:
+            text = "\n".join(active[:15]) + (f"\nand {len(active) - 15} more" if len(active) > 15 else "")
+        elif any(row[2] is None for row in channels):
+            text = "**On**, in channels you can't see"
         else:
-            more = f"\nand {len(active) - 15} more" if len(active) > 15 else ""
-            field(embed, "Backed up", "\n".join(active[:15]) + more or
-                  f"Nothing. The server owner can use `{p}chatbackup on #channel` or `{p}chatbackup server on`.", inline=False)
+            text = f"**Off** · `{p}chatbackup server on` starts it"
+        if server or active:
+            text += (f"\n-# Newest {MESSAGE_LIMIT} per channel, kept {KEEP_DAYS} days · automatic restore "
+                     f"{'on' if ctx.guild.id in self.autorestore else 'off'}")
+        embed = card("Chat backup", text)
         if lost:
-            field(embed, "Deleted channels", "\n".join(lost[:6]) + (f"\nand {len(lost) - 6} more" if len(lost) > 6 else ""),
-                  inline=False)
-        field(embed, "Automatic restore",
-              "On" if ctx.guild.id in self.autorestore else f"Off · `{p}chatbackup autorestore on`", inline=False)
-        field(embed, "Your messages",
-              (f"Not kept · `{p}chatbackup optin`" if out
-               else f"{mine} kept · `{p}chatbackup optout` deletes them"), inline=False)
-        await ctx.send(embed=embed)
+            field(embed, "Deleted channels", "\n".join(
+                f"**#{safe(name, 60)}** · {n} messages"
+                + (f" · back in <#{to}>" if to and done else f" · partly back in <#{to}>" if to else "")
+                for _, name, _, to, n, done in lost[:6]) + (f"\nand {len(lost) - 6} more" if len(lost) > 6 else ""),
+                inline=False)
+        if out:
+            embed.set_footer(text=f"Your messages aren't kept · {p}chatbackup optin")
+        elif mine:
+            embed.set_footer(text=f"{mine} of your messages kept · {p}chatbackup optout deletes them")
+        waiting = [row for row in lost if not row[5]][:25]
+        if not waiting:
+            return await ctx.send(embed=embed)
+        view = LostChannels(ctx, self, waiting)
+        view.message = await ctx.send(embed=embed, view=view)
 
     @chatbackup.command(name="on")
     @commands.guild_only()
@@ -424,8 +408,8 @@ class ChatBackup(commands.Cog):
         channel = channel or ctx.channel
         if not isinstance(channel, discord.TextChannel):
             raise UsageError("Choose a text channel.")
-        text, _ = await self.change_channel(ctx.guild, ctx.author, channel, True, ctx.clean_prefix)
-        await ctx.send(text)
+        text, changed = await self.change_channel(ctx.guild, ctx.author, channel, True)
+        await ctx.send(embed=card(None, text + (QUIET.format(ctx.clean_prefix) if changed else ""), colour=theme.SUCCESS))
 
     @chatbackup.command(name="off")
     @commands.guild_only()
@@ -442,7 +426,8 @@ class ChatBackup(commands.Cog):
         """Back up every text channel: on or off. Off deletes all saved copies. Server owner only."""
         if mode.casefold() not in ("on", "off"):
             raise UsageError(f"Use `{ctx.clean_prefix}chatbackup server on` or `off`.")
-        text = await self.change_server(ctx.guild, ctx.author, mode.casefold() == "on", ctx.clean_prefix)
+        on = mode.casefold() == "on"
+        text = await self.change_server(ctx.guild, ctx.author, on) + (QUIET.format(ctx.clean_prefix) if on else "")
         await ctx.send(embed=card(None, text, colour=theme.SUCCESS))
 
     @chatbackup.command(name="autorestore")

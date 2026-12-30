@@ -75,7 +75,7 @@ class ApplicationEmojiTests(unittest.IsolatedAsyncioTestCase):
             general = discord.Embed(title="Greeting saved", colour=theme.SUCCESS)
             styled = icons.decorate_embed(general, "greeting")
             self.assertEqual(styled.title, "<:starboard_star:2> Greeting saved")
-            self.assertEqual(styled.colour.value, theme.SUCCESS)
+            self.assertEqual(styled.colour.value, icons.ACCENTS["starboard_star"])
             for colour in (theme.ERROR, theme.WARNING):
                 problem = discord.Embed(title="Couldn't save", colour=colour)
                 self.assertIs(icons.decorate_embed(problem, "badwords"), problem)
@@ -84,6 +84,32 @@ class ApplicationEmojiTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(icons, "_active", {}):
             plain = discord.Embed(title="Bad word filter", colour=theme.SECURITY)
             self.assertEqual(icons.decorate_embed(plain, "badwords").title, "Bad word filter")
+
+    def test_the_colour_follows_the_emoji(self):
+        from core import theme
+        from core.command_ui import card
+
+        self.assertEqual((theme.SUCCESS, theme.ERROR, theme.WARNING, theme.SECURITY), tuple(
+            icons.ACCENTS[name] for name in ("reply_success", "reply_error", "mod_warn", "security_panic")))
+        for text, colour in (("⚠️ Careful", theme.WARNING), ("❌ No", theme.ERROR), ("✅ Done", theme.SUCCESS)):
+            self.assertEqual(card(None, text).colour.value, colour)
+            self.assertEqual(card(text).colour.value, colour)
+        self.assertEqual(card("Queue", "3 songs").colour.value, 0x9D3FFD)
+        self.assertEqual(card("⚠️ Careful", colour=0x123456).colour.value, 0x123456)
+        with patch.object(icons, "_active", {"music_play": "<:music_play:1>", "mod_ban": "<:mod_ban:2>",
+                                             "reply_info": "<:reply_info:3>"}):
+            played = icons.decorate_embed(discord.Embed(title="Now playing"), "play")
+            self.assertEqual(played.colour.value, icons.ACCENTS["music_play"])
+            artwork = icons.decorate_embed(discord.Embed(title="Now playing", colour=0x123456), "play")
+            self.assertEqual(artwork.colour.value, 0x123456)
+            for text in ("<:reply_info:3> Not yet", "## <:reply_info:3> Not yet"):
+                self.assertEqual(card(None, text, colour=theme.NEUTRAL).colour.value, 0x60D9FA)
+            told = icons.lead(discord.Embed(description="Not yet", colour=theme.PRIMARY), "honeypot")
+            self.assertEqual((told.description, told.colour.value), ("<:reply_info:3> Not yet", 0x60D9FA))
+            other = icons.decorate_embed(discord.Embed(title="🎲 Dice", colour=theme.PRIMARY), "play")
+            self.assertEqual(other.colour.value, theme.PRIMARY)
+            banned = icons.decorate_embed(discord.Embed(title="Banned"), "ban")
+        self.assertEqual(banned.colour.value, icons.ACCENTS["mod_ban"])
 
     def test_false_zero_and_latency_keep_their_meaning(self):
         from core.command_ui import clipped, safe

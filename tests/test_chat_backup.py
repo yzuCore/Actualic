@@ -201,12 +201,14 @@ class CogTests(unittest.IsolatedAsyncioTestCase):
     def texts(self):
         return [r[4] for r in cb.history(self.root, 10, 20, self.cog.cipher)[1]]
 
-    async def test_only_the_owner_turns_it_on_and_members_are_told_first(self):
+    async def test_only_the_owner_turns_it_on_and_nothing_is_posted(self):
         with self.assertRaises(OwnerSettingsRequired):
             await self.cog.turn_on.callback(self.cog, self.ctx(NS(id=5)), self.channel)
-        await self.cog.turn_on.callback(self.cog, self.ctx(), self.channel)
+        ctx = self.ctx()
+        await self.cog.turn_on.callback(self.cog, ctx, self.channel)
         self.assertIn((10, 20), self.cog.enabled)
-        self.assertIn("optout", self.channel.send.await_args.args[0])
+        self.channel.send.assert_not_awaited()
+        self.assertIn("Members aren't told", ctx.send.await_args.kwargs["embed"].description)
 
     async def test_status_hides_channels_a_member_cannot_see(self):
         rows = [(21, "staff-room", None, None, 40, 0), (30, "secret-plans", 1_000, None, 12, 0)]
@@ -219,18 +221,33 @@ class CogTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("secret-plans", shown)
             self.assertNotIn("restore 30", shown)
             self.assertNotIn("<#30>", shown)
-            self.assertIn("3 kept", shown)
+            self.assertIn("3 of your messages kept", shown)
+            self.assertNotIn("view", ctx.send.await_args.kwargs)
             ctx = self.ctx()
             await self.cog.chatbackup.callback(self.cog, ctx)
             shown = str(ctx.send.await_args.kwargs["embed"].to_dict())
             self.assertIn("<#21>", shown)
             self.assertIn("secret-plans", shown)
+            self.assertNotIn("`30`", shown)
+            menu = ctx.send.await_args.kwargs["view"].pick
+            self.assertEqual([(o.label, o.value) for o in menu.options], [("#secret-plans", "30")])
 
-    async def test_no_notice_means_no_backup(self):
-        self.channel.send.side_effect = discord.HTTPException(NS(status=403, reason="no"), "no")
-        with self.assertRaisesRegex(UsageError, "notice"):
-            await self.cog.turn_on.callback(self.cog, self.ctx(), self.channel)
-        self.assertNotIn((10, 20), self.cog.enabled)
+    async def test_the_restore_menu_checks_for_administrator_again(self):
+        view = cb.LostChannels(self.ctx(), self.cog, [(30, "plans", 1_000, None, 12, 0)])
+        view.pick._values = ["30"]
+        click = NS(user=self.admin, response=NS(send_message=AsyncMock(), defer=AsyncMock()), followup=NS(send=AsyncMock()))
+        for member, restored in ((NS(id=1, guild_permissions=discord.Permissions()), 0), (self.admin, 1)):
+            click.guild = NS(get_member=lambda _, member=member: member, owner_id=0)
+            with patch.object(self.cog, "restore", NS(callback=AsyncMock())) as command, \
+                    patch.object(cb, "has_permission", lambda who, _: who is self.admin):
+                await view.pick.callback(click)
+            self.assertEqual(command.callback.await_count, restored)
+        click.response.send_message.assert_awaited_once()
+
+    async def test_a_channel_actualic_cannot_see_is_refused(self):
+        hidden = NS(id=20, name="gen", mention="<#20>", permissions_for=lambda _: discord.Permissions())
+        with self.assertRaisesRegex(UsageError, "View Channel"):
+            await self.cog.change_channel(self.guild, self.admin, hidden, True)
         self.assertEqual(cb.enabled_channels(self.root), set())
 
     async def test_without_an_encryption_key_backup_stays_off(self):
@@ -496,17 +513,14 @@ class ServerWideTests(CogTests):
         welcome.start()
         self.addCleanup(welcome.stop)
 
-    async def test_owner_turns_it_on_after_a_notice_and_off_deletes_everything(self):
+    async def test_owner_turns_it_on_quietly_and_off_deletes_everything(self):
         with self.assertRaises(OwnerSettingsRequired):
             await self.cog.change_server(self.guild, NS(id=5), True)
-        self.lobby.send.side_effect = discord.HTTPException(NS(status=403, reason="no"), "no")
-        with self.assertRaisesRegex(UsageError, "notice"):
-            await self.cog.change_server(self.guild, self.admin, True)
         await self.cog.on_message(self.message(1))
         self.assertEqual(self.texts(), [])
-        self.lobby.send.side_effect = None
         await self.cog.change_server(self.guild, self.admin, True)
-        self.assertIn("optout", str(self.lobby.send.await_args.kwargs["embed"].to_dict()))
+        self.lobby.send.assert_not_awaited()
+        self.channel.send.assert_not_awaited()
         await self.cog.on_message(self.message(2, text="kept"))
         self.assertEqual(self.texts(), ["kept"])
         await self.cog.change_server(self.guild, self.admin, False)
@@ -564,8 +578,7 @@ class ServerWideTests(CogTests):
         self.assertFalse(self.cog.server_on(10))
         self.assertEqual(self.texts(), [])
         await self.cog.change_server(self.guild, self.admin, True)
-        self.lobby.send.assert_awaited_once()
-        self.assertIn("chatbackup server off", str(self.lobby.send.await_args.kwargs["embed"].to_dict()))
+        self.lobby.send.assert_not_awaited()
         await self.cog.on_message(self.message(2, text="after"))
         self.assertEqual(self.texts(), ["after"])
 
@@ -640,7 +653,7 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(data["autorestore"])
         reply = await self.call("POST", {"op": "channel", "channel": "20", "on": True})
         self.assertIn("on for #gen.", reply["message"])
-        self.assertIn("optout", self.gen.send.await_args.args[0])
+        self.gen.send.assert_not_awaited()
         await self.call("POST", {"op": "autorestore", "on": True})
         data = await self.call("GET")
         self.assertTrue(data["channels"][0]["on"])

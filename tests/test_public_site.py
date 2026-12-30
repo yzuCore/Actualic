@@ -436,7 +436,7 @@ class LegalPagesTests(unittest.TestCase):
         }.items():
             self.assertIn(claim, self.privacy)
             self.assertIn(proof, code)
-        self.assertIn("Actualic posts a notice when it starts, and nothing sent before that is saved.", self.privacy)
+        self.assertIn("Nothing sent before that is saved. Actualic doesn't post a message when it starts", self.privacy)
         self.assertNotIn("check_default", source("security/chat_backup.py"))
 
     def test_forgetprofile_erases_what_the_policy_lists(self):
@@ -464,7 +464,7 @@ class LegalPagesTests(unittest.TestCase):
             self.assertIn(stored, erase)
         self.assertIn(
             "erases your Last.fm link and preferences, listening history, music library, passport, birthday, "
-            "saved messages, chat backup copies, server backups you saved, XP, application answers, scam link reports and the link between you and any confessions",
+            "saved messages, chat backup copies, server backups you saved, XP, economy accounts, quote picture settings, application answers, scam link reports and the link between you and any confessions",
             self.privacy,
         )
 

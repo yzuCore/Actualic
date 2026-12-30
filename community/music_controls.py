@@ -8,6 +8,7 @@ from core import theme
 from database.storage import get_record, update_record
 from community.music_library import MAX_TRACKS, packed, playable_track
 from core.command_ui import card, safe, UsageError
+from core.access import require_music
 from core.permissions import has_permission, no_waiting
 from community.music_ui import PlaybackControls
 from community.player_controls import (
@@ -50,6 +51,7 @@ def add_dashboard_controls(bot, locks, validate_voice, require_dj):
                 raise UsageError("Actualic is being worked on. Try again soon.")
             if locked := dashboard_locked(guild, actor):
                 raise UsageError(locked)
+            require_music(bot, guild, actor, None, action)
             audio = vars(bot).get("audio")
             player = audio.player_manager.get(guild.id) if audio else None
             if not player or not player.is_connected:
@@ -130,6 +132,7 @@ def player_controls(bot, locks, validate_voice, require_dj, view_for=None):
                         )
                     if action != "lyrics":
                         require_dj(guild, member)
+                    require_music(bot, guild, member, interaction.channel, action)
                     if (
                         player._next or player.current
                     ) is not view.displayed_track or view.displayed_track is None:

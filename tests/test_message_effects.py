@@ -6,13 +6,13 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import discord
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageStat
 
 from core.command_ui import BriefUsageError
-from utilities import linked_images, picture_effects
+from utilities import billboard, linked_images, picture_effects
 
 from utilities.message_effects import (
-    CaptionNotFound, MessageEffects, caption_bar, install_effects, remove_caption, render_image, render_picture, transform_text,
+    CaptionNotFound, MessageEffects, caption_bar, install_effects, make_gif, remove_caption, render_image, render_picture, transform_text,
 )
 
 
@@ -125,7 +125,7 @@ class MessageEffectTests(unittest.IsolatedAsyncioTestCase):
         ctx = SimpleNamespace(message=SimpleNamespace(attachments=[attachment]), send=send)
         cog = MessageEffects.__new__(MessageEffects)
         cog.image_slots = __import__("asyncio").Semaphore(2)
-        await cog.uncaption(ctx)
+        await cog.plain_file(ctx, remove_caption)
         self.assertEqual(Image.open(sent["file"].fp).size, (500, 200))
 
     def test_every_effect_keeps_a_gif_moving(self):
@@ -289,13 +289,13 @@ class LinkedImageTests(unittest.IsolatedAsyncioTestCase):
             await cog.image_effect(ctx, "caption", "e")
             self.assertGreater(Image.open(sent["file"].fp).height, 200)
             await cog.image_effect(ctx, "invert")
-            self.assertEqual(sent["embed"].image.url, f"attachment://{sent['file'].filename}")
+            self.assertEqual((sent["file"].filename, "embed" in sent), ("actualic-effect.png", False))
             reply = posted(content="no picture")
             with self.assertRaisesRegex(BriefUsageError, "GIF picker"):
-                await cog.uncaption(ctx)
+                await cog.plain_file(ctx, remove_caption)
             reply = posted(embed("gifv", url="https://klipy.com/gifs/cat"))
             with self.assertRaisesRegex(BriefUsageError, "Download it"):
-                await cog.uncaption(ctx)
+                await cog.plain_file(ctx, remove_caption)
 
 
 class PictureEffectTests(unittest.IsolatedAsyncioTestCase):
@@ -304,11 +304,12 @@ class PictureEffectTests(unittest.IsolatedAsyncioTestCase):
         frames = [colourful(200, 120, shift) for shift in (0, 60, 120)]
         frames[0].save(raw, format="GIF", save_all=True, append_images=frames[1:], duration=[50, 80, 120], loop=0)
         for effect in picture_effects.EFFECTS:
+            words = "Hi | there" if effect == "motivate" else ""
             if effect == "magik" and not find_spec("numpy"):
                 continue
-            with self.subTest(effect=effect):
-                still = Image.open(render_picture(png(frames[0]), effect, "Hi | there")[0])
-                moving = Image.open(render_picture(raw.getvalue(), effect, "Hi | there")[0])
+            with self.subTest(effect=effect), patch.object(billboard, "installed", lambda: False):
+                still = Image.open(render_picture(png(frames[0]), effect, words)[0])
+                moving = Image.open(render_picture(raw.getvalue(), effect, words)[0])
                 self.assertEqual(still.format, "GIF" if effect in ("spin", "rainbow", "speechbubble") else "PNG")
                 self.assertEqual((moving.format, moving.n_frames), ("GIF", 3))
                 self.assertNotEqual(still.convert("RGB").tobytes(), frames[0].tobytes())
@@ -322,9 +323,55 @@ class PictureEffectTests(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(all(image.getpixel(at) == (250, 0, 0) for at in inside))
                 self.assertFalse(any(image.getpixel(at) == (250, 0, 0) for at in outside))
 
+    @unittest.skipUnless(billboard.installed(), "the scene isn't in the public copy")
+    def test_the_billboard_drives_past_with_the_picture_on_it(self):
+        red, blue = (Image.new("RGB", (300, 300), colour) for colour in ((250, 0, 0), (0, 0, 250)))
+        output, name = render_picture(png(red), "billboard")
+        with Image.open(output) as gif:
+            self.assertEqual((gif.format, gif.size, name), ("GIF", (400, 300), "actualic-effect.gif"))
+            self.assertGreater(gif.n_frames, 30)
+        frames, durations = picture_effects.apply("billboard", [red, blue], [50, 50])
+        self.assertEqual((len(frames), sum(durations)), (41, 4100))
+        for at, spot in ((12, (215, 190)), (13, (215, 190)), (32, (220, 150)), (33, (220, 150))):
+            r, _, b = frames[at].getpixel(spot)
+            self.assertGreater((b - r) if at % 2 else (r - b), 150, at)
+        self.assertLess(max(frames[32].getpixel((20, 20))) - min(frames[32].getpixel((20, 20))), 80)
+
     def test_long_gifs_use_fewer_frames_but_last_as_long(self):
         frames, durations = picture_effects.thinned(list(range(100)), [40] * 100, 24)
         self.assertEqual((len(frames), len(durations), sum(durations), frames[0]), (24, 24, 4000, 0))
+
+    def test_a_picture_becomes_a_gif_that_keeps_its_clear_parts(self):
+        clear = Image.new("RGBA", (60, 40), (0, 0, 0, 0))
+        clear.paste((250, 0, 0, 255), (20, 10, 40, 30))
+        output, name = make_gif(png(clear))
+        with Image.open(output) as gif:
+            self.assertEqual((gif.format, gif.size, name), ("GIF", (60, 40), "actualic.gif"))
+            shown = gif.convert("RGBA")
+        self.assertEqual((shown.getpixel((0, 0))[3], shown.getpixel((30, 20))), (0, (250, 0, 0, 255)))
+        raw = BytesIO()
+        frames = [colourful(80, 60, shift) for shift in (0, 90)]
+        frames[0].save(raw, format="WEBP", save_all=True, append_images=frames[1:], duration=[50, 90])
+        with Image.open(make_gif(raw.getvalue())[0]) as gif:
+            self.assertEqual((gif.format, gif.n_frames), ("GIF", 2))
+
+    def test_a_stronger_blur_hides_more(self):
+        raw = png(colourful(200, 120))
+        spread = [ImageStat.Stat(Image.open(render_picture(raw, "blur", strength)[0]).convert("L")).stddev[0] for strength in ("1", "5", "10")]
+        self.assertEqual(spread, sorted(spread, reverse=True))
+
+    @unittest.skipUnless(find_spec("numpy"), "needs numpy")
+    def test_a_plain_background_is_cut_out_and_a_busy_one_is_refused(self):
+        from utilities import cutout
+
+        picture = Image.new("RGB", (400, 300), "#fafafa")
+        ImageDraw.Draw(picture).ellipse((100, 50, 300, 250), fill="#c04040")
+        ImageDraw.Draw(picture).ellipse((180, 130, 220, 170), fill="#fafafa")
+        with patch.object(cutout, "installed", lambda: False):
+            result = Image.open(cutout.cut_out(png(picture))[0])
+            self.assertEqual([result.getpixel(at)[3] for at in ((5, 5), (120, 150), (200, 150))], [0, 255, 255])
+            with self.assertRaises(cutout.NothingToCut):
+                cutout.cut_out(png(Image.effect_noise((200, 200), 90)))
 
     async def test_a_member_can_be_named_instead_of_attaching_a_picture(self):
         cog = MessageEffects.__new__(MessageEffects)
@@ -341,7 +388,13 @@ class PictureEffectTests(unittest.IsolatedAsyncioTestCase):
         ctx = SimpleNamespace(message=posted(), send=send)
         with patch("discord.ext.commands.MemberConverter.convert", lambda self, ctx, text: _value(SimpleNamespace(display_avatar=avatar))):
             await added["billboard"].callback(ctx, text="@Alex")
-        self.assertEqual(Image.open(sent["file"].fp).size, picture_effects.SCENE)
+            self.assertEqual(Image.open(sent["file"].fp).size, (400, 300) if billboard.installed() else picture_effects.SCENE)
+            await added["blur"].callback(ctx, text="8 @Alex")
+            self.assertEqual(Image.open(sent["file"].fp).size, (512, 512))
+            await added["gif"].callback(ctx, text="@Alex")
+            self.assertEqual(sent["file"].filename, "actualic.gif")
+            with self.assertRaisesRegex(BriefUsageError, "1 to 10"):
+                await added["blur"].callback(ctx, text="11 @Alex")
         with patch("utilities.picture_effects.magik", side_effect=picture_effects.NeedsNumpy), \
                 patch("discord.ext.commands.MemberConverter.convert", lambda self, ctx, text: _value(SimpleNamespace(display_avatar=avatar))), \
                 self.assertRaisesRegex(BriefUsageError, "numpy"):

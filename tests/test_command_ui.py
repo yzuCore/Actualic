@@ -1,3 +1,5 @@
+import subprocess
+import sys
 import unittest
 from types import SimpleNamespace, SimpleNamespace as NS
 from unittest.mock import AsyncMock, patch
@@ -7,11 +9,11 @@ from discord.ext import commands
 
 import bot
 import bot as botmod
-from core.help_catalogue import OWNER_WORDING
 from core import command_ui as ui, help_ui, theme
-from core.help_catalogue import CATEGORIES
+from core.command_input import owner_only
+from core.help_catalogue import CATEGORIES, OWNER, OWNER_WORDING
 from core.command_ui import ActualicContext, card, command_usage
-from tests.fixtures import TempFolderCase, context
+from tests.fixtures import PROJECT, TempFolderCase, context
 from tests.support import Guild
 from utilities import service_commands
 
@@ -66,50 +68,33 @@ class CommandUITests(unittest.IsolatedAsyncioTestCase):
 
     async def test_views_are_owner_only_and_expire(self):
         ctx = context()
-        view = help_ui.HelpView(ctx, botmod.bot)
+        view = help_ui.HelpLayout(ctx, botmod.bot)
         interaction = NS(user=NS(id=7), response=NS(send_message=AsyncMock()))
         self.assertFalse(await view.interaction_check(interaction))
         self.assertTrue(interaction.response.send_message.call_args.kwargs["ephemeral"])
         view.message = NS(edit=AsyncMock())
         await view.on_timeout()
-        self.assertTrue(all(item.disabled for item in view.children))
+        self.assertTrue(all(item.disabled for item in view.walk_children() if hasattr(item, "disabled")))
         view.message.edit.assert_awaited_once()
 
-    async def test_help_categories_cover_commands_and_subcommands(self):
-        view = help_ui.HelpView(context(), botmod.bot)
-        expected = {
-            c.qualified_name for c in botmod.bot.walk_commands() if not c.hidden
-        }
-        covered = set()
-        for category in CATEGORIES:
-            view.category = category
-            covered.update(c.qualified_name for c in view.commands())
-            for page in range((len(view.commands()) + 4) // 5):
-                view.page = page
-                embed = view.embed()
-                self.assertLessEqual(len(embed), 6000)
-                self.assertLessEqual(len(embed.fields), 5)
-        self.assertEqual(expected, covered)
+    def test_the_menu_reaches_every_command_in_the_real_bot(self):
+        done = subprocess.run([sys.executable, "-B", "-m", "unittest", "tests.help_checks"], capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", cwd=PROJECT, timeout=120)
+        self.assertEqual(done.returncode, 0, done.stderr[-4000:])
+        self.assertIn("Ran 6 tests", done.stderr)
 
     async def test_owner_only_commands_are_marked_and_have_their_own_section(self):
-        from core.command_input import owner_only
-        from core.help_catalogue import OWNER
-
-        view = help_ui.HelpView(context(), botmod.bot)
-        view.category = OWNER
-        names = {command.qualified_name for command in view.commands()}
+        names = {command.qualified_name for command in help_ui.in_category(botmod.bot, OWNER)}
         self.assertLessEqual({"modules", "antinuke", "protection approval", "musicdj"}, names)
         self.assertFalse(names & {"play", "ban", "help"})
-        self.assertEqual(help_ui.help_options(OWNER)[-1].label, OWNER)
+        self.assertIn(OWNER, [option.label for option in help_ui.help_options(OWNER)])
         with patch.object(help_ui.icons, "icon", return_value="<:mod_warn:1>"):
-            self.assertEqual(help_ui.owner_note(), "<:mod_warn:1> Owner only")
-        for field in view.embed().fields:
-            self.assertIn("\n-# ⚠️ Owner only\n-# `", field.value)
+            self.assertEqual(help_ui.owner_note(), "-# <:mod_warn:1> Owner only")
         for command in botmod.bot.walk_commands():
             if ui.public_command(command):
-                shown = help_ui.command_detail(context(), command).description
-                self.assertEqual(shown.endswith("\n-# ⚠️ Owner only"), owner_only(command), command.qualified_name)
-                self.assertNotIn("Server owner:", shown)
+                heading = help_ui.command_parts(context(), command)[0]
+                self.assertEqual(heading.endswith("\n-# ⚠️ Owner only"), owner_only(command), command.qualified_name)
+                self.assertNotIn("Server owner:", heading)
 
     def test_every_way_of_naming_the_owner_marks_a_command(self):
         for text, marked in (("Server owner: post the room controls.", True), ("Owner: set it up.", True),
@@ -120,14 +105,10 @@ class CommandUITests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(bool(OWNER_WORDING.search(text)), marked)
 
     async def test_subcommands_are_listed_only_beside_their_own_command(self):
-        view = help_ui.HelpView(context(), botmod.bot)
         for category, roots in CATEGORIES.items():
-            view.category = category
-            with self.subTest(category=category):
-                strays = [c.qualified_name for c in view.commands() if c.qualified_name.split()[0] not in roots]
-                self.assertEqual(strays, [])
-        view.category = "Music"
-        listed = {c.qualified_name for c in view.commands()}
+            strays = [c.qualified_name for c in help_ui.in_category(botmod.bot, category) if c.qualified_name.split()[0] not in roots]
+            self.assertEqual(strays, [], category)
+        listed = {c.qualified_name for c in help_ui.in_category(botmod.bot, "Music")}
         self.assertIn("remove", listed)
         self.assertNotIn("birthday remove", listed)
 
@@ -284,7 +265,7 @@ class EmbedFallbackTests(TempFolderCase):
         self.assertFalse(send.await_args.kwargs["allowed_mentions"].everyone)
 
     def test_cards_use_the_theme_and_usage_text_uses_the_server_prefix(self):
-        self.assertEqual(card("Status").colour.value, theme.PRIMARY)
+        self.assertEqual(card("Status").colour.value, theme.BRAND)
         ctx = NS(command=bot.bot.get_command("ticketpanel"), clean_prefix=".")
         self.assertIn('.ticketpanel "Support Tickets"', command_usage(ctx))
         self.assertEqual(service_commands.shazam.cooldown.rate, 2)

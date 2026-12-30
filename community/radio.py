@@ -13,6 +13,7 @@ from community.music_ui import PlaybackControls, cover_colour
 from community.player_controls import PlaybackStartError, signal_player, skip_track
 from community.radio_picks import Finder, Picker, last_played, load_taste
 from core import application_emojis as icons, theme
+from core.access import require
 from core.command_input import ServiceError
 from core.command_ui import UsageError, card, field, safe
 from database.storage import get_record, update_record
@@ -334,6 +335,7 @@ class Radio:
             if self.live(session) and session.player.current is track:
                 try:
                     self.require_dj(guild, member)
+                    require(self.bot, guild, member, None, "skip")
                     await skip_track(session.player)
                     signal_player(session.player)
                 except UsageError as error:
@@ -363,7 +365,7 @@ class Radio:
         if track is None:
             raise UsageError("The next song is still loading. Try again in a few seconds.")
         async with ctx.typing():
-            found, colour = await asyncio.gather(self.bot.lyrics.for_track(track), cover_colour(track, None))
+            found, colour = await asyncio.gather(self.bot.lyrics.for_track(track), cover_colour(track))
         song = track.title, track.author
         pages = song_pages(song, found, colour) if found is not None else []
         if not pages:

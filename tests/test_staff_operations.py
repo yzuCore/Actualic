@@ -1,6 +1,7 @@
 import asyncio
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+import sqlite3
 import tempfile
 from types import SimpleNamespace as NS
 import unittest
@@ -162,8 +163,8 @@ class OpsTests(unittest.IsolatedAsyncioTestCase):
             view_channel=True, send_messages=True
         )
         channel.send = AsyncMock()
-        self.guild.me = NS(id=55)
-        self.staff.bot = False
+        self.guild.me, self.guild.member_count = NS(id=55), 12
+        self.staff.bot, self.staff.mention = False, "<@3>"
         self.staff.created_at = datetime.now(timezone.utc) - timedelta(days=500)
         await self.ops.configure(
             self.guild,
@@ -333,6 +334,38 @@ class OpsTests(unittest.IsolatedAsyncioTestCase):
             )
             self.assertEqual(scan.await_count, 2)
             self.assertFalse(cog.pending_edits)
+
+    async def test_an_unexpected_error_does_not_stop_later_edit_checks(self):
+        cog = StaffOperations(self.bot, self.root)
+        self.addCleanup(cog.link_checks.close)
+        self.bot.get_guild.return_value = self.guild
+        self.bot.feature_state = NS(data={})
+        cog.ops = NS(enabled=lambda *_: True)
+        self.guild.get_channel_or_thread = lambda _: NS(fetch_message=AsyncMock(side_effect=lambda number: number))
+        checked = asyncio.Event()
+
+        async def scan(number):
+            if number == 7:
+                raise sqlite3.OperationalError("database is locked")
+            checked.set()
+
+        for number in (7, 8):
+            cog.edit_queue.put_nowait((self.guild.id, 11, number))
+            cog.pending_edits.add((self.guild.id, 11, number))
+        with patch.dict("os.environ", {"ACTUALIC_OPENPHISH": "1"}), patch.object(cog, "scan", scan), \
+                patch("security.ops_cog.asyncio.sleep", AsyncMock()), self.assertLogs("security.ops_cog", "WARNING") as logs:
+            cog.start_edit_worker()
+            worker = cog.edit_worker
+            cog.start_edit_worker()
+            self.assertIs(cog.edit_worker, worker)
+            await asyncio.wait_for(checked.wait(), 5)
+            await cog.edit_queue.join()
+            worker.cancel()
+            await asyncio.wait([worker])
+        self.assertTrue(worker.cancelled())
+        self.assertFalse(cog.pending_edits)
+        self.assertIn("OperationalError", logs.output[0])
+        self.assertNotIn("locked", logs.output[0])
 
     def test_moderation_scopes_add_to_native_permissions_only_when_enabled(self):
         from security.ops_policy import moderation_allowed

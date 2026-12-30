@@ -72,7 +72,7 @@ def picture(obj):
     return getattr(getattr(obj, "display_avatar", None), "url", None)
 
 
-def log_card(emoji, title, lines, *, colour=theme.COMMUNITY, avatar=None, footer=None, when=None):
+def log_card(emoji, title, lines, *, colour=theme.LOG, avatar=None, footer=None, when=None):
     embed = card(prefix(emoji, title, limit=256), "\n".join(line for line in lines if line), colour=colour)
     if avatar:
         embed.set_thumbnail(url=avatar)
@@ -141,7 +141,7 @@ def audit_card(entry, origin=None, reason=None):
     footer = (f"{name[:100]} · " if kind in ("role", "channel", "message") else "") + f"ID {target_id}" if target_id else None
     embed = log_card(
         emoji, title, (subject, by(who)), when=entry.created_at, footer=footer,
-        colour=theme.ERROR if event in ("ban", "kick") or gone else theme.SUCCESS if action.endswith("_create") else theme.COMMUNITY,
+        colour=theme.ERROR if event in ("ban", "kick") or gone else theme.SUCCESS if action.endswith("_create") else theme.LOG,
         avatar=picture(target) if kind not in ("role", "channel", "message") else None)
     if timeout:
         old = getattr(before, "timed_out_until", None)
@@ -275,7 +275,7 @@ class Run:
         span = f"<t:{self.first}:T>" + (f" to <t:{self.latest}:T>" if self.latest > self.first else "")
         lines.append(f"\u200b\n-# {span}")
         bad = any(word in label for label in self.tallies for word in ("deleted", "banned", "kicked"))
-        return log_card("log_busy", self.title, lines, colour=theme.ERROR if bad else theme.COMMUNITY)
+        return log_card("log_busy", self.title, lines, colour=theme.ERROR if bad else theme.LOG)
 
 
 class LogDesk:

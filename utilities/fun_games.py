@@ -73,6 +73,12 @@ def pick_letters(used=()):
             return letters
 
 
+async def pay_winner(bot, guild, member, amount):
+    from community.economy import game_won
+
+    return await game_won(bot, guild, member, amount)
+
+
 def today():
     return datetime.now(timezone.utc).date()
 
@@ -274,7 +280,11 @@ class ColourGame(discord.ui.View):
                 return
             self.winner = interaction.user
             self.stop()
-            await interaction.response.edit_message(view=self.reveal(), embed=self.result(interaction.message.embeds[0]))
+            embed = self.result(interaction.message.embeds[0])
+            await interaction.response.edit_message(view=self.reveal(), embed=embed)
+            if prize := await pay_winner(interaction.client, interaction.guild, interaction.user, 40):
+                embed.description += prize
+                await interaction.edit_original_response(embed=embed)
         return chosen
 
     def reveal(self):
@@ -384,6 +394,8 @@ class FunGames(commands.Cog, name="Fun games"):
                      + board(guesses, answer, letters=False), colour=theme.SUCCESS if won else theme.NEUTRAL)
         if streak > 1:
             embed.set_footer(text=f"🔥 {streak} days in a row")
+        if won:
+            embed.description += await pay_winner(self.bot, channel.guild, user, 150)
         try:
             await channel.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
         except discord.HTTPException:
@@ -563,7 +575,8 @@ class FunGames(commands.Cog, name="Fun games"):
                 await ctx.send(embed=card("Out of tea", "\n".join(f"☕ {player.mention}" for player in out),
                                           colour=theme.ERROR))
         await ctx.send(embed=card("Blacktea", f"🏆 {players[0].mention} wins after {number} "
-                                  f"round{'s' * (number != 1)}!", colour=theme.SUCCESS))
+                                  f"round{'s' * (number != 1)}!" + await pay_winner(self.bot, ctx.guild, players[0], 150),
+                                  colour=theme.SUCCESS))
 
     async def switch(self, ctx, on):
         await asyncio.to_thread(self.bot.community.change, ctx.guild.id, russianroulette=on)

@@ -12,6 +12,7 @@ import aiohttp
 import discord
 from discord.ext import commands, tasks
 
+from community.settings import fill
 from core.clear_errors import plain_reason
 from core.application_emojis import prefix as with_icon
 from core import theme
@@ -81,7 +82,11 @@ class StaffOperations(commands.Cog):
         self.bot.staff_ops = self.ops
         self.feed_task.start()
         self.retention_task.start()
-        self.edit_worker = asyncio.create_task(self.process_uncached_edits())
+        self.start_edit_worker()
+
+    def start_edit_worker(self):
+        if self.edit_worker is None or self.edit_worker.done():
+            self.edit_worker = asyncio.create_task(self.process_uncached_edits())
 
     def cog_unload(self):
         self.feed_task.cancel()
@@ -365,6 +370,8 @@ class StaffOperations(commands.Cog):
             await self.scan(message)
         except (discord.HTTPException, OSError, RuntimeError):
             LOG.debug("Could not inspect a queued phishing edit.")
+        except Exception as error:
+            LOG.warning("Phishing edit check failed: %s", type(error).__name__)
         finally:
             self.pending_edits.discard(key)
             self.edit_queue.task_done()
@@ -424,7 +431,7 @@ class StaffOperations(commands.Cog):
                 if not self.reserve((guild.id, "automation"), 2):
                     return trigger == "command"
                 await target.send(
-                    rule["text"], allowed_mentions=discord.AllowedMentions.none()
+                    fill(rule["text"], actor, target), allowed_mentions=discord.AllowedMentions.none()
                 )
                 await self.ops.optional_record(
                     guild,

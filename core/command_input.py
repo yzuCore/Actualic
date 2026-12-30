@@ -384,8 +384,8 @@ async def send_slash_error(interaction, error):
         embed = problem_embed("Slow down a moment", f"Try again in {seconds_text(error.retry_after)}.")
     elif isinstance(error, app_commands.NoPrivateMessage):
         embed = problem_embed("Use this in a server", "This command doesn’t work in DMs. Run it in a server channel.")
-    elif isinstance(error, app_commands.CheckFailure):
-        embed = problem_embed("You can’t use this here", NO_ACCESS)
+    elif isinstance(error, (app_commands.CheckFailure, commands.CheckFailure)):
+        embed = problem_embed("You can’t use this here", access_text(error))
     elif isinstance(error, UsageError):
         embed = problem_embed("That didn’t work", str(error), example=False)
     elif isinstance(error, app_commands.TransformerError):
@@ -409,6 +409,7 @@ OWNER_SETTINGS = {
     "badwords", "panic set", "panic exempt",
     "voice setup", "voice template", "voice disable",
     "imagescan", "persona", "autosetup", "fakepermissions",
+    "economy set", "economy item", "economy payall", "economy cooldown", "economy wait", "economy ready",
 }
 
 
@@ -481,6 +482,12 @@ def typing_problem(ctx, error):
     return "Check how that’s typed", "Part of that isn’t something this command understands. Compare it with the example."
 
 
+def access_text(error):
+    from core.access import AccessDenied
+
+    return str(error) if isinstance(error, AccessDenied) else NO_ACCESS
+
+
 async def send_command_error(ctx, error):
     error = getattr(error, "original", error)
     use = getattr(ctx, "command", None)
@@ -517,7 +524,9 @@ async def send_command_error(ctx, error):
     elif isinstance(error, ServiceError):
         embed = fault_embed(use, error, "service", detail=str(error))
     elif isinstance(error, commands.CheckFailure):
-        embed = problem("You can’t use this here", NO_ACCESS)
+        if getattr(error, "quiet", False):
+            return
+        embed = problem("You can’t use this here", access_text(error))
     elif isinstance(error, discord.Forbidden):
         embed = fault_embed(use, error, "discord", detail=
                             "Discord didn’t let Actualic do that. Check its permissions, and that its role is high enough.")

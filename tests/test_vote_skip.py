@@ -66,7 +66,7 @@ class VoteSkipCommandTests(unittest.IsolatedAsyncioTestCase):
         self.command = self.bot.get_command("voteskip").callback
 
     def ctx(self, uid):
-        return NS(guild=self.guild, author=self.people[uid], clean_prefix="?", send=AsyncMock())
+        return NS(guild=self.guild, author=self.people[uid], channel=NS(id=1), clean_prefix="?", send=AsyncMock())
 
     async def vote(self, uid):
         ctx = self.ctx(uid)

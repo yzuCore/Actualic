@@ -209,7 +209,7 @@ def install_insights(bot, root, svc):
                 if mode == "off":
                     await clear_insights(ctx.guild)
         enabled = svc.config(ctx.guild.id).get("insights") is True
-        await ctx.send("Insights are on. Counts from public channels and server join totals are kept for up to 31 days." if enabled
+        await ctx.send("Insights are on. Counts from public channels and server join totals are kept for up to 31 days, and `?stats` shows them to everyone." if enabled
                        else "Insights are off.")
 
     @bot.command(help="See this month’s community activity milestones from the Levels module.")

@@ -22,8 +22,11 @@ async def send_profile(ctx, member):
         asyncio.to_thread(member_xp, RUNTIME, ctx.guild.id, target.id)
         if bot.community.enabled(ctx.guild.id, "levels") else asyncio.sleep(0, result=None),
     )
+    economy = bot.get_cog("Economy")
+    account = await economy.account(ctx.guild, target) if economy and economy.on(ctx.guild.id) else None
     badges = badge_labels(custom, owner=is_owner, official_bot=official_bot)
-    view = ProfileView(ctx, target, presences=bot.intents.presences, badges=badges, music=None if (prefs or {}).get("private") and ctx.author.id != target.id else prefs, xp=xp)
+    view = ProfileView(ctx, target, presences=bot.intents.presences, badges=badges, music=None if (prefs or {}).get("private") and ctx.author.id != target.id else prefs, xp=xp,
+                       money=economy.symbol(ctx.guild.id, account.worth) if account else None)
     view.message = await ctx.send(embed=view.overview(), view=view)
 
 

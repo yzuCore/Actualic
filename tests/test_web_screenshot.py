@@ -91,7 +91,7 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((sent["embed"].url, sent["file"].fp.read()), ("https://example.com/", JPEG))
         self.assertRegex(sent["embed"].footer.text, r"^Took \d+\.\ds · 1280×720 · 0 KB$")
 
-    async def test_the_picture_has_no_added_icon_or_colour(self):
+    async def test_the_picture_has_no_added_icon(self):
         await self.take()
         sent, everything = self.ctx.send.await_args.kwargs, discord.Permissions.all()
         ctx = ActualicContext.__new__(ActualicContext)
@@ -102,8 +102,8 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
             await ctx.send(**sent)
             await ctx.send(embed=discord.Embed(title="An ordinary reply"))
         shown, ordinary = (call.kwargs["embed"] for call in post.await_args_list)
-        self.assertEqual((shown.title, shown.colour), ("example.com", None))
-        self.assertTrue(ordinary.title.startswith("<:") and ordinary.colour)
+        self.assertEqual((shown.title, shown.colour.value), ("example.com", 0x9D3FFD))
+        self.assertTrue(ordinary.title.startswith("<:"))
 
     async def test_blocked_and_missing_sites_are_never_opened(self):
         for lookup, words in (({"Status": 0, "Answer": [{"data": "0.0.0.0"}]}, "adult or unsafe"),

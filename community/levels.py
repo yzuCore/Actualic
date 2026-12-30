@@ -310,7 +310,10 @@ def add_reward_commands(bot, svc, rewards_service):
         await asyncio.to_thread(
             svc.change, ctx.guild.id, level_message=validate(message)
         )
-        await ctx.send("✅ Level-up message saved.")
+        from community.responses import PreviewView, level_preview
+
+        view = PreviewView(ctx, {"Preview": level_preview(svc)})
+        view.message = await ctx.send("✅ Level-up message saved.", view=view)
 
     @bot.command(
         help="Set a cosmetic reward role for a level, or omit the role to remove it."
@@ -456,9 +459,12 @@ def install(bot, root):
                 cfg.get("level_message", "{user} reached level {level}!"),
                 user,
                 level=level,
+                channel=getattr(message.channel, "mention", ""),
             ),
             allowed_mentions=discord.AllowedMentions.none(),
         )
+        if economy := bot.get_cog("Economy"):
+            await economy.level_reached(guild, user, level)
 
     bot.award_xp = award
 

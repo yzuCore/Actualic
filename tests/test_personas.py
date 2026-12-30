@@ -41,7 +41,7 @@ class PersonaTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((name, notes), ("cute", []))
         sent = self.me.edit.await_args.kwargs
         self.assertEqual(sent["nick"], "actualic ♡")
-        self.assertEqual(sent["bio"], ps.PERSONAS["cute"]["bio"])
+        self.assertIsNone(sent["bio"])
         self.assertTrue(sent["avatar"].startswith(b"\x89PNG") and sent["banner"].startswith(b"\x89PNG"))
         self.assertEqual(self.bot.community.config(10)["persona"]["previous_nick"], "Custom name")
         self.cog.recent.clear()
@@ -134,7 +134,7 @@ class PersonaTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(Image.open(BytesIO(banner)).size, BANNER)
             self.assertLess(len(avatar) + len(banner), 1_000_000)
         for persona in ps.PERSONAS.values():
-            self.assertLessEqual(len(persona.get("bio") or ""), 190)
+            self.assertNotIn("bio", persona)
             self.assertLessEqual(len(persona.get("nick") or ""), 32)
 
     async def test_owner_gate_is_registered_and_preview_does_not_apply(self):

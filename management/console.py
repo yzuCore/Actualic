@@ -17,8 +17,8 @@ def table(rows):
     result = Table(
         title="Actualic",
         show_header=False,
-        border_style=f"#{theme.PRIMARY:06x}",
-        title_style=f"bold #{theme.ACCENT:06x}",
+        border_style=f"#{theme.BRAND:06x}",
+        title_style=f"bold #{theme.BRAND:06x}",
     )
     for key, value in rows.items():
         result.add_row(key, value)

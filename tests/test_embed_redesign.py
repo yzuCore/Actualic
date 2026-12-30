@@ -31,7 +31,9 @@ class EmbedRedesignTests(unittest.TestCase):
         cards = [
             panic_preview([{"kind": "lock"}] * 40 + [{"kind": "slow"}] * 40 + [{"kind": "raid"}, {"kind": "invites"}]),
             panic_preview([]),
-            lockdown_notice(500, 42),
+            panic_preview([{"kind": "hide"}] * 500),
+            lockdown_notice(42, "x" * 400),
+            lockdown_notice(42, hidden=False),
             index_card("on", "?", 1),
             index_card("off", "?", 1),
             index_card("sync", "?", 1, synced=10**9, partial=True),
@@ -75,7 +77,7 @@ class EmbedRedesignTests(unittest.TestCase):
 
     def test_index_off_state_points_to_joining(self):
         embed = index_card("status", "!", 7, state=None)
-        self.assertEqual(embed.colour.value, theme.NEUTRAL)
+        self.assertEqual(embed.colour.value, theme.BRAND)
         self.assertIn("`!fmindex on`", embed.description)
 
     def test_settings_card_is_grouped_and_readable(self):
@@ -88,12 +90,18 @@ class EmbedRedesignTests(unittest.TestCase):
 
     def test_panic_preview_counts_each_step(self):
         embed = panic_preview([{"kind": "lock"}] * 3 + [{"kind": "slow"}])
-        self.assertEqual(embed.colour.value, theme.WARNING)
+        self.assertEqual(embed.colour.value, theme.SECURITY)
         self.assertIn("Lock **3** public channels", embed.description)
         self.assertIn("Slow down **1** channel", embed.description)
         self.assertNotIn("invites", embed.description)
         self.assertIn("restored", embed.footer.text)
-        self.assertEqual(panic_preview([]).colour.value, theme.NEUTRAL)
+        self.assertEqual(panic_preview([]).colour.value, theme.BRAND)
+        self.assertIn("staff roles can still see", panic_preview([{"kind": "hide"}]).description)
+
+    def test_lockdown_notice_says_why_and_who(self):
+        fields = {field.name: field.value for field in lockdown_notice(42, "raid").fields}
+        self.assertEqual(fields, {"Reason": "raid", "Started by": "<@42>"})
+        self.assertEqual(lockdown_notice(42).fields[0].value, "No reason given")
 
     def test_timestamp_lists_copyable_formats(self):
         embed = timestamp_card(datetime(2026, 12, 25, 18, tzinfo=timezone.utc))

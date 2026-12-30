@@ -634,18 +634,19 @@ class ListeningIndex:
                 return f"{display} ({handle})" if display.casefold() != handle.casefold() else display
             return safe(username, 70)
 
-        lines = [
-            f"`{rank:>2}`  {listener(uid, username)} · **{plays:,}**"
-            for rank, (uid, username, plays, _, _) in enumerate(rows[:10], 1)
-        ]
+        def line(rank, row):
+            own = row[0] == str(ctx.author.id)
+            text = f"{listener(row[0], row[1])} · {row[2]:,}" if own else f"{listener(row[0], row[1])} · **{row[2]:,}**"
+            text = f"{rank}\\. {text} play{'s' * (row[2] != 1)}"
+            return f"**{text}**" if own else text
+
+        lines = [line(rank, row) for rank, row in enumerate(rows[:10], 1)]
         prefix = getattr(ctx, "clean_prefix", "?")
         if rows:
             body = "\n".join(lines)
             rank = next((i for i, row in enumerate(rows, 1) if row[0] == str(ctx.author.id)), None)
-            if rank:
-                body += f"\n\nYour rank **#{rank}**"
-                if rank > len(lines):
-                    body += f" · **{rows[rank - 1][2]:,}** plays"
+            if rank and rank > len(lines):
+                body += "\n" + line(rank, rows[rank - 1])
         else:
             body = f"No recently synced listeners. Use `{prefix}fmindex on` to join."
             if incomplete:
@@ -661,7 +662,7 @@ class ListeningIndex:
         if title and kind in {"album", "track"}:
             body = f"By **{safe(artist, 130)}**\n\n{body}"
         embed = card(
-            f"Who knows {safe(title or artist, 180)}{' on Actualic' if global_scope else ''}?",
+            f"{safe(title or artist, 180)} {'on Actualic' if global_scope else f'in {safe(ctx.guild.name, 60)}'}",
             body,
             colour=self.service.embed_colour(self.service.settings(ctx.author.id), colour),
         )

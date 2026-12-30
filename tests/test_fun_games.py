@@ -70,7 +70,7 @@ class DailyWordTests(CommunityCase):
 
     async def test_winning_guess_updates_the_private_board_and_tells_the_channel_once(self):
         cog = games.FunGames(self.bot, self.root)
-        channel = NS(send=AsyncMock())
+        channel = NS(send=AsyncMock(), guild=self.guild)
         interaction = NS(user=person(1), guild_id=9, response=NS(edit_message=AsyncMock(), send_message=AsyncMock()))
         modal = games.GuessModal(cog, channel, DAY)
         modal.guess._value = "ab1de"
@@ -93,7 +93,7 @@ class ColourTests(CommunityCase):
         view = games.ColourGame(2)
 
         def press(user):
-            return NS(user=person(user), message=NS(embeds=[card("Which one?")]),
+            return NS(user=person(user), client=self.bot, guild=self.guild, message=NS(embeds=[card("Which one?")]),
                       response=NS(send_message=AsyncMock(), edit_message=AsyncMock()))
         wrong = press(1)
         await view.children[0].callback(wrong)
@@ -157,7 +157,7 @@ class BlackteaTests(CommunityCase):
     def setUp(self):
         super().setUp()
         self.cog = games.FunGames(self.bot, self.root)
-        self.ctx = NS(channel=NS(id=5), author=person(1), send=AsyncMock(return_value=NS(edit=AsyncMock())))
+        self.ctx = NS(guild=self.guild, channel=NS(id=5), author=person(1), send=AsyncMock(return_value=NS(edit=AsyncMock())))
 
     def titles(self):
         return [call.kwargs["embed"].title for call in self.ctx.send.await_args_list]

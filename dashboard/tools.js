@@ -779,9 +779,8 @@ function addTools() {
     el("persona-name").textContent = pick.label;
     el("persona-nick").textContent = pick.key === "default" ? "Actualic's usual name, avatar and banner."
       : "Name: " + pick.nick + (d.nickname ? "" : " (needs Change Nickname)");
-    el("persona-bio").textContent = pick.bio || (pick.key === "nowplaying"
-      ? (d.current === "nowplaying" && d.album ? "Now showing: " + d.album + ". " : "") + pick.blurb
-      : pick.blurb);
+    el("persona-bio").textContent = (pick.key === "nowplaying" && d.current === "nowplaying" && d.album
+      ? "Now showing: " + d.album + ". " : "") + pick.blurb;
     const custom = pick.key === "custom";
     if (custom) {
       el("persona-nick").textContent = "Name: " + (own?.nick || "Actualic's usual name") + (d.nickname ? "" : " (needs Change Nickname)");

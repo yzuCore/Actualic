@@ -210,6 +210,7 @@ class PlaybackTests(CommunityCase):
         command = self.bot.get_command("music").callback
         ctx = NS(
             guild=self.guild,
+            channel=self.guild.channel(),
             author=NS(voice=NS(channel=channel), id=10),
             send=AsyncMock(),
         )

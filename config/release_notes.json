@@ -1,23 +1,31 @@
 {
-  "version": "2026.12.30.9",
-  "title": "More lyrics, on shorter pages",
-  "description": "Lyrics are looked for in a second place, stop by themselves, and come a few lines at a time. The control centre can release your own edits.",
+  "version": "2026.12.30.18",
+  "title": "The big one",
+  "description": "An economy, server stats, a new help menu and more ways to play with pictures.",
   "sections": [
     {
-      "name": "More lyrics",
-      "value": "When LRCLIB has no lyrics for a song, Actualic asks LRCMux too."
+      "name": "Economy",
+      "value": "Jobs, daily rewards, fishing, crime, heists and a shop with 49 things in it. Start with `daily`."
     },
     {
-      "name": "Shorter pages",
-      "value": "**All lyrics** shows a verse or two on each page. `?radio lyrics` does the same for the song on the radio."
+      "name": "Stats",
+      "value": "`stats` draws pictures for servers, members and channels."
     },
     {
-      "name": "Lyrics that stop",
-      "value": "`?lyrics` follows up to 5 songs or 30 minutes, says why it stopped, and becomes your `?fm` card."
+      "name": "Help",
+      "value": "The help menu is rebuilt around topics, with a page for every command."
     },
     {
-      "name": "Control centre",
-      "value": "The release manager checks and releases small edits you've made yourself. `claude` and `codex` open from the shell."
+      "name": "Pictures",
+      "value": "`quote`, `gif`, `blur` and `removebackground` are new, and edited pictures are sent without an embed."
+    },
+    {
+      "name": "Server control",
+      "value": "`access` limits who can use a command and where. `panic` hides every channel in an emergency."
+    },
+    {
+      "name": "Looks",
+      "value": "Shorter embeds, in colours that match their emoji."
     }
   ]
 }

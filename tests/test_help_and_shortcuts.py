@@ -5,8 +5,9 @@ from unittest.mock import AsyncMock, Mock, patch
 from discord.ext import commands
 
 from core.help_catalogue import CATEGORIES
-from core.help_ui import HelpView, command_detail
+from core.help_ui import HelpLayout, search_commands
 from security.staff_commands import StaffCommands
+from tests.fixtures import menu_text
 
 
 class HelpAndShortcutTests(unittest.IsolatedAsyncioTestCase):
@@ -46,20 +47,19 @@ class HelpAndShortcutTests(unittest.IsolatedAsyncioTestCase):
             {cmd.name for cmd in cog.get_commands()} <= CATEGORIES["Staff & safety"]
         )
         ctx = NS(clean_prefix="!", author=NS(id=4))
-        detail = command_detail(ctx, bot.get_command("np"))
-        self.assertEqual(detail.title, "!nowplaying")
-        self.assertTrue(any("!np" in f.value for f in detail.fields))
-        self.assertIn("!play", HelpView(ctx, bot).embed().fields[0].value)
+        page = menu_text(HelpLayout(ctx, bot, query="np"))
+        self.assertTrue(page.startswith("## !nowplaying\n"))
+        self.assertIn("`!np`", page)
+        self.assertIn("`!play`", menu_text(HelpLayout(ctx, bot)))
 
-    async def test_help_legend_and_partial_or_keyword_search(self):
+    async def test_a_command_page_shows_its_usage_and_search_finds_part_of_a_name(self):
         from bot import bot
-        from core.help_ui import search_help
 
         ctx = NS(clean_prefix="!", author=NS(id=4))
-        legend = HelpView(ctx, bot).embed().fields[-1].value
-        for text in ("is required", "is optional", "type the brackets", "!roll 2d6"):
-            self.assertIn(text, legend)
-        self.assertEqual(search_help(ctx, bot, "!nowplay").title, "!nowplaying")
-        self.assertEqual(search_help(ctx, bot, "timeout").title, "!mute")
-        self.assertIn("`!timeout`", search_help(ctx, bot, "timeout").fields[1].value)
-        self.assertEqual(search_help(ctx, bot, "panel").title, "Matching commands")
+        page = menu_text(HelpLayout(ctx, bot, query="timeout"))
+        for text in ("## !mute", "```\n!mute <member>", "`<needed>` `[optional]`", "`!timeout`", "**Example** `!mute"):
+            self.assertIn(text, page)
+        self.assertEqual([c.name for c in search_commands(ctx, bot, "!nowplay")], ["nowplaying"])
+        self.assertGreater(len(search_commands(ctx, bot, "panel")), 1)
+        self.assertIn("matches for **panel**", menu_text(HelpLayout(ctx, bot, query="panel")))
+        self.assertIn("Nothing matches", menu_text(HelpLayout(ctx, bot, query="zzzz")))

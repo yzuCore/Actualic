@@ -4,6 +4,8 @@ from functools import lru_cache
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
 
+from utilities import billboard
+
 SCENE = (800, 560)
 MOVES = 20
 
@@ -313,10 +315,9 @@ def poster(frames, words):
 STILL = {
     "fisheye": fisheye, "swirl": swirl, "neon": neon, "speechbubble": speech_bubble,
     "grayscale": lambda image: ImageOps.grayscale(image).convert("RGB"),
-    "blur": lambda image: image.filter(ImageFilter.GaussianBlur(max(3, max(image.size) // 60))),
 }
 MOVING = {"spin": spin, "rainbow": rainbow}
-EFFECTS = (*STILL, *MOVING, *SCENES, "magik", "motivate")
+EFFECTS = (*STILL, *MOVING, *SCENES, "blur", "magik", "motivate")
 MOST = {"magik": 24, "billboard": 60, "motherboard": 60}
 
 
@@ -328,11 +329,16 @@ def thinned(frames, durations, most):
 
 
 def apply(effect, frames, durations, words=""):
+    if effect == "billboard" and billboard.installed():
+        return billboard.drive_past(frames)
     frames, durations = thinned(frames, durations, MOST.get(effect, 80))
     if effect in SCENES:
         return placed(frames, effect), durations
     if effect == "motivate":
         return poster(frames, words), durations
+    if effect == "blur":
+        amount = max(frames[0].size) / 600 * int(words or 5) ** 1.35
+        return [frame.filter(ImageFilter.GaussianBlur(max(1, amount))) for frame in frames], durations
     if effect == "magik":
         return [magik(frames[0])] if len(frames) == 1 else [magik(frame, 130, 8) for frame in frames], durations
     if effect in MOVING:

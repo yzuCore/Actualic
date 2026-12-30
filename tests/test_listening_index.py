@@ -255,6 +255,7 @@ class ListeningTests(unittest.IsolatedAsyncioTestCase):
         service.request.return_value = {"artist": {"name": "Artist"}}
         return NS(
             guild=NS(
+                name="Home",
                 id=1,
                 chunked=True,
                 get_member=lambda uid: NS(id=uid, display_name="Display Name"),

@@ -1,7 +1,7 @@
 from io import BytesIO
 import re
 
-from PIL import Image, ImageDraw, ImageEnhance, ImageOps
+from PIL import Image, ImageDraw, ImageOps
 
 from lastfm.wrapped_card import font
 
@@ -108,32 +108,6 @@ def wrapped(text, face, width, limit):
 
 def drawable(text):
     return " ".join(NO_GLYPH.sub(lambda found: f":{found[1]}:" if found[1] else "", text).split())
-
-
-def quote_picture(raw, text, name, handle):
-    width, height = 1200, 630
-    picture = Image.new("RGB", (width, height), "#000000")
-    face = ImageEnhance.Contrast(open_avatar(raw, height).convert("L")).enhance(1.15)
-    fade = Image.new("L", (height, 1))
-    fade.putdata([round(255 * min(1, max(0, (height - x) / (height * 0.75))) ** 1.4) for x in range(height)])
-    picture.paste(face.convert("RGB"), (0, 0), fade.resize((height, height)))
-    draw = ImageDraw.Draw(picture)
-    left, room = 590, width - 590 - 50
-    for size in (58, 50, 42, 36, 30, 26):
-        lines = wrapped(drawable(text), font(size), room, (height - 190) // round(size * 1.3))
-        if lines is not None:
-            break
-    else:
-        raise ValueError("The quote is too long")
-    step = round(size * 1.3)
-    top = (height - step * len(lines) - 96) // 2
-    middle = left + room // 2
-    for index, line in enumerate(lines):
-        draw.text((middle, top + index * step), line, font=font(size), fill="#ffffff", anchor="ma")
-    below = top + step * len(lines) + 26
-    draw.text((middle, below), f"– {drawable(name) or handle}"[:40], font=font(30, True), fill="#ffffff", anchor="ma")
-    draw.text((middle, below + 42), f"@{handle}"[:40], font=font(20), fill="#8a8a8a", anchor="ma")
-    return finish(picture)
 
 
 def ship_card(first, second, score):

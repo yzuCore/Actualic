@@ -11,7 +11,8 @@ import bot as app
 from community.settings import Community
 from core import aliases
 from core.aliases import SECTION, other_names
-from core.help_ui import search_help_pages
+from core.help_ui import HelpLayout
+from tests.fixtures import menu_text
 
 BUILT_IN = {
     "disconnect": ("leave", "dc"), "quarantine": ("jail",), "quarantine release": ("unjail",), "play": ("p",), "join": ("connect",),
@@ -25,16 +26,16 @@ class BuiltInTests(unittest.IsolatedAsyncioTestCase):
     async def test_every_built_in_alias_works_and_is_shown_in_help(self):
         with tempfile.TemporaryDirectory() as folder:
             await app.bot.setup_features(Path(folder), offline=True)
-            ctx = NS(clean_prefix="?", guild=None, bot=app.bot)
+            ctx = NS(clean_prefix="?", guild=None, bot=app.bot, author=NS(id=7))
             for name, others in BUILT_IN.items():
                 command = app.bot.get_command(name)
                 for other in others:
                     with self.subTest(alias=other):
                         self.assertIs(aliases.find(app.bot, None, other), command)
                         self.assertIn(other, other_names(command))
-                        page, = search_help_pages(ctx, app.bot, other)
-                        self.assertEqual(page.title, f"?{name}")
-                        self.assertIn(f"`?{other}`", next(f.value for f in page.fields if f.name == "Also works"))
+                        page = menu_text(HelpLayout(ctx, app.bot, query=other))
+                        self.assertTrue(page.startswith(f"## ?{name}\n"))
+                        self.assertRegex(page, rf"Also .*`\?{other}`")
             taken = [name for command in app.bot.commands for name in (command.name, *command.aliases)]
             self.assertFalse(set(aliases.SHORTCUTS) & set(taken))
             for target in aliases.SHORTCUTS.values():
@@ -60,9 +61,10 @@ class BuiltInTests(unittest.IsolatedAsyncioTestCase):
             await app.bot.setup_features(Path(folder), offline=True)
             app.bot.community = Community(Path(folder))
             await app.bot.community.change_entries(10, SECTION, set_values={"gone": "disconnect"})
-            page, = search_help_pages(NS(clean_prefix="?", guild=NS(id=10), bot=app.bot), app.bot, "?gone")
-            self.assertEqual(page.title, "?disconnect")
-            self.assertEqual(next(f.value for f in page.fields if f.name == "In this server"), "`?gone`")
+            ctx = NS(clean_prefix="?", guild=NS(id=10), bot=app.bot, author=NS(id=7))
+            page = menu_text(HelpLayout(ctx, app.bot, query="?gone"))
+            self.assertTrue(page.startswith("## ?disconnect\n"))
+            self.assertIn("In this server `?gone`", page)
 
 
 if __name__ == "__main__":

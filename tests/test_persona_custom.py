@@ -148,7 +148,7 @@ class WordTests(CustomLookCase):
     def test_ordinary_names_and_words_are_allowed(self):
         for text in (None, "", "Actualic", "actualic \u2661", "\u2744 Actualic \u2744", "Nigeria", "Niger", "snigger", "niggardly", "niggle",
                      "Maine Coon", "raccoon", "Pakistan", "s p i c e", "despicable", "retardant", "Mini GG Arena", "Bot 2000",
-                     *(p["nick"] for p in ps.PERSONAS.values()), *(p["bio"] for p in ps.PERSONAS.values())):
+                     *(p["nick"] for p in ps.PERSONAS.values())):
             with self.subTest(text=text):
                 self.assertFalse(has_slur(text))
 

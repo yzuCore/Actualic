@@ -54,7 +54,7 @@ def warning_card(record):
     parts = [discord.ui.TextDisplay(f"## {sign} DO NOT SEND MESSAGES HERE! {sign}"), discord.ui.Separator(),
              discord.ui.TextDisplay(card_text(record))]
     if record.get("action") != "alert":
-        parts.append(discord.ui.TextDisplay(f"🍯 Accounts caught: {record.get('caught', 0):,}"))
+        parts.append(discord.ui.TextDisplay(f"-# 🍯 Accounts caught: {record.get('caught', 0):,}"))
     return boxed(*parts)
 
 
@@ -176,7 +176,7 @@ class Honeypot:
             return
         if channel and record.get("armed"):
             if await self.update_warning(guild):
-                await ctx.send(f"Already set up in {channel.mention}, and its warning is up to date.")
+                await ctx.send(f"Already set up in {channel.mention}.")
                 return
             await ctx.send(
                 f"Already configured in {channel.mention}. To replace its warning, run `{ctx.clean_prefix}honeypot off`, then `{ctx.clean_prefix}honeypot`."
