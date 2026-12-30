@@ -5,6 +5,7 @@ community/events.py
 community/log_cards.py
 community/levels.py
 community/activity_insights.py
+community/listening_card.py
 community/lyrics.py
 community/lyrics_command.py
 community/lyrics_sync.py
@@ -332,6 +333,7 @@ security/linktrace/lookalikes.py
 security/linktrace/phishtank.py
 security/linktrace/store.py
 tests/test_link_checks.py
+tests/test_listening_card.py
 tests/test_image_safety.py
 tests/test_image_memory.py
 config/requirements-image.txt

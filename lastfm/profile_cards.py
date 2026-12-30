@@ -109,10 +109,51 @@ async def choose_art(service, images):
     return None, None
 
 
+async def artist_picture(service, artist):
+    import aiohttp
+
+    store = getattr(getattr(service, "bot", None), "stats_fm", None)
+    if store is None or not artist:
+        return None, None
+    try:
+        async with asyncio.timeout(3):
+            url, _ = await store.artist(artist)
+            colour = await service.artwork_colours.get(url) if url else None
+    except (aiohttp.ClientError, TimeoutError, ValueError, LookupError, TypeError, AttributeError):
+        return None, None
+    return (url, colour) if colour is not None else (None, None)
+
+
+async def genres_of(service, artist, title, info):
+    import aiohttp
+    from community.slurs import has_slur
+    from lastfm.account_views import objects
+    from lastfm.listening import name_key
+
+    store = getattr(getattr(service, "bot", None), "stats_fm", None)
+    found = []
+    if store is not None:
+        try:
+            async with asyncio.timeout(3):
+                _, found = await store.artist(artist)
+        except (aiohttp.ClientError, TimeoutError, ValueError, LookupError, TypeError, AttributeError):
+            pass
+    if not found:
+        tags = info.get("tags") or info.get("toptags")
+        tags = objects(tags.get("tag")) if isinstance(tags, dict) else []
+        skip = {name_key(artist), name_key(title), "seen live"}
+        found = [name for tag in tags if isinstance(name := tag.get("name"), str) and 0 < len(name) <= 30
+                 and name_key(name) not in skip and not has_slur(name)]
+    return found[:2]
+
+
 async def artist_art(service, artist, images):
     from lastfm.account_views import objects
 
     cover, colour = await choose_art(service, images)
+    if cover:
+        return cover, colour
+    cover, colour = await artist_picture(service, artist)
     if cover:
         return cover, colour
     body = await optional_data(service, "artist.getTopAlbums", artist=artist, autocorrect=1, limit=5)

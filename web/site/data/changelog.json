@@ -2,6 +2,11 @@
   "source": "Production release notes (config/release_notes.json) for each production release. Add the new entry at the top when a production release ships.",
   "releases": [
     {
+      "version": "2026.12.30.7",
+      "title": "Your listening time",
+      "description": "?listening shows how long you've listened, your top artist and genre, and when you listen most, once you connect stats.fm. ?wk and ?gwk now show the artist's picture, genre, total plays and average."
+    },
+    {
       "version": "2026.12.30.3",
       "title": "Sharper and smoother",
       "description": "Album covers use the full-size picture, animated ones included. Lyrics stay steady between songs and when you skip, and ?lyrics and Now Playing have a coloured bar that shows how far in you are. ?fmsettings bar on adds it to ?fm."

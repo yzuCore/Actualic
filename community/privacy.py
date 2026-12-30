@@ -20,7 +20,7 @@ from security.chat_backup_store import (
 )
 from security.chat_backup_store import forget_author as forget_chat_backup, prepare as prepare_chat_backup
 from community.server_backup_store import owned as owned_server_backups
-from community.stats_fm import linked_profile as stats_fm_profile
+from community.stats_fm import linked_profile as stats_fm_profile, saved_zone
 from security.web_verification_store import forget_member as forget_verification_reviews
 from core.modules import known_modules
 from core.permissions import has_permission
@@ -154,7 +154,7 @@ def export_profile(root, uid):
         milestone_marks = db.execute(
             "SELECT artist,mark FROM fm_milestone_marks WHERE member=? ORDER BY artist", (str(uid),),
         ).fetchall() if "fm_milestone_marks" in tables else []
-        stats_fm = stats_fm_profile(db, uid)
+        stats_fm, stats_fm_zone = stats_fm_profile(db, uid), saved_zone(db, uid)
         away = db.execute(
             "SELECT guild,reason,since,expires FROM afk WHERE member=? ORDER BY guild", (uid,),
         ).fetchall() if "afk" in tables else []
@@ -194,6 +194,7 @@ def export_profile(root, uid):
         "lastfm_preferences": selected("lastfm_settings.json", DEFAULT_SETTINGS),
         "lastfm_index": dict(zip(("username", "indexed_through", "last_update", "partial"), indexed)) if indexed else None,
         "stats_fm_profile": stats_fm,
+        "stats_fm_time_zone": stats_fm_zone,
         "passport": selected("passport.json", ("bio", "colour", "banner", "private", "lastfm", "favourites")),
         "birthday": selected("birthdays.json", ("day", "month")) or None,
         "applications": [

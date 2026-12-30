@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, patch
 
@@ -185,6 +186,20 @@ class LastFmCommandTests(LastFmCase):
         self.assertIn("**Muse** · 1,200 plays 👑 🌍", embed.description)
         self.assertIn("**A\\*b** · 3 plays", embed.description)
         self.assertIn("#1 on Actualic", embed.description)
+
+    async def test_artist_lists_show_a_picture_of_the_first_artist(self):
+        face = "https://i.scdn.co/image/face"
+        store = SimpleNamespace(artist=AsyncMock(return_value=(face, [])))
+        self.request.return_value = {"topartists": {"artist": [{"name": "Muse", "playcount": "2"}, {"name": "Other", "playcount": "1"}]}}
+        with patch.object(self.service, "bot", SimpleNamespace(stats_fm=store)), \
+             patch.object(self.service.artwork_colours, "get", AsyncMock(return_value=0x123456)):
+            await self.service.listing(self.ctx, "topartists")
+            embed = self.ctx.send.call_args.kwargs["embed"]
+            self.assertEqual((embed.thumbnail.url, embed.colour.value), (face, 0x123456))
+            store.artist.side_effect = TimeoutError()
+            await self.service.listing(self.ctx, "topartists")
+            self.assertIsNone(self.ctx.send.call_args.kwargs["embed"].thumbnail.url)
+        store.artist.assert_awaited_with("Muse")
 
     async def test_top_artists_refuses_an_unknown_period(self):
         with self.assertRaises(LastFmError):

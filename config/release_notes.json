@@ -1,19 +1,19 @@
 {
-  "version": "2026.12.30.3",
-  "title": "Sharper and smoother",
-  "description": "Better album covers, steadier lyrics, and a bar that shows how far into a song you are.",
+  "version": "2026.12.30.7",
+  "title": "Your listening time",
+  "description": "See how long you've listened and when, with artist pictures on more cards.",
   "sections": [
     {
-      "name": "Song bar",
-      "value": "`?lyrics` and Now Playing have a coloured bar with a white circle showing where you are. Want it on `?fm` too? Use `?fmsettings bar on`."
+      "name": "Listening card",
+      "value": "`?listening` shows your listening time, top artist and genre, and a clock of when you listen most. Connect stats.fm with `?statsfm` first."
     },
     {
-      "name": "Album covers",
-      "value": "Covers now use the full-size picture, and animated covers are sharper too. When Last.fm only has a small one, stats.fm's is used."
+      "name": "Artist pictures",
+      "value": "`?wk`, `?gwk`, `?artist`, `?topartists` and artist collages show the artist, not an album cover. If two artists share a name and it isn't clear which is meant, you still get a cover."
     },
     {
-      "name": "Lyrics",
-      "value": "The old card no longer pops up between songs, and the colour follows the next song. Skip part of a song and it says it's syncing until the words catch up."
+      "name": "Who knows",
+      "value": "The bottom of the card now shows the genre, how many listeners and plays there are, and the average."
     }
   ]
 }

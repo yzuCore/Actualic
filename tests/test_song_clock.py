@@ -176,6 +176,20 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(await service.cover("+", "Artist"))
         self.assertEqual(service.ask.await_count, 2)
 
+    async def test_artist_pictures_need_one_clear_match(self):
+        row = lambda name, followers, image: {"name": name, "followers": followers, "image": image, "genres": [image + " pop"]}
+        service = StatsFm(".")
+        rows = [row("Artist", 40, "small"), row("Artist", 5000, "known"), row("Artist Band", 9_000_000, "other")]
+        service.ask = AsyncMock(return_value=({"items": {"artists": rows}}, True))
+        self.assertEqual(await service.artist("artist"), ("known", ["known pop"]))
+        self.assertEqual(await service.artist("ARTIST"), ("known", ["known pop"]))
+        self.assertEqual(service.ask.await_count, 1)
+        service.artists.clear()
+        rows[0]["followers"] = 4000
+        self.assertEqual(await service.artist("artist"), (None, []))
+        self.assertEqual(await service.artist("+"), (None, []))
+        self.assertEqual(service.ask.await_count, 2)
+
     async def test_lookups_only_accept_the_same_song_from_the_real_store(self):
         wrong = {"trackName": "Song", "artistName": "Artist", "trackViewUrl": "https://example.com/1"}
         right = {**wrong, "trackViewUrl": "https://music.apple.com/us/album/song/1?i=2&uo=4"}

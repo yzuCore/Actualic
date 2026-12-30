@@ -226,6 +226,7 @@ EXAMPLES = {
     "nowplaying": "nowplaying lyrics",
     "lyrics": "lyrics popstar by OsamaSon",
     "statsfm": "statsfm",
+    "listening": "listening",
     "spotify": "spotify",
     "applemusic": "applemusic",
     "poll": "poll 30m | Lunch? | Pasta | Pizza",

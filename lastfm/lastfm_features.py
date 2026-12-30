@@ -525,6 +525,15 @@ class LastFmFeatures:
         if ctx.guild is not None and not interaction:
             await ctx.send("📬 Check your DMs for the Last.fm authorisation link.")
 
+    async def dress(self, user_id, artist, *embeds):
+        from lastfm.profile_cards import artist_picture
+
+        picture, colour = await artist_picture(self, artist)
+        if picture:
+            for embed in embeds:
+                embed.set_thumbnail(url=picture)
+                embed.colour = self.embed_colour(self.settings(user_id), colour)
+
     async def weekly(self, ctx, query):
         parts = [part.strip() for part in (query or "").split("|", 1)]
         artist = parts[0]
@@ -574,6 +583,7 @@ class LastFmFeatures:
             total = sum(count(item.get("playcount")) for item in items)
             if items:
                 embed.set_footer(text=f"{total:,} scrobbles")
+        await self.dress(ctx.author.id, canonical if artist else text_value(ranked[0].get("name")) if ranked else None, embed)
         await ctx.send(embed=embed)
 
     async def global_artist(self, ctx, artist):
@@ -593,7 +603,7 @@ class LastFmFeatures:
             description=f"## {plays:,}\n-# scrobbles from **{listeners:,}** listeners worldwide",
             color=self.embed_colour(self.settings(ctx.author.id)),
         )
-
+        await self.dress(ctx.author.id, str(info["name"]), embed)
         await ctx.send(embed=embed)
 
     async def listing(self, ctx, kind, username=None, period="7day"):
@@ -693,6 +703,8 @@ class LastFmFeatures:
                 colour=colour,
             )
         ]
+        if kind == "topartists" and items:
+            await self.dress(ctx.author.id, text_value(items[0].get("name")), *pages)
         self.require_generation(ctx.author.id, generation)
         if len(pages) == 1:
             await ctx.send(embed=pages[0])

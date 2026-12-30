@@ -2,12 +2,12 @@ import unittest
 from datetime import datetime, timezone
 from io import BytesIO
 from types import SimpleNamespace as NS
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, Mock, patch
 
 from PIL import Image
 
 from lastfm.music_profiles import register_profiles
-from lastfm.profile_cards import chart_image, choose_art
+from lastfm.profile_cards import chart_image, choose_art, genres_of
 
 
 class MusicProfileCardTests(unittest.IsolatedAsyncioTestCase):
@@ -38,6 +38,34 @@ class MusicProfileCardTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(img.size, (450, 228))
             self.assertEqual(img.getpixel((20, 20)), (255, 255, 255))
             self.assertEqual(img.getpixel((240, 20)), (175, 65, 32))
+
+    async def test_genres_fall_back_to_tags_without_names_or_slurs(self):
+        store = NS(artist=AsyncMock(return_value=(None, ["rage rap", "trap", "third"])))
+        info = {"tags": {"tag": [{"name": name} for name in ("seen live", "Artist", "blocked", "UK Drill", "rap", "drill")]}}
+        with patch("community.slurs.has_slur", lambda text: text == "blocked"):
+            self.assertEqual(await genres_of(NS(bot=NS(stats_fm=store)), "Artist", "", info), ["rage rap", "trap"])
+            store.artist.side_effect = TimeoutError()
+            self.assertEqual(await genres_of(NS(bot=NS(stats_fm=store)), "Artist", "", info), ["UK Drill", "rap"])
+        for nothing in ({}, {"tags": ""}, {"toptags": {"tag": []}}):
+            self.assertEqual(await genres_of(NS(), "Artist", "Song", nothing), [])
+
+    async def test_an_artist_collage_uses_their_pictures(self):
+        callbacks, source = {}, BytesIO()
+        Image.new("RGB", (60, 60), "white").save(source, "PNG")
+
+        def register(name, *args, **kwargs):
+            return lambda callback: callbacks.setdefault(name, callback)
+
+        face = "https://i.scdn.co/image/face"
+        colours = NS(download=AsyncMock(return_value=source.getvalue()), get=AsyncMock(return_value=1))
+        service = NS(account=lambda _: "someone", generation=lambda _: None, settings=lambda _: {}, embed_colour=lambda _: 1,
+                     require_generation=Mock(), artwork_colours=colours, bot=NS(stats_fm=NS(artist=AsyncMock(return_value=(face, [])))),
+                     request=AsyncMock(return_value={"topartists": {"artist": [{"name": "One"}, {"name": "Two"}]}}))
+        register_profiles(register, service)
+        ctx = NS(author=NS(id=1), send=AsyncMock())
+        await callbacks["fmcollage"](ctx, "artist", "month", 2)
+        self.assertEqual([call.args for call in colours.download.await_args_list], [(face,), (face,)])
+        self.assertIsNone(ctx.send.await_args.kwargs["embed"].footer.text)
 
     async def test_comparison_discloses_empty_charts_and_distinguishes_zero_overlap(
         self,

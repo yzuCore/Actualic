@@ -506,12 +506,19 @@ def register_collage(register, service):
         items = objects(response.get(key, {}).get(kind))[: size**2]
         if not items:
             raise LastFmError("No entries in that chart.")
+        async def cover_of(item):
+            cover = await collage_cover(service.artwork_colours, item.get("image"))
+            if cover is None and kind == "artist":
+                picture, _ = await artist_art(service, str(item.get("name") or ""), [])
+                cover = await service.artwork_colours.download(picture) if picture else None
+            return cover
+
         covers = []
         for offset in range(0, len(items), 3):
             covers.extend(
                 await asyncio.gather(
                     *(
-                        collage_cover(service.artwork_colours, item.get("image"))
+                        cover_of(item)
                         for item in items[offset : offset + 3]
                     )
                 )

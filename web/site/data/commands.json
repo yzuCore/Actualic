@@ -11,7 +11,7 @@
     "Fun",
     "Utilities"
   ],
-  "total": 480,
+  "total": 481,
   "commands": [
     {
       "name": "about",
@@ -2500,6 +2500,20 @@
       "category": "Music"
     },
     {
+      "name": "listening",
+      "description": "See how long you've listened, your top artist and genre, and when you listen most. Uses stats.fm.",
+      "usage": "?listening",
+      "example": "?listening",
+      "aliases": [
+        "listeningtime"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "category": "Music"
+    },
+    {
       "name": "lock",
       "description": "Stop @everyone talking in a channel. Roles allowed in that channel can still talk. ?unlock undoes it.",
       "usage": "?lock [channel]",
@@ -4977,7 +4991,7 @@
     },
     {
       "name": "statsfm",
-      "description": "Connect stats.fm, so lyrics keep time with Spotify or Apple Music.",
+      "description": "Connect stats.fm, so lyrics keep time and ?listening works.",
       "usage": "?statsfm",
       "example": "?statsfm",
       "aliases": [

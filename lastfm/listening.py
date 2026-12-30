@@ -1,6 +1,7 @@
 import asyncio
 from collections import Counter
 import time
+import re
 import unicodedata
 from uuid import uuid4
 
@@ -9,8 +10,8 @@ import discord
 from core.command_ui import card, safe
 from database.storage import _connection
 from lastfm.lastfm_client import LastFmError
-from lastfm.artwork import placeholder_artwork, trusted_artwork
-from lastfm.profile_cards import artist_art, sharper_cover
+from lastfm.artwork import MUSIC_HOSTS, placeholder_artwork, trusted_artwork
+from lastfm.profile_cards import artist_art, genres_of, sharper_cover
 from lastfm.sync_checkpoints import (
     PAGE_SIZES, UNIT, SyncCheckpoints, lane_position, prepare_cursors, request_page,
 )
@@ -184,6 +185,20 @@ def lane_summary(progress, now):
     if progress["started"] and elapsed >= 60 and 0 < done < work:
         line += f" · about {duration_label((work - done) * elapsed / done)} left"
     return line
+
+
+def genre_label(name):
+    if not name.islower():
+        return name
+    return re.sub(r"\b(?:Uk|Us|Edm|Idm|Ebm|Dnb)\b", lambda found: found[0].upper(), name.title())
+
+
+def board_totals(rows):
+    if not rows:
+        return ""
+    plays = sum(row[2] for row in rows)
+    text = f"{len(rows):,} listener{'s' * (len(rows) != 1)} · {plays:,} play{'s' * (plays != 1)}"
+    return text + f" · {plays / len(rows):,.0f} average" if len(rows) > 1 else text
 
 
 class ListeningIndex:
@@ -499,6 +514,7 @@ class ListeningIndex:
             cover, _ = await artist_art(self.service, artist, [])
         colour = await self.service.artwork_colours.get(cover)
         cover = await sharper_cover(self.service, cover)
+        genres = await genres_of(self.service, artist, title, info)
         snapshot = await asyncio.to_thread(self.totals, artist, title, kind, submitted)
         async with self.service.write_lock:
             self.service.require_generation(ctx.author.id, requester)
@@ -521,7 +537,7 @@ class ListeningIndex:
                     crowns.crown_name(kind, artist, title), rows,
                 )
             await self.send_report(
-                ctx, kind, global_scope, artist, title, cover, colour, rows, incomplete, crown=crown
+                ctx, kind, global_scope, artist, title, cover, colour, rows, incomplete, crown=crown, genres=genres
             )
 
     async def visible_rows(
@@ -609,7 +625,7 @@ class ListeningIndex:
         return led(here), led(everyone), held
 
     async def send_report(
-        self, ctx, kind, global_scope, artist, title, cover, colour, rows, incomplete, *, crown=None
+        self, ctx, kind, global_scope, artist, title, cover, colour, rows, incomplete, *, crown=None, genres=()
     ):
         def listener(uid, username):
             member = None if global_scope else ctx.guild.get_member(int(uid))
@@ -618,7 +634,6 @@ class ListeningIndex:
                 return f"{display} ({handle})" if display.casefold() != handle.casefold() else display
             return safe(username, 70)
 
-        scope = "Actualic-wide" if global_scope else "This server"
         lines = [
             f"`{rank:>2}`  {listener(uid, username)} · **{plays:,}**"
             for rank, (uid, username, plays, _, _) in enumerate(rows[:10], 1)
@@ -646,18 +661,17 @@ class ListeningIndex:
         if title and kind in {"album", "track"}:
             body = f"By **{safe(artist, 130)}**\n\n{body}"
         embed = card(
-            f"Who knows {safe(title or artist, 180)}?",
+            f"Who knows {safe(title or artist, 180)}{' on Actualic' if global_scope else ''}?",
             body,
             colour=self.service.embed_colour(self.service.settings(ctx.author.id), colour),
         )
         if cover:
-            if trusted_artwork(cover) and not placeholder_artwork(cover):
+            if trusted_artwork(cover, hosts=MUSIC_HOSTS) and not placeholder_artwork(cover):
                 embed.set_thumbnail(url=cover)
         embed.timestamp = None
-        footer = scope
-        if incomplete:
-            footer += " · Some members are still syncing"
-        embed.set_footer(text=footer)
+        footer = [" · ".join(map(genre_label, genres)), board_totals(rows),
+                  "Some members are still syncing" if incomplete else ""]
+        embed.set_footer(text="\n".join(line for line in footer if line) or None)
         await asyncio.wait_for(
             ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none()),
             timeout=10,

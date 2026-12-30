@@ -273,7 +273,7 @@ class ListeningTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Some members are still syncing", embed.footer.text)
         self.assertFalse(any(field.name == "Indexed lead" for field in embed.fields))
 
-    async def picture(self, kind, query=None, *, albums=True, artist_photo=None):
+    async def picture(self, kind, query=None, *, albums=True, artist_photo=None, picture=None):
         host = "https://lastfm.freetls.fastly.net/i/u/300x300/"
         star = [{"size": "large", "#text": host + "2a96cbd8b46e442fc41c2b86b821562f.png"}]
 
@@ -297,6 +297,8 @@ class ListeningTests(unittest.IsolatedAsyncioTestCase):
         service.account = lambda _: "tester"
         service.artwork_colours.get = AsyncMock(side_effect=lambda url: 0x123456 if url else None)
         service.artwork_colours.resolution = AsyncMock(return_value=0)
+        service.bot.stats_fm = NS(artist=AsyncMock(
+            **{"side_effect": picture} if isinstance(picture, Exception) else {"return_value": (picture, [])}))
         await self.index.report(ctx, kind, False, query)
         url = ctx.send.await_args.kwargs["embed"].thumbnail.url
         return url and url.rpartition("/")[2].removesuffix(".jpg")
@@ -306,6 +308,13 @@ class ListeningTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.picture("artist", "Artist"), "top")
         self.assertEqual(await self.picture("artist", artist_photo="photo"), "photo")
         self.assertIsNone(await self.picture("artist", albums=False))
+
+    async def test_artist_cards_prefer_a_real_picture_over_an_album_cover(self):
+        face = "https://i.scdn.co/image/face"
+        self.assertEqual(await self.picture("artist", picture=face), "face")
+        self.assertEqual(await self.picture("artist", picture=face, artist_photo="photo"), "photo")
+        self.assertEqual(await self.picture("artist", picture=TimeoutError()), "top")
+        self.assertEqual(await self.picture("track", picture=face), "playing")
 
     async def test_track_and_album_cards_keep_the_cover_of_the_song(self):
         self.assertEqual(await self.picture("track"), "playing")

@@ -26,6 +26,7 @@ APPLE_SEARCH = "https://itunes.apple.com/search"
 AGENT = "Actualic/1.0 (https://github.com/yzuCore/Actualic)"
 GREEN = 0x1ED760
 MAX_BYTES = 1024 * 1024
+RENOWN = 20
 EVERY = 4
 LINK = re.compile(r"(?:https?://)?(?:www\.)?stats\.fm/(?:user/)?([^/?#\s]{1,64})/?(?:[?#]\S*)?", re.I)
 SHORT_RELEASE = re.compile(r"\s+-\s+(?:single|ep)$", re.I)
@@ -39,6 +40,7 @@ STORES = {
 def prepare(db):
     db.execute("""CREATE TABLE IF NOT EXISTS stats_fm_links (
         member INTEGER PRIMARY KEY, profile TEXT NOT NULL, since INTEGER NOT NULL)""")
+    db.execute("CREATE TABLE IF NOT EXISTS stats_fm_zones (member INTEGER PRIMARY KEY, zone TEXT NOT NULL)")
 
 
 def run(root, work):
@@ -56,9 +58,23 @@ def linked_profile(db, member):
     return row[0] if row else None
 
 
+def saved_zone(db, member):
+    try:
+        row = db.execute("SELECT zone FROM stats_fm_zones WHERE member=?", (member,)).fetchone()
+    except sqlite3.OperationalError:
+        return None
+    return row[0] if row else None
+
+
+def save_zone(db, member, zone):
+    return db.execute("INSERT OR REPLACE INTO stats_fm_zones SELECT member, ? FROM stats_fm_links WHERE member=?",
+                      (zone, member)).rowcount > 0
+
+
 def forget_member(db, member):
     prepare(db)
     db.execute("DELETE FROM stats_fm_links WHERE member=?", (member,))
+    db.execute("DELETE FROM stats_fm_zones WHERE member=?", (member,))
 
 
 def profile_name(text):
@@ -79,12 +95,22 @@ class StatsFm:
         self.seen = OrderedDict()
         self.asking = {}
         self.covers = OrderedDict()
+        self.artists = OrderedDict()
 
     async def linked(self, member):
         def read():
             with _connection(self.root) as db:
                 return linked_profile(db, member)
         return await asyncio.to_thread(read)
+
+    async def zone(self, member):
+        def read():
+            with _connection(self.root) as db:
+                return saved_zone(db, member)
+        return await asyncio.to_thread(read)
+
+    async def set_zone(self, member, zone):
+        return await asyncio.to_thread(run, self.root, lambda db: save_zone(db, member, zone))
 
     async def link(self, member, profile):
         await asyncio.to_thread(run, self.root, lambda db: db.execute(
@@ -187,6 +213,23 @@ class StatsFm:
             self.covers.popitem(last=False)
         return address
 
+    async def artist(self, artist):
+        key = name_key(artist)
+        if not key:
+            return None, []
+        until, found = self.artists.get(key, (0, None))
+        if time.time() < until:
+            return found
+        answer, _ = await self.ask(f"{ADDRESS}search", query=artist[:200], type="artist", limit="20")
+        same = sorted((row for row in ((answer or {}).get("items") or {}).get("artists", ()) if name_key(row["name"]) == key),
+                      key=lambda row: row.get("followers") or 0, reverse=True)
+        clear = same and (len(same) == 1 or (same[0].get("followers") or 0) >= RENOWN * max(same[1].get("followers") or 0, 1))
+        found = (same[0].get("image"), list(same[0].get("genres") or ())) if clear else (None, [])
+        self.artists[key] = time.time() + (86400 if clear else 3600), found
+        while len(self.artists) > 1000:
+            self.artists.popitem(last=False)
+        return found
+
     async def find(self, store, title, artist):
         title = clean_title(title, artist)
         answer, _ = await self.ask(f"{ADDRESS}search", query=title[:200], type="track", limit="20")
@@ -244,15 +287,15 @@ class LinkPanel(OwnedView):
             self.add_item(self.skip)
 
     def embed(self):
+        p = getattr(self.ctx, "clean_prefix", "?")
         if self.linked:
-            p = getattr(self.ctx, "clean_prefix", "?")
             return card(None, icons.prefix("statsfm_logo", "**stats.fm is connected**") + "\n\n"
                         + (self.then or f"Play something, then use `{p}lyrics`, or press **Lyrics** on `{p}fm`."), colour=GREEN)
-        return card(None, icons.prefix("statsfm_logo", "**Connect stats.fm to sync your lyrics**") + "\n\n"
-                    "This shows Actualic which song you're playing on Spotify or Apple Music, and how far in you are, so the words "
-                    "keep time.\n\n"
-                    "**It doesn't track your listening.** It's only checked while you use lyrics or ask for a song link, and nothing "
-                    "you play is saved. Your profile isn't shown to anyone here.\n\n"
+        return card(None, icons.prefix("statsfm_logo", "**Connect stats.fm**") + "\n\n"
+                    "This shows Actualic which song you're playing on Spotify or Apple Music, and how far in you are, so lyrics "
+                    f"keep time. `{p}listening` can show your listening time too.\n\n"
+                    f"**It doesn't track your listening.** It's only checked when you use lyrics, a song link or `{p}listening`, and "
+                    "nothing you play is saved. Your profile isn't shown to anyone here.\n\n"
                     "-# On stats.fm, your profile and what you're currently playing need to be public.", colour=GREEN)
 
     async def redraw(self, interaction, linked):
@@ -331,7 +374,7 @@ class StatsFmCommands(commands.Cog):
 MODULE = Module(
     name="stats-fm",
     title="stats.fm",
-    summary="Keep lyrics in time through stats.fm, and share links to the song you're playing.",
+    summary="Keep lyrics in time through stats.fm, see your listening time, and share links to your song.",
     category="Music",
     cogs=(lambda ctx: StatsFmCommands(ctx.bot, ctx.runtime),),
     files=("community/stats_fm.py", "community/song_clock.py"),

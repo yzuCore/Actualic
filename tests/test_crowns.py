@@ -211,7 +211,18 @@ class WhoKnowsCrownTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Your rank **#11** · **89** plays", embed.description)
         self.assertNotIn("listener 11", embed.description)
         self.assertNotIn("indexed plays", embed.description)
-        self.assertIn("Some members are still syncing", embed.footer.text)
+        self.assertEqual(embed.footer.text, "11 listeners · 1,034 plays · 94 average\nSome members are still syncing")
+        self.assertEqual(embed.title, "Who knows Muse on Actualic?")
+
+    async def test_the_footer_has_genres_and_no_average_for_one(self):
+        index = ListeningIndex.__new__(ListeningIndex)
+        index.service = NS(embed_colour=lambda *_: 0, settings=lambda *_: {})
+        ctx = NS(guild=NS(get_member=lambda uid: None), author=NS(id=1), clean_prefix="?", send=AsyncMock())
+        await index.send_report(ctx, "artist", False, "Muse", "", None, None, [("1", "ana", 1, 0, "g")], 0, genres=["hip-hop/rap", "uk drill"])
+        embed = ctx.send.await_args.kwargs["embed"]
+        self.assertEqual((embed.title, embed.footer.text), ("Who knows Muse?", "Hip-Hop/Rap · UK Drill\n1 listener · 1 play"))
+        await index.send_report(ctx, "artist", False, "Muse", "", None, None, [], 0)
+        self.assertIsNone(ctx.send.await_args.kwargs["embed"].footer.text)
 
 
 if __name__ == "__main__":
