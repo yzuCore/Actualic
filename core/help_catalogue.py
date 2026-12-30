@@ -284,7 +284,7 @@ DESCRIPTIONS = {
     "library play": "Add one of your playlists or your favourites to the queue.",
     "library remove": "Remove one song from your playlist, by its number.",
     "library rename": "Rename one of your playlists. Put names with spaces in quotes.",
-    "radio": "Music picked from your Last.fm that never runs out. Use favourites, new, group, save, never or off.",
+    "radio": "Music picked from your Last.fm that never runs out. Use favourites, new, group, lyrics, save, never or off.",
     "library save": "Save the current song and queue as a playlist.",
     "loop": "Loop the current song (track), the whole queue (queue), or nothing (off).",
     "playalbum": "Play a whole album in order. Add shuffle at the end to mix it up.",

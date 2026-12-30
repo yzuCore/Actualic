@@ -8,7 +8,8 @@ from discord.ext import commands
 
 from community import youtube_music as youtube
 from community.music_library import MAX_TRACKS, packed, playlist_name, private_send, save_queue
-from community.music_ui import PlaybackControls
+from community.lyrics_command import WholeSong, no_words, song_pages
+from community.music_ui import PlaybackControls, cover_colour
 from community.player_controls import PlaybackStartError, signal_player, skip_track
 from community.radio_picks import Finder, Picker, last_played, load_taste
 from core import application_emojis as icons, theme
@@ -69,8 +70,7 @@ class RadioControls(PlaybackControls):
         self.join.emoji = icons.icon("lastfm_brand")
 
     def buttons(self, loop, shuffle, several, lyrics):
-        found = [self.filter, self.pause, self.skip, self.words, self.love, self.never]
-        return found + ([self.join] if self.group else []) + ([self.everything] if lyrics else [])
+        return [self.filter, self.pause, self.skip, self.words, self.love, self.never] + ([self.join] if self.group else [])
 
     async def answer(self, interaction, action):
         await interaction.response.defer(ephemeral=True, thinking=True)
@@ -355,6 +355,23 @@ class Radio:
         session.picker.add(member.id, taste, never)
         return "Your taste is in the mix for this radio. Press it again to leave."
 
+    async def lyrics(self, ctx):
+        if self.session(ctx.guild) is None:
+            raise UsageError(f"The radio isn't on. Start it with `{ctx.clean_prefix}radio`.")
+        player = self.player(ctx.guild.id)
+        track = player.current if player else None
+        if track is None:
+            raise UsageError("The next song is still loading. Try again in a few seconds.")
+        async with ctx.typing():
+            found, colour = await asyncio.gather(self.bot.lyrics.for_track(track), cover_colour(track, None))
+        song = track.title, track.author
+        pages = song_pages(song, found, colour) if found is not None else []
+        if not pages:
+            raise UsageError(no_words(song, found))
+        view = WholeSong(ctx.author, pages, private=False)
+        shown = {"view": view} if view.children else {}
+        view.message = await ctx.send(embed=view.embed(), as_written=True, **shown)
+
     async def save(self, ctx, name):
         session = self.session(ctx.guild)
         if session is None or not session.played:
@@ -385,7 +402,7 @@ class Radio:
 def install_radio(bot, **parts):
     radio = bot.radio = Radio(bot, **parts)
 
-    @bot.command(name="radio", help="Music picked from your Last.fm that never runs out: ?radio [favourites|new|group|off].")
+    @bot.command(name="radio", help="Music picked from your Last.fm that never runs out: ?radio [favourites|new|group|lyrics|off].")
     @commands.guild_only()
     @commands.cooldown(3, 15, commands.BucketType.member)
     async def radio_command(ctx, choice: str = "", *, name: str = ""):
@@ -398,9 +415,11 @@ def install_radio(bot, **parts):
             await radio.save(ctx, name)
         elif choice == "never":
             await radio.list_never(ctx, name)
+        elif choice == "lyrics":
+            await radio.lyrics(ctx)
         elif choice in MODES:
             await radio.start(ctx, MODES[choice])
         else:
-            raise UsageError("Use `favourites`, `new`, `group`, `save`, `never` or `off`, or leave it blank for a mix.")
+            raise UsageError("Use `favourites`, `new`, `group`, `lyrics`, `save`, `never` or `off`, or leave it blank for a mix.")
 
     return radio

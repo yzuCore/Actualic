@@ -1,4 +1,5 @@
 import asyncio
+import time
 from types import SimpleNamespace
 
 import aiohttp
@@ -12,12 +13,15 @@ from community.song_clock import FAILED, Playing, look, on_profile, place, same_
 from community.music_ui import covers, website_link
 from community.stats_fm import LinkPanel
 from community.track_matching import split_request
-from core import application_emojis as icons, theme
+from core import application_emojis as icons
 from core.command_ui import OwnedView, PagesView, UsageError, card, safe
 from lastfm.artwork import trusted_artwork
 
-PAGE = 3000
+LINES = 12
 FOLLOWING = 1800
+SONGS = 5
+HEARD = 30
+RECOLOUR = 65
 sharing = commands.CooldownMapping.from_cooldown(2, 60, lambda i: (i.channel_id, i.user.id))
 
 
@@ -40,22 +44,27 @@ def note(button):
 
 
 def song_pages(song, lyrics, colour):
-    pages, lines, size = [], [], 0
+    pages, lines = [], []
     for text in lyrics.lines:
-        text = safe(text.strip(), 300) if text.strip() else ""
+        text = safe(text.strip(), 250) if text.strip() else ""
         if not text and (not lines or not lines[-1]):
             continue
-        if size + len(text) > PAGE or (not text and size > PAGE * 0.8):
+        if len(lines) >= LINES or (not text and len(lines) >= LINES * 0.6):
             pages.append(lines)
-            lines, size = [], 0
-        lines.append(text)
-        size += len(text) + 1
-    pages.append(lines)
+            lines = []
+        if text or lines:
+            lines.append(text)
+    if pages and sum(map(bool, lines)) <= 2:
+        pages[-1] += lines
+    else:
+        pages.append(lines)
     title = f"**{safe(song[0], 140)}** · {safe(song[1], 80)}"
     cards = []
     for page in filter(any, pages):
-        cards.append(card(None, f"{title}\n\n" + "\n".join(page).strip(), colour=colour))
-        cards[-1].set_footer(text="Lyrics from LRCLIB")
+        while not page[-1]:
+            page.pop()
+        cards.append(card(None, f"{title}\n" + "\n".join(f"> {line or '\u200b'}" for line in page), colour=colour))
+        cards[-1].set_footer(text=f"Lyrics from {lyrics.source}")
     return cards
 
 
@@ -90,11 +99,15 @@ class WholeSong(PagesView):
             embed=public.embed(), ephemeral=False, wait=True, allowed_mentions=discord.AllowedMentions.none(), **shown)
 
 
+def no_words(song, lyrics):
+    reason = "is instrumental" if lyrics is not None and lyrics.instrumental else "has no lyrics I can find"
+    return f"**{safe(song[0], 100)}** {reason}."
+
+
 async def show_whole_song(interaction, song, lyrics, colour, why=None):
     pages = song_pages(song, lyrics, colour) if lyrics is not None else []
     if not pages:
-        reason = "is instrumental" if lyrics is not None and lyrics.instrumental else "has no lyrics I can find"
-        await interaction.followup.send(f"**{safe(song[0], 100)}** {reason}.", ephemeral=True)
+        await interaction.followup.send(no_words(song, lyrics), ephemeral=True)
         return
     view = WholeSong(interaction.user, pages)
     said = {"content": why} if why else {}
@@ -102,14 +115,15 @@ async def show_whole_song(interaction, song, lyrics, colour, why=None):
 
 
 class LyricsView(OwnedView):
-    def __init__(self, ctx, song, lyrics, *, line=None, colour=theme.MUSIC, cover=None, profile=None,
-                 watch=None, seconds=None, linked=False, following=None, finished=None):
+    def __init__(self, ctx, song, lyrics, *, line=None, colour=None, cover=None, profile=None,
+                 watch=None, seconds=None, linked=False, following=None, finished=None, artwork=None):
         super().__init__(ctx)
         self.timeout = FOLLOWING if profile or watch else 900
         self.song, self.lyrics, self.colour, self.cover = song, lyrics, colour, cover
         self.words = Follower(self, lyrics, profile=profile, watch=watch, song=song, seconds=seconds, line=line,
                               linked=linked)
-        self.following, self.finished = following, finished
+        self.following, self.finished, self.artwork = following, finished, artwork
+        self.songs, self.since, self.recolouring = 1, time.monotonic(), None
         note(self.everything)
         self.set_buttons()
 
@@ -144,14 +158,20 @@ class LyricsView(OwnedView):
 
     async def changed(self, playing, exact=True):
         self.words.halt()
+        if time.monotonic() - self.since >= HEARD:
+            self.songs += 1
+        self.since = time.monotonic()
+        if self.songs > SONGS:
+            await self.rest(f"{SONGS} songs")
+            return
         watch = self.words.watch
         if watch is not None:
             playing = playing._replace(seconds=playing.seconds or await song_length(self.ctx.bot, playing.title, playing.artist))
         lyrics, colour, cover = await self.following(playing)
         if self.is_finished():
             return
-        self.colour = colour
         self.song, self.cover = (playing.title, playing.artist), cover
+        self.paint(colour, playing)
         self.lyrics = lyrics if lyrics is not None and lyrics.timed else Lyrics()
         self.words = Follower(self, self.lyrics, profile=self.words.profile, watch=watch, song=self.song,
                               seconds=playing.seconds, linked=self.words.linked)
@@ -163,18 +183,61 @@ class LyricsView(OwnedView):
         except discord.HTTPException:
             await self.closed()
 
-    async def closed(self):
+    def paint(self, colour, playing):
+        self.colour = colour
+        if self.recolouring is not None:
+            self.recolouring.cancel()
+        self.recolouring = asyncio.create_task(self.recolour(playing)) if colour is None and self.artwork else None
+
+    async def recolour(self, playing):
+        await asyncio.sleep(RECOLOUR)
+        colour, cover = await self.artwork(playing)
+        if colour is not None:
+            self.colour, self.cover = colour, cover or self.cover
+            await self.words.redraw()
+
+    def end(self):
         self.words.finish()
+        if self.recolouring is not None:
+            self.recolouring.cancel()
         self.stop()
         if self.finished:
             self.finished(self)
+
+    async def closed(self, why=None):
+        self.end()
+        embed = self.embed(ended=True)
+        if why:
+            embed.description += f"\n\n{why}"
         try:
-            await self.message.edit(embed=self.embed(ended=True), view=None)
+            await self.message.edit(embed=embed, view=None)
+        except discord.HTTPException:
+            pass
+
+    async def rest(self, limit):
+        self.end()
+        why = f"-# That's {limit}, so the lyrics stopped to stay within Last.fm's limits. Use `{self.ctx.clean_prefix}lyrics` to carry on."
+        service, member = self.ctx.bot.now_playing, self.ctx.author
+        record = service.users().get(str(member.id)) or {}
+        try:
+            track = await service.current(record["lastfm_username"], include_recent=True) if record.get("verified") else None
+            shown = await service.card(member, record["lastfm_username"], track) if track else None
+        except (*FAILED, UsageError):
+            shown = None
+        if shown is None:
+            await self.closed(why)
+            return
+        embed, view = shown
+        try:
+            await self.message.edit(content=why, embed=embed, view=view)
         except discord.HTTPException:
             pass
 
     async def on_timeout(self):
-        await self.closed()
+        if self.words.profile or self.words.watch:
+            await self.rest(f"{FOLLOWING // 60} minutes")
+        else:
+            await self.closed()
 
     @discord.ui.button(label="All lyrics", style=discord.ButtonStyle.secondary)
     async def everything(self, interaction, button):
@@ -305,13 +368,30 @@ def install_lyrics(bot):
         if views.get(view.ctx.author.id) is view:
             del views[view.ctx.author.id]
 
-    async def look_up(playing):
+    async def full_search(user_id, track):
+        colour = await bot.now_playing.features.track_colour(user_id, track)
+        return (await covers.get(track["cover"]) if colour is None else colour), track["cover"]
+
+    async def artwork(user_id, playing):
+        colour, cover = await covers.get(playing.cover), playing.cover
+        record = bot.now_playing.users().get(str(user_id)) or {}
+        if colour is None and record.get("verified"):
+            try:
+                track = await bot.now_playing.current(record["lastfm_username"], include_recent=True)
+                if track and same_song(Playing(track["song"], track["artist"], None), playing.title, playing.artist):
+                    colour, found = await full_search(user_id, track)
+                    cover = found or cover
+            except FAILED:
+                pass
+        return colour, cover
+
+    async def look_up(playing, user_id):
         async def sharpest():
             return (await covers.best([playing.cover]))[0] if trusted_artwork(playing.cover) else None
 
-        found, colour, cover = await asyncio.gather(
-            bot.lyrics.find(playing.title, playing.artist, playing.seconds), covers.get(playing.cover), sharpest())
-        return found, theme.MUSIC if colour is None else colour, cover or playing.cover
+        found, (colour, cover), sharp = await asyncio.gather(
+            bot.lyrics.find(playing.title, playing.artist, playing.seconds), artwork(user_id, playing), sharpest())
+        return found, colour, sharp or cover
 
     @bot.command(help="Follow the words of the song you're listening to.")
     @commands.cooldown(3, 10, commands.BucketType.user)
@@ -325,11 +405,11 @@ def install_lyrics(bot):
         title, artist = split_request(text)
         seconds = await song_length(bot, title, artist) if artist else None
         found = await bot.lyrics.find(title, artist, seconds) if artist else None
-        cover, colour, line, began, watch, reading, exact, linked = None, theme.MUSIC, None, None, None, None, False, False
+        cover, colour, line, began, watch, reading, exact, linked = None, None, None, None, None, None, False, False
         if found is None:
             if playing is not None:
                 title, artist, seconds = playing.title, playing.artist, playing.seconds
-                found, colour, cover = await look_up(playing)
+                found, colour, cover = await look_up(playing, ctx.author.id)
             else:
                 track = await listening_to(bot, ctx)
                 if track is None:
@@ -341,8 +421,7 @@ def install_lyrics(bot):
                 reading = sight.reading if sight else None
                 seconds = (reading.seconds if reading else None) or await song_length(bot, title, artist)
                 found = await bot.lyrics.find(title, artist, seconds)
-                colour = await bot.now_playing.features.track_colour(ctx.author.id, track) or theme.MUSIC
-                cover = track["cover"]
+                colour, cover = await full_search(ctx.author.id, track)
                 if track.get("now_playing"):
                     linked = await has_stats_fm(bot, ctx.author.id)
                     watch = lambda: look(bot, ctx.author.id)
@@ -358,9 +437,12 @@ def install_lyrics(bot):
         live = playing is not None and found.timed and same_song(playing, title, artist)
 
         async def opened():
-            view = LyricsView(ctx, (title, artist), found, line=line, colour=colour, cover=cover,
+            view = LyricsView(ctx, (title, artist), found, line=line, cover=cover,
                               profile=profile if live else None, watch=watch, seconds=seconds, linked=linked,
-                              following=look_up, finished=finished)
+                              following=lambda song: look_up(song, ctx.author.id), finished=finished,
+                              artwork=lambda song: artwork(ctx.author.id, song))
+            if cover or live or watch:
+                view.paint(colour, Playing(title, artist, None, seconds, cover))
             if (previous := views.pop(ctx.author.id, None)) is not None:
                 await previous.closed()
             views[ctx.author.id] = view

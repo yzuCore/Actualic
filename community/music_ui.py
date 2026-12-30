@@ -21,14 +21,14 @@ log = logging.getLogger(__name__)
 covers = MusicColours()
 
 
-async def cover_colour(track):
+async def cover_colour(track, otherwise=theme.MUSIC):
     try:
         async with asyncio.timeout(2.5):
             colour = await covers.get(getattr(track, "artwork_url", None))
     except Exception as error:
         log.debug("No artwork colour (%s).", type(error).__name__)
         colour = None
-    return theme.MUSIC if colour is None else colour
+    return otherwise if colour is None else colour
 
 
 def track_line(track):
@@ -352,4 +352,4 @@ class PlaybackControls(OwnedView):
             await interaction.followup.send("Nothing is playing right now.", ephemeral=True)
             return
         found = await interaction.client.lyrics.for_track(track)
-        await show_whole_song(interaction, (track.title, track.author), found, await cover_colour(track))
+        await show_whole_song(interaction, (track.title, track.author), found, await cover_colour(track, None))

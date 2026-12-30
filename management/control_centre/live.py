@@ -503,6 +503,19 @@ class VpsBackend:
             return operator_path("development_source", self.vps.D)
         return operator_path("production_source", self.vps.P)
 
+    def release_manager(self):
+        from core.paths import ROOT, RUNTIME
+        from management.release_diff import missing_checkout, repository
+        from management.release_manager.manager import Manager
+        from management.release_manager.server import Server
+
+        root = repository(ROOT)
+        if root is None:
+            raise RuntimeError(missing_checkout(ROOT))
+        if not self.quiet:
+            raise RuntimeError("The VPS console is too old for the release manager.")
+        return Manager(self.source_folder("production"), root, Server(self, quiet_ssh), RUNTIME)
+
     def snapshots(self):
         try:
             data = json.loads(self.remote("development", "status"))

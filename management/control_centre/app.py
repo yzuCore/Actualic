@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import subprocess
 import time
 from collections import deque
 from dataclasses import replace
@@ -127,6 +128,9 @@ class AppHost:
         self.app.call_from_thread(getattr(self.app, f"action_{page}"))
         return f"Opening {page}."
 
+    def open_program(self, command, folder, title):
+        return self.app.call_from_thread(self.app.open_program, command, folder, title)
+
 
 def profile_autoconnect():
     from .chat import profile
@@ -181,8 +185,9 @@ class ControlCentre(App):
         Binding("comma", "settings", "Settings", show=False),
     ]
 
-    def __init__(self, backend, reduced_motion=False, quality=None, record=False, accounts=None):
+    def __init__(self, backend, reduced_motion=False, quality=None, record=False, accounts=None, releases=False):
         super().__init__()
+        self.open_releases = releases
         self.accounts = accounts
         self.person = None
         self.backend = backend
@@ -310,6 +315,8 @@ class ControlCentre(App):
             self.notice("Live data. Press ? for keys.")
         if getattr(self.backend, "classic", False):
             self.bind("c", "classic", show=False)
+        if getattr(self.backend, "release_manager", None):
+            self.bind("l", "releases", show=False)
         if self.record_at_start:
             self.notice(self.shell_record("start"))
         self.chat_hub.display_name = self.person[0] if self.person else None
@@ -325,6 +332,8 @@ class ControlCentre(App):
             self.set_interval(120, self.poll_github)
             self.poll_github()
         self.poll()
+        if self.open_releases:
+            self.action_releases()
 
     def poll(self, refresh=False):
         if self.polling:
@@ -519,7 +528,8 @@ class ControlCentre(App):
         tests = (("t", "tests"),) if not self.backend.demo and not getattr(self.backend, "replay", False) else ()
         unread = getattr(getattr(self, "chat_hub", None), "unread", 0)
         chat = ("j/,", f"chat ({unread})/settings" if unread else "chat/settings")
-        for key, label in (*focus, *extra, *tests, (":", "shell"), chat, ("f", "filter"),
+        releases = (("l", "release manager"),) if getattr(self.backend, "release_manager", None) else ()
+        for key, label in (*releases, *focus, *extra, *tests, (":", "shell"), chat, ("f", "filter"),
                            ("m", "motion"), ("v", "quality"), ("w/i/u", "eye"), ("h", "full-screen eye"),
                            ("?", "help"), ("q", "quit")):
             text.append(f"{key} ", style=f"bold {PURPLE}")
@@ -628,6 +638,40 @@ class ControlCentre(App):
         quality = None if self.eye_view.auto_quality else self.eye_view.quality
         self.push_screen(SettingsScreen(self.person[0] if self.person else None, motion=self.motion.reduced_motion,
                                         quality=quality), self.settings_saved)
+
+    def action_releases(self):
+        opener = getattr(self.backend, "release_manager", None)
+        if opener is None:
+            self.notice("The release manager needs the VPS control centre, signed in as the owner.")
+            return
+        from management.release_manager.screen import ReleaseScreen
+
+        if isinstance(self.screen, ReleaseScreen):
+            return
+        if self.working:
+            self.notice("Wait for the current action to finish.")
+            return
+        try:
+            manager = opener()
+        except (RuntimeError, ValueError, OSError) as error:
+            self.notice(str(error))
+            return
+        self.push_screen(ReleaseScreen(manager), lambda _: self.poll(refresh=True))
+
+    def open_program(self, command, folder, title):
+        try:
+            with self.suspend():
+                try:
+                    subprocess.run(command, cwd=folder)
+                except KeyboardInterrupt:
+                    pass
+        except SuspendNotSupported:
+            return f"{title} needs a normal terminal."
+        except OSError as error:
+            return f"{title} couldn't start ({type(error).__name__})."
+        finally:
+            self.eye_view.last_key = None
+        return None
 
     def settings_saved(self, result):
         if not result:

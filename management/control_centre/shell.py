@@ -19,6 +19,7 @@ from core.diagnostic_events import describe_event, parse_event
 
 from management.control_centre.backend import Back, LogLine, failure_message
 from management.control_centre.palette import AMBER, CYAN, DIM, FAINT, GREEN, PURPLE, RED, TEXT
+from management.control_centre.shell_agents import Agents
 from management.control_centre.shell_jobs import Jobs
 from management.control_centre.shell_language import Language
 from management.control_centre.shell_packages import PACKAGES, Packages
@@ -68,7 +69,7 @@ class Command:
     reads: bool = False
 
 
-class Shell(Language, Jobs, Packages, Readings):
+class Shell(Language, Jobs, Packages, Readings, Agents):
     def __init__(self, backend, host, root=None, runtime=None):
         from core.paths import ROOT, RUNTIME
 
@@ -361,6 +362,32 @@ class Shell(Language, Jobs, Packages, Readings):
                 self.complain(f"{instance}'s live version isn't known yet. Try diff <version>, e.g. diff 2026.12.12.8.")
                 return
         self.lines(release_diff.describe(release_diff.build(live, self.root, folder), limit=20))
+
+    def edits(self, args):
+        opener = getattr(self.backend, "release_manager", None)
+        if opener is None:
+            self.complain("This needs the VPS control centre, signed in as the owner.")
+            return
+        from management.release_manager.checks import allowed
+
+        try:
+            found, findings = opener().look()
+        except (RuntimeError, ValueError, OSError) as error:
+            self.complain(str(error))
+            return
+        if found.problem:
+            self.complain(found.problem)
+            return
+        self.say(f"{found.folder} holds {found.version}: {len(found.edits) or 'no'} edited file{'s' * (len(found.edits) != 1)}.")
+        for edit in found.edits:
+            self.say(edit.name, PURPLE)
+            for kind, row in edit.lines(0):
+                self.say(f"  {'' if kind == '@' else kind + ' '}{row}", {"-": RED, "+": GREEN, "@": CYAN}.get(kind, DIM))
+        for finding in findings:
+            self.say(f"{'✕' if finding.stop else '!'} {finding.name} {finding.text}", RED if finding.stop else AMBER)
+        if found.edits:
+            self.say("They can be tried on beta. Type releases to open the release manager." if allowed(findings)
+                     else "They need a proper look first.", GREEN if allowed(findings) else RED)
 
     def notes(self, args):
         try:
@@ -668,6 +695,10 @@ class Shell(Language, Jobs, Packages, Readings):
         self.add_jobs(Command)
         self.add_packages(Command)
         self.add_readings(Command)
+        self.add_agents(Command)
+        add(Command("edits", "Your edits in the upload folder, and whether they can go out", self.edits, "edits", "Releases"))
+        add(Command("releases", "Open the release manager", lambda args: self.open_page("releases"), "releases", "Releases",
+                    aliases=("release-manager",)))
         add(Command("eye", "Change the eye: its look, theme, form and background", self.eye,
                     "eye [look|theme|form|background] [name|random|reset] | eye looks | eye random", "Control centre",
                     words=("themes", "theme", "looks", "look", "forms", "form", "backgrounds", "background", "random", "reset")))
@@ -805,6 +836,17 @@ class ReplHost:
 
     def alerts(self, mode):
         return "Alerts work in the control centre, which keeps watching while it's open."
+
+    def open_program(self, command, folder, title):
+        if not self.interactive:
+            return f"{title} needs a person at the keyboard."
+        try:
+            subprocess.run(command, cwd=folder)
+        except KeyboardInterrupt:
+            pass
+        except OSError as error:
+            return f"{title} couldn't start ({type(error).__name__})."
+        return None
 
     def clear(self):
         self.console.clear()

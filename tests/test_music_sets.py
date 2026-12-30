@@ -192,7 +192,7 @@ class ButtonTests(unittest.IsolatedAsyncioTestCase):
         view = RadioControls(self.view.ctx, None, None, True)
         view.follow(self.player)
         self.assertEqual([item.label for item in view.children[1:]],
-                         ["Pause / resume", "Skip", "Lyrics", "Love", "Never play this", "Add my taste", "All lyrics"])
+                         ["Pause / resume", "Skip", "Lyrics", "Love", "Never play this", "Add my taste"])
         self.assertIsInstance(view, PlaybackControls)
         self.player.store("radio", True)
         self.player.store("radio_off", "!radio off")

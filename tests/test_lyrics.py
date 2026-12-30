@@ -34,6 +34,7 @@ def spotify(title, artist, seconds_in, length=100):
 def finder(answers, clock=lambda: 0):
     found = LyricsFinder(clock)
     found.ask = AsyncMock(side_effect=answers)
+    found.second = AsyncMock(return_value=None)
     return found
 
 
@@ -100,6 +101,24 @@ class FinderTests(unittest.IsolatedAsyncioTestCase):
         found = finder([record()])
         await asyncio.gather(*(found.find("Song", "Artist", 100) for _ in range(5)))
         self.assertEqual(found.ask.await_count, 1)
+
+    async def test_a_second_place_is_asked_only_when_the_first_has_nothing(self):
+        for answers, row, wanted in (([record()], record(), "LRCLIB"), ([None, [], []], record(), "LRCMux"),
+                                     ([aiohttp.ClientError()], record(), "LRCMux"), ([None, [], []], record(seconds=140), None),
+                                     ([None, [], []], record(artist="Somebody"), None), ([None, [], []], None, None)):
+            found = LyricsFinder(lambda: 0)
+            found.ask = AsyncMock(side_effect=[*answers, row])
+            lyrics = await found.find("Song", "Artist", 100)
+            self.assertEqual(lyrics.source if lyrics else None, wanted)
+            self.assertEqual(found.ask.await_count, len(answers) + (wanted != "LRCLIB"))
+
+    async def test_one_busy_service_does_not_stop_the_other(self):
+        found = LyricsFinder(lambda: 0)
+        found.resting[words.ADDRESS] = 60
+        with patch.object(aiohttp, "ClientSession", side_effect=aiohttp.ClientError) as session:
+            self.assertIsNone(await found.find("Song", "Artist", 100))
+        self.assertEqual(session.call_count, 1)
+        self.assertEqual(next(iter(found.cache.values()))[0], 60)
 
     async def test_live_streams_and_nameless_songs_are_not_looked_up(self):
         found = finder([])
@@ -289,6 +308,91 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("/174s/", lookup.await_args.args[0])
         await view.closed()
 
+    async def hear(self, view, *titles, seconds=60):
+        for title in titles:
+            view.since -= seconds
+            await view.changed(song_clock.Playing(title, "Artist", None, 100))
+
+    async def test_five_songs_end_on_the_fm_card_with_the_reason(self):
+        self.lastfm_says(("Song", 0), ("Before", 900))
+        view = await self.open_card()
+        await self.hear(view, "Two", "Three", "Four", "Five")
+        self.assertFalse(view.is_finished())
+        fm, buttons = discord.Embed(title="Six"), object()
+        self.bot.now_playing.card = AsyncMock(return_value=(fm, buttons))
+        self.message.edit.reset_mock()
+        watching = view.words.watching
+        await self.hear(view, "Six")
+        shown = self.message.edit.await_args.kwargs
+        self.message.edit.assert_awaited_once()
+        self.assertEqual((shown["embed"], shown["view"]), (fm, buttons))
+        self.assertIn("That's 5 songs", shown["content"])
+        self.assertIn("`?lyrics`", shown["content"])
+        await asyncio.sleep(0)
+        self.assertTrue(view.is_finished() and watching.cancelled())
+        self.assertEqual(self.bot.lyric_cards, {})
+
+    async def test_songs_skipped_straight_away_are_not_counted(self):
+        self.lastfm_says(("Song", 0), ("Before", 900))
+        view = await self.open_card()
+        await self.hear(view, *"abcdefgh", seconds=5)
+        self.assertEqual((view.songs, view.is_finished()), (1, False))
+        await view.closed()
+
+    async def test_without_an_fm_card_the_words_stay_and_say_why(self):
+        self.lastfm_says(("Song", 0), ("Before", 900))
+        for trouble in ({"side_effect": aiohttp.ClientError()}, {"return_value": None}):
+            view = await self.open_card()
+            self.bot.now_playing.current = AsyncMock(**trouble)
+            await view.on_timeout()
+            shown = self.message.edit.await_args.kwargs
+            self.assertIn("**Song**", shown["embed"].description)
+            self.assertIn("That's 30 minutes", shown["embed"].description)
+            self.assertIsNone(shown["view"])
+            self.bot.now_playing.current = AsyncMock(return_value={"song": "Song", "artist": "Artist", "cover": None, "now_playing": True})
+
+    async def test_a_next_song_without_a_picture_gets_the_full_search(self):
+        self.lastfm_says(("Song", 0), ("Before", 900))
+        view = await self.open_card()
+        self.bot.now_playing.current.return_value = {"song": "Next", "artist": "Artist", "cover": None}
+
+        async def search(_, track):
+            track["cover"] = "https://i.scdn.co/image/abc"
+            return 0
+        self.bot.now_playing.features.track_colour.side_effect = search
+        await view.changed(song_clock.Playing("Next", "Artist", None, 100))
+        shown = self.message.edit.await_args.kwargs["embed"]
+        self.assertEqual((shown.colour.value, shown.thumbnail.url), (0, "https://i.scdn.co/image/abc"))
+        self.assertIsNone(view.recolouring)
+        await view.closed()
+
+    async def test_a_colour_that_failed_is_tried_again_and_then_shown(self):
+        picture, colours = "https://i.scdn.co/image/abc", [None, None, 0x123456]
+        self.bot.now_playing.current.return_value = {"song": "Song", "artist": "Artist", "cover": picture, "now_playing": True}
+        self.lastfm_says(("Song", 0), ("Before", 900))
+        with patch("community.lyrics_command.covers", NS(get=AsyncMock(side_effect=lambda _: colours.pop(0)))), \
+             patch("community.lyrics_command.RECOLOUR", 0.01):
+            view = await self.open_card()
+            self.assertIsNotNone(view.recolouring)
+            async with asyncio.timeout(3):
+                while view.colour != 0x123456:
+                    await asyncio.sleep(0.01)
+        self.assertEqual(self.message.edit.await_args.kwargs["embed"].colour.value, 0x123456)
+        await view.closed()
+
+    async def test_many_open_cards_each_look_less_often(self):
+        waits = []
+
+        async def sleep(seconds):
+            waits.append(seconds)
+            raise asyncio.CancelledError
+        for others, expected in ((0, sync.WATCH), (sync.CROWD * 3 - 1, sync.WATCH * 3)):
+            crowd = {object() for _ in range(others)}
+            with patch.object(sync, "watching", crowd), patch.object(sync, "asyncio", NS(sleep=sleep, create_task=asyncio.create_task)):
+                follow = sync.Follower(NS(), Lyrics(("a",), (0,)), watch=AsyncMock(), song=("Song", "Artist"))
+                await asyncio.wait([follow.watching])
+            self.assertEqual(waits.pop(), expected)
+
     async def test_a_phrase_opens_at_its_line_and_a_wrong_one_explains(self):
         self.assertEqual((await self.open_card("second line")).words.line, 1)
         with self.assertRaisesRegex(UsageError, "doesn't have that line"):
@@ -391,10 +495,13 @@ class WholeSongTests(unittest.IsolatedAsyncioTestCase):
     def test_long_songs_turn_the_page_and_nothing_is_lost(self):
         lines = tuple("" if n % 5 == 4 else f"made up line {n}" for n in range(400))
         pages = song_pages(("Song", "Artist"), Lyrics(lines), 1)
-        self.assertGreater(len(pages), 1)
-        self.assertTrue(all(len(page.description) < 4096 for page in pages))
+        self.assertTrue(all(len(page.description.splitlines()) <= 16 for page in pages))
+        self.assertEqual([len(song_pages(("S", "A"), Lyrics(("la",) * n), None)) for n in (12, 14, 15)], [1, 1, 2])
         text = "\n".join(page.description for page in pages).splitlines()
-        self.assertEqual([line for line in text if line.startswith("made")], [line for line in lines if line])
+        self.assertEqual([line for line in text if line.startswith("> made")], [f"> {line}" for line in lines if line])
+        self.assertEqual(pages[0].footer.text, "Lyrics from LRCLIB")
+        longest = song_pages(("S" * 200, "A" * 200), Lyrics(("*" * 300,) * 40), 1)
+        self.assertTrue(all(len(page.description) <= 4096 for page in longest))
 
     async def test_the_words_are_private_until_someone_shows_them(self):
         press = self.press()

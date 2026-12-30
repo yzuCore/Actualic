@@ -63,12 +63,13 @@ def reduced_motion_enabled(requested=False):
     return requested or os.environ.get("ACTUALIC_REDUCED_MOTION") == "1"
 
 
-def launch(backend, reduced_motion=False, quality=None, record=False):
+def launch(backend, reduced_motion=False, quality=None, record=False, releases=False):
     from management.control_centre.accounts import needed
     from management.control_centre.app import ControlCentre
 
     reduced = reduced_motion_enabled(reduced_motion)
-    return ControlCentre(backend, reduced_motion=reduced, quality=quality, record=record, accounts=needed(backend)).run()
+    return ControlCentre(backend, reduced_motion=reduced, quality=quality, record=record, accounts=needed(backend),
+                         releases=releases).run()
 
 
 def guarded(backend):
@@ -105,6 +106,7 @@ def main(argv=None):
     parser.add_argument("--shell", action="store_true", help="the line-based shell instead of the interface")
     parser.add_argument("-c", "--command", help="with --shell: run these commands (separated by ;) and leave")
     parser.add_argument("--plain", action="store_true", help="print a static summary instead")
+    parser.add_argument("--releases", action="store_true", help="with --vps: open the release manager")
     parser.add_argument("--accounts", action="store_true", help="add people, change roles and passwords")
     parser.add_argument("--reduced-motion", action="store_true", help="no drifting, blinking or flicker")
     parser.add_argument("--quality", choices=("high", "medium", "low"), help="fix the animation quality")
@@ -163,7 +165,7 @@ def main(argv=None):
             raise SystemExit(1)
         plain(backend)
         return
-    if launch(backend, args.reduced_motion, args.quality, args.record) == "classic":
+    if launch(backend, args.reduced_motion, args.quality, args.record, args.releases) == "classic":
         classic(backend)
 
 

@@ -53,7 +53,6 @@ class NowPlaying:
             private = fm_reply_is_private(ctx, interaction)
             if not interaction.response.is_done():
                 await interaction.response.defer(ephemeral=private, thinking=True)
-        generation = self.features.generation(ctx.author.id)
         username = record["lastfm_username"]
         try:
             track = await self.current(username, include_recent=True, fresh=fresh)
@@ -66,6 +65,16 @@ class NowPlaying:
             raise UsageError(
                 "Last.fm isn't responding right now. Try again in a minute."
             ) from None
+        embed, view = await self.card(ctx.author, username, track)
+        message = await ctx.send(embed=embed, view=view)
+        settings = self.features.settings(ctx.author.id)
+        if settings["bar"] and track.get("now_playing") and (bars := getattr(self.features.bot, "song_bars", None)):
+            bars.follow(ctx, message, view, track["song"], track["artist"])
+        if interaction is None or (not private and interaction.is_guild_integration() and ctx.guild and ctx.guild.me):
+            await self.features.react(ctx.author.id, message)
+
+    async def card(self, member, username, track):
+        generation = self.features.generation(member.id)
 
         async def track_details():
             try:
@@ -82,9 +91,9 @@ class NowPlaying:
                 else None
             )
 
-        settings = self.features.settings(ctx.author.id)
+        settings = self.features.settings(member.id)
         artwork_colour, scrobbles, (track_scrobbles, loved) = await asyncio.gather(
-            self.features.track_colour(ctx.author.id, track),
+            self.features.track_colour(member.id, track),
             artist_total(),
             (
                 track_details()
@@ -92,26 +101,21 @@ class NowPlaying:
                 else asyncio.sleep(0, result=(None, None))
             ),
         )
-        if generation is not self.features.generation(ctx.author.id):
+        if generation is not self.features.generation(member.id):
             raise UsageError(
                 "Your Last.fm account changed while loading the track. Run the command again."
             )
         embed = self.features.render_track(
-            ctx.author.id,
+            member.id,
             username,
             track,
             scrobbles,
-            ctx.author.display_avatar.url,
+            member.display_avatar.url,
             artwork_colour=artwork_colour,
             track_scrobbles=track_scrobbles,
-            display_name=getattr(ctx.author, "display_name", None),
+            display_name=getattr(member, "display_name", None),
         )
-        view = self.features.track_view(ctx.author.id, track, loved)
-        message = await ctx.send(embed=embed, view=view)
-        if settings["bar"] and track.get("now_playing") and (bars := getattr(self.features.bot, "song_bars", None)):
-            bars.follow(ctx, message, view, track["song"], track["artist"])
-        if interaction is None or (not private and interaction.is_guild_integration() and ctx.guild and ctx.guild.me):
-            await self.features.react(ctx.author.id, message)
+        return embed, self.features.track_view(member.id, track, loved)
 
 
 @commands.command(

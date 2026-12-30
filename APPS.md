@@ -23,6 +23,8 @@ Every picture here uses made-up data. To look around without a bot, use the demo
 
 Start, stop, restart, back up, update and test a bot, with its log beside it. Anything risky asks you to type a word first. Press `:` for a shell, `f` to filter the log and `?` for every key.
 
+In the shell, `claude` and `codex` open Claude Code or Codex in the bot's folder, and `claude why does ?fm skip albums` asks a question that can only read the code. You need them installed and signed in.
+
 `--accounts` adds people who have to sign in, each with a role. `--reduced-motion` keeps the screen still.
 
 ## The eye

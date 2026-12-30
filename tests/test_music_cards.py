@@ -140,6 +140,7 @@ class MusicCardTests(unittest.IsolatedAsyncioTestCase):
         track = NS(artwork_url="https://example.com/cover.jpg")
         self.assertEqual(await music_ui.cover_colour(track), theme.MUSIC)
         self.assertEqual(await music_ui.cover_colour(None), theme.MUSIC)
+        self.assertIsNone(await music_ui.cover_colour(None, None))
         with patch.object(music_ui.covers, "get", AsyncMock(side_effect=OSError)):
             self.assertEqual(await music_ui.cover_colour(track), theme.MUSIC)
         with patch.object(music_ui.covers, "get", AsyncMock(return_value=0)):

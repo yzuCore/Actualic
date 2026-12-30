@@ -14,6 +14,7 @@ CHECK = 3
 MOVE = 8
 PAUSED = 300
 WATCH = 5
+CROWD = 10
 FINDING = 45
 
 
@@ -24,6 +25,9 @@ class Step(discord.ui.Button):
 
     async def callback(self, interaction):
         await self.pressed(interaction)
+
+
+watching = set()
 
 
 def busy(text):
@@ -38,6 +42,9 @@ class Follower:
         self.seconds, self.watch = seconds, None if profile else watch
         self.placed = time.time() if line is not None else 0
         self.watching = asyncio.create_task(self.keep_watching()) if self.watch else None
+        if self.watching is not None:
+            watching.add(self.watching)
+            self.watching.add_done_callback(watching.discard)
         self.line = line if line is not None else next((n for n, text in enumerate(lyrics.lines) if text), 0)
         self.started = None
         self.since = time.time()
@@ -127,7 +134,7 @@ class Follower:
         quiet, finding, looked = 0, 0, time.time()
         while quiet < PAUSED and (self.controls or finding < FINDING):
             settling = self.settling
-            await asyncio.sleep(WATCH)
+            await asyncio.sleep(WATCH * max(1, len(watching) / CROWD))
             if settling and not (self.settling or self.exact or self.paused) and not await self.redraw():
                 break
             finding = 0 if self.started is not None or self.paused else finding + WATCH
@@ -148,7 +155,8 @@ class Follower:
                 began, exact = place(sight, None)
                 if began is None and sight.before is not None:
                     began = carried_on(self.song, sight.before, self.seconds, before_that)
-                await self.card.changed(sight.current._replace(began=began), exact)
+                cover = sight.current.cover or (sight.reading.cover if sight.reading else None)
+                await self.card.changed(sight.current._replace(began=began, cover=cover), exact)
                 return
             began, exact = place(sight, self.seconds)
             if not await self.notice_skip(sight.reading, exact):

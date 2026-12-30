@@ -266,6 +266,8 @@ class HelpScreen(ModalScreen):
                                    if a.confirm else "")) for a in app.ops]
         if getattr(app.backend, "classic", False):
             rows.append(("c", "Leave for the classic menu"))
+        if getattr(app.backend, "release_manager", None):
+            rows.append(("l", "Release manager: check and release your own edits"))
         if not app.backend.demo and not getattr(app.backend, "replay", False):
             rows.append(("t", "Run the full regression suite on this PC"))
         rows += [(":", "Shell: type commands (help lists them), Esc closes"),

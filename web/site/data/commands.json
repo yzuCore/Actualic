@@ -3615,7 +3615,7 @@
     },
     {
       "name": "radio",
-      "description": "Music picked from your Last.fm that never runs out. Use favourites, new, group, save, never or off.",
+      "description": "Music picked from your Last.fm that never runs out. Use favourites, new, group, lyrics, save, never or off.",
       "usage": "?radio [choice] [name]",
       "example": "?radio favourites",
       "aliases": [],

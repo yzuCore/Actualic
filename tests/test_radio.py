@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, Mock, patch
 import discord
 
 from community import radio as rd
+from community.lyrics import Lyrics
 from community.music_library import MAX_TRACKS
 from community.music_ui import music_card
 from community.radio_picks import Finder, Pick, Picker, Song, Taste, clean_title, last_played, load_taste, songs_in
@@ -355,6 +356,22 @@ class RadioTests(unittest.IsolatedAsyncioTestCase):
         await self.radio.save(ctx, "Friday")
         self.assertEqual(len(get_record(self.library, 1)["queues"]["friday"]), 1)
         self.assertEqual(session.played.maxlen, MAX_TRACKS)
+
+    async def test_every_line_of_the_song_comes_with_a_command(self):
+        ctx = self.ctx()
+        with self.assertRaisesRegex(UsageError, "isn't on"):
+            await self.radio.lyrics(ctx)
+        await self.started()
+        self.bot.lyrics = NS(for_track=AsyncMock(return_value=Lyrics(tuple(f"made up {n}" for n in range(30)))))
+        with patch.object(rd, "cover_colour", AsyncMock(return_value=None)):
+            await self.radio.lyrics(ctx)
+            sent = ctx.send.await_args.kwargs
+            self.assertEqual([item.label for item in sent["view"].children], ["Previous", "Next"])
+            self.assertEqual((sent["embed"].colour, sent["as_written"]), (None, True))
+            self.assertIn("> made up 0", sent["embed"].description)
+            self.bot.lyrics.for_track.return_value = None
+            with self.assertRaisesRegex(UsageError, "no lyrics"):
+                await self.radio.lyrics(ctx)
 
     async def test_the_card_says_why_a_song_was_picked(self):
         await self.started()

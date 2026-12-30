@@ -1,7 +1,7 @@
 import asyncio
 from bisect import bisect_right
 from collections import OrderedDict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import json
 import logging
 import re
@@ -14,6 +14,7 @@ from core.command_ui import safe
 
 log = logging.getLogger(__name__)
 ADDRESS = "https://lrclib.net/api/"
+SECOND = "https://api.lrcmux.dev/compat/lrclib/api/"
 AGENT = "Actualic/1.0 (https://github.com/yzuCore/Actualic)"
 STAMP = re.compile(r"\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]")
 BRACKETS = re.compile(r"\s*[\[(](?:official|lyrics?|audio|video|visuali[sz]er)[^\])]*[\])]", re.I)
@@ -29,6 +30,7 @@ class Lyrics:
     lines: tuple = ()
     times: tuple = ()
     instrumental: bool = False
+    source: str = "LRCLIB"
 
     @property
     def timed(self):
@@ -115,7 +117,7 @@ class LyricsFinder:
         self.cache = OrderedDict()
         self.waiting = {}
         self.slots = asyncio.Semaphore(2)
-        self.resting = 0
+        self.resting = {}
 
     async def for_track(self, track):
         length = getattr(track, "duration", None)
@@ -140,8 +142,6 @@ class LyricsFinder:
         return await asyncio.shield(self.waiting[key])
 
     async def length(self, title, artist):
-        if self.clock() < self.resting:
-            return None
         title = clean_title(title, artist)[:200]
         try:
             async with self.slots, asyncio.timeout(4):
@@ -156,37 +156,51 @@ class LyricsFinder:
         return lengths[len(lengths) // 2] if lengths else None
 
     async def look_up(self, key, title, artist, seconds):
-        if self.clock() < self.resting:
-            return None
-        lyrics, keep = None, 60
-        try:
-            async with self.slots, asyncio.timeout(6):
-                exact = {"track_name": title, "artist_name": artist}
-                if seconds:
-                    exact["duration"] = str(round(seconds))
-                lyrics = read(await self.ask("get", exact))
-                if lyrics is None or not (lyrics.timed or lyrics.instrumental):
-                    others = await self.ask("search", {"track_name": title, "artist_name": artist})
-                    found = best(others, title, artist, seconds)
-                    if found is None and seconds:
-                        found = best(await self.ask("search", {"q": f"{title} {artist.split()[-1]}"}), title, artist, seconds)
-                    lyrics = found or lyrics
-            keep = 6 * 3600 if lyrics else 1800
-        except (aiohttp.ClientError, TimeoutError, ValueError) as error:
-            log.info("Lyrics weren't available (%s).", type(error).__name__)
-        self.cache[key] = self.clock() + keep, lyrics
+        lyrics, failed = None, False
+        for source in (self.first, self.second):
+            try:
+                async with self.slots, asyncio.timeout(6):
+                    lyrics = await source(title, artist, seconds)
+            except (aiohttp.ClientError, TimeoutError, ValueError) as error:
+                failed = True
+                log.info("Lyrics weren't available (%s).", type(error).__name__)
+            if lyrics:
+                break
+        self.cache[key] = self.clock() + (6 * 3600 if lyrics else 60 if failed else 1800), lyrics
         while len(self.cache) > 200:
             self.cache.popitem(last=False)
         return lyrics
 
-    async def ask(self, page, params):
+    async def first(self, title, artist, seconds):
+        exact = {"track_name": title, "artist_name": artist}
+        if seconds:
+            exact["duration"] = str(round(seconds))
+        lyrics = read(await self.ask("get", exact))
+        if lyrics is None or not (lyrics.timed or lyrics.instrumental):
+            others = await self.ask("search", {"track_name": title, "artist_name": artist})
+            found = best(others, title, artist, seconds)
+            if found is None and seconds:
+                found = best(await self.ask("search", {"q": f"{title} {artist.split()[-1]}"}), title, artist, seconds)
+            lyrics = found or lyrics
+        return lyrics
+
+    async def second(self, title, artist, seconds):
+        wanted = {"track_name": title, "artist_name": artist}
+        if seconds:
+            wanted["duration"] = str(round(seconds))
+        found = best([await self.ask("get", wanted, SECOND)], title, artist, seconds)
+        return replace(found, source="LRCMux") if found else None
+
+    async def ask(self, page, params, address=ADDRESS):
+        if self.clock() < self.resting.get(address, 0):
+            raise ValueError("resting")
         async with aiohttp.ClientSession(headers={"User-Agent": AGENT}) as session:
-            async with session.get(ADDRESS + page, params=params, allow_redirects=False) as response:
+            async with session.get(address + page, params=params, allow_redirects=False) as response:
                 if response.status == 404:
                     return None
                 if response.status in {429, 503}:
                     asked = response.headers.get("Retry-After", "")
-                    self.resting = self.clock() + min(3600, max(60, int(asked) if asked.isdecimal() else 60))
+                    self.resting[address] = self.clock() + min(3600, max(60, int(asked) if asked.isdecimal() else 60))
                     raise ValueError("resting")
                 response.raise_for_status()
                 body = await response.content.read(MAX_BYTES + 1)

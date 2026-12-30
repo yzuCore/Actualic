@@ -258,6 +258,8 @@ class Accounts:
 
 class ViewOnly:
     classic = False
+    release_manager = None
+    agents = False
 
     def __init__(self, backend):
         self._backend = backend
