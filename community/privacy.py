@@ -22,6 +22,7 @@ from security.chat_backup_store import forget_author as forget_chat_backup, prep
 from community.economy_store import export as export_economy
 from community.server_backup_store import owned as owned_server_backups
 from community.stats_fm import linked_profile as stats_fm_profile, saved_zone
+from security.file_checks import reported_by as reported_files
 from security.web_verification_store import forget_member as forget_verification_reviews
 from utilities.quotes import saved_style
 from core.modules import known_modules
@@ -146,7 +147,7 @@ def export_profile(root, uid):
             "SELECT guild FROM chat_backup_optout WHERE author=? ORDER BY guild", (uid,),
         )] if "chat_backup_optout" in tables else []
         server_backups = owned_server_backups(db, uid)
-        economy = export_economy(db, uid)
+        economy, file_reports = export_economy(db, uid), reported_files(db, uid)
         chat_backup = chat_backup_messages(db, uid) if "chat_backup_channels" in tables else []
         verification_reviews = db.execute(
             "SELECT guild,reasons,created FROM verification_reviews WHERE member=? ORDER BY guild", (uid,),
@@ -189,6 +190,7 @@ def export_profile(root, uid):
         "chat_backup_opted_out": opted_out,
         "server_backups": server_backups,
         "economy": economy,
+        "file_reports": file_reports,
         "xp": [{"guild_id": guild, "xp": points, "last_activity": last} for guild, points, last in xp],
         "recovery_consent": [{"guild_id": guild, "enabled_since": since} for guild, since in consents],
         "recovery_storage": [

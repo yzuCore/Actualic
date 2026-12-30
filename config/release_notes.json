@@ -1,31 +1,19 @@
 {
-  "version": "2026.12.30.18",
-  "title": "The big one",
-  "description": "An economy, server stats, a new help menu and more ways to play with pictures.",
+  "version": "2026.12.30.19",
+  "title": "Second opinions",
+  "description": "File checks, and something in the shop you can't have.",
   "sections": [
     {
-      "name": "Economy",
-      "value": "Jobs, daily rewards, fishing, crime, heists and a shop with 49 things in it. Start with `daily`."
+      "name": "File checks",
+      "value": "Reply to a file with `virustotal` to see what about 70 antiviruses make of it. Only its fingerprint is sent, unless you choose to upload it."
     },
     {
-      "name": "Stats",
-      "value": "`stats` draws pictures for servers, members and channels."
+      "name": "Blocking",
+      "value": "The server owner can have reported files removed with `virustotal block`. It's off by default."
     },
     {
-      "name": "Help",
-      "value": "The help menu is rebuilt around topics, with a page for every command."
-    },
-    {
-      "name": "Pictures",
-      "value": "`quote`, `gif`, `blur` and `removebackground` are new, and edited pictures are sent without an embed."
-    },
-    {
-      "name": "Server control",
-      "value": "`access` limits who can use a command and where. `panic` hides every channel in an emergency."
-    },
-    {
-      "name": "Looks",
-      "value": "Shorter embeds, in colours that match their emoji."
+      "name": "The Universe",
+      "value": "It's in the shop for NaN. I don't think anyone can do it..."
     }
   ]
 }

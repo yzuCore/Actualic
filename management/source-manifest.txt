@@ -349,6 +349,9 @@ tests/test_social.py
 web/brand/assets/actualic-mark.png
 web/brand/assets/actualic-wordmark-light.png
 security/auto_actions.py
+security/file_card.py
+security/file_checks.py
+security/virustotal.py
 security/action_notices.py
 tests/test_auto_actions.py
 tests/test_action_notices.py

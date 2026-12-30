@@ -464,7 +464,7 @@ class LegalPagesTests(unittest.TestCase):
             self.assertIn(stored, erase)
         self.assertIn(
             "erases your Last.fm link and preferences, listening history, music library, passport, birthday, "
-            "saved messages, chat backup copies, server backups you saved, XP, economy accounts, quote picture settings, application answers, scam link reports and the link between you and any confessions",
+            "saved messages, chat backup copies, server backups you saved, XP, economy accounts, quote picture settings, application answers, scam link reports and the link between you and any confessions or file reports",
             self.privacy,
         )
 

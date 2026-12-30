@@ -277,6 +277,32 @@ class AppTests(unittest.TestCase):
         self.assertEqual(before, 1)
         self.assertEqual(after, before)
 
+    def test_a_key_that_needs_the_other_bot_says_which_one(self):
+        import asyncio
+
+        from management.control_centre.app import ControlCentre
+        from management.control_centre.backend import Action
+
+        done = []
+
+        class Backend(StillBackend):
+            def actions(self):
+                return [Action("g", "Badges", lambda instance, emit: done.append(instance), instances=("beta",))]
+
+        async def run():
+            app = ControlCentre(Backend(), reduced_motion=True, quality="low")
+            async with app.run_test(size=(140, 46)) as pilot:
+                app.notice = mock.Mock(wraps=app.notice)
+                await pilot.press("p", "g")
+                said = app.notice.call_args.args[0]
+                self.assertEqual(done, [])
+                await pilot.press("b", "g")
+                await pilot.pause(0.3)
+                return said
+
+        self.assertEqual(asyncio.run(run()), "Badges only works on beta. Press b, then g.")
+        self.assertEqual(done, ["beta"])
+
     def test_slow_poll_is_serial_and_explicit_refresh_keeps_drained_logs(self):
         import asyncio
         from threading import Event
@@ -788,7 +814,7 @@ class LiveTests(unittest.TestCase):
         self.assertIsNone(jobs.apply(snap).deploy_step)
         self.assertEqual(classify(jobs.apply(snap)), Mood.LOST)
 
-    def test_vps_actions_keep_typed_confirmations_and_badges_stay_on_beta(self):
+    def test_vps_actions_keep_typed_confirmations_and_badges_work_on_both(self):
         from management.control_centre.live import VpsBackend
 
         actions = {a.label: a for a in VpsBackend(FakeVps()).actions()}
@@ -796,7 +822,7 @@ class LiveTests(unittest.TestCase):
         self.assertEqual(actions["Rollback"].confirm, "ROLLBACK")
         self.assertEqual(actions["Stop"].confirm, "STOP")
         self.assertEqual(actions["Restart"].confirm, "RESTART")
-        self.assertEqual(actions["Badges"].instances, ("beta",))
+        self.assertEqual(actions["Badges"].instances, ("production", "beta"))
 
     @staticmethod
     def release_package(version):
@@ -926,30 +952,32 @@ class LiveTests(unittest.TestCase):
         vps.COMMAND = "remote.py"
         sent = []
         backend = VpsBackend(vps)
-        vps.ssh = lambda command, capture=False: sent.append(command) or b"Badge added."
+        vps.ssh = lambda command, capture=False: sent.append(command) or b"legacy"
         badges = next(a for a in backend.actions() if a.label == "Badges").run
 
         def answers(*values):
             queue = list(values)
             return lambda prompt: queue.pop(0)
 
-        with redirect_stdout(StringIO()):
+        with redirect_stdout(StringIO()) as shown:
             for steps in ([""], ["123", ""], ["123", "add", ""]):
                 with self.assertRaises(Back):
                     badges("beta", print, ask=answers(*steps))
+            self.assertIn("early-supporter", shown.getvalue())
             self.assertIn("numbers only", badges("beta", print, ask=answers("12; rm")))
             self.assertIn("listed badge", badges("beta", print, ask=answers("123", "add", "admin")))
             self.assertEqual(sent, [])
-            self.assertEqual(badges("beta", print, ask=answers("123", "add", "legacy")), "Badge added.")
-        self.assertEqual(sent, ["sudo -n remote.py development badges add 123 legacy"])
+            for instance in ("beta", "production"):
+                self.assertEqual(badges(instance, print, ask=answers("123", "add", "legacy")), "123 has: legacy")
+        self.assertEqual(sent, [f"sudo -n remote.py {name} badges add 123 legacy" for name in ("development", "production")])
 
         real_backend = VpsBackend(vps)
         badges = next(a for a in real_backend.actions() if a.label == "Badges").run
         with redirect_stdout(StringIO()), mock.patch("management.control_centre.live.quiet_ssh") as ssh:
-            ssh.return_value.stdout = b"No badges."
-            self.assertEqual(badges("beta", print, ask=answers("123", "list")), "No badges.")
+            ssh.return_value.stdout = b"No custom badges.\n"
+            self.assertEqual(badges("beta", print, ask=answers("123", "list")), "123 has no badges on beta.")
         ssh.assert_called_once_with("sudo -n remote.py development badges list 123 ", timeout=30)
-        self.assertEqual(len(sent), 1)
+        self.assertEqual(len(sent), 2)
 
     def test_ssh_never_shares_the_console(self):
         import sys

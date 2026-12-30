@@ -6,6 +6,7 @@ import sqlite3
 from discord import app_commands
 from discord.ext import commands, tasks
 from database.storage import _connection
+from security.file_checks import tidy as tidy_file_reports
 from security.scam_links import REPORT_DAYS
 
 
@@ -31,6 +32,7 @@ def expire_activity(root, policies, now):
         if db.execute("SELECT 1 FROM sqlite_master WHERE name='scam_reports'").fetchone():
             db.execute("DELETE FROM scam_reports WHERE created<=?", (now - REPORT_DAYS * 86400,))
             db.execute("DELETE FROM scam_links WHERE source='review' AND expires<=?", (now,))
+        tidy_file_reports(db, now)
 
 
 class Retention(commands.Cog):

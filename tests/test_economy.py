@@ -221,6 +221,8 @@ class RuleTests(TempFolderCase):
         self.assertEqual(sorted(SHOP), sorted(key for key, item in ITEMS.items() if item.price))
         self.assertLessEqual(max(map(len, SECTIONS.values())), 25)
         for key in SHOP:
+            if ITEMS[key].priceless:
+                continue
             me = rich(20_000_000)
             with self.subTest(key=key):
                 rules.buy(me, turn(), key)
@@ -232,6 +234,18 @@ class RuleTests(TempFolderCase):
         rules.use(me, turn(), "cat")
         rules.use(me, turn(), "cookie")
         self.assertEqual(me.items, {"cat": 1})
+
+    def test_only_chosen_people_can_have_the_universe(self):
+        me = rich(20_000_000)
+        for attempt in (lambda: rules.buy(me, turn(), "universe"), lambda: rules.set_item(me, "universe", 1)):
+            with self.assertRaisesRegex(BriefUsageError, "\n-# Nice try!$"):
+                attempt()
+        self.assertEqual((me.wallet, me.items), (20_000_000, {}))
+        self.assertIn("NaN", rules.buy(me, turn(), rules.item_of("The Universe"), chosen=True).text)
+        self.assertEqual((me.wallet, me.items), (20_000_000, {"universe": 1}))
+        for attempt in (lambda: rules.buy(me, turn(), "universe", chosen=True), lambda: rules.sell(me, turn(), "universe")):
+            with self.assertRaises(BriefUsageError):
+                attempt()
 
     def test_scratch_cards_follow_the_betting_setting(self):
         off = turn()
@@ -279,7 +293,7 @@ class BalanceTests(TempFolderCase):
 
     def test_nothing_in_the_shop_sells_for_more_than_it_costs(self):
         for key, item in ITEMS.items():
-            if item.price:
+            if item.price and not item.priceless:
                 self.assertLessEqual(item.worth, item.price // 2, key)
         with patch.object(rules, "SURPRISE", 0):
             box = self.average(lambda: Account(1, 0, 0, {"items": {"mystery": 1}}), lambda me, now: rules.use(me, now, "mystery"))
@@ -483,6 +497,22 @@ class CommandTests(CommunityCase):
                                     ("set_wait", (them, "sleep"), {"time": "2h"}), ("set_wait", (them, "work"), {"time": "90d"})):
             with self.subTest(name=name), self.assertRaises(BriefUsageError):
                 await self.call(name, *args, **options)
+
+    async def test_setting_money_to_nan_only_pretends_to_work(self):
+        await self.call("set_money", self.them, "500")
+        said = await self.call("set_money", self.them, "NaN")
+        self.assertTrue("**NaN**" in said and said.endswith("😉"), said)
+        self.assertEqual((await self.cog.account(self.guild, self.them)).wallet, 500)
+
+    async def test_the_universe_follows_the_setting_for_who_can_have_it(self):
+        with patch.dict("os.environ", {"ACTUALIC_UNIVERSE_OWNERS": f"1, {self.me.id}"}):
+            self.assertIn("The Universe", await self.call("buy", item="the universe"))
+            with self.assertRaisesRegex(BriefUsageError, "Nice try"):
+                await self.call("set_item", self.them, item="universe")
+        self.assertEqual((await self.cog.account(self.guild, self.me)).items, {"universe": 1})
+        await self.call("shop")
+        pages = self.ctx.send.await_args.kwargs["view"].sections
+        self.assertIn("🌌 **The Universe** · NaN", " ".join(page.description for _, page, _ in pages))
 
     async def test_the_owner_can_change_or_clear_cooldowns_for_everyone(self):
         await self.call("cooldown", "work", time="10m")

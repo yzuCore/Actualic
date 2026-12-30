@@ -797,7 +797,11 @@ class ControlCentre(App):
 
     def action_run(self, key):
         action = next((a for a in self.ops if a.key == key), None)
-        if action is None or self.selected not in action.instances:
+        if action is None:
+            return
+        if self.selected not in action.instances:
+            where = " or ".join(action.instances)
+            self.notice(f"{action.label} only works on {where}. Press {action.instances[0][0]}, then {action.key}.")
             return
         self.request_action(action, self.selected)
 

@@ -256,6 +256,7 @@ CATEGORIES = {
         "citrus",
         "download",
         "screenshot",
+        "virustotal",
         "mydata",
         "ui",
         "userinfo",

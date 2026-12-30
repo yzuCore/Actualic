@@ -279,6 +279,13 @@ Pretend money, separate in every server. It never involves real money. `?modules
 - Administrators: `?economy currency 🍪`, `?economy robbing off`, `?economy gambling off`, `?economy role @Sparkly 5000` (cosmetic roles only), `?economy give`, `take` and `reset`.
 - Server owner: `?economy set @Alex 5000 bank`, `?economy item @Alex coffee 3`, `?economy payall 1000`, `?economy cooldown work 10m` (for everyone, or `default`), `?economy wait @Alex crime 2h`, and `?economy ready @Alex` or `?economy ready everyone work` to remove cooldowns.
 
+## File checks
+
+- Attach a file, or reply to one, with `?virustotal`. It shows which antiviruses flagged it and a trust score that listens most to the big names. Many small engines against none of the big ones is a **Tricky one**.
+- Only the file's fingerprint is sent. If VirusTotal hasn't seen the file, whoever posted it or a moderator can choose to upload it, which lets other people there see it.
+- **Report to Actualic** blocks a file straight away only if five big names flagged it. Otherwise the person who runs the bot decides (`?virustotal reports`, `?virustotal unblock <sha256>`).
+- `?virustotal block delete` or `quarantine` (server owner, off by default) removes blocked files when they're posted. Administrators and exempt members are left alone, and staff are told.
+
 ## Message effects, staff activity and Who Knows
 
 - Use `?uwuify`, `?brainrot`, `?mock`, `?quote`, or `?achievement` with supplied text or a reply. Quoted messages carry an attribution and jump link. Transforms suppress mentions and leave the original intact.

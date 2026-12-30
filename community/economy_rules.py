@@ -468,7 +468,7 @@ def price(turn, key):
     return max(1, round(item.worth * Random(f"price {turn.guild} {turn.day} {key}").uniform(0.75, 1.35)))
 
 
-def buy(me, turn, key, number=1):
+def buy(me, turn, key, number=1, chosen=False):
     item = ITEMS[key]
     if key not in SHOP:
         raise BriefUsageError("That isn't for sale. You have to find one.")
@@ -478,6 +478,11 @@ def buy(me, turn, key, number=1):
         raise BriefUsageError("Buy at least 1.")
     if me.items.get(key, 0) + number > item.most:
         raise BriefUsageError(f"You can have {item.most} of those at once." if item.most > 1 else "You only need one of those.")
+    if item.priceless and chosen:
+        me.give(key)
+        return Result(f"{item.emoji} **{item.name}** for **NaN** {turn.symbol}.", True, ["You actually did it."])
+    if item.priceless:
+        raise BriefUsageError(f"That's {item.costs}, and you're carrying {me.wallet:,}.\n-# Nice try!")
     cost = item.price * number
     if cost > me.wallet:
         more = " Take some out of the bank first." if cost <= me.worth else ""
@@ -616,7 +621,9 @@ def set_money(me, turn, text, place):
     return amount
 
 
-def set_item(me, key, number):
+def set_item(me, key, number, chosen=False):
+    if number and ITEMS[key].priceless and not chosen:
+        raise BriefUsageError(f"Nobody can have {ITEMS[key].name}.\n-# Nice try!")
     if number > ITEMS[key].most:
         raise BriefUsageError(f"Someone can have {ITEMS[key].most} of those at most.")
     me.items.pop(key, None)

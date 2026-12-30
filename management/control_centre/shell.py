@@ -48,7 +48,7 @@ SUMMARIES = {
     "update": "Release the source folder to the bot", "deploy": "Release to the bot",
     "rollback": "Go back to the previous release", "diagnostics": "Read-only health checks",
     "servers": "List and manage servers", "export": "Export a source archive",
-    "vps": "Open the VPS control centre", "release": "Release menu", "badges": "Custom badges on beta",
+    "vps": "Open the VPS control centre", "release": "Release menu", "badges": "Custom badges for a member",
     "run-tests": "Run the regression tests",
 }
 

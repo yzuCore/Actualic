@@ -2,6 +2,11 @@
   "source": "Production release notes (config/release_notes.json) for each production release. Add the new entry at the top when a production release ships.",
   "releases": [
     {
+      "version": "2026.12.30.19",
+      "title": "Second opinions",
+      "description": "?virustotal shows what about 70 antiviruses make of a file, and server owners can have reported ones removed. There's also something in the shop for NaN."
+    },
+    {
       "version": "2026.12.30.18",
       "title": "The big one",
       "description": "An economy with jobs, heists and a shop, ?stats pictures, a rebuilt help menu, ?access limits, ?panic lockdowns, and new picture commands such as ?quote and a moving ?billboard."

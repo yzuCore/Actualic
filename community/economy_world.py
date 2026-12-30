@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from math import inf, nan
 
 
 @dataclass(frozen=True)
@@ -119,6 +120,14 @@ class Item:
     used: tuple = ()
     stays: bool = True
 
+    @property
+    def priceless(self):
+        return self.price != self.price
+
+    @property
+    def costs(self):
+        return "NaN" if self.priceless else f"{self.price:,}"
+
 
 ITEMS = {
     "rod": Item("Fishing rod", "🎣", "Lets you `fish`.", 500, 250, 1),
@@ -180,6 +189,7 @@ ITEMS = {
     "moon": Item("The moon", "🌙", "The whole thing. Buyer collects.", 1_000_000, 500_000, 1),
     "rocket": Item("Rocket", "🚀", "To go and collect the moon.", 2_500_000, 1_250_000, 1),
     "sun": Item("The sun", "☀️", "Do not touch. Do not look at. Do not lose.", 10_000_000, 5_000_000, 1),
+    "universe": Item("The Universe", "🌌", "I don't think anyone can do it...", nan, 0, 1),
     "boot": Item("Soggy boot", "🥾", "Size 9. Left foot.", None, 10, market=True),
     "sardine": Item("Sardine", "🐟", "Small, but tries hard.", None, 45, market=True),
     "mackerel": Item("Mackerel", "🐠", "Holy.", None, 90, market=True),
@@ -198,11 +208,11 @@ SECTIONS = {
     "Boosts and boxes": ("coffee", "energy", "bait", "map", "clover", "horseshoe", "disguise", "mystery", "crate", "scratch", "cookie", "fireworks"),
     "Staying safe": ("padlock", "trap", "chain", "dog", "lawyer", "alibi", "snooze", "vault"),
     "Pets": ("goldfish", "tortoise", "cat", "parrot", "alpaca", "dragon"),
-    "Showing off": ("duck", "gnome", "shades", "disco", "statue", "trophy", "toilet", "racecar", "yacht", "castle", "moon", "rocket", "sun"),
+    "Showing off": ("duck", "gnome", "shades", "disco", "statue", "trophy", "toilet", "racecar", "yacht", "castle", "moon", "rocket", "sun", "universe"),
 }
 SHOP = tuple(key for keys in SECTIONS.values() for key in keys)
 PETS = SECTIONS["Pets"]
-SHOW_OFF = tuple(sorted(PETS + SECTIONS["Showing off"], key=lambda key: -ITEMS[key].price))
+SHOW_OFF = tuple(sorted(PETS + SECTIONS["Showing off"], key=lambda key: -inf if ITEMS[key].priceless else -ITEMS[key].price))
 
 FISH = ((14, "boot"), (32, "sardine"), (24, "mackerel"), (10, "puffer"), (6, "bottled"), (1, "koi"))
 DIRT = ((20, "cap"), (28, "bone"), (21, "coin"), (9, "fossil"), (4, "gem"), (1, "crown"))

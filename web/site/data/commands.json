@@ -12,7 +12,7 @@
     "Fun",
     "Utilities"
   ],
-  "total": 538,
+  "total": 540,
   "commands": [
     {
       "name": "about",
@@ -6401,6 +6401,35 @@
       "context": "any",
       "slash": false,
       "category": "Last.fm"
+    },
+    {
+      "name": "virustotal",
+      "description": "Check a file with about 70 antiviruses. Attach it, or reply to it.",
+      "usage": "?virustotal",
+      "example": null,
+      "aliases": [
+        "filescan",
+        "scanfile",
+        "vt"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": false,
+      "subcommands": [
+        {
+          "name": "virustotal block",
+          "description": "Remove files that were reported and confirmed as harmful, in any server.",
+          "usage": "?virustotal block [off|delete|quarantine]",
+          "example": "?virustotal block delete",
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": false
+        }
+      ],
+      "category": "Utilities"
     },
     {
       "name": "voice",

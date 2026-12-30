@@ -653,7 +653,9 @@ class VpsBackend:
                     raise Back
                 return answer
 
-            print("Custom badges on beta. Press Enter on an empty line at any step to go back.\n")
+            print(f"Custom badges on {instance}. Press Enter on an empty line at any step to go back.\n")
+            print("Badges you can give: " + ", ".join(BADGES))
+            print("list shows what someone already has, add gives them one, remove takes one away.\n")
             user_id = step("Discord user ID")
             if not re.fullmatch(r"[0-9]{1,20}", user_id):
                 return "Enter a Discord user ID: numbers only."
@@ -665,9 +667,10 @@ class VpsBackend:
                 badge = step(f"Badge [{", ".join(BADGES)}]").lower()
                 if badge not in BADGES:
                     return "Choose a listed badge."
-            command = f"sudo -n {vps.COMMAND} development badges {action} {user_id} {badge}"
+            command = f"sudo -n {vps.COMMAND} {REMOTE[instance]} badges {action} {user_id} {badge}"
             reply = quiet_ssh(command, timeout=30).stdout if self.quiet else vps.ssh(command, capture=True)
-            return reply.decode("utf-8", errors="replace").strip()
+            has = reply.decode("utf-8", errors="replace").strip()
+            return f"{user_id} has: {has}" if has != "No custom badges." else f"{user_id} has no badges on {instance}."
 
         def export(instance, emit):
             vps.execute(REMOTE[instance], "export")
@@ -712,7 +715,7 @@ class VpsBackend:
             Action("d", "Update", update, confirm="DEPLOY", warning=update_warning(), details=update_details),
             Action("z", "Rollback", remote("rollback", "Rolling back", restarts=True), confirm="ROLLBACK",
                    warning="Restores the previous VPS source release. The current database stays in place."),
-            Action("g", "Badges", badges, instances=("beta",), terminal=True),
+            Action("g", "Badges", badges, terminal=True),
             Action("e", "Export", export, terminal=True),
         ]
 

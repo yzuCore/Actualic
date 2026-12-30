@@ -1,4 +1,5 @@
 import asyncio
+import os
 import logging
 import random
 import re
@@ -126,6 +127,10 @@ class HomeView(OwnedView):
         return callback
 
 
+def chosen(member):
+    return str(member.id) in os.getenv("ACTUALIC_UNIVERSE_OWNERS", "").replace(",", " ").split()
+
+
 class ShopView(PagesView):
     def __init__(self, ctx, cog, sections):
         self.cog, self.sections, self.menu = cog, sections, None
@@ -135,7 +140,7 @@ class ShopView(PagesView):
         self.clear_items()
         if keys := self.sections[self.page][2]:
             self.menu = discord.ui.Select(placeholder="Buy something", row=0, options=[
-                discord.SelectOption(label=ITEMS[key].name, value=key, emoji=ITEMS[key].emoji, description=f"{ITEMS[key].price:,}") for key in keys])
+                discord.SelectOption(label=ITEMS[key].name, value=key, emoji=ITEMS[key].emoji, description=ITEMS[key].costs) for key in keys])
             self.menu.callback = self.buy
             self.add_item(self.menu)
         for number, (name, *_) in enumerate(self.sections):
@@ -157,7 +162,7 @@ class ShopView(PagesView):
         await interaction.response.defer()
         try:
             access.require(self.cog.bot, interaction.guild, interaction.user, interaction.channel, "buy")
-            result = await self.cog.play(interaction.guild, interaction.user, lambda me, turn: rules.buy(me, turn, key))
+            result = await self.cog.play(interaction.guild, interaction.user, lambda me, turn: rules.buy(me, turn, key, chosen=chosen(interaction.user)))
         except UsageError as error:
             await interaction.followup.send(str(error), ephemeral=True)
             return
@@ -544,7 +549,7 @@ class Economy(commands.Cog):
         turn, p = self.turn(ctx.guild.id), ctx.clean_prefix
 
         def page(title, keys):
-            return card(f"Shop · {title}", "\n".join(f"{ITEMS[key].emoji} **{ITEMS[key].name}** · {ITEMS[key].price:,} {turn.symbol}\n-# {rules.plain_text(ITEMS[key].text)}"
+            return card(f"Shop · {title}", "\n".join(f"{ITEMS[key].emoji} **{ITEMS[key].name}** · {ITEMS[key].costs} {turn.symbol}\n-# {rules.plain_text(ITEMS[key].text)}"
                                          for key in keys)).set_footer(text=f"{p}buy <name>")
         sections = []
         for title, keys in SECTIONS.items():
@@ -565,7 +570,7 @@ class Economy(commands.Cog):
                 await self.buy_role(ctx, role, price)
                 return
         key = rules.item_of(name)
-        await self.run(ctx, lambda me, turn: rules.buy(me, turn, key, number or 1))
+        await self.run(ctx, lambda me, turn: rules.buy(me, turn, key, number or 1, chosen(ctx.author)))
 
     async def buy_role(self, ctx, role, price):
         if role in ctx.author.roles:
@@ -731,6 +736,9 @@ class Economy(commands.Cog):
         place = place.casefold()
         if place not in {"wallet", "bank"}:
             raise BriefUsageError("Choose wallet or bank.")
+        if amount.casefold() == "nan" and not member.bot:
+            await ctx.send(f"✅ {member.mention} now has {self.turn(ctx.guild.id).symbol} **NaN** in their {place}. 😉")
+            return
         now = await self.on_theirs(ctx.guild, member, lambda them, turn: rules.set_money(them, turn, amount, place))
         await ctx.send(f"✅ {member.mention} now has {self.symbol(ctx.guild.id, now)} in their {place}.")
 
@@ -739,7 +747,7 @@ class Economy(commands.Cog):
         """Server owner: set how many of something someone has. 0 takes it away."""
         name, number = split_number(item)
         key, number = rules.item_of(name), 1 if number is None else number
-        await self.on_theirs(ctx.guild, member, lambda them, turn: rules.set_item(them, key, number))
+        await self.on_theirs(ctx.guild, member, lambda them, turn: rules.set_item(them, key, number, chosen(member)))
         await ctx.send(f"✅ {member.mention} now has {number} × {ITEMS[key].emoji} **{ITEMS[key].name}**.")
 
     @economy.command(name="payall")

@@ -58,6 +58,7 @@ Paste your Discord token at the hidden prompt. Press Enter to skip any optional 
 | Song recognition | `AUDD_API_KEY` |
 | Media downloads | `ACTUALIC_COBALT_URL`, `ACTUALIC_COBALT_KEY` (a Cobalt instance you run or may use) |
 | Website screenshots | `ACTUALIC_CLOUDFLARE_ACCOUNT`, `ACTUALIC_CLOUDFLARE_BROWSER_TOKEN` (a token with only the Browser Run - Edit permission) |
+| File checks (`?virustotal`) | `ACTUALIC_VIRUSTOTAL_KEY`, the free key from your VirusTotal account. It allows 500 checks a day and isn't for commercial use |
 | Dashboard | `ACTUALIC_DASHBOARD_SECRET` ([dashboard setup](dashboard/README.md)) |
 
 The wizard creates `config/session.key` for Last.fm sign-ins and protected member content. Keep it and `config/.env` private. Back up the key separately. If you move the installation, update `ACTUALIC_SESSION_KEY_FILE` to the key’s new absolute path. Keep it readable only by the bot account. Losing it can make encrypted data unreadable.
