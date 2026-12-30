@@ -107,7 +107,7 @@ class LevelTests(CommunityCase):
                 db.execute("SELECT level FROM pending_level_rewards").fetchall(),
                 [(1,)],
             )
-        restarted = commands.Bot(command_prefix="?", intents=discord.Intents.none())
+        restarted = commands.Bot(command_prefix=".", intents=discord.Intents.none())
         restarted.community = self.svc
         restarted.protection = self.bot.protection
         levels.install(restarted, self.root)
@@ -175,7 +175,7 @@ class ActivityTotalTests(TempFolderCase):
 
     async def test_activity_is_aggregate_and_guild_scoped(self):
         async with commands.Bot(
-            command_prefix="?", intents=discord.Intents.none()
+            command_prefix=".", intents=discord.Intents.none()
         ) as bot:
             bot.community = SimpleNamespace()
             install(bot, self.root)
@@ -190,7 +190,7 @@ class ActivityTotalTests(TempFolderCase):
 
     async def test_previous_release_can_insert_pending_reward_after_migration(self):
         async with commands.Bot(
-            command_prefix="?", intents=discord.Intents.none()
+            command_prefix=".", intents=discord.Intents.none()
         ) as bot:
             bot.community = SimpleNamespace()
             install(bot, self.root)

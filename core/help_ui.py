@@ -4,7 +4,7 @@ import re
 import discord
 from discord.ext import commands
 
-from core import application_emojis as icons
+from core import application_emojis as icons, slash_commands
 from core.access import summary
 from core.aliases import find, names_here, other_names
 from core.command_examples import EXAMPLES, SIGNATURES
@@ -24,7 +24,7 @@ def owner_note():
 
 
 def prefix_of(ctx):
-    return getattr(ctx, "clean_prefix", None) or "?"
+    return getattr(ctx, "clean_prefix", None) or "."
 
 
 def category_of(command):
@@ -82,6 +82,8 @@ def command_parts(ctx, command):
         notes.append("`<needed>` `[optional]`")
     if names := other_names(command):
         notes.append("Also " + " ".join(f"`{prefix}{name}`" for name in names))
+    if path := slash_commands.PATHS.get(command.qualified_name):
+        notes.append(f"Slash `/{path}`")
     guild = getattr(ctx, "guild", None)
     if guild is not None and (names := names_here(ctx.bot, guild.id, command)):
         notes.append("In this server " + " ".join(f"`{prefix}{name}`" for name in names))
@@ -125,13 +127,13 @@ def search_commands(ctx, bot, query):
     return [command for *_, command in sorted(matches, key=lambda match: match[:2])]
 
 
-def help_suggestions(bot, typed, prefix="?"):
+def help_suggestions(bot, typed, prefix="."):
     if typed.strip():
         found = sorted((c for c in bot.walk_commands() if public_command(c)), key=lambda c: c.qualified_name)
     else:
         found = [c for name in GOOD_STARTS if (c := bot.get_command(name)) and public_command(c)]
     use = type("CommandHelp", (), {"clean_prefix": prefix})()
-    typed = typed.strip().removeprefix(prefix).removeprefix("/")
+    typed = typed.strip().removeprefix(prefix).removeprefix("?").removeprefix("/")
     shown = {c: (f"{c.qualified_name} · {'Owner only · ' if owner_only(c) else ''}{command_description(use, c)}",
                  c.qualified_name) for c in found}
     choices = matching_choices(shown.values(), typed)

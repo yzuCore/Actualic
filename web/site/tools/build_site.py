@@ -302,7 +302,7 @@ def render_tokens(text, context):
                 raise BuildError(f"Page links to an unknown command: {argument}")
             return (
                 f'<a class="cmd-link" href="/commands#{command_anchor(argument)}">'
-                f"<code>?{esc(argument)}</code></a>"
+                f"<code>.{esc(argument)}</code></a>"
             )
         if argument:
             raise BuildError(f"Unexpected argument for {kind}")
@@ -468,7 +468,7 @@ def command_item(entry, *, sub=False):
     search = " ".join(words).casefold()
     badges = []
     if entry["slash"]:
-        badges.append('<span class="badge badge--slash">Slash</span>')
+        badges.append(f'<span class="badge badge--slash">{esc(entry["slash"])}</span>')
     if entry["owner_only"]:
         badges.append('<span class="badge badge--owner">Server owner</span>')
     if entry["context"] == "dm":
@@ -483,7 +483,7 @@ def command_item(entry, *, sub=False):
             f'<div><dt>Example</dt><dd><code data-prefix-text>{esc(entry["example"])}</code></dd></div>'
         )
     if entry["aliases"]:
-        aliases = " ".join(f'<code data-prefix-text>?{esc(alias)}</code>' for alias in entry["aliases"])
+        aliases = " ".join(f'<code data-prefix-text>.{esc(alias)}</code>' for alias in entry["aliases"])
         meta.append(f"<div><dt>Also works</dt><dd>{aliases}</dd></div>")
     if entry["permissions"]:
         meta.append(f'<div><dt>Requires</dt><dd>{esc(", ".join(entry["permissions"]))}</dd></div>')
@@ -502,7 +502,7 @@ def command_item(entry, *, sub=False):
     data = "" if sub else f' data-command data-search="{esc(search)}"'
     return (
         f'<li class="{classes}" id="{command_anchor(entry["name"])}"{data}>'
-        f'<div class="cmd__head"><{tag} class="cmd__name"><code data-prefix-text>?{esc(entry["name"])}</code></{tag}>'
+        f'<div class="cmd__head"><{tag} class="cmd__name"><code data-prefix-text>.{esc(entry["name"])}</code></{tag}>'
         f'{"".join(badges)}</div>'
         f'<p class="cmd__desc" data-prefix-text>{esc(entry["description"])}</p>'
         f"{details}"
@@ -550,7 +550,7 @@ def render_commands(context):
     lede = (
         f"All {len(data['commands'])} commands and {data['total'] - len(data['commands'])} subcommands, "
         "taken from the bot itself. "
-        "Examples use <code>?</code>, the default prefix. Type your server's prefix below to rewrite them."
+        "Examples use <code>.</code>, the default prefix. Type your server's prefix below to rewrite them."
     )
     tools = f"""<div class="commands__tools" data-command-tools>
   <label class="field field--search">
@@ -559,7 +559,7 @@ def render_commands(context):
   </label>
   <label class="field field--prefix">
     <span class="field__label">Your prefix</span>
-    <span class="field__control"><input type="text" id="command-prefix" value="?" maxlength="5" autocomplete="off" spellcheck="false" data-command-prefix></span>
+    <span class="field__control"><input type="text" id="command-prefix" value="." maxlength="5" autocomplete="off" spellcheck="false" data-command-prefix></span>
   </label>
 </div>
 <div class="chips" role="group" aria-label="Filter by category" data-command-filters>{"".join(chips)}</div>
@@ -668,7 +668,7 @@ def render_status(context):
     <h2 id="about-title">About these checks</h2>
     <div class="status__note">
       <p>Actualic is checked every five minutes, so a restart that takes a few seconds may not show. Checks that couldn't be made are left out of the percentages.</p>
-      <p>A problem in one server, such as missing permissions, won't show here. Run <code>?doctor</code> in your server for a private check, or <a href="{support}">ask in the support server</a>.</p>
+      <p>A problem in one server, such as missing permissions, won't show here. Run <code>.doctor</code> in your server for a private check, or <a href="{support}">ask in the support server</a>.</p>
     </div>
   </section>
 </div>"""
@@ -762,7 +762,9 @@ def manifest(config):
 def values(config, commands):
     dashboard = config["dashboard"]
     badge = f' <span class="pill">{esc(dashboard["badge"])}</span>' if dashboard.get("badge") else ""
-    slash = [item for item in commands["app_commands"] if item["type"] == "slash"]
+    def slash_total(entries):
+        return sum(bool(entry["slash"]) + slash_total(entry.get("subcommands", ())) for entry in entries)
+
     return {
         "invite_url": esc(config["invite_url"]),
         "dashboard_url": esc(dashboard["url"]),
@@ -772,8 +774,7 @@ def values(config, commands):
         "email": esc(config["email"]),
         "legal_updated": long_date(date.fromisoformat(config["legal_updated"])),
         "command_count": str(commands["total"]),
-        "slash_count": str(len(slash)),
-        "slash_list": ", ".join(f"<code>/{esc(item['name'])}</code>" for item in slash),
+        "slash_count": str(slash_total(commands["commands"])),
         "theme_toggle": theme_toggle(),
         "eye_looks": eye_looks(),
     }

@@ -217,7 +217,7 @@ class ListeningIndex:
                 (str(user),),
             ).fetchone()
 
-    async def participation(self, user, enabled, *, prefix="?"):
+    async def participation(self, user, enabled, *, prefix="."):
         async with self.service.write_lock:
             record = self.service.users().get(str(user), {})
             if enabled and not record.get("authenticated"):
@@ -267,7 +267,7 @@ class ListeningIndex:
         record = self.service.users().get(str(user), {})
         state = await asyncio.to_thread(self.read_participant, user)
         if not record.get("authenticated") or not state:
-            raise LastFmError("Turn on your listening history first with `?fmindex on`.")
+            raise LastFmError("Turn on your listening history first with `.fmindex on`.")
         username = record["lastfm_username"]
         now = int(time.time()) - 1
         checkpoint = await asyncio.to_thread(
@@ -641,7 +641,7 @@ class ListeningIndex:
             return f"**{text}**" if own else text
 
         lines = [line(rank, row) for rank, row in enumerate(rows[:10], 1)]
-        prefix = getattr(ctx, "clean_prefix", "?")
+        prefix = getattr(ctx, "clean_prefix", ".")
         if rows:
             body = "\n".join(lines)
             rank = next((i for i, row in enumerate(rows, 1) if row[0] == str(ctx.author.id)), None)

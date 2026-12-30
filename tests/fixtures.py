@@ -52,7 +52,7 @@ def context():
         guild=guild,
         channel=NS(id=200),
         send=AsyncMock(),
-        clean_prefix="?",
+        clean_prefix=".",
     )
 
 
@@ -93,7 +93,7 @@ class CommunityCase(unittest.IsolatedAsyncioTestCase):
         self.root = Path(tmp.name)
         self.svc = Community(self.root)
         self.guild = Guild()
-        self.bot = commands.Bot(command_prefix="?", intents=discord.Intents.all())
+        self.bot = commands.Bot(command_prefix=".", intents=discord.Intents.all())
         self.bot.community = self.svc
         self.svc.bot = self.bot
         self.addAsyncCleanup(self.bot.close)

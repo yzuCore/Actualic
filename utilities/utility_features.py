@@ -583,7 +583,7 @@ def install_utility_commands(bot, root):
         await ctx.send(embed=embed)
 
     @bot.command(
-        help="Start a poll with 2–4 choices. Put a duration before the question, e.g. ?poll 30m | Lunch? | Pasta | Pizza. Default 10m."
+        help="Start a poll with 2–4 choices. Put a duration before the question, e.g. .poll 30m | Lunch? | Pasta | Pizza. Default 10m."
     )
     @commands.guild_only()
     @commands.cooldown(2, 10, commands.BucketType.user)
@@ -635,7 +635,7 @@ def install_utility_commands(bot, root):
                 return
             poll_views[record["message"]] = view
 
-    @bot.command(help="Pick between 2–10 options: ?choose pizza | pasta | burgers.")
+    @bot.command(help="Pick between 2–10 options: .choose pizza | pasta | burgers.")
     async def choose(ctx, *, options: str):
         choices = [p.strip() for p in options.split("|")]
         if (
@@ -651,7 +651,7 @@ def install_utility_commands(bot, root):
         await ctx.send(embed=card(None, f"## 👉 {choice}", colour=theme.COMMUNITY), classic=card("Decision made", choice))
 
     @bot.command(
-        help="Create a Discord timestamp from an ISO date/time with timezone, e.g. ?timestamp 2026-12-25T18:00+00:00."
+        help="Create a Discord timestamp from an ISO date/time with timezone, e.g. .timestamp 2026-12-25T18:00+00:00."
     )
     async def timestamp(ctx, *, when: str):
         try:
@@ -679,7 +679,7 @@ def install_utility_commands(bot, root):
                        classic=card("Bot uptime", f"{days}d {hours}h {minutes}m {rest}s"))
 
     @bot.command(
-        help="Deny @everyone Send Messages in one text channel; saves the prior setting for ?unlock. Explicit role overrides still apply."
+        help="Deny @everyone Send Messages in one text channel; saves the prior setting for .unlock. Explicit role overrides still apply."
     )
     @commands.guild_only()
     async def lock(ctx, channel: TextChannelReference = None):
@@ -689,7 +689,7 @@ def install_utility_commands(bot, root):
         await ctx.send(embed=embed, finished=embed.colour == discord.Colour(theme.SUCCESS))
 
     @bot.command(
-        help="Restore a channel’s saved @everyone Send Messages setting after ?lock."
+        help="Restore a channel’s saved @everyone Send Messages setting after .lock."
     )
     @commands.guild_only()
     async def unlock(ctx, channel: TextChannelReference = None):
@@ -700,7 +700,7 @@ def install_utility_commands(bot, root):
 
     @bot.command(
         hidden=True,
-        help="Owner only: ?maintenance on, off or status. Pauses commands across servers and survives restarts.",
+        help="Owner only: .maintenance on, off or status. Pauses commands across servers and survives restarts.",
     )
     @commands.is_owner()
     async def maintenance(ctx, mode: str = "status"):

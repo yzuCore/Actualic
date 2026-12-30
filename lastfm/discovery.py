@@ -42,7 +42,7 @@ def rank(seeds, similar, known):
 
 
 def register_discovery(register, service):
-    @register("discover", "Find artists you haven't played yet, based on your listening: ?discover [week|month|year|all]",
+    @register("discover", "Find artists you haven't played yet, based on your listening: .discover [week|month|year|all]",
               ("fmdiscover",))
     async def discover(ctx, period: str = ""):
         period_key = PERIODS.get(period.casefold())

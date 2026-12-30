@@ -68,8 +68,8 @@ def example_for(command, prefix):
     return f"{prefix}{EXAMPLES[name]}" if name in EXAMPLES else None
 
 
-def problem_embed(title, message, *, command=None, prefix="?", example=None):
-    prefix = prefix if isinstance(prefix, str) and prefix else "?"
+def problem_embed(title, message, *, command=None, prefix=".", example=None):
+    prefix = prefix if isinstance(prefix, str) and prefix else "."
     message = with_prefix(prefix, message)
     if example is None:
         example = bool(ABOUT_TYPING.match(message)) or "retry this command" in message

@@ -189,7 +189,7 @@ class CogTests(unittest.IsolatedAsyncioTestCase):
         return Channel(**values)
 
     def ctx(self, user=None):
-        return NS(guild=self.guild, author=user or self.admin, send=AsyncMock(), clean_prefix="?", channel=self.channel)
+        return NS(guild=self.guild, author=user or self.admin, send=AsyncMock(), clean_prefix=".", channel=self.channel)
 
     def message(self, mid, uid=2, text="hi", **extra):
         values = dict(guild=self.guild, channel=self.channel, id=mid, author=author(uid), content=text,
@@ -507,7 +507,7 @@ class ServerWideTests(CogTests):
         self.channel.category_id = None
         self.guild.text_channels = []
         self.tickets = {}
-        self.bot.community = NS(config=lambda gid: {"tickets": self.tickets}, guild_prefix=lambda gid: "?")
+        self.bot.community = NS(config=lambda gid: {"tickets": self.tickets}, guild_prefix=lambda gid: ".")
         self.lobby = NS(send=AsyncMock())
         welcome = patch("community.server_setup.welcome_channel", lambda guild: self.lobby)
         welcome.start()
@@ -629,7 +629,7 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
                                                                     manage_webhooks=True))
         self.guild = NS(id=10, owner_id=1, me=NS(), unavailable=False, text_channels=[self.gen],
                         get_channel=lambda cid: self.gen if cid == 20 else None)
-        self.bot = NS(is_ready=lambda: True, feature_state=NS(data={}), community=NS(guild_prefix=lambda gid: "?"))
+        self.bot = NS(is_ready=lambda: True, feature_state=NS(data={}), community=NS(guild_prefix=lambda gid: "."))
         self.cog = cb.ChatBackup(self.bot, self.root)
         self.cog.cipher = cipher()
         self.bot.get_cog = lambda name: self.cog if name == "ChatBackup" else None

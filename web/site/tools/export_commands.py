@@ -51,7 +51,7 @@ def _context(command):
 def _usage(command):
     from core import command_ui as ui
 
-    use = type("CommandExample", (), {"command": command, "clean_prefix": "?"})()
+    use = type("CommandExample", (), {"command": command, "clean_prefix": "."})()
     text = ui.command_usage(use)
     usage = example = None
     for line in text.splitlines():
@@ -67,7 +67,7 @@ def _entry(command, slash_names):
     from core.aliases import other_names
     from core.command_input import owner_only
 
-    use = type("CommandHelp", (), {"clean_prefix": "?"})()
+    use = type("CommandHelp", (), {"clean_prefix": "."})()
     usage, example = _usage(command)
     entry = {
         "name": command.qualified_name,
@@ -78,7 +78,7 @@ def _entry(command, slash_names):
         "permissions": _check_permissions(command),
         "owner_only": owner_only(command),
         "context": _context(command),
-        "slash": command.parent is None and command.name in slash_names,
+        "slash": slash_names.get(command.qualified_name, ""),
     }
     children = getattr(command, "commands", None)
     if children:
@@ -117,7 +117,9 @@ async def collect():
             }
         )
     app_commands.sort(key=lambda item: (item["type"], item["name"].casefold()))
-    slash_names = {item["name"] for item in app_commands if item["type"] == "slash"}
+    from core.slash_commands import PATHS
+
+    slash_names = {name: f"/{path}" for name, path in PATHS.items()}
 
     category_of = {name: category for category, names in CATEGORIES.items() for name in names}
     commands = []
@@ -133,7 +135,7 @@ async def collect():
 
     return {
         "source": "Generated from the Actualic bot's command registry by web/site/tools/export_commands.py.",
-        "prefix": "?",
+        "prefix": ".",
         "categories": list(CATEGORIES),
         "total": count(commands),
         "commands": commands,

@@ -218,9 +218,9 @@ class Dashboard(DashboardAuth):
                     **connection(self.bot),
                     modules=self.bot.community.module_status(guild.id),
                     prefix=(
-                        config.get("prefix", "?")
+                        config.get("prefix", ".")
                         if self.bot.community.enabled(guild.id, "prefix")
-                        else "?"
+                        else "."
                     ),
                     cases=history,
                     activity=activity,

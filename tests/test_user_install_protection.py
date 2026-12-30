@@ -17,7 +17,7 @@ class UserInstallTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(command._buckets.get_bucket(NS(author=NS(id=1))).rate, 3 if name == "fm" else 1)
 
     async def test_slash_link_guidance_is_private(self):
-        ctx = NS(author=NS(id=987), interaction=NS(), clean_prefix="?", send=AsyncMock())
+        ctx = NS(author=NS(id=987), interaction=NS(), clean_prefix=".", send=AsyncMock())
         with patch.object(app, "user_data", {}):
             await app.bot.now_playing.send(ctx)
         ctx.send.assert_awaited_once_with("Use `/fmlogin` to link your Last.fm account.", ephemeral=True)
@@ -42,7 +42,7 @@ class UserInstallTests(unittest.IsolatedAsyncioTestCase):
             async def send(content, **kwargs):
                 if not request.response.is_done():
                     await request.response.send_message(content, **kwargs)
-            ctx = NS(author=NS(id=987), interaction=request, clean_prefix="?", send=send)
+            ctx = NS(author=NS(id=987), interaction=request, clean_prefix=".", send=send)
             token = async_context.set(adapter)
             try:
                 users = {"987": {"verified": True, "lastfm_username": "fixture"}} if linked else {}

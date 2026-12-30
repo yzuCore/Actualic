@@ -35,7 +35,7 @@ class MusicGameTests(LastFmCase):
             return keep
         games.register_music_games(register, self.service)
         self.ctx.author = person(1, "Mocha")
-        self.ctx.clean_prefix = "?"
+        self.ctx.clean_prefix = "."
         self.ctx.guild = NS(id=100, chunked=True, members=[person(n) for n in (1, 2, 3, 4)] + [person(9, bot=True)])
         self.ctx.send.return_value = NS(edit=AsyncMock(), embeds=[])
 

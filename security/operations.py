@@ -337,7 +337,7 @@ class Operations:
                 role = policy.get("role")
                 if policy.get("enabled") and not role:
                     raise UsageError(
-                        "Choose the verified role first, with `?verification setup`."
+                        "Choose the verified role first, with `.verification setup`."
                     )
                 if role:
                     self.role(
@@ -361,7 +361,7 @@ class Operations:
                         raise UsageError(problem)
                 if patch.get("lobby") and (patch["lobby"] != before.get("lobby") or "role" in patch or "gates" in patch):
                     if not role:
-                        raise UsageError("Choose the verified role first, with `?verification setup`.")
+                        raise UsageError("Choose the verified role first, with `.verification setup`.")
                     problem = self.lobby_problem(guild, guild.get_channel(int(patch["lobby"])),
                                                  set(policy.get("gates", [])),
                                                  guild.me if policy.get("server") else
@@ -557,7 +557,7 @@ class Operations:
         if action not in ("note", "infraction"):
             raise UsageError("Choose note or infraction.")
         if not self.enabled(guild, "staff"):
-            raise UsageError("Staff records are turned off in this server. Turn them on from `?staff`.")
+            raise UsageError("Staff records are turned off in this server. Turn them on from `.staff`.")
         self.check_target(guild, actor, target)
         details = {"text": message(text)}
         if outcome is not None:

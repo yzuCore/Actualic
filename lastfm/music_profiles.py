@@ -385,10 +385,10 @@ def register_compare(register, service):
                 raise LastFmError("Choose a member of this server.")
             privacy = await asyncio.to_thread(get_record, path, target)
             if not (privacy or {}).get("compare"):
-                raise LastFmError("That member hasn't turned on comparisons. They can with `?fmshare on`.")
+                raise LastFmError("That member hasn't turned on comparisons. They can with `.fmshare on`.")
             other = service.account(target)
             if privacy["compare"] != other.casefold():
-                raise LastFmError("That member has changed Last.fm account. They need to run `?fmshare on` again.")
+                raise LastFmError("That member has changed Last.fm account. They need to run `.fmshare on` again.")
             target_generation = service.generation(target)
         else:
             other = username_value(username)
@@ -469,7 +469,7 @@ def register_compare(register, service):
 def register_collage(register, service):
     @register(
         "fmcollage",
-        "Make an album or artist artwork grid. Example: ?fmcollage album month 3 art",
+        "Make an album or artist artwork grid. Example: .fmcollage album month 3 art",
     )
     async def fmcollage(
         ctx,

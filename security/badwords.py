@@ -362,7 +362,7 @@ class FilterPanel(discord.ui.View):
             or interaction.user.id != self.ctx.author.id
             or self.service.bot.feature_state.data.get("maintenance")
         ):
-            raise UsageError("This panel has expired. Open a new one with `?badwords`.")
+            raise UsageError("This panel has expired. Open a new one with `.badwords`.")
         member = await guild.fetch_member(interaction.user.id)
         if not is_server_owner(guild, member):
             raise UsageError("Only the server owner can manage the word filter.")

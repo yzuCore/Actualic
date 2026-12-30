@@ -30,7 +30,7 @@ class TicketTypeTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(tmp.cleanup)
         self.svc = Community(Path(tmp.name))
         self.guild = Guild()
-        self.bot = commands.Bot(command_prefix="?", intents=discord.Intents.all())
+        self.bot = commands.Bot(command_prefix=".", intents=discord.Intents.all())
         self.bot.community = self.svc
         self.svc.bot = self.bot
         self.addAsyncCleanup(self.bot.close)

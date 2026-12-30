@@ -119,7 +119,7 @@ class StorageTests(unittest.TestCase):
         from database.database_backups import backup
 
         path = self.root / "community_settings.json"
-        update_record(path, 1, lambda _: {"prefix": "?"})
+        update_record(path, 1, lambda _: {"prefix": "."})
         first = backup(self.root, date.today(), manual=True)
         update_record(path, 1, lambda _: {"prefix": "!"})
         second = backup(self.root, date.today(), manual=True)
@@ -182,7 +182,7 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
         from community.settings import install
         from core.command_ui import ActualicContext
 
-        bot = commands.Bot(command_prefix="?", intents=discord.Intents.none())
+        bot = commands.Bot(command_prefix=".", intents=discord.Intents.none())
         self.addAsyncCleanup(bot.close)
         with tempfile.TemporaryDirectory(
             dir=Path(__file__).resolve().parents[2]
@@ -219,7 +219,7 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
         from unittest.mock import AsyncMock
         from community.settings import install
 
-        bot = commands.Bot(command_prefix="?", intents=discord.Intents.none())
+        bot = commands.Bot(command_prefix=".", intents=discord.Intents.none())
         self.addAsyncCleanup(bot.close)
         with tempfile.TemporaryDirectory(
             dir=Path(__file__).resolve().parents[2]
@@ -646,7 +646,7 @@ class FollowUpTests(unittest.IsolatedAsyncioTestCase):
         from core.command_ui import usage_text
 
         self.assertEqual(
-            usage_text(NS(clean_prefix="!"), "Run `?q status` or ?help."),
+            usage_text(NS(clean_prefix="!"), "Run `.q status` or .help."),
             "Run `!q status` or !help.",
         )
 

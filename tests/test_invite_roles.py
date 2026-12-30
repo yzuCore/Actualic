@@ -259,7 +259,7 @@ class SettingTests(unittest.IsolatedAsyncioTestCase):
             add_invite_roles(Mock(), service, group)
         everything = Mock(administrator=True, manage_roles=True)
         guild = NS(id=1, owner_id=99, me=NS(guild_permissions=everything))
-        ctx = NS(guild=guild, author=NS(id=11), clean_prefix="?", send=AsyncMock())
+        ctx = NS(guild=guild, author=NS(id=11), clean_prefix=".", send=AsyncMock())
         for action in ("off", "quarantine"):
             with self.assertRaises(commands.CommandError):
                 await added["command"](ctx, action)
@@ -274,11 +274,11 @@ class SettingTests(unittest.IsolatedAsyncioTestCase):
     async def test_status_says_what_stops_it_from_working(self):
         service = Mock()
         service.staff_channel.return_value = None
-        ctx = NS(guild=NS(me=NS(guild_permissions=NS(administrator=False, manage_channels=False))), clean_prefix="?")
+        ctx = NS(guild=NS(me=NS(guild_permissions=NS(administrator=False, manage_channels=False))), clean_prefix=".")
         for mode, needed in (("alert", "Manage Channels"), ("ban", "Administrator")):
             fixes = " ".join(invite_role_fixes(ctx, service, mode))
             self.assertIn(needed, fixes)
-            self.assertIn("?protection alerts", fixes)
+            self.assertIn(".protection alerts", fixes)
         ctx.guild.me.guild_permissions.administrator = True
         service.staff_channel.return_value = NS(id=5)
         self.assertEqual(invite_role_fixes(ctx, service, "ban"), [])

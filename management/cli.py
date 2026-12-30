@@ -50,7 +50,7 @@ async def load_offline(modules):
 
     found = {}
     for module in modules:
-        bot = commands.Bot(command_prefix="?", intents=discord.Intents.none(), help_command=None)
+        bot = commands.Bot(command_prefix=".", intents=discord.Intents.none(), help_command=None)
         try:
             await Registry([module]).setup_all(bot, ROOT / "runtime", offline=True)
             found[module.name] = sorted(command.qualified_name for command in bot.walk_commands())

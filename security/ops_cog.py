@@ -661,7 +661,7 @@ class StaffOperations(commands.Cog):
             raise UsageError(
                 plain_reason(exc)
                 if isinstance(exc, ValueError)
-                else "Part of that isn't something this command understands. Run `?ops` on its own for the guide."
+                else "Part of that isn't something this command understands. Run `.ops` on its own for the guide."
             ) from None
         if isinstance(result, list) and action in RECORDS:
             guild = self.bot.get_guild(ctx.guild.id)
@@ -761,7 +761,7 @@ class StaffOperations(commands.Cog):
             if action == "staff" and args:
                 record_id = int(args)
                 if not 1 <= record_id <= 2**63 - 1:
-                    raise UsageError("Choose a record number from `?staff records`.")
+                    raise UsageError("Choose a record number from `.staff records`.")
             rows = await self.ops.list_records(guild, actor, action, record_id=record_id)
             if action == "staff":
                 if record_id is not None and not rows:
@@ -809,7 +809,7 @@ class StaffOperations(commands.Cog):
             if confirmation.strip().casefold() != "delete":
                 raise UsageError("Type DELETE after the member ID to confirm removal.")
             return f"Deleted {await self.ops.purge(guild, actor, snowflake(subject))} staff-operation records."
-        raise UsageError("That isn't one of the staff actions. Run `?ops` on its own to see them all.")
+        raise UsageError("That isn't one of the staff actions. Run `.ops` on its own to see them all.")
 
 
 async def start_staff_operations(bot, runtime, *, offline=False):

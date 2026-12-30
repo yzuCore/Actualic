@@ -23,7 +23,7 @@ class ReasonTemplateTests(unittest.IsolatedAsyncioTestCase):
 
     def ctx(self, **perms):
         author = NS(id=5, guild_permissions=discord.Permissions(**perms))
-        return NS(guild=NS(id=10, owner_id=1), author=author, clean_prefix="?", send=AsyncMock())
+        return NS(guild=NS(id=10, owner_id=1), author=author, clean_prefix=".", send=AsyncMock())
 
     async def save(self, name, text):
         await self.cog.add.callback(self.cog, self.ctx(manage_guild=True), name, text=text)

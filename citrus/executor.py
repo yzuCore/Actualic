@@ -472,7 +472,7 @@ class Executor(App):
         name = chosen if chosen in names else names[0]
         text = self.query_one("#words", Input).value.strip()
         command = script.commands[names.index(name)]
-        shown = f"?citrus {name} {text}".rstrip()
+        shown = f".citrus {name} {text}".rstrip()
         self.say(Text.assemble(("▶ ", f"bold {ORANGE}"), (shown, f"bold {CREAM}")))
         if command.permission:
             self.say(Text(f"  on Discord, only people with {command.permission} can run this", style=PITH))

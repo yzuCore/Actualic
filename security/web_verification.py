@@ -360,7 +360,7 @@ class WebVerification(commands.Cog):
 
     async def post_panel(self, guild, actor, channel):
         if not self.settings(guild).get("enabled"):
-            raise UsageError("Turn verification on first, from `?verification`.")
+            raise UsageError("Turn verification on first, from `.verification`.")
         self.require_staff(guild, actor)
         perms = channel.permissions_for(guild.me)
         if not (perms.view_channel and perms.send_messages and perms.embed_links):
@@ -418,7 +418,7 @@ class WebVerification(commands.Cog):
         given = {int(r) for r in self.bot.community.config(guild.id).get("autorole", {}).get("roles", [])}
         if verified is not None and verified.id in given:
             raise UsageError(f"{verified.mention} is given to everyone who joins, so nobody would need to verify. "
-                             "Take it out of `?autorole` first.")
+                             "Take it out of `.autorole` first.")
         if channel is not None and channel.id in ops.protected_channels(guild):
             raise UsageError(f"{channel.mention} is a staff, log or ticket channel. Choose another one for verifying.")
         self.setting_up.add(guild.id)

@@ -2,6 +2,11 @@
   "source": "Production release notes (config/release_notes.json) for each production release. Add the new entry at the top when a production release ships.",
   "releases": [
     {
+      "version": "2026.12.30.22",
+      "title": "Slash commands for nearly everything",
+      "description": "Nearly every command has a slash version, such as /music play. The main prefix is now . (a prefix your server chose stays). .ask starts a chat with Actualic, once the server owner turns it on."
+    },
+    {
       "version": "2026.12.30.19",
       "title": "Second opinions",
       "description": "?virustotal shows what about 70 antiviruses make of a file, and server owners can have reported ones removed. There's also something in the shop for NaN."

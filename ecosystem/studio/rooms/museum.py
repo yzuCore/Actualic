@@ -186,7 +186,7 @@ class Museum(Room):
                 summary.append(f"No version has a command matching “{self.query_text}”.", style=AMBER_HEX)
             else:
                 names = sorted(name for name in first.commands if self.query_text in name.casefold())
-                summary.append(f"?{self.query_text if exact else names[0]}", style=f"bold {self.accent}")
+                summary.append(f".{self.query_text if exact else names[0]}", style=f"bold {self.accent}")
                 summary.append(f" first appeared in {first.title}, {first.when:%d %B %Y}".replace(" 0", " "),
                                style=TEXT)
         elif self.versions:

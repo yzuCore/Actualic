@@ -26,7 +26,7 @@ SAVED = ("rules", "trigger", "content", "accountDays")
 
 
 def describe(rule):
-    match = {"command": f"?{rule['match']}", "keyword": f"“{rule['match']}”", "join": "a member joins"}
+    match = {"command": f".{rule['match']}", "keyword": f"“{rule['match']}”", "join": "a member joins"}
     return f"{match[rule['trigger']]} → {rule['action']}"
 
 

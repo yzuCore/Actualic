@@ -77,7 +77,7 @@ class InviteLinkTests(unittest.IsolatedAsyncioTestCase):
         self.protection.exempt.return_value = True
         self.assertFalse(await self.removed(text))
         self.protection.exempt.return_value = False
-        ctx = NS(guild=self.guild, send=AsyncMock(), clean_prefix="?")
+        ctx = NS(guild=self.guild, send=AsyncMock(), clean_prefix=".")
         await self.cog.allow.callback(self.cog, ctx, self.channel)
         self.assertFalse(await self.removed(text))
         await self.cog.remove.callback(self.cog, ctx, self.channel)
@@ -102,7 +102,7 @@ class InviteLinkTests(unittest.IsolatedAsyncioTestCase):
         self.guild.invites.assert_awaited_once()
 
     async def test_delete_removes_it_without_a_warning_on_record(self):
-        ctx = NS(guild=self.guild, send=AsyncMock(), clean_prefix="?")
+        ctx = NS(guild=self.guild, send=AsyncMock(), clean_prefix=".")
         await self.cog.action.callback(self.cog, ctx, "delete")
         self.assertTrue(await self.removed("discord.gg/theirs"))
         self.case.assert_not_called()

@@ -225,7 +225,7 @@ class ClosingTests(TempFolderCase):
     def client(self):
         import bot as botmod
 
-        client = botmod.ActualicBot(command_prefix="?", intents=discord.Intents.none())
+        client = botmod.ActualicBot(command_prefix=".", intents=discord.Intents.none())
         client.update_announcer = None
         return client
 

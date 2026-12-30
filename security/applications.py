@@ -237,7 +237,7 @@ class Applications(commands.Cog):
         """Open an application and its human review controls privately."""
         service = self.service()
         if not 0 < reference < 2**63:
-            raise BriefUsageError("That isn't an application reference. `?applications inbox` lists them.")
+            raise BriefUsageError("That isn't an application reference. `.applications inbox` lists them.")
         loaded = await service.store.read(lambda db: load_application(db, ctx.guild.id, reference))
         actor = await ctx.guild.fetch_member(ctx.author.id)
         if not loaded or not has_permission(actor, "administrator"):

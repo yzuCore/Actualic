@@ -96,7 +96,7 @@ class ModuleTests(unittest.TestCase):
 
 class LoadingTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.bot = commands.Bot(command_prefix="?", intents=discord.Intents.none())
+        self.bot = commands.Bot(command_prefix=".", intents=discord.Intents.none())
         self.addAsyncCleanup(self.bot.close)
         self.addCleanup(CATEGORIES["Utilities"].discard, "modtestping")
 

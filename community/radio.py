@@ -152,7 +152,7 @@ class Radio:
     async def find_next(self, session):
         choice = await session.picker.next(self.listeners(session))
         if choice is None:
-            raise UsageError("Last.fm hasn't got any more songs to suggest. Try `?radio` again later, or another choice.")
+            raise UsageError("Last.fm hasn't got any more songs to suggest. Try `.radio` again later, or another choice.")
         uploads = await self.finder.find(await self.backend(), choice.song, self.bot.lastfm_service)
         if not uploads:
             session.picker.missing.add(choice.song.key)
@@ -182,7 +182,7 @@ class Radio:
             try:
                 await session.room.send(embed=card(
                     "Radio stopped", f"I couldn't find any more of these songs on {youtube.places()}. Start it again with "
-                    "`?radio`, or try `?radio new`.", colour=theme.MUSIC))
+                    "`.radio`, or try `.radio new`.", colour=theme.MUSIC))
             except discord.HTTPException:
                 pass
 
@@ -239,7 +239,7 @@ class Radio:
 
     def check(self, guild, member):
         if not self.bot.community.enabled(guild.id, "music"):
-            raise UsageError("Music is turned off in this server. An administrator can turn it on with `?modules music on`.")
+            raise UsageError("Music is turned off in this server. An administrator can turn it on with `.modules music on`.")
         voice = member.voice.channel if member.voice else None
         if not isinstance(voice, discord.VoiceChannel):
             raise UsageError("Join a voice channel first.")
@@ -284,7 +284,7 @@ class Radio:
                 return await self.run_music(ctx, "play", "", ctx.guild, voice, track)
             except PlaybackStartError:
                 session.picker.missing.add(picked(track).song.key)
-        raise UsageError(f"I couldn't find those songs on {youtube.places()}. Try again, or try `?radio new`.")
+        raise UsageError(f"I couldn't find those songs on {youtube.places()}. Try again, or try `.radio new`.")
 
     async def switch(self, ctx, session, mode):
         if session.player is None:
@@ -301,7 +301,7 @@ class Radio:
         self.check(guild, member)
         session = self.session(guild)
         if session is None:
-            raise UsageError("The radio isn't on. Start it with `?radio`.")
+            raise UsageError("The radio isn't on. Start it with `.radio`.")
         self.close(session)
         return "Radio off. This song and anything you queued will still play."
 
@@ -317,7 +317,7 @@ class Radio:
     async def love(self, guild, member, track):
         session, choice = self.current(guild, member, track)
         if choice is None:
-            raise UsageError("Someone queued this one. Use `?love artist | track` for it.")
+            raise UsageError("Someone queued this one. Use `.love artist | track` for it.")
         await self.bot.lastfm_service.love(member.id, choice.song.artist, choice.song.title, True)
         session.picker.heard(choice.song, True)
         return f"Loved **{safe(choice.song.title, 100)}** on your Last.fm."
@@ -345,7 +345,7 @@ class Radio:
     async def join(self, guild, member, track):
         session, _ = self.current(guild, member, track)
         if session.picker.mode != "group":
-            raise UsageError("This radio is for one person. `?radio group` mixes everyone's.")
+            raise UsageError("This radio is for one person. `.radio group` mixes everyone's.")
         if member.id in session.picker.tastes:
             if member.id == session.starter:
                 raise UsageError("You started it, so your taste is already in.")
@@ -404,7 +404,7 @@ class Radio:
 def install_radio(bot, **parts):
     radio = bot.radio = Radio(bot, **parts)
 
-    @bot.command(name="radio", help="Music picked from your Last.fm that never runs out: ?radio [favourites|new|group|lyrics|off].")
+    @bot.command(name="radio", help="Music picked from your Last.fm that never runs out: .radio [favourites|new|group|lyrics|off].")
     @commands.guild_only()
     @commands.cooldown(3, 15, commands.BucketType.member)
     async def radio_command(ctx, choice: str = "", *, name: str = ""):

@@ -49,7 +49,7 @@ class FunTests(CommunityCase):
     def setUp(self):
         super().setUp()
         self.cog = fun.FunCommands(self.bot, self.root)
-        self.ctx = NS(guild=self.guild, author=person(1), clean_prefix="?", send=AsyncMock())
+        self.ctx = NS(guild=self.guild, author=person(1), clean_prefix=".", send=AsyncMock())
 
     def test_scores_never_change_and_ignore_order(self):
         scores = [fun.percent("ship", *sorted(pair)) for pair in ((1, 2), (2, 1))]
@@ -143,7 +143,7 @@ class FamilyTests(CommunityCase):
         cog = families.Families(self.bot, self.root)
         message = NS(edit=AsyncMock())
         guild = NS(id=9, get_member=lambda number: person(number))
-        ctx = NS(guild=guild, author=person(1), clean_prefix="?", send=AsyncMock(return_value=message))
+        ctx = NS(guild=guild, author=person(1), clean_prefix=".", send=AsyncMock(return_value=message))
         await families.Families.marry.callback(cog, ctx, person(2, "Sam"))
         view = ctx.send.await_args.kwargs["view"]
         self.assertEqual([item.label for item in view.children], ["Accept", "Decline"])
@@ -157,7 +157,7 @@ class FamilyTests(CommunityCase):
 
     async def test_bots_and_yourself_are_refused(self):
         cog = families.Families(self.bot, self.root)
-        ctx = NS(guild=NS(id=9), author=person(1), clean_prefix="?", send=Mock())
+        ctx = NS(guild=NS(id=9), author=person(1), clean_prefix=".", send=Mock())
         for target in (person(1), person(2, bot=True)):
             with self.assertRaises(BriefUsageError):
                 await families.Families.adopt.callback(cog, ctx, target)

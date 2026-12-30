@@ -100,7 +100,7 @@ class OwnWordingTests(CommunityCase):
         self.guild.member_count = 1200
         self.channel = self.guild.channel("staff")
         self.member = self.guild.members[5]
-        self.ctx = NS(guild=self.guild, author=self.guild.members[99], channel=self.channel, clean_prefix="?", send=AsyncMock(),
+        self.ctx = NS(guild=self.guild, author=self.guild.members[99], channel=self.channel, clean_prefix=".", send=AsyncMock(),
                       bot=self.bot, command=NS(name="ban"))
         self.svc.change(self.guild.id, modules={"responses": True})
 

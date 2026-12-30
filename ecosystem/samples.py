@@ -108,7 +108,7 @@ def workflow():
         "rules": [
             {"template": "rules"},
             {"template": "welcome", "channel": "100"},
-            {"trigger": "keyword", "match": "lfm", "action": "reply", "text": "Link Last.fm with ?setfm.",
+            {"trigger": "keyword", "match": "lfm", "action": "reply", "text": "Link Last.fm with .setfm.",
              "min_days": 0, "cooldown": 60},
             {"trigger": "keyword", "match": "free nitro", "action": "alert", "text": "Possible scam message.",
              "channel": "200", "min_days": 0, "cooldown": 10},

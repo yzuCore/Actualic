@@ -113,7 +113,7 @@ class ShellTests(unittest.TestCase):
     def test_errors_are_grouped_by_command(self):
         from management.control_centre.shell import problem_key
 
-        self.assertEqual(problem_key("Command failed: fm (KeyError)."), "?fm  KeyError")
+        self.assertEqual(problem_key("Command failed: fm (KeyError)."), ".fm  KeyError")
         self.assertEqual(problem_key("Slash command failed: mydata (TimeoutError)."), "/mydata  TimeoutError")
         self.assertEqual(problem_key("Retry 3 of 10 for guild 123"), "Retry # of # for guild #")
         bots = Bots()
@@ -122,12 +122,12 @@ class ShellTests(unittest.TestCase):
         shell, _, out = plain_shell(bots)
         shell.execute("errors @beta")
         text = out.getvalue()
-        self.assertIn("    6  beta  ?fm  KeyError   last 10:01:05", text)
+        self.assertIn("    6  beta  .fm  KeyError   last 10:01:05", text)
         self.assertIn("Lookup failed", text)
-        self.assertNotIn("?ban", text)
+        self.assertNotIn(".ban", text)
         self.assertNotIn("Connected", text)
         shell.execute("errors")
-        self.assertIn("?ban  Forbidden", out.getvalue())
+        self.assertIn(".ban  Forbidden", out.getvalue())
 
         quiet, _, out = plain_shell(type("Quiet", (Bots,), {"logs": lambda self: []})())
         quiet.execute("errors")

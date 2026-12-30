@@ -507,7 +507,7 @@ class MessageRecovery(commands.Cog):
             ]
             if len(sources) != 1:
                 raise UsageError(
-                    "Run this in the restored channel, or add the old channel's ID from `?recovermessages status`."
+                    "Run this in the restored channel, or add the old channel's ID from `.recovermessages status`."
                 )
             old_channel_id = sources[0]
         if (
@@ -515,9 +515,9 @@ class MessageRecovery(commands.Cog):
             or not old_channel_id.isdecimal()
             or len(old_channel_id) > 20
         ):
-            raise UsageError("Use the deleted channel's ID. `?recovermessages status` shows it.")
+            raise UsageError("Use the deleted channel's ID. `.recovermessages status` shows it.")
         if not 0 < int(old_channel_id) < 2**63:
-            raise UsageError("That isn't a channel ID. `?recovermessages status` shows the ones you can use.")
+            raise UsageError("That isn't a channel ID. `.recovermessages status` shows the ones you can use.")
         recovery = self.bot.protection.recovery
         case = recovery.records(ctx.guild).get(
             str(int(old_channel_id)), {}

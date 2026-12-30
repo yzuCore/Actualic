@@ -61,7 +61,7 @@ def install_security_tools(bot):
     bot.add_listener(monitor.joined, "on_member_join")
 
     @security.command(
-        name="raid", help="Join alerts: ?security raid alerts 8 30, off, or status."
+        name="raid", help="Join alerts: .security raid alerts 8 30, off, or status."
     )
     @staff_command
     async def raid(ctx, mode: str = "status", count: int = None, seconds: int = None):
@@ -75,7 +75,7 @@ def install_security_tools(bot):
             or (mode == "off" and count is not None)
         ):
             raise UsageError(
-                "Use `?security raid alerts|contain [count seconds]`, `off`, or `status`."
+                "Use `.security raid alerts|contain [count seconds]`, `off`, or `status`."
             )
         changes = {"raid_mode": mode}
         if mode != "off":

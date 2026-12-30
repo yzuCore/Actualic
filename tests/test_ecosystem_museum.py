@@ -148,7 +148,7 @@ class MuseumRoomTests(unittest.TestCase):
                 await pilot.press("escape")
                 app.query_one("#museum-search", Input).value = "wk"
                 await pilot.pause()
-                self.assertIn("?wk first appeared in 2026.06.20.1", str(app.query_one("#museum-summary", Static).content))
+                self.assertIn(".wk first appeared in 2026.06.20.1", str(app.query_one("#museum-summary", Static).content))
 
         asyncio.run(drive())
 

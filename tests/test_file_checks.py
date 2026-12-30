@@ -137,7 +137,7 @@ class CommandTests(CommunityCase):
         @asynccontextmanager
         async def typing():
             yield
-        self.ctx = NS(guild=self.guild, author=self.author, channel=self.channel, clean_prefix="?", bot=self.bot, message=self.message,
+        self.ctx = NS(guild=self.guild, author=self.author, channel=self.channel, clean_prefix=".", bot=self.bot, message=self.message,
                       send=AsyncMock(), typing=typing)
 
     def press(self, member):

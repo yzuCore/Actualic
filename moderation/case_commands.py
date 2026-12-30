@@ -17,7 +17,7 @@ from moderation.authorization import check_target, given_access, require_moderat
 @commands.command(aliases=["warns"])
 @staff_permissions("warn", manage_messages=True)
 async def cases(ctx, user: str, before: int = None, *, action: str = None):
-    """Review a member's recent moderation cases. ?warns @member shows only warnings, including image scan warns."""
+    """Review a member's recent moderation cases. .warns @member shows only warnings, including image scan warns."""
     from core.command_input import select_member_id
     import sqlite3
 

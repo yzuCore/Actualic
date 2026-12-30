@@ -292,7 +292,7 @@ class VoiceRoomTests(unittest.IsolatedAsyncioTestCase):
         panel = Place(300, self.guild, self.category)
         panel.send = AsyncMock(return_value=NS(id=900))
         self.guild.channels[300] = panel
-        ctx = NS(guild=self.guild, author=owner, clean_prefix="?", send=AsyncMock())
+        ctx = NS(guild=self.guild, author=owner, clean_prefix=".", send=AsyncMock())
         setup = vr.VoiceRooms.setup_rooms.callback
         await setup(self.cog, ctx, panel)
         hub = self.guild.create_voice_channel.await_args
@@ -321,7 +321,7 @@ class ControlsChannelTests(unittest.IsolatedAsyncioTestCase):
         self.guild.fetch_member = AsyncMock(return_value=self.staff)
         self.guild.me.guild_permissions = discord.Permissions.all()
         self.guild.create_category = AsyncMock(return_value=self.category)
-        self.ctx = NS(guild=self.guild, author=self.staff, clean_prefix="?", send=AsyncMock())
+        self.ctx = NS(guild=self.guild, author=self.staff, clean_prefix=".", send=AsyncMock())
 
         async def text(name, *, category, overwrites, **_):
             panel = Place(300, self.guild, category, overwrites)

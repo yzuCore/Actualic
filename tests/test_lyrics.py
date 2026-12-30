@@ -174,7 +174,7 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
         install_lyrics(self.bot)
         self.message = NS(edit=AsyncMock())
         self.listener = NS(activities=())
-        self.ctx = NS(bot=self.bot, author=NS(id=7), clean_prefix="?", guild=NS(get_member=lambda _: self.listener), send=AsyncMock(return_value=self.message))
+        self.ctx = NS(bot=self.bot, author=NS(id=7), clean_prefix=".", guild=NS(get_member=lambda _: self.listener), send=AsyncMock(return_value=self.message))
 
     async def open_card(self, text=""):
         await self.run_command(self.ctx, text=text)
@@ -327,7 +327,7 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
         self.message.edit.assert_awaited_once()
         self.assertEqual((shown["embed"], shown["view"]), (fm, buttons))
         self.assertIn("That's 5 songs", shown["content"])
-        self.assertIn("`?lyrics`", shown["content"])
+        self.assertIn("`.lyrics`", shown["content"])
         await asyncio.sleep(0)
         self.assertTrue(view.is_finished() and watching.cancelled())
         self.assertEqual(self.bot.lyric_cards, {})

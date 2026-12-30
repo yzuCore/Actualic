@@ -165,7 +165,7 @@ class StudioShellTests(unittest.TestCase):
                     await pilot.pause()
                     return app.room.key
 
-                self.assertEqual(await find("?ban"), "blueprint")
+                self.assertEqual(await find(".ban"), "blueprint")
                 self.assertEqual(app.room.current, "moderation.commands")
                 self.assertEqual(await find("mod-log"), "atlas")
                 self.assertIn("mod-log", text(app, "#access"))

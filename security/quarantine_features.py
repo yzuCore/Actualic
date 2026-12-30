@@ -897,7 +897,7 @@ class ManualQuarantineView(OwnedView):
         except commands.CheckFailure as error:
             result = str(error)
         except discord.HTTPException, OSError, RuntimeError:
-            result = f"Could not finish quarantine. Review `?q status` and <@{self.member_id}> (`{self.member_id}`) before retrying."
+            result = f"Could not finish quarantine. Review `.q status` and <@{self.member_id}> (`{self.member_id}`) before retrying."
         await interaction.followup.send(
             result, allowed_mentions=discord.AllowedMentions.none()
         )

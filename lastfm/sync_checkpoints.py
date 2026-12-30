@@ -115,7 +115,7 @@ class SyncCheckpoints:
             row = self.read(db, user, generation)
             if row["retry_at"] > now:
                 raise LastFmError(
-                    "Last.fm asked Actualic to slow down. `?fmindex status` shows when it will try again."
+                    "Last.fm asked Actualic to slow down. `.fmindex status` shows when it will try again."
                 )
             if not row["recent_end"] and row["recent_through"] < now:
                 db.execute(

@@ -302,7 +302,7 @@ def install(bot):
                 else saved.get("queues", {}).get(name, [])
             )
             if not rows:
-                raise UsageError("That playlist is empty, or it doesn't exist. `?library` lists yours.")
+                raise UsageError("That playlist is empty, or it doesn't exist. `.library` lists yours.")
             from lavalink.errors import LavalinkError
 
             try:
@@ -325,7 +325,7 @@ def install(bot):
                 raise UsageError("Join the voice channel Actualic is in, then try again.")
             player = client.player_manager.get(guild.id)
             if not player:
-                raise UsageError("Nothing is playing right now. Start a song with `?play`.")
+                raise UsageError("Nothing is playing right now. Start a song with `.play`.")
             if action == "play":
                 require_dj(guild, member)
                 if len(player.queue) + len(tracks) > 100:
@@ -396,7 +396,7 @@ def install(bot):
     add_mixtape(bot, mixtapes, validate_voice, library_voice)
 
     @bot.command(
-        help="Music: ?music join, play SONG TITLE by ARTIST (or a link to the song), queue, pause, resume, skip, loop off|track|queue, disconnect."
+        help="Music: .music join, play SONG TITLE by ARTIST (or a link to the song), queue, pause, resume, skip, loop off|track|queue, disconnect."
     )
     @commands.guild_only()
     @commands.cooldown(12, 10, commands.BucketType.member)
@@ -408,7 +408,7 @@ def install(bot):
             raise UsageError("Enter a song title, and the artist if you know it, or a link to it.")
         guild = ctx.guild
         if not bot.community.enabled(guild.id, "music"):
-            raise UsageError("Music is turned off in this server. An administrator can turn it on with `?modules music on`.")
+            raise UsageError("Music is turned off in this server. An administrator can turn it on with `.modules music on`.")
         require_music(bot, guild, ctx.author, ctx.channel, action)
         voice = ctx.author.voice.channel if ctx.author.voice else None
         if not isinstance(voice, discord.VoiceChannel):
@@ -575,7 +575,7 @@ def install(bot):
                     or len(query) > 3
                     or not 1 <= int(query) <= len(player.queue)
                 ):
-                    raise UsageError("Choose a track number from `?queue`.")
+                    raise UsageError("Choose a track number from `.queue`.")
                 removed = player.queue.pop(int(query) - 1)
                 message = f"Removed {removed.title[:130]} from the queue."
             elif action == "movequeue":

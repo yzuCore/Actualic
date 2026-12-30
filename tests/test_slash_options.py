@@ -82,7 +82,7 @@ class PickerTests(unittest.IsolatedAsyncioTestCase):
         self.assertIs(await TextChannelReference().transform(None, uncached), channel)
 
     async def test_number_out_of_range_names_the_limits(self):
-        ctx = NS(send=AsyncMock(), command=None, clean_prefix="?")
+        ctx = NS(send=AsyncMock(), command=None, clean_prefix=".")
         await send_command_error(ctx, commands.RangeError(5, minimum=60, maximum=3600))
         self.assertIn("from 60 to 3600", ctx.send.await_args.kwargs["embed"].description)
 
@@ -93,14 +93,14 @@ class PrefixTests(unittest.TestCase):
         ctx.interaction, ctx.prefix = NS(context=NS(dm_channel=dm)), "/"
         guild = None if dm else NS(id=1, me=NS(id=2, display_name="Actualic"))
         ctx.bot = NS(get_guild=lambda _: guild if joined else None, user=NS(id=2, display_name="Actualic"),
-                     community=NS(guild_prefix=lambda number: "!" if number else "?"))
+                     community=NS(guild_prefix=lambda number: "!" if number else "."))
         ctx.message = NS(guild=guild)
         ctx.guild = guild
         return ctx.clean_prefix
 
     def test_slash_replies_name_the_servers_own_prefix(self):
         self.assertEqual(self.prefix(), "!")
-        self.assertEqual(self.prefix(dm=True), "?")
+        self.assertEqual(self.prefix(dm=True), ".")
 
     def test_slash_replies_keep_the_slash_where_prefixes_cannot_work(self):
         self.assertEqual(self.prefix(joined=False), "/")

@@ -362,12 +362,12 @@ class Giveaways(commands.Cog, name="Giveaways"):
         return key, record
 
     @commands.group(name="giveaway", aliases=["giveaways", "gw"], invoke_without_command=True,
-                    case_insensitive=True, help="Run giveaways with a button to enter. Example: ?giveaway start 1d 1 Nitro")
+                    case_insensitive=True, help="Run giveaways with a button to enter. Example: .giveaway start 1d 1 Nitro")
     @commands.guild_only()
     async def giveaway(self, ctx):
         await self.list_giveaways(ctx)
 
-    @giveaway.command(name="start", help="Manage Server: start a giveaway. Example: ?giveaway start 1d 2 Discord Nitro")
+    @giveaway.command(name="start", help="Manage Server: start a giveaway. Example: .giveaway start 1d 2 Discord Nitro")
     @commands.guild_only()
     @commands.has_permissions(manage_guild=True)
     @commands.bot_has_permissions(send_messages=True, embed_links=True)

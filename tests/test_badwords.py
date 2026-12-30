@@ -8,7 +8,7 @@ from core.command_ui import UsageError
 class BadWordTests(unittest.IsolatedAsyncioTestCase):
     async def test_controls_fit_discord_limits(self):
         panel = FilterPanel(
-            NS(guild=NS(id=1), clean_prefix="?"), NS(config=lambda _: {})
+            NS(guild=NS(id=1), clean_prefix="."), NS(config=lambda _: {})
         )
         self.assertLessEqual(len(panel.children), 25)
         self.assertIn("**Off**", panel.embed().description)

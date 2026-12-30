@@ -19,7 +19,7 @@
         <summary>How do I add Actualic to my server?{{ icon:chevron-down accordion__chevron }}</summary>
         <div class="accordion__body">
           <p>Select <a href="{{ invite_url }}">Add to Discord</a>, choose your server and review the permissions. Discord only lets you add bots to servers where you have Manage Server.</p>
-          <p>Then run <code>?setup</code> to see which features are ready and what each one needs.</p>
+          <p>Then run <code>.setup</code> to see which features are ready and what each one needs.</p>
         </div>
       </details>
       <details class="accordion__item" id="permissions">
@@ -27,17 +27,18 @@
         <div class="accordion__body">
           <p>The invite asks for the permissions Actualic's features use, such as Ban Members for bans, Manage Roles for role tools and Connect and Speak for music. It doesn't ask for Administrator.</p>
           <p>You can untick anything you won't use. A feature that's missing a permission tells you which one it needs. Panic mode is the one feature that needs Administrator, so leave it off if you'd rather not grant that.</p>
-          <p>Actualic's role must sit above any roles it manages. Run <code>?doctor</code> for a private check of your setup.</p>
+          <p>Actualic's role must sit above any roles it manages. Run <code>.doctor</code> for a private check of your setup.</p>
         </div>
       </details>
       <details class="accordion__item" id="prefix">
         <summary>What's the prefix, and can I change it?{{ icon:chevron-down accordion__chevron }}</summary>
-        <div class="accordion__body"><p>The default prefix is <code>?</code>. The server owner can change it with <code>?prefix</code>. If you forget it, mention Actualic instead of using the prefix.</p></div>
+        <div class="accordion__body"><p>The default prefix is <code>.</code>. The server owner can change it with <code>.prefix</code>. If you forget it, mention Actualic instead of using the prefix.</p></div>
       </details>
       <details class="accordion__item" id="slash">
         <summary>Does Actualic have slash commands?{{ icon:chevron-down accordion__chevron }}</summary>
         <div class="accordion__body">
-          <p>Most commands use your prefix. These {{ slash_count }} also work as slash commands: {{ slash_list }}.</p>
+          <p>Yes, {{ slash_count }} of them. Discord limits how many a bot can have, so they share groups: <code>/music play</code>, <code>/games trivia</code>, <code>/giveaway start</code>. They do the same as the typed ones, with the same permissions. {{ cmd:help }} shows a command's slash version.</p>
+          <p>Groups for staff only show to people who can manage messages. Server admins can change that in Server Settings, under Integrations.</p>
           <p>Open a message's menu and choose <strong>Apps</strong> for two more: <strong>Quote message</strong> and <strong>Save for channel recovery</strong>.</p>
         </div>
       </details>
@@ -55,7 +56,7 @@
         <summary>Does Actualic keep deleted messages?{{ icon:chevron-down accordion__chevron }}</summary>
         <div class="accordion__body">
           <p>Deleted-message capture (snipe) is off until a server administrator turns it on, and they choose how long captures are kept.</p>
-          <p>Chat backup keeps an encrypted copy of recent messages in text channels for up to 30 days, so they can be put back if a channel is deleted. It's off unless the server owner turns it on. <code>?chatbackup</code> shows whether it's on. Deleting a message deletes its copy. Use <code>?chatbackup optout</code> to keep yours out.</p>
+          <p>Chat backup keeps an encrypted copy of recent messages in text channels for up to 30 days, so they can be put back if a channel is deleted. It's off unless the server owner turns it on. <code>.chatbackup</code> shows whether it's on. Deleting a message deletes its copy. Use <code>.chatbackup optout</code> to keep yours out.</p>
           <p>Saved messages are separate, and only keep copies that members save themselves or opt in to saving automatically. The server's settings decide how long copies are kept, and only their author can get them back.</p>
           <p>Activity statistics count XP, not message content.</p>
         </div>
@@ -63,7 +64,7 @@
       <details class="accordion__item" id="my-data">
         <summary>How do I see or delete my data?{{ icon:chevron-down accordion__chevron }}</summary>
         <div class="accordion__body">
-          <p>Use <code>/mydata</code> for a private summary and export. Use it in a server to change your privacy choices there too. <code>?forgetprofile DELETE</code> erases your linked Last.fm account, preferences, listening history, music library, passport, birthday, XP and saved recovery copies.</p>
+          <p>Use <code>/mydata</code> for a private summary and export. Use it in a server to change your privacy choices there too. <code>.forgetprofile DELETE</code> erases your linked Last.fm account, preferences, listening history, music library, passport, birthday, XP and saved recovery copies.</p>
           <p>For anything else, email <a href="mailto:{{ email }}">{{ email }}</a> with your Discord user ID. The <a href="/privacy">Privacy Policy</a> lists everything Actualic stores and for how long.</p>
         </div>
       </details>
@@ -75,7 +76,7 @@
         <summary>How does Last.fm linking work?{{ icon:chevron-down accordion__chevron }}</summary>
         <div class="accordion__body">
           <p>Run <code>/fmlogin</code> and approve Actualic on Last.fm's own site. Actualic never sees your Last.fm password.</p>
-          <p>Leaderboards and the listening index are opt-in with <code>?fmindex on</code>. Use <code>?fmlogout</code> to forget the authorisation, or <code>?forgetprofile DELETE</code> to remove everything.</p>
+          <p>Leaderboards and the listening index are opt-in with <code>.fmindex on</code>. Use <code>.fmlogout</code> to forget the authorisation, or <code>.forgetprofile DELETE</code> to remove everything.</p>
         </div>
       </details>
     </div>
@@ -86,7 +87,7 @@
     <div class="accordion">
       <details class="accordion__item" id="music">
         <summary>Where does music come from?{{ icon:chevron-down accordion__chevron }}</summary>
-        <div class="accordion__body"><p>Music plays from YouTube and SoundCloud. The server owner turns it on in <code>?modules</code> first. Some recordings can't be played, and Actualic skips those.</p></div>
+        <div class="accordion__body"><p>Music plays from YouTube and SoundCloud. The server owner turns it on in <code>.modules</code> first. Some recordings can't be played, and Actualic skips those.</p></div>
       </details>
       <details class="accordion__item" id="protection">
         <summary>Will anti-nuke act without my permission?{{ icon:chevron-down accordion__chevron }}</summary>

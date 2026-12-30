@@ -48,7 +48,7 @@ def recommendations(guild, service):
     if cfg["automod"] == "off":
         yield "Open **Spam filter** and choose **Enable spam alerts** to monitor message floods."
     if cfg["raid_mode"] == "off":
-        yield "Enable join alerts with `?security raid alerts`."
+        yield "Enable join alerts with `.security raid alerts`."
 
 
 def audit_report(ctx, service):

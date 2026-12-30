@@ -264,7 +264,7 @@ class StaffCommands(commands.Cog):
             def restore(current):
                 if any(current.get(key) != value for key, value in after.items()):
                     raise UsageError(
-                        "Those settings have been changed again since then. `?staff configlog` shows the latest."
+                        "Those settings have been changed again since then. `.staff configlog` shows the latest."
                     )
                 return before
 
@@ -309,7 +309,7 @@ class StaffCommands(commands.Cog):
     async def toggle_module(self, ctx, module: str, state: str):
         module = module.casefold()
         if module not in MODULES:
-            raise UsageError("Choose a feature from the `?staff` panel.")
+            raise UsageError("Choose a feature from the `.staff` panel.")
         await self.configure(ctx, module, {"enabled": state_value(state)})
 
     @staff.command(
@@ -604,12 +604,12 @@ class StaffCommands(commands.Cog):
     async def verification_unverified(self, ctx, *, role: str):
         if role.casefold() in ("off", "none"):
             if self.ops.config(ctx.guild).get("verification", {}).get("server"):
-                raise UsageError("Your channels are hidden from this role. Use `?verification undo` to put them back first.")
+                raise UsageError("Your channels are hidden from this role. Use `.verification undo` to put them back first.")
             await self.configure(ctx, "verification", {"unverified": None})
             return
         chosen = await RoleReference().convert(ctx, role)
         if self.ops.config(ctx.guild).get("verification", {}).get("server"):
-            raise UsageError("To change the role for the whole server, run `?verification server` again.")
+            raise UsageError("To change the role for the whole server, run `.verification server` again.")
         await self.configure(ctx, "verification", {"unverified": str(chosen.id)})
 
     @verification.command(
@@ -672,7 +672,7 @@ class StaffCommands(commands.Cog):
         await self.configure(ctx, "verification", {"extra": [role.id for role in chosen]})
 
     @verification.command(
-        name="lobby", help="Hide the channel with the Verify button or ?verify from verified members. Use off to stop."
+        name="lobby", help="Hide the channel with the Verify button or .verify from verified members. Use off to stop."
     )
     async def verification_lobby(self, ctx, channel: str):
         if channel.casefold() in ("off", "none"):

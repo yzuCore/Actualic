@@ -15,7 +15,7 @@ def move_queued_track(queue, query):
         raise UsageError("Give two numbers: where the track is now, then where you want it.")
     start, end = map(int, parts)
     if not 1 <= start <= len(queue) or not 1 <= end <= len(queue):
-        raise UsageError("There's no track at one of those places. `?queue` shows the numbers.")
+        raise UsageError("There's no track at one of those places. `.queue` shows the numbers.")
     track = queue.pop(start - 1)
     queue.insert(end - 1, track)
     return track, end

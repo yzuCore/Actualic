@@ -135,7 +135,7 @@ class Blueprint(Room):
             self.open_module(name)
             self.query_one("#links", OptionList).focus()
         modules = self.index["modules"] if self.index else {}
-        found = [(f"?{command}", f"command in {module['path']}, line {line}", partial(show, name))
+        found = [(f".{command}", f"command in {module['path']}, line {line}", partial(show, name))
                  for name, module in modules.items() for command, line in module["commands"].items()]
         return found + [(name, "module", partial(show, name)) for name in modules]
 
@@ -198,7 +198,7 @@ class Blueprint(Room):
         if module["commands"]:
             links.add_option(Option(Text("COMMANDS", style=f"bold {FAINT}"), disabled=True))
             for command, line in module["commands"].items():
-                prompt = Text(f"?{command}", style=TEXT)
+                prompt = Text(f".{command}", style=TEXT)
                 prompt.append(f"  line {line}", style=FAINT)
                 links.add_option(Option(prompt, disabled=True))
         for key, heading in SECTIONS:

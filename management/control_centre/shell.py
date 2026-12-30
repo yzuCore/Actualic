@@ -39,7 +39,7 @@ def problem_key(text):
         return f"{event['code']}  {event['operation']}  {event['exception']}"
     found = re.match(r"(Slash command|Command) failed: (\S+) \((\w+)\)", text)
     if found:
-        return f"{'/' if found[1] == 'Slash command' else '?'}{found[2]}  {found[3]}"
+        return f"{'/' if found[1] == 'Slash command' else '.'}{found[2]}  {found[3]}"
     return re.sub(r"\d+", "#", text)[:90]
 
 SUMMARIES = {

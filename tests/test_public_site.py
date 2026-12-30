@@ -338,7 +338,7 @@ class CommandDirectoryTests(unittest.TestCase):
             return sum(1 + count(entry.get("subcommands", ())) for entry in entries)
 
         self.assertEqual(self.data["total"], count(self.data["commands"]))
-        self.assertEqual(self.data["prefix"], "?")
+        self.assertEqual(self.data["prefix"], ".")
         names = [entry["name"] for entry in self.data["commands"]]
         self.assertEqual(len(names), len(set(names)))
         for entry in self.data["commands"]:
@@ -501,7 +501,7 @@ class CommandExampleTests(unittest.TestCase):
                 if re.search(r"[<\[]", entry["usage"]):
                     self.assertTrue(entry["example"], "Add one to core/command_examples.py.")
                 if entry["example"]:
-                    words = entry["example"].removeprefix("?").split()
+                    words = entry["example"].removeprefix(".").split()
                     names = [entry["name"], *entry["aliases"]]
                     parent, _, _ = entry["name"].rpartition(" ")
                     typed = " ".join(words[:len(entry["name"].split())])

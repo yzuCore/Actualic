@@ -24,7 +24,7 @@ class QuoteTests(CommunityCase):
     def setUp(self):
         super().setUp()
         self.cog = quotes.Quotes(self.bot, self.root)
-        self.ctx = NS(guild=self.guild, author=person(1, "Maker"), send=AsyncMock(), message=NS(reference=None), clean_prefix="?")
+        self.ctx = NS(guild=self.guild, author=person(1, "Maker"), send=AsyncMock(), message=NS(reference=None), clean_prefix=".")
 
     def test_the_longest_quotes_fit_in_every_style(self):
         for text in ("word " * 100, "w" * quotes.MOST, "hi"):

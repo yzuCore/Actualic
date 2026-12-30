@@ -430,7 +430,7 @@ class OpsTests(unittest.IsolatedAsyncioTestCase):
     async def test_staff_initialization_failure_blocks_scoped_guild_commands(self):
         import bot as botmod
 
-        client = botmod.ActualicBot(command_prefix="?", intents=discord.Intents.none())
+        client = botmod.ActualicBot(command_prefix=".", intents=discord.Intents.none())
         client.update_announcer = None
         await client.__aenter__()
         self.addAsyncCleanup(client.__aexit__, None, None, None)

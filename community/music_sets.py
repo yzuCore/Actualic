@@ -169,7 +169,7 @@ def install_sets(bot, **parts):
             raise UsageError("Albums and artists need Last.fm, which isn't set up on this copy of Actualic.")
         return bot.lastfm_service
 
-    @bot.command(aliases=["pa"], help="Play a whole album: ?playalbum Blonde by Frank Ocean. Add shuffle to mix it up.")
+    @bot.command(aliases=["pa"], help="Play a whole album: .playalbum Blonde by Frank Ocean. Add shuffle to mix it up.")
     @commands.guild_only()
     @commands.cooldown(2, 20, commands.BucketType.member)
     async def playalbum(ctx, *, album: str):

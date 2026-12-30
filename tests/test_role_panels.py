@@ -97,7 +97,7 @@ class PanelCleanupTests(TempFolderCase):
         from community import panels
         from discord.ext import commands
 
-        client = commands.Bot(command_prefix="?", intents=discord.Intents.none())
+        client = commands.Bot(command_prefix=".", intents=discord.Intents.none())
         self.addAsyncCleanup(client.close)
         client.community = svc = Community(self.root)
         for guild_id in (1, 2):

@@ -225,7 +225,7 @@ class Birthdays(commands.Cog, name="Birthdays"):
             field(embed, "Server settings", settings, inline=False)
         await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
 
-    @birthday.command(name="set", help="Save your birthday, day and month only. Example: ?birthday set 14 March")
+    @birthday.command(name="set", help="Save your birthday, day and month only. Example: .birthday set 14 March")
     async def set_birthday(self, ctx, *, date: str):
         month, day = parse_date(date)
         await asyncio.to_thread(self.store.put, str(ctx.author.id), {"month": month, "day": day})

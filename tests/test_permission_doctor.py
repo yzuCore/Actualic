@@ -113,11 +113,11 @@ class ScanTests(unittest.TestCase):
         result = pd.scan(guild([role(4, "Admin", 60, people, administrator=True), *roles], people,
                                mfa=discord.MFALevel.disabled, verification=discord.VerificationLevel.low,
                                filter=discord.ContentFilter.disabled))
-        embeds = pd.pages(result, "Test", "?")
+        embeds = pd.pages(result, "Test", ".")
         self.assertEqual(len(embeds), 2)
         self.assertIn("\\*r0\\*", "".join(f.value for f in embeds[0].fields + embeds[1].fields))
         self.assertTrue(all(len(e.fields) <= 5 for e in embeds))
-        self.assertIn("No problems", pd.pages(pd.scan(guild()), "Test", "?")[0].description)
+        self.assertIn("No problems", pd.pages(pd.scan(guild()), "Test", ".")[0].description)
 
 
 class FixTests(unittest.IsolatedAsyncioTestCase):
@@ -270,7 +270,7 @@ class DepartedMemberTests(FixTests):
                       original_response=AsyncMock(), followup=NS(send=AsyncMock()))
 
         ctx = NS(author=NS(id=actor.id), bot=NS())
-        report = pd.ReportView(ctx, pd.pages(pd.scan(g), "Test", "?"), g, None)
+        report = pd.ReportView(ctx, pd.pages(pd.scan(g), "Test", "."), g, None)
         self.addCleanup(report.stop)
         opened = press()
         await report.fix.callback(opened)
@@ -287,7 +287,7 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
 
         cog = pd.PermissionDoctor(NS(protection=None))
         author = NS(id=9, send=AsyncMock())
-        ctx = NS(guild=guild(), author=author, clean_prefix="?", send=AsyncMock())
+        ctx = NS(guild=guild(), author=author, clean_prefix=".", send=AsyncMock())
         await pd.PermissionDoctor.permissiondoctor.callback(cog, ctx)
         author.send.assert_awaited_once()
         self.assertIn("DM", ctx.send.await_args.args[0])

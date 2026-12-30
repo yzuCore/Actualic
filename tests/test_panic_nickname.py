@@ -237,7 +237,7 @@ class NicknameTests(unittest.IsolatedAsyncioTestCase):
                 nickname_value(value)
 
     async def test_alias_and_admin_subcommands_register(self):
-        bot = commands.Bot(command_prefix="?", intents=discord.Intents.none())
+        bot = commands.Bot(command_prefix=".", intents=discord.Intents.none())
         async with bot, AsyncWorkspace() as root:
             install_nickname(bot, root)
             install_panic(bot, root)
@@ -254,7 +254,7 @@ class NicknameTests(unittest.IsolatedAsyncioTestCase):
                         await discord.utils.maybe_coroutine(check, ctx)
 
     async def test_self_nickname_uses_change_nickname_and_retains_bot_hierarchy(self):
-        bot = commands.Bot(command_prefix="?", intents=discord.Intents.none())
+        bot = commands.Bot(command_prefix=".", intents=discord.Intents.none())
         async with bot, AsyncWorkspace() as root:
             install_nickname(bot, root)
             bot._connection.user = SimpleNamespace(id=3)
@@ -278,7 +278,7 @@ class NicknameTests(unittest.IsolatedAsyncioTestCase):
                 member.edit.assert_awaited_once()
 
     async def test_nickname_records_previous_and_new_and_rechecks_scope(self):
-        bot = commands.Bot(command_prefix="?", intents=discord.Intents.none())
+        bot = commands.Bot(command_prefix=".", intents=discord.Intents.none())
         async with bot, AsyncWorkspace() as root:
             install_nickname(bot, root)
             bot._connection.user = SimpleNamespace(id=3)

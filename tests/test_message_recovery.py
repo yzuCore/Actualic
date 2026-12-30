@@ -20,7 +20,7 @@ class MessageRecoveryTests(IsolatedAsyncioTestCase):
         channel.id, channel.guild, channel.category_id = 2, guild, None
         channel.is_nsfw.return_value = False
         channel.permissions_for.return_value = discord.Permissions(view_channel=True, read_message_history=True)
-        bot = SimpleNamespace(intents=discord.Intents.all(), get_prefix=AsyncMock(return_value=["?"]),
+        bot = SimpleNamespace(intents=discord.Intents.all(), get_prefix=AsyncMock(return_value=["."]),
                               protection=SimpleNamespace(recovery=SimpleNamespace(mode=lambda _: "approval")))
         cog = recovery.MessageRecovery(bot, self.root)
         now = discord.utils.utcnow()
@@ -85,7 +85,7 @@ class MessageRecoveryTests(IsolatedAsyncioTestCase):
         async def prefix(_):
             entered.set()
             await resume.wait()
-            return ["?"]
+            return ["."]
 
         guild = SimpleNamespace(id=1, me=object())
         channel = Mock(spec=discord.TextChannel)
@@ -207,7 +207,7 @@ class MessageRecoveryTests(IsolatedAsyncioTestCase):
         guild.fetch_channel = AsyncMock(return_value=replacement)
         manager = SimpleNamespace(mode=lambda _: "approval", records=lambda _: {"2": {"state": "restored", "new_id": 8}},
                                   replacement=lambda _, old: 9 if old == 2 else None)
-        bot = SimpleNamespace(intents=discord.Intents.all(), get_prefix=AsyncMock(return_value=["?"]),
+        bot = SimpleNamespace(intents=discord.Intents.all(), get_prefix=AsyncMock(return_value=["."]),
                               protection=SimpleNamespace(recovery=manager))
         cog = recovery.MessageRecovery(bot, self.root)
         recovery.scope_policy(self.root, 1, 0, recovery_store.FOREVER)
@@ -221,7 +221,7 @@ class MessageRecoveryTests(IsolatedAsyncioTestCase):
         recovery.consent(self.root, 1, 4, True, int(time.timestamp()))
         await cog.on_message(message(6, "Keep this"))
         await cog.on_message(message(7, "Delete intentionally"))
-        await cog.on_message(message(8, "?command"))
+        await cog.on_message(message(8, ".command"))
         await cog.on_raw_message_delete(SimpleNamespace(guild_id=1, channel_id=2, message_id=7))
         self.assertFalse(recovery.read_saved(self.root, 1, 2, 4, int(time.timestamp())))
         await cog.on_guild_channel_delete(channel)

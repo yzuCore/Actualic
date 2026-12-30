@@ -45,7 +45,7 @@ class VoteSkipCommandTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(tmp.cleanup)
         self.svc = Community(Path(tmp.name))
         self.guild = Guild()
-        self.bot = commands.Bot(command_prefix="?", intents=discord.Intents.all())
+        self.bot = commands.Bot(command_prefix=".", intents=discord.Intents.all())
         self.bot.community = self.svc
         self.addAsyncCleanup(self.bot.close)
         music.install(self.bot)
@@ -66,7 +66,7 @@ class VoteSkipCommandTests(unittest.IsolatedAsyncioTestCase):
         self.command = self.bot.get_command("voteskip").callback
 
     def ctx(self, uid):
-        return NS(guild=self.guild, author=self.people[uid], channel=NS(id=1), clean_prefix="?", send=AsyncMock())
+        return NS(guild=self.guild, author=self.people[uid], channel=NS(id=1), clean_prefix=".", send=AsyncMock())
 
     async def vote(self, uid):
         ctx = self.ctx(uid)

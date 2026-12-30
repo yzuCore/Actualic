@@ -198,14 +198,14 @@ def install(bot, root):
     service = bot.community
 
     @bot.command(
-        help="Server owner: ?response COMMAND text|embed|title|footer|image|colour|reaction|emoji VALUE. For moderation commands, dm changes what "
-             "the member is sent, and fields takes all, none or a comma-separated list. ?response COMMAND reset puts it back. "
+        help="Server owner: .response COMMAND text|embed|title|footer|image|colour|reaction|emoji VALUE. For moderation commands, dm changes what "
+             "the member is sent, and fields takes all, none or a comma-separated list. .response COMMAND reset puts it back. "
              "Use {user}, {server}, {channel}, {member_count} and {date}."
     )
     @commands.guild_only()
     @commands.check(owner)
     async def response(ctx, command: str = "", style: str = "", *, value: str = ""):
-        command, style, prefix = command.casefold(), style.casefold(), getattr(ctx, "clean_prefix", "?")
+        command, style, prefix = command.casefold(), style.casefold(), getattr(ctx, "clean_prefix", ".")
         if not command:
             await ctx.send(embed=overview(prefix))
             return

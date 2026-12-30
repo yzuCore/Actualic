@@ -287,7 +287,7 @@ class LinkPanel(OwnedView):
             self.add_item(self.skip)
 
     def embed(self):
-        p = getattr(self.ctx, "clean_prefix", "?")
+        p = getattr(self.ctx, "clean_prefix", ".")
         if self.linked:
             return card(None, icons.prefix("statsfm_logo", "**stats.fm is connected**") + "\n\n"
                         + (self.then or f"Play something, then use `{p}lyrics`, or press **Lyrics** on `{p}fm`."), colour=GREEN)

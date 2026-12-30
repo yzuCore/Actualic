@@ -373,7 +373,7 @@ class CommandTests(CommunityCase):
         super().setUp()
         self.cog = economy.Economy(self.bot, self.root, Always(0.5))
         self.me, self.them = self.guild.members[5], self.guild.members[4]
-        self.ctx = NS(guild=self.guild, author=self.me, channel=self.guild.channel("bots"), clean_prefix="?", bot=self.bot, send=AsyncMock())
+        self.ctx = NS(guild=self.guild, author=self.me, channel=self.guild.channel("bots"), clean_prefix=".", bot=self.bot, send=AsyncMock())
 
     async def call(self, name, *args, **options):
         await getattr(economy.Economy, name).callback(self.cog, self.ctx, *args, **options)

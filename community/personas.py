@@ -182,7 +182,7 @@ class Personas(commands.Cog, name="Personas"):
         return await asyncio.to_thread(persona_custom.load, self.root, guild_id)
 
     def prefix(self, guild):
-        return getattr(self.bot.community, "guild_prefix", lambda _: "?")(guild.id)
+        return getattr(self.bot.community, "guild_prefix", lambda _: ".")(guild.id)
 
     async def picture(self, raw, kind):
         from security.image_classifier import concerning, ImageSafetyUnavailable
@@ -450,7 +450,7 @@ class Personas(commands.Cog, name="Personas"):
 
             def unchanged(guild=guild, before=dict(state)):
                 if self.current(guild.id) != before:
-                    raise UsageError("The persona changed while this was open. Run `?persona` again.")
+                    raise UsageError("The persona changed while this was open. Run `.persona` again.")
 
             try:
                 _, extra = await self.change(guild, target, state, unchanged)

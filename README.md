@@ -15,17 +15,17 @@ Actualic is a free Discord bot that runs a server with you: it moderates, stops 
 
 ## Get started
 
-[Add Actualic](https://discord.com/oauth2/authorize?client_id=1547018483940982844) to your server, then type these. The prefix is `?` until you change it.
+[Add Actualic](https://discord.com/oauth2/authorize?client_id=1547018483940982844) to your server, then type these. The prefix is `.` until you change it.
 
 | Command | What it does |
 | --- | --- |
-| `?setup` | Sets up the main features and shows what's ready |
-| `?help` | Browse and search every command |
-| `?modules` | Turn features on or off |
-| `?prefix !` | Change the prefix |
-| `?doctor` | Check permissions, health and backups, privately |
+| `.setup` | Sets up the main features and shows what's ready |
+| `.help` | Browse and search every command |
+| `.modules` | Turn features on or off |
+| `.prefix !` | Change the prefix |
+| `.doctor` | Check permissions, health and backups, privately |
 
-`?help <command>` gives a command's arguments and examples.
+`.help <command>` gives a command's arguments and examples.
 
 ## Features
 
@@ -41,7 +41,7 @@ Actualic is a free Discord bot that runs a server with you: it moderates, stops 
 | **Economy** | Pretend money with jobs, crimes, heists, a shop and milestones |
 | **Games** | Quizzes, riddles, word games and multiplayer games such as Connect Four |
 
-There are more than 500 commands and subcommands, and 24 slash commands. [Browse them on the website](https://actualic.net/commands) or read the [command guide](COMMAND_GUIDE.md).
+There are more than 500 commands and subcommands. Type them, or use their slash versions, such as `/music play`. [Browse them on the website](https://actualic.net/commands) or read the [command guide](COMMAND_GUIDE.md).
 
 ## Dashboard
 
@@ -102,8 +102,8 @@ The setup wizard asks for your bot's token and creates its settings. [Self-hosti
 ## Privacy
 
 - Saved messages and the Last.fm listening index are off until each member turns them on.
-- Chat backup is off until the server owner turns it on. Members can opt out with `?privacy`.
-- `?mydata` shows what Actualic keeps about you. `?forgetprofile DELETE` asks for your profile to be deleted.
+- Chat backup is off until the server owner turns it on. Members can opt out with `.privacy`.
+- `.mydata` shows what Actualic keeps about you. `.forgetprofile DELETE` asks for your profile to be deleted.
 - Recovered messages go privately to the person who wrote them.
 
 The full [privacy policy](https://actualic.net/privacy) is on the website.

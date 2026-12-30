@@ -306,7 +306,7 @@ class LoginView(PersonalView):
             return
         if self.service.pending.get(self.owner_id) != self.nonce:
             await interaction.response.send_message(
-                "A newer login or account change replaced this request. Run ?fmlogin again.",
+                "A newer login or account change replaced this request. Run .fmlogin again.",
                 ephemeral=True,
             )
             return
@@ -320,13 +320,13 @@ class LoginView(PersonalView):
             username, key = session.get("name"), session.get("key")
             if not valid_auth_value(key):
                 raise LastFmError(
-                    "Last.fm didn't finish signing you in. Run ?fmlogin again."
+                    "Last.fm didn't finish signing you in. Run .fmlogin again."
                 )
             username_value(username)
             async with self.service.write_lock:
                 if self.service.pending.get(self.owner_id) != self.nonce:
                     raise LastFmError(
-                        "This login was cancelled or replaced. Run ?fmlogin again."
+                        "This login was cancelled or replaced. Run .fmlogin again."
                     )
                 if self.expected and username.casefold() != self.expected.casefold():
                     self.service.pending.pop(self.owner_id, None)

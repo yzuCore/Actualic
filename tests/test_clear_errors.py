@@ -65,7 +65,7 @@ class ErrorReplyTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("send support this", await self.reply(commands.NoPrivateMessage()))
 
     async def test_example_uses_the_prefix_of_the_server(self):
-        embed = problem_embed("That didn't work", "Run `?play` first.", command=app.kick, prefix=".", example=True)
+        embed = problem_embed("That didn't work", "Run `.play` first.", command=app.kick, prefix=".", example=True)
         self.assertIn("Run `.play` first.", embed.description)
         self.assertIn("`.kick @Member", embed.description)
 

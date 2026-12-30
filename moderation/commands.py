@@ -226,7 +226,7 @@ async def kick_error(ctx, error):
     await send_command_error(ctx, error)
 
 
-@commands.command(aliases=["timeout"], help="Time out a member. Example: ?mute @member 1h [reason]. Also ?timeout.")
+@commands.command(aliases=["timeout"], help="Time out a member. Example: .mute @member 1h [reason]. Also .timeout.")
 @staff_permissions("timeout", moderate_members=True)
 @commands.bot_has_permissions(moderate_members=True)
 async def mute(
@@ -344,7 +344,7 @@ async def warn_error(ctx, error):
     await send_command_error(ctx, error)
 
 
-@commands.command(aliases=["untimeout"], help="Remove a member's timeout. Example: ?unmute @member [reason]. Also ?untimeout.")
+@commands.command(aliases=["untimeout"], help="Remove a member's timeout. Example: .unmute @member [reason]. Also .untimeout.")
 @staff_permissions("timeout", moderate_members=True)
 @commands.bot_has_permissions(moderate_members=True)
 async def unmute(ctx, member: MemberReference, *, reason="No reason provided."):

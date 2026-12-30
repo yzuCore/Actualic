@@ -911,7 +911,7 @@ function addTools() {
     el("backup-state").textContent = "Keeps each backed-up channel's newest " + d.messages + " text messages for up to "
       + d.days + " days. " + (d.server ? (waiting ? "Starts on " + new Date(d.starts * 1000).toLocaleDateString() + ". " : "")
         + on + " channels covered. " : on + " of " + d.limit + " channels in use. ") + "Members can opt out with "
-      + (data?.prefix || "?") + "chatbackup optout.";
+      + (data?.prefix || ".") + "chatbackup optout.";
     el("backup-auto").checked = d.autorestore;
     el("backup-server").checked = d.server;
     const query = el("backup-search").value.trim().toLowerCase();

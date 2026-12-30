@@ -212,7 +212,7 @@ class SeasonalPersonaTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(ps.lookup("np", beta=True), "nowplaying")
 
     async def seasonal(self, setting):
-        ctx = NS(guild=self.guild, author=NS(id=1), send=AsyncMock(), clean_prefix="?")
+        ctx = NS(guild=self.guild, author=NS(id=1), send=AsyncMock(), clean_prefix=".")
         await ps.Personas.seasonal.callback(self.cog, ctx, setting)
         return ctx.send.await_args.kwargs["embed"].description
 

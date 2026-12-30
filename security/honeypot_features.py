@@ -374,7 +374,7 @@ def install_honeypot(bot, root):
     bot.add_listener(ready, "on_ready")
 
     @bot.command(
-        help="Create a warned spam trap. Use ?honeypot status, ?honeypot off, or ?honeypot action <softban|ban|kick|timeout|quarantine|alert>."
+        help="Create a warned spam trap. Use .honeypot status, .honeypot off, or .honeypot action <softban|ban|kick|timeout|quarantine|alert>."
     )
     @commands.guild_only()
     @commands.has_guild_permissions(administrator=True)

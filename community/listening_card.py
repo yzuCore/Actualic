@@ -101,7 +101,7 @@ async def collect(stats, profile, period, zone):
     except* FAILED:
         raise UsageError("stats.fm isn't responding right now. Try again in a minute.") from None
     if total.result() is None:
-        raise UsageError("stats.fm can't find your profile any more. Connect it again with `?statsfm`.")
+        raise UsageError("stats.fm can't find your profile any more. Connect it again with `.statsfm`.")
     return (total.result(), *(task.result() for task in rest))
 
 

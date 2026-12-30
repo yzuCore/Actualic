@@ -236,7 +236,7 @@ class PilotTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Not a problem", reviewer.response.edit_message.await_args.kwargs["embed"].fields[-1].value)
 
     async def test_owner_setup_is_checked_and_posts_nothing(self):
-        owner = NS(guild=self.guild, author=NS(id=99), clean_prefix="?", send=AsyncMock())
+        owner = NS(guild=self.guild, author=NS(id=99), clean_prefix=".", send=AsyncMock())
         self.settings[10] = {}
         with self.assertRaises(OwnerSettingsRequired):
             await s.ImageSafety.turn_on.callback(self.cog, NS(guild=self.guild, author=NS(id=5)), self.review)
@@ -619,7 +619,7 @@ class ReactionTests(unittest.IsolatedAsyncioTestCase):
             self.guild.me = NS(guild_permissions=NS(moderate_members=True, manage_roles=True))
             note = await self.cog.set_reaction(self.guild, 99, "mutewarn", 3600)
         self.assertIn("Delete it, time out and warn for 1h", note)
-        panel = s.ImageScanPanel(NS(guild=self.guild, author=NS(id=99), clean_prefix="?", bot=self.bot), self.cog)
+        panel = s.ImageScanPanel(NS(guild=self.guild, author=NS(id=99), clean_prefix=".", bot=self.bot), self.cog)
         self.assertLessEqual(len(panel.reaction_menu.options), 25)
         self.assertEqual([o.value for o in panel.reaction_menu.options if o.default], ["mutewarn:3600"])
 

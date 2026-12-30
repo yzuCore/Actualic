@@ -58,7 +58,8 @@ Paste your Discord token at the hidden prompt. Press Enter to skip any optional 
 | Song recognition | `AUDD_API_KEY` |
 | Media downloads | `ACTUALIC_COBALT_URL`, `ACTUALIC_COBALT_KEY` (a Cobalt instance you run or may use) |
 | Website screenshots | `ACTUALIC_CLOUDFLARE_ACCOUNT`, `ACTUALIC_CLOUDFLARE_BROWSER_TOKEN` (a token with only the Browser Run - Edit permission) |
-| File checks (`?virustotal`) | `ACTUALIC_VIRUSTOTAL_KEY`, the free key from your VirusTotal account. It allows 500 checks a day and isn't for commercial use |
+| File checks (`.virustotal`) | `ACTUALIC_VIRUSTOTAL_KEY`, the free key from your VirusTotal account. It allows 500 checks a day and isn't for commercial use |
+| Talking to Actualic (`.ask`) | `ACTUALIC_CLOUDFLARE_ACCOUNT` and `ACTUALIC_CLOUDFLARE_AI_TOKEN` (a token with only Workers AI permissions; the free allowance is per day). Or `ACTUALIC_AI_URL`, the local address of a llama.cpp server, which also takes over when Cloudflare's allowance runs out. Put its personality in `personality.txt` in the folder given to `--path` |
 | Dashboard | `ACTUALIC_DASHBOARD_SECRET` ([dashboard setup](dashboard/README.md)) |
 
 The wizard creates `config/session.key` for Last.fm sign-ins and protected member content. Keep it and `config/.env` private. Back up the key separately. If you move the installation, update `ACTUALIC_SESSION_KEY_FILE` to the key’s new absolute path. Keep it readable only by the bot account. Losing it can make encrypted data unreadable.
@@ -67,7 +68,7 @@ The wizard creates `config/session.key` for Last.fm sign-ins and protected membe
 
 From the checkout, activate your virtual environment and use `python -m management.cli start`, `python -m management.cli status`, `python -m management.cli stop` or `python -m management.cli doctor`. The commands manage the local bot on Windows, Linux and macOS. You can still use the Windows launchers in `scripts` or run `python bot.py` in the foreground.
 
-When the bot is online, use `?setup` in your server to see which features are ready, and `?help` to browse commands. Your copy keeps its own data and settings; nothing is shared with the official Actualic bot.
+When the bot is online, use `.setup` in your server to see which features are ready, and `.help` to browse commands. Your copy keeps its own data and settings; nothing is shared with the official Actualic bot.
 
 ### Keeping it running on Linux
 

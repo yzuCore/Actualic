@@ -239,7 +239,7 @@ class NameStyleTests(CustomLookCase):
             self.assertEqual(db.execute("SELECT nick,updated FROM persona_custom").fetchone(), ("Mine", 5))
 
     async def test_form_saves_a_style_and_explains_a_missing_colour(self):
-        ctx = NS(guild=self.guild, author=NS(id=1), clean_prefix="?", send=AsyncMock())
+        ctx = NS(guild=self.guild, author=NS(id=1), clean_prefix=".", send=AsyncMock())
         panel = ps.CustomLook(ctx, self.cog, None)
         act = NS(guild_id=10, user=NS(id=1), response=NS(defer=AsyncMock()), followup=NS(send=AsyncMock()),
                  edit_original_response=AsyncMock())
@@ -280,7 +280,7 @@ class PictureTests(unittest.TestCase):
 
 class PanelTests(CustomLookCase):
     def panel(self, look=None):
-        ctx = NS(guild=self.guild, author=NS(id=1), clean_prefix="?", send=AsyncMock())
+        ctx = NS(guild=self.guild, author=NS(id=1), clean_prefix=".", send=AsyncMock())
         return ps.CustomLook(ctx, self.cog, look), ctx
 
     def interaction(self):

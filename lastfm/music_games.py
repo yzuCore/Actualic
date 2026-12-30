@@ -213,7 +213,7 @@ class WhoseSong(discord.ui.View):
 
 
 def register_music_games(register, service):
-    @register("tastebattle", "Put your top artists against someone else's and let the server vote: ?tastebattle @member")
+    @register("tastebattle", "Put your top artists against someone else's and let the server vote: .tastebattle @member")
     async def tastebattle(ctx, member: MemberReference):
         if not ctx.guild:
             raise LastFmError("Run this in a server.")
@@ -267,7 +267,7 @@ def register_music_games(register, service):
         await ctx.send(embed=embed)
 
     @register("whosong", "Guess whose song it is, or use join and leave to choose whether yours can come up: "
-              "?whosong [join|leave]", ("whosesong",))
+              ".whosong [join|leave]", ("whosesong",))
     async def whosong(ctx, choice: str = ""):
         p, choice = ctx.clean_prefix, choice.casefold()
         if choice == "join":

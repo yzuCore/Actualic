@@ -55,7 +55,7 @@ def add_dashboard_controls(bot, locks, validate_voice, require_dj):
             audio = vars(bot).get("audio")
             player = audio.player_manager.get(guild.id) if audio else None
             if not player or not player.is_connected:
-                raise UsageError("Nothing is playing right now. Start a song with `?play`.")
+                raise UsageError("Nothing is playing right now. Start a song with `.play`.")
             tracks = [track for track in player.queue if playable_track(track)]
             if player_revision(player, tracks) != expected:
                 raise UsageError("The song or queue changed while you were choosing. Refresh, then try again.")
@@ -124,7 +124,7 @@ def player_controls(bot, locks, validate_voice, require_dj, view_for=None):
                     if interaction.guild_id != guild.id or (
                         guard and guard.data.get("maintenance")
                     ):
-                        raise UsageError("These buttons don't work any more. Run `?nowplaying` for new ones.")
+                        raise UsageError("These buttons don't work any more. Run `.nowplaying` for new ones.")
                     member = guild.get_member(interaction.user.id)
                     if member is None or not validate_voice(guild, member, voice):
                         raise UsageError(
@@ -186,7 +186,7 @@ def add_mixtape(bot, mixtapes, validate_voice, library_voice):
         action = action.casefold()
         guild = ctx.guild
         if not bot.community.enabled(guild.id, "music"):
-            raise UsageError("Mixtapes use music, which is turned off in this server. An administrator can turn it on with `?modules music on`.")
+            raise UsageError("Mixtapes use music, which is turned off in this server. An administrator can turn it on with `.modules music on`.")
         saved = await asyncio.to_thread(get_record, mixtapes, guild.id) or {}
         if action == "suggest":
             voice = ctx.author.voice.channel if ctx.author.voice else None
@@ -359,7 +359,7 @@ def add_vote_skip(bot, locks, validate_voice):
         if setting:
             raise UsageError(f"Use `{ctx.clean_prefix}voteskip`, or `{ctx.clean_prefix}voteskip quorum <25-100>`.")
         if not bot.community.enabled(guild.id, "music"):
-            raise UsageError("Music is turned off in this server. An administrator can turn it on with `?modules music on`.")
+            raise UsageError("Music is turned off in this server. An administrator can turn it on with `.modules music on`.")
         voice = ctx.author.voice.channel if ctx.author.voice else None
         if not isinstance(voice, discord.VoiceChannel):
             raise UsageError("Join Actualic's voice channel to vote.")

@@ -498,7 +498,7 @@ class SecurityPanel(StaffView):
             self.add_item(SpamResponse(self, cfg))
 
     def embed(self):
-        prefix = getattr(self.ctx, "clean_prefix", "?")
+        prefix = getattr(self.ctx, "clean_prefix", ".")
         cfg = self.service.config(self.ctx.guild.id)
         if self.page == "home":
             return dashboard(self.ctx, self.service)

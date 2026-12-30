@@ -210,7 +210,7 @@ class Suggestions(commands.Cog):
         text = {1: "You voted for this.", -1: "You voted against this.", 0: "Your vote was taken back."}[now]
         await interaction.followup.send(text, ephemeral=True)
 
-    @commands.command(name="suggest", help="Post an idea to the server's suggestions channel: ?suggest your idea")
+    @commands.command(name="suggest", help="Post an idea to the server's suggestions channel: .suggest your idea")
     @commands.guild_only()
     @commands.cooldown(1, 60, commands.BucketType.member)
     async def suggest(self, ctx, *, idea: str):
@@ -273,8 +273,8 @@ class Suggestions(commands.Cog):
         await ctx.send(embed=card(None, "Suggestions are off.", colour=theme.NEUTRAL))
 
     @commands.command(name="suggestion",
-                      help="Staff: ?suggestion planned|considering|declined|done|open <number> [note]. "
-                           "Anyone: ?suggestion withdraw <number> for their own.")
+                      help="Staff: .suggestion planned|considering|declined|done|open <number> [note]. "
+                           "Anyone: .suggestion withdraw <number> for their own.")
     @commands.guild_only()
     async def suggestion(self, ctx, action: str, number: int, *, note: str = None):
         action = ALIASES.get(action.casefold(), action.casefold())

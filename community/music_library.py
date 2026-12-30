@@ -91,7 +91,7 @@ def edit_playlist(path, user, name, *, rename=None, position=None):
     def change(current):
         queues = (current or {}).get("queues", {})
         if name not in queues:
-            raise UsageError("You don't have a playlist with that name. `?library` lists yours.")
+            raise UsageError("You don't have a playlist with that name. `.library` lists yours.")
         if rename is not None:
             if rename in queues:
                 raise UsageError("That playlist name is already in use.")

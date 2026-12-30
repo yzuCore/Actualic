@@ -34,7 +34,7 @@ class AccessCase(CommunityCase):
         return run
 
     def ctx(self, member=1, channel=None):
-        return NS(guild=self.guild, author=self.guild.members[member], channel=channel or self.general, clean_prefix="?",
+        return NS(guild=self.guild, author=self.guild.members[member], channel=channel or self.general, clean_prefix=".",
                   bot=self.bot, send=AsyncMock(), message=NS(created_at=discord.utils.utcnow(), edited_at=None))
 
     def problem(self, name, member=5, channel="general"):
@@ -137,17 +137,17 @@ class EnforcementTests(AccessCase):
         return [call.args[2] for call in dispatch.call_args_list if call.args[0] == "command_error"]
 
     async def test_typed_commands_aliases_and_subcommands_are_all_stopped(self):
-        self.bot.command_prefix = "?"
+        self.bot.command_prefix = "."
         self.bot._connection.user = NS(id=3)
         self.svc.change(self.guild.id, command_aliases={"tune": "play"})
         await self.cog.access_role.callback(self.cog, self.ctx(), "@DJ", commands="play")
         await self.cog.access_role.callback(self.cog, self.ctx(), "@DJ", commands="voice lock")
-        for text in ("?play", "?tune", "?voice lock"):
+        for text in (".play", ".tune", ".voice lock"):
             with self.subTest(text=text):
                 self.assertIsInstance((await self.typed(text))[0], access.AccessDenied)
         self.assertEqual(self.ran, [])
-        await self.typed("?voice")
-        await self.typed("?play", member=1)
+        await self.typed(".voice")
+        await self.typed(".play", member=1)
         self.assertEqual(self.ran, ["voice", "play"])
 
     async def test_the_reason_is_shown_once_not_every_time(self):

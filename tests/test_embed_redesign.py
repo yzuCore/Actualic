@@ -34,11 +34,11 @@ class EmbedRedesignTests(unittest.TestCase):
             panic_preview([{"kind": "hide"}] * 500),
             lockdown_notice(42, "x" * 400),
             lockdown_notice(42, hidden=False),
-            index_card("on", "?", 1),
-            index_card("off", "?", 1),
-            index_card("sync", "?", 1, synced=10**9, partial=True),
-            index_card("status", "?", 1, state=None),
-            index_card("status", "?", 1, now=NOW, retry=NOW + 60, state={
+            index_card("on", ".", 1),
+            index_card("off", ".", 1),
+            index_card("sync", ".", 1, synced=10**9, partial=True),
+            index_card("status", ".", 1, state=None),
+            index_card("status", ".", 1, now=NOW, retry=NOW + 60, state={
                 "published_plays": 10**9, "refreshed": NOW, "retry_at": NOW + 60, "history_page": 2,
                 "progress": {"history": lane(), "recent": lane(), "review": lane("verifying")}}),
             settings_card(DEFAULT_SETTINGS, 1),
@@ -61,7 +61,7 @@ class EmbedRedesignTests(unittest.TestCase):
         self.assertEqual((many.fields, many.footer.text), ([], None))
 
     def test_index_status_drops_lifetime_disclaimer_and_shows_lanes(self):
-        embed = index_card("status", "?", 7, now=NOW, state={
+        embed = index_card("status", ".", 7, now=NOW, state={
             "published_plays": 48213, "refreshed": NOW - 60, "retry_at": 0, "history_page": 0,
             "progress": {}})
         self.assertEqual(embed.description, "## 48,213\n-# scrobbles synced")
@@ -69,7 +69,7 @@ class EmbedRedesignTests(unittest.TestCase):
                          {"Older history": "Complete", "New listens": "Up to date"})
         self.assertEqual(embed.footer.text, "Last sync")
         self.assertNotIn("lifetime", str(embed.to_dict()).casefold())
-        busy = index_card("status", "?", 7, now=NOW, retry=NOW + 90, state={
+        busy = index_card("status", ".", 7, now=NOW, retry=NOW + 90, state={
             "published_plays": 1, "refreshed": 0, "retry_at": 0, "history_page": 4, "progress": {}})
         self.assertIn(f"retrying <t:{NOW + 90}:R>", busy.description)
         self.assertEqual(busy.fields[0].value, "Importing")

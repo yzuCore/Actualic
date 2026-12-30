@@ -11,7 +11,7 @@ from unittest import mock
 from citrus import engine
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "citrus" / "examples"
-CONTEXT = {"args": [], "text": "", "prefix": "?", "author": {"id": "7", "name": "a", "display_name": "Ann", "mention": "@Ann"},
+CONTEXT = {"args": [], "text": "", "prefix": ".", "author": {"id": "7", "name": "a", "display_name": "Ann", "mention": "@Ann"},
            "server": {"id": "1", "name": "S", "member_count": 3}, "channel": {"id": "2", "name": "general"}}
 
 
@@ -20,7 +20,7 @@ class ServerOwnerTests(unittest.TestCase):
         from utilities.citrus_scripts import context
 
         member = SimpleNamespace(id=5, name="sam", display_name="Sam", mention="<@5>")
-        ctx = SimpleNamespace(guild=guild, channel=SimpleNamespace(id=2, name="general"), author=member, clean_prefix="?")
+        ctx = SimpleNamespace(guild=guild, channel=SimpleNamespace(id=2, name="general"), author=member, clean_prefix=".")
         source = (Path(engine.__file__).parent / "examples/owner.lua").read_text(encoding="utf-8")
         return engine.run_command(source, "owner.lua", "owner", context(ctx, "")).replies[0]
 
@@ -210,7 +210,7 @@ class CitrusBotTests(unittest.IsolatedAsyncioTestCase):
                                       + script("", "taken") + "\n" + script("", "reload"), encoding="utf-8")
         (folder / "b.lua").write_text(script("", "hello"), encoding="utf-8")
         (folder / "broken.lua").write_text("nope(", encoding="utf-8")
-        bot = commands.Bot(command_prefix="?", intents=__import__("discord").Intents.none())
+        bot = commands.Bot(command_prefix=".", intents=__import__("discord").Intents.none())
         async def taken(ctx):
             pass
         bot.add_command(commands.Command(taken, name="taken"))
@@ -219,7 +219,7 @@ class CitrusBotTests(unittest.IsolatedAsyncioTestCase):
             await cog.reload()
         self.assertEqual(sorted(cog.scripts), ["hello", "taken"])
         self.assertEqual(cog.citrus.get_command("hello").qualified_name, "citrus hello")
-        self.assertIsNone(bot.get_command("hello"), "script commands only work after ?citrus")
+        self.assertIsNone(bot.get_command("hello"), "script commands only work after .citrus")
         self.assertIs(bot.get_command("taken").callback, taken, "Actualic's own command is untouched")
         self.assertEqual(cog.citrus.get_command("reload").callback.__name__, "citrus_reload")
         problems = dict(cog.problems)
@@ -350,7 +350,7 @@ class CitrusBotTests(unittest.IsolatedAsyncioTestCase):
         folder = self.root / "scripts"
         folder.mkdir()
         (folder / "a.lua").write_text(script("", "first"), encoding="utf-8")
-        cog = citrus.Citrus(commands.Bot(command_prefix="?", intents=discord.Intents.none()), self.root)
+        cog = citrus.Citrus(commands.Bot(command_prefix=".", intents=discord.Intents.none()), self.root)
 
         def told():
             return json.loads((folder / citrus.LOADED).read_text(encoding="utf-8"))["files"]
@@ -392,7 +392,7 @@ class CitrusBotTests(unittest.IsolatedAsyncioTestCase):
         author = SimpleNamespace(id=7, name="a", display_name="Ann", mention="@Ann",
                                  guild_permissions=SimpleNamespace(manage_guild=False))
         ctx = SimpleNamespace(guild=guild, channel=SimpleNamespace(id=2, name="general"), author=author,
-                              clean_prefix="?", send=send)
+                              clean_prefix=".", send=send)
         cog = citrus.Citrus(SimpleNamespace(), self.root)
         good = citrus.Script(Path("count.lua"), script('ctx:reply(ctx.store:increment("n"))'),
                              engine.Command("test"))
@@ -414,7 +414,7 @@ class CitrusBotTests(unittest.IsolatedAsyncioTestCase):
             pass
 
         guild = SimpleNamespace(id=1, name="S", member_count=2)
-        ctxs = [SimpleNamespace(guild=guild, channel=SimpleNamespace(id=2, name="general"), clean_prefix="?", send=send,
+        ctxs = [SimpleNamespace(guild=guild, channel=SimpleNamespace(id=2, name="general"), clean_prefix=".", send=send,
                                 author=SimpleNamespace(id=7 + n, name="a", display_name="Ann", mention="@Ann",
                                                        guild_permissions=SimpleNamespace()))
                 for n in range(2)]

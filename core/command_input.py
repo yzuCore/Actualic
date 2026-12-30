@@ -493,7 +493,7 @@ async def send_command_error(ctx, error):
     use = getattr(ctx, "command", None)
 
     def problem(title, message, example=False):
-        return problem_embed(title, message, command=use, prefix=getattr(ctx, "clean_prefix", "?"), example=example)
+        return problem_embed(title, message, command=use, prefix=getattr(ctx, "clean_prefix", "."), example=example)
 
     if isinstance(error, AmbiguousTarget):
         few = len(error.targets) <= 25

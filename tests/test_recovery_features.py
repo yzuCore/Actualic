@@ -21,7 +21,7 @@ class RecoveryTests(unittest.IsolatedAsyncioTestCase):
         )
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
-        self.bot = commands.Bot(command_prefix="?", intents=discord.Intents.none())
+        self.bot = commands.Bot(command_prefix=".", intents=discord.Intents.none())
         self.addAsyncCleanup(self.bot.close)
         self.guild = Guild()
         self.service = install_protection(self.bot, self.root, lambda: {})

@@ -60,7 +60,7 @@ def add_listeners(bot, service):
                 await service.alert(
                     guild,
                     "Incomplete quarantine records",
-                    "Use ?quarantine status to review and ?quarantine release @Member to restore a member when appropriate.",
+                    "Use .quarantine status to review and .quarantine release @Member to restore a member when appropriate.",
                     key="recovery-incomplete",
                 )
 
@@ -150,7 +150,7 @@ def add_overview(service, protection):
                 or not (cfg.get("alert_webhooks") or cfg.get("alert_bots"))
             ):
                 raise UsageError(
-                    "Turn on `?antinuke quarantine` first, and at least one of these alerts."
+                    "Turn on `.antinuke quarantine` first, and at least one of these alerts."
                 )
             if not ctx.guild.me.guild_permissions.view_audit_log:
                 raise UsageError("Actualic needs View Audit Log.")
@@ -509,7 +509,7 @@ def add_quarantine(bot, service):
         case_insensitive=True,
         aliases=["q", "jail"],
         invoke_without_command=True,
-        help="Quarantine with ?q @member [reason]. Using it again on the same member releases them, as does ?unjail @member.",
+        help="Quarantine with .q @member [reason]. Using it again on the same member releases them, as does .unjail @member.",
     )
     @commands.guild_only()
     @commands.has_permissions(administrator=True)
@@ -535,7 +535,7 @@ def add_quarantine(bot, service):
             raise UsageError(str(error)) from None
         if service.exempt(ctx.guild, member.id, member):
             raise UsageError(
-                "This member is exempt from quarantine. Review the exemptions in `?protection`."
+                "This member is exempt from quarantine. Review the exemptions in `.protection`."
             )
         view = ManualQuarantineView(ctx, service.quarantine, member, reason.strip())
         embed = card(

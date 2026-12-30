@@ -39,7 +39,7 @@ class InfractionTests(unittest.IsolatedAsyncioTestCase):
         self.ops = self.bot.staff_ops = Operations(self.bot, Path(folder.name))
         await self.ops.store.start()
         await self.ops.configure(self.guild, self.owner, "staff", {"enabled": True})
-        self.ctx = NS(guild=self.guild, author=self.owner, bot=self.bot, clean_prefix="?")
+        self.ctx = NS(guild=self.guild, author=self.owner, bot=self.bot, clean_prefix=".")
 
     def press(self):
         return NS(user=self.owner, response=NS(defer=AsyncMock(), send_modal=AsyncMock(),
@@ -101,7 +101,7 @@ class InfractionTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_without_a_channel_it_is_saved_and_says_how_to_choose_one(self):
         view = si.InfractionCard(self.ctx, self.ops, self.staff)
-        self.assertIn("?staff channel", view.embed().description)
+        self.assertIn(".staff channel", view.embed().description)
         number, note = await si.record_infraction(self.ops, self.guild, self.owner, self.staff, "termination", "Left")
         self.assertIsNone(note)
         self.assertTrue(await self.ops.store.records(self.guild.id, ("infraction",), record_id=number))
@@ -132,7 +132,7 @@ class InfractionTests(unittest.IsolatedAsyncioTestCase):
 
     def test_the_setup_panel_shows_where_infractions_are_logged(self):
         ops = NS(config=lambda _: {"staff": {"enabled": True, "channel": "500"}}, allowed=lambda *_: True)
-        panel = StaffSetup(NS(guild=self.guild, author=self.owner, clean_prefix="?", bot=self.bot), ops, "staff")
+        panel = StaffSetup(NS(guild=self.guild, author=self.owner, clean_prefix=".", bot=self.bot), ops, "staff")
         self.assertIn("<#500>", str(panel.embed().to_dict()))
 
 

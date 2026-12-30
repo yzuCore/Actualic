@@ -16,7 +16,7 @@ class InspirationsTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(any("opplist" in (command.name, *command.aliases) for command in commands))
 
     def ctx(self):
-        return NS(author=NS(id=1), clean_prefix="?", send=AsyncMock(return_value=NS()))
+        return NS(author=NS(id=1), clean_prefix=".", send=AsyncMock(return_value=NS()))
 
     def test_every_page_fits_discord_limits(self):
         for page in ins.pages():

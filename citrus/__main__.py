@@ -95,7 +95,7 @@ def main(argv=None):
                 print(f"{ORANGE}{command.name}{RESET}  {command.description}{extra}")
             return 0
         text = " ".join(options.words)
-        context = {"args": options.words, "text": text, "prefix": "?citrus ",
+        context = {"args": options.words, "text": text, "prefix": ".citrus ",
                    "author": {"id": "1", "name": "you", "display_name": "You", "mention": "@You"},
                    "server": {"id": "1", "name": "Test server", "member_count": 1,
                               "owner": {"id": "1", "name": "tester", "display_name": "Tester", "mention": "@Tester"}},

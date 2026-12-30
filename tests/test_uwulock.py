@@ -49,7 +49,7 @@ class UwuLockTests(CommunityCase):
     async def test_pictures_commands_and_other_members_are_left_alone(self):
         other = NS(id=8, bot=False, display_name="Sam")
         for message in (self.message(attachments=[object()]), self.message(stickers=[object()]),
-                        self.message("?help"), self.message(author=other), self.message("  ")):
+                        self.message(".help"), self.message(author=other), self.message("  ")):
             await self.cog.on_message(message)
             message.delete.assert_not_awaited()
         self.hook.send.assert_not_awaited()
@@ -91,7 +91,7 @@ class UwuLockTests(CommunityCase):
 
     async def test_command_refuses_before_saving_anything(self):
         target = NS(id=3, top_role=1, bot=False, mention="<@3>", name="sam")
-        ctx = NS(guild=NS(id=self.guild.id, owner_id=1, me=object()), author=NS(id=2, top_role=5), clean_prefix="?",
+        ctx = NS(guild=NS(id=self.guild.id, owner_id=1, me=object()), author=NS(id=2, top_role=5), clean_prefix=".",
                  channel=self.channel, send=AsyncMock())
         for duration in ("2d", "5s", "soon"):
             with self.assertRaises(UsageError):

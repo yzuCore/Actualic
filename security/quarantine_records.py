@@ -56,7 +56,7 @@ class EnableQuarantineView(OwnedView):
             str(self.ctx.guild.id), {}
         ):
             await interaction.followup.send(
-                "Protection settings changed. Run ?antinuke quarantine again to review the current settings.",
+                "Protection settings changed. Run .antinuke quarantine again to review the current settings.",
                 ephemeral=True,
             )
             return

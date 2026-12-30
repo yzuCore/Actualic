@@ -43,7 +43,7 @@ class WordImportTests(IsolatedAsyncioTestCase):
         guild = NS(id=9, owner_id=7, fetch_member=AsyncMock(return_value=member))
         bot = NS(get_guild=lambda _: guild, feature_state=NS(data={}))
         panel = FilterPanel(
-            NS(guild=guild, author=NS(id=7), clean_prefix="?"),
+            NS(guild=guild, author=NS(id=7), clean_prefix="."),
             NS(bot=bot, config=lambda _: {}),
             overview=True,
         )

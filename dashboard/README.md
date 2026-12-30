@@ -55,7 +55,7 @@ Use the development dashboard's **Actualic Studio** panel to save one reusable t
 
 ## Live dashboard
 
-Use the search to jump to Studio, Timeline, Insights, Music, Mixtapes, Personas, Passport or Sandbox. Personas previews each look's avatar and banner without applying it; applying one and the seasonal switch use the same checks and cooldown as `?persona`. Studio drafts stay in the tab while you browse or switch servers. Reloading or closing the tab discards that unsaved work. Unsaved settings are kept while you move between pages, and you're warned before leaving with any left. Recent moderation records and Timeline have independent search controls. Timeline refreshes while open and rechecks staff access on every load.
+Use the search to jump to Studio, Timeline, Insights, Music, Mixtapes, Personas, Passport or Sandbox. Personas previews each look's avatar and banner without applying it; applying one and the seasonal switch use the same checks and cooldown as `.persona`. Studio drafts stay in the tab while you browse or switch servers. Reloading or closing the tab discards that unsaved work. Unsaved settings are kept while you move between pages, and you're warned before leaving with any left. Recent moderation records and Timeline have independent search controls. Timeline refreshes while open and rechecks staff access on every load.
 
 The Music page reads the selected server's playback. Changing anything needs the same as in Discord: being in Actualic's voice channel, and a DJ role when the server has one.
 

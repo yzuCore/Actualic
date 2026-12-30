@@ -182,7 +182,7 @@ class Access(commands.Cog):
             text = " ".join(words[:end])
             if "module" in kinds and plain(text) in modules():
                 return f"module {plain(text)}", end
-            command = find(self.bot, guild.id, text.removeprefix("?")) if "command" in kinds else None
+            command = find(self.bot, guild.id, text.removeprefix(".").removeprefix("?")) if "command" in kinds else None
             if command and len(command.qualified_name.split()) >= end:
                 return self.command_key(command), end
         if kinds == ("module",):

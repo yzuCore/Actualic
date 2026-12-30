@@ -44,7 +44,7 @@ class SetTests(unittest.IsolatedAsyncioTestCase):
         self.run_music = AsyncMock(side_effect=run_music)
         self.sets = ms.MusicSets(self.bot, locks={}, backend=AsyncMock(), run_music=self.run_music,
                                  finder=NS(find=find), check=Mock())
-        self.ctx = Mock(guild=self.guild, author=NS(id=1), clean_prefix="?", send=AsyncMock())
+        self.ctx = Mock(guild=self.guild, author=NS(id=1), clean_prefix=".", send=AsyncMock())
         self.ctx.typing.return_value = AsyncMock(__aexit__=AsyncMock(return_value=False))
         patcher = patch.object(ms, "PAUSE", 0)
         patcher.start()
@@ -142,7 +142,7 @@ class ButtonTests(unittest.IsolatedAsyncioTestCase):
         self.dj = Mock()
         controls = player_controls(NS(), {}, Mock(return_value=True), self.dj)
         with patch("community.music_controls.no_waiting", AsyncMock(return_value=True)):
-            self.view = controls(NS(guild=guild, clean_prefix="?"), None, self.player)
+            self.view = controls(NS(guild=guild, clean_prefix="."), None, self.player)
         patcher = patch("community.music_controls.no_waiting", AsyncMock(return_value=True))
         patcher.start()
         self.addCleanup(patcher.stop)

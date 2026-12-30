@@ -124,7 +124,7 @@ class WrappedTests(unittest.IsolatedAsyncioTestCase):
         service = self.service()
         register_wrapped(register, service)
         author = NS(id=3, send=AsyncMock())
-        ctx = NS(author=author, send=AsyncMock(), clean_prefix="?")
+        ctx = NS(author=author, send=AsyncMock(), clean_prefix=".")
         moment = datetime.fromtimestamp(END, timezone.utc)
         with patch("lastfm.wrapped.datetime") as clock:
             clock.now.return_value = moment

@@ -66,7 +66,7 @@ class CommandRegistryTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(await botmod.guild_context(ctx))
 
     async def test_slash_sync_failure_does_not_prevent_startup(self):
-        client = botmod.ActualicBot(command_prefix="?", intents=discord.Intents.none())
+        client = botmod.ActualicBot(command_prefix=".", intents=discord.Intents.none())
         client.update_announcer = None
         with patch.object(
             client.tree,
@@ -91,7 +91,7 @@ class CommandRegistryTests(unittest.IsolatedAsyncioTestCase):
 class AppCommandPayloadTests(TempFolderCase):
     async def test_application_command_payload_has_valid_descriptions(self):
         async with commands.Bot(
-            command_prefix="?", intents=discord.Intents.none()
+            command_prefix=".", intents=discord.Intents.none()
         ) as bot:
             await bot.add_cog(Privacy(bot))
             cog = MessageRecovery(bot, self.root)

@@ -19,30 +19,34 @@ class BriefUsageError(UsageError):
     pass
 
 
+MAIN_PREFIX = "."
+OLD_PREFIX = "?"
+
+
 def with_prefix(prefix, text):
     if not isinstance(prefix, str):
-        prefix = "?"
+        prefix = MAIN_PREFIX
     return re.sub(
-        r"(?<![\w?/:=&])\?(?=[a-z][a-z0-9_-]*(?:[\s`.,;:!()\[\]|/]|$))",
+        r"(?<![\w.?/:=&])\.(?=(?!env\b|gif\b|png\b|lua\b)[a-z][a-z0-9_-]*(?:[\s`.,;:!()\[\]|/]|$))",
         lambda _: prefix,
         text,
     )
 
 
 def usage_text(ctx, text):
-    return with_prefix(getattr(ctx, "clean_prefix", "?"), text)
+    return with_prefix(getattr(ctx, "clean_prefix", MAIN_PREFIX), text)
 
 
 def command_usage(ctx):
     command = ctx.command
     if command is None:
-        return usage_text(ctx, "Run `?help` to browse commands.")
+        return usage_text(ctx, "Run `.help` to browse commands.")
     name = command.qualified_name
-    usage = f"?{name} {SIGNATURES.get(name, command.signature)}".rstrip()
+    usage = f".{name} {SIGNATURES.get(name, command.signature)}".rstrip()
     message = f"Usage: `{usage}`"
     if example := EXAMPLES.get(name):
-        message += f"\nExample: `?{example}`"
-    return message.replace("`?", "`" + (getattr(ctx, "clean_prefix", None) or "?"))
+        message += f"\nExample: `.{example}`"
+    return message.replace("`.", "`" + (getattr(ctx, "clean_prefix", None) or MAIN_PREFIX))
 
 
 MENTION = re.compile(r"@(?=everyone|here)|(?<=<)@(?=[!&0-9])")
@@ -155,16 +159,26 @@ def embeds_allowed(channel, me):
 
 
 class ActualicContext(commands.Context):
+    as_typed = answered = False
+
     @property
     def clean_prefix(self):
         interaction = getattr(self, "interaction", None)
         if interaction is None:
-            return super().clean_prefix
+            used = super().clean_prefix
+            community = getattr(self.bot, "community", None)
+            return community.guild_prefix(self.guild.id if self.guild else None) if used == OLD_PREFIX and community else used
         reads_here = interaction.context.dm_channel or (self.guild and self.bot.get_guild(self.guild.id))
         community = getattr(self.bot, "community", None)
         if not reads_here or community is None:
             return super().clean_prefix
         return community.guild_prefix(self.guild.id if self.guild else None)
+
+    async def lasting(self, sent):
+        try:
+            return await self.channel.fetch_message(sent.id)
+        except discord.HTTPException:
+            return sent
 
     async def send(self, content=None, *, classic=None, as_written=False, finished=False, **kwargs):
         can_embed = True
@@ -307,6 +321,10 @@ class ActualicContext(commands.Context):
         if content is not None:
             kwargs.setdefault("allowed_mentions", discord.AllowedMentions.none())
         sent = await super().send(content, **kwargs)
+        if self.as_typed:
+            self.answered = True
+            if kwargs.get("view") is not None:
+                sent = await self.lasting(sent)
         started = getattr(self, "first_reply_started", None)
         if started is not None:
             self.first_reply_started = None

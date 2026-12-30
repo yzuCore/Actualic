@@ -15,7 +15,7 @@ from tests.support import Guild
 class GuidanceTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.temp = tempfile.TemporaryDirectory(dir=Path(__file__).parent.parent)
-        self.bot = commands.Bot(command_prefix="?", intents=discord.Intents.none())
+        self.bot = commands.Bot(command_prefix=".", intents=discord.Intents.none())
         self.service = install_protection(self.bot, Path(self.temp.name), lambda: {})
         self.guild = Guild()
         self.channel = self.guild.channel()
@@ -41,9 +41,9 @@ class GuidanceTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_missing_alert_channel_explains_exact_setup_and_does_not_enable(self):
         message = await self.report("antinuke", "quarantine")
-        self.assertIn("?protection alerts #mod-alerts", message)
+        self.assertIn(".protection alerts #mod-alerts", message)
         self.assertIn("retry", message)
-        self.assertIn("?antinuke quarantine", message)
+        self.assertIn(".antinuke quarantine", message)
         self.assertEqual(self.service.config(self.guild.id)["antinuke"], "off")
 
     async def test_setup_then_quarantine_shows_confirmation_without_enabling(self):
@@ -77,7 +77,7 @@ class GuidanceTests(unittest.IsolatedAsyncioTestCase):
     async def test_invalid_mode_has_examples(self):
         message = await self.report("antinuke", "nonsense")
         self.assertIn("Use off, alerts or quarantine.", message)
-        self.assertIn("?antinuke quarantine", message)
+        self.assertIn(".antinuke quarantine", message)
 
     async def test_missing_argument_identifies_channel(self):
         self.ctx.command = self.bot.get_command("protection alerts")
@@ -87,7 +87,7 @@ class GuidanceTests(unittest.IsolatedAsyncioTestCase):
         await app.on_command_error(self.ctx, error)
         message = shown(self.ctx.send)
         self.assertIn("**channel**", message)
-        self.assertIn("?protection alerts #mod-alerts", message)
+        self.assertIn(".protection alerts #mod-alerts", message)
 
     async def test_converter_error_does_not_echo_raw_exception(self):
         await app.on_command_error(
@@ -115,7 +115,7 @@ class GuidanceTests(unittest.IsolatedAsyncioTestCase):
     async def test_threshold_error_has_limits_and_example(self):
         message = await self.report("protection threshold", 0, 15)
         self.assertIn("1–10 actions", message)
-        self.assertIn("?protection threshold 3 15", message)
+        self.assertIn(".protection threshold 3 15", message)
         self.assertEqual(self.service.config(self.guild.id)["threshold"], 3)
 
 
@@ -195,7 +195,7 @@ class FinalUIRegressionTests(unittest.IsolatedAsyncioTestCase):
         from core.help_catalogue import CATEGORIES
         from core.help_ui import HelpLayout
 
-        view = HelpLayout(NS(clean_prefix="?", author=NS(id=7)), app.bot)
+        view = HelpLayout(NS(clean_prefix=".", author=NS(id=7)), app.bot)
         self.addCleanup(view.stop)
         seen = []
 

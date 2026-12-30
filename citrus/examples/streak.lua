@@ -1,5 +1,5 @@
 -- streak.lua: a daily check-in streak for each person, kept in their own storage.
--- Personal storage is deleted when someone uses ?forgetprofile.
+-- Personal storage is deleted when someone uses .forgetprofile.
 local DAY = 24 * 60 * 60
 
 command {

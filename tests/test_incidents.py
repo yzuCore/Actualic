@@ -43,7 +43,7 @@ class IncidentTests(TempFolderCase):
 
         await store.write(fixtures)
         async with commands.Bot(
-            command_prefix="?", intents=discord.Intents.none()
+            command_prefix=".", intents=discord.Intents.none()
         ) as bot:
             bot.staff_ops = NS(store=store)
             install(bot, self.root)

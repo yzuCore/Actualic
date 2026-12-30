@@ -61,7 +61,7 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         self.bot = NS(now_playing=NS(users=dict), get_user=lambda _: None)
         self.cog = StatsFmCommands(self.bot, self.root)
         self.stats = self.cog.stats
-        self.ctx = NS(author=NS(id=7, activities=()), guild=NS(get_member=lambda _: None), clean_prefix="?", bot=self.bot,
+        self.ctx = NS(author=NS(id=7, activities=()), guild=NS(get_member=lambda _: None), clean_prefix=".", bot=self.bot,
                       typing=lambda: AsyncMock(), send=AsyncMock())
 
     async def test_linking_only_accepts_a_public_profile_and_can_be_undone(self):
@@ -215,7 +215,7 @@ class CardTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_card_follows_jumps_pauses_and_resumes_without_buttons(self):
         lines = Lyrics(tuple("abcdefghij"), tuple(range(0, 100_000, 10_000)))
         now, song = time.time(), Playing("Song", "Artist", None)
-        view = LyricsView(NS(author=NS(id=7), clean_prefix="?"), ("Song", "Artist"), lines, seconds=100, linked=True,
+        view = LyricsView(NS(author=NS(id=7), clean_prefix="."), ("Song", "Artist"), lines, seconds=100, linked=True,
                           watch=AsyncMock(return_value=Sight(song, None, reading(None))))
         view.message = NS(edit=AsyncMock())
         self.assertIn("Finding your place", view.embed().description)
@@ -245,7 +245,7 @@ class CardTests(unittest.IsolatedAsyncioTestCase):
         vague = lambda ago: Sight(song, None, reading(None)._replace(between=(now - ago - 5, now - ago)))
         watch = AsyncMock(return_value=Sight(song, None, reading(now - 25)))
         with patch.object(sync, "WATCH", 0.01):
-            view = LyricsView(NS(author=NS(id=7), clean_prefix="?"), ("Song", "Artist"), lines, seconds=100, linked=True, watch=watch)
+            view = LyricsView(NS(author=NS(id=7), clean_prefix="."), ("Song", "Artist"), lines, seconds=100, linked=True, watch=watch)
             view.message = NS(edit=AsyncMock())
             await asyncio.sleep(0.1)
             for sight, line, syncing in ((vague(23), 2, False), (vague(60), 2, True), (Sight(song, None, None), 2, True),
@@ -263,7 +263,7 @@ class CardTests(unittest.IsolatedAsyncioTestCase):
         scrobble = Playing("Song", "Artist", now - 65)
         watch = AsyncMock(return_value=Sight(song, None, reading(now - 25)))
         with patch.object(sync, "WATCH", 0.01):
-            view = LyricsView(NS(author=NS(id=7), clean_prefix="?"), ("Song", "Artist"), lines, seconds=100, linked=True, watch=watch)
+            view = LyricsView(NS(author=NS(id=7), clean_prefix="."), ("Song", "Artist"), lines, seconds=100, linked=True, watch=watch)
             view.message = NS(edit=AsyncMock())
             await asyncio.sleep(0.1)
             watch.return_value = Sight(song, scrobble, None)
@@ -276,7 +276,7 @@ class CardTests(unittest.IsolatedAsyncioTestCase):
         lines = Lyrics(tuple("abcdefghij"), tuple(range(0, 100_000, 10_000)))
         watch = AsyncMock(return_value=Sight(Playing("Song", "Artist", None), None, None))
         with patch.object(sync, "WATCH", 0.01), patch.object(sync, "FINDING", 0.05):
-            view = LyricsView(NS(author=NS(id=7), clean_prefix="?"), ("Song", "Artist"), lines, seconds=100, linked=True, watch=watch)
+            view = LyricsView(NS(author=NS(id=7), clean_prefix="."), ("Song", "Artist"), lines, seconds=100, linked=True, watch=watch)
             view.message = NS(edit=AsyncMock())
             self.assertEqual([child.label for child in view.children], ["All lyrics"])
             await asyncio.sleep(0.2)
@@ -290,7 +290,7 @@ class CardTests(unittest.IsolatedAsyncioTestCase):
         now, song = time.time(), Playing("Song", "Artist", None)
         watch = AsyncMock(return_value=Sight(song, None, reading(now - 65, taken=now - 20)))
         with patch.object(sync, "WATCH", 0.01):
-            view = LyricsView(NS(author=NS(id=7), clean_prefix="?"), ("Song", "Artist"), lines, seconds=100, linked=True, watch=watch, line=2)
+            view = LyricsView(NS(author=NS(id=7), clean_prefix="."), ("Song", "Artist"), lines, seconds=100, linked=True, watch=watch, line=2)
             view.message = NS(edit=AsyncMock())
             view.words.follow_from(2)
             await asyncio.sleep(0.1)

@@ -82,7 +82,7 @@ def configure(config, out, *, ask=input, hidden=getpass):
 
     print("Settings saved. Keep config/.env and config/session.key private and back up the key separately.\n"
           "Use `python -m management.cli doctor`, then `python bot.py`.\n"
-          "Invite your bot with Discord’s bot and applications.commands scopes. Run `?setup` in your server.", file=out)
+          "Invite your bot with Discord’s bot and applications.commands scopes. Run `.setup` in your server.", file=out)
     if "LAVALINK_PASSWORD" in values:
         print("Install config/requirements-music.txt to use the Lavalink connection.", file=out)
     if "ACTUALIC_DASHBOARD_SECRET" in values:

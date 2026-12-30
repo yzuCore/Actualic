@@ -15,12 +15,12 @@
   const total = commands.length;
   let category = "all";
 
-  const PREFIX_EXAMPLE = /(?<![\w?/:=&])\?(?=[a-z][a-z0-9_-]*(?:[\s`.,;:!()[\]|/]|$))/g;
+  const PREFIX_EXAMPLE = /(?<![\w.?/:=&])\.(?=[a-z][a-z0-9_-]*(?:[\s`.,;:!()[\]|/]|$))/g;
   for (const element of prefixed) element.dataset.original = element.textContent;
 
   const applyPrefix = () => {
     const value = prefixInput.value.trim();
-    const prefix = value && !/\s/.test(value) ? value : "?";
+    const prefix = value && !/\s/.test(value) ? value : ".";
     for (const element of prefixed) {
       element.textContent = element.dataset.original.replace(PREFIX_EXAMPLE, () => prefix);
     }

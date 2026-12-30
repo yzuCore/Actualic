@@ -67,7 +67,7 @@ class ReasonTemplates(commands.Cog):
     @commands.guild_only()
     @commands.has_guild_permissions(manage_guild=True)
     async def add(self, ctx, name: str, *, text: str):
-        """Save or replace a reason: ?reasons add spam Spam or flooding."""
+        """Save or replace a reason: .reasons add spam Spam or flooding."""
         name, text = name.casefold().lstrip("+"), " ".join(text.split())
         if not NAME.fullmatch(name):
             raise UsageError("Name it with 2 to 24 letters, numbers or dashes, starting with a letter.")
@@ -99,7 +99,7 @@ def previews():
 
     def listing(saved, heading, colour=theme.WARNING):
         bot = NS(community=NS(config=lambda guild: {SECTION: saved}))
-        return ReasonTemplates(bot).listing(NS(guild=NS(id=0), clean_prefix="?"), heading, colour)
+        return ReasonTemplates(bot).listing(NS(guild=NS(id=0), clean_prefix="."), heading, colour)
 
     sample = {"spam": "Spam or flooding", "ads": "Advertising without permission",
               "nsfw": "Explicit content outside age-restricted channels"}

@@ -55,7 +55,7 @@ def clown_rank(count):
 
 def register(bot, svc):
     @bot.command(
-        help="Server owner: ?starboard #destination emoji count. Highlights public text channels only."
+        help="Server owner: .starboard #destination emoji count. Highlights public text channels only."
     )
     @commands.check(owner)
     async def starboard(
@@ -75,7 +75,7 @@ def register(bot, svc):
 
 def register_clownboard(bot, svc):
     @bot.command(
-        help="Server owner: collect the worst messages in a channel: ?clownboard #channel 🤡 3. Use off to stop. Public text channels only."
+        help="Server owner: collect the worst messages in a channel: .clownboard #channel 🤡 3. Use off to stop. Public text channels only."
     )
     @commands.check(owner)
     async def clownboard(ctx, channel: TextChannelReference | str, emoji: str = "🤡", count: int = 3):

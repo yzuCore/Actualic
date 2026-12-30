@@ -236,7 +236,7 @@ class ChatBackup(commands.Cog):
         (self.autorestore.add if on else self.autorestore.discard)(guild.id)
         return "Chat backup will now restore channels automatically." if on else "Chat backup won't restore channels automatically any more."
 
-    async def change_server(self, guild, actor, on, prefix="?"):
+    async def change_server(self, guild, actor, on, prefix="."):
         require_server_owner(guild, actor)
         if on:
             self.need_cipher()
@@ -275,7 +275,7 @@ class ChatBackup(commands.Cog):
         return (f"{channel.mention} is left out of backups and its copies are deleted." if changed
                 else f"{channel.mention} is already left out."), changed
 
-    async def change_channel(self, guild, actor, channel, on, prefix="?"):
+    async def change_channel(self, guild, actor, channel, on, prefix="."):
         require_server_owner(guild, actor)
         if self.server_on(guild.id):
             return await self.change_exempt(guild, channel, on)

@@ -307,7 +307,7 @@ class LocalBackend:
 
 REMOTE = {"production": "production", "beta": "development"}
 MAINTENANCE_UNSUPPORTED = ("The VPS helper couldn't switch maintenance. The bot may be stopped or on a release "
-                           "from before 2026.12.12.9; use ?panel in Discord instead.")
+                           "from before 2026.12.12.9; use .panel in Discord instead.")
 BADGES = ("developer", "contributor", "early-supporter", "legacy", "beta-tester")
 
 

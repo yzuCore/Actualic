@@ -108,6 +108,7 @@ BUILTIN = (
     "core.aliases",
     "core.access",
     "community.economy",
+    "community.ask",
     "security.file_checks",
     "community.suggestions",
     "community.server_stats",

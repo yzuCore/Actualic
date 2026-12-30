@@ -25,7 +25,7 @@ class AliasTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        bot = self.bot = PretendBot(command_prefix="?", case_insensitive=True, help_command=None, intents=discord.Intents.none())
+        bot = self.bot = PretendBot(command_prefix=".", case_insensitive=True, help_command=None, intents=discord.Intents.none())
         bot.community, bot.ran = Community(Path(tmp.name)), []
         bot._connection.user = NS(id=99, display_name="Actualic")
 
@@ -74,54 +74,54 @@ class AliasTests(unittest.IsolatedAsyncioTestCase):
         return ctx.send.await_args.kwargs["embed"].description if ctx.send.await_args else ctx
 
     async def add(self, text, **options):
-        return await self.type(f"?alias add {text}", administrator=True, **options)
+        return await self.type(f".alias add {text}", administrator=True, **options)
 
     async def test_an_alias_runs_the_command_with_what_follows_it(self):
-        self.assertIn("`?gone` now runs `?disconnect`", await self.add("gone disconnect"))
+        self.assertIn("`.gone` now runs `.disconnect`", await self.add("gone disconnect"))
         await self.add("cell ?Quarantine  RELEASE")
-        await self.type("?GONE now please")
-        await self.type("?cell @someone  now", administrator=True)
+        await self.type(".GONE now please")
+        await self.type(".cell @someone  now", administrator=True)
         self.assertEqual(self.bot.ran, [("disconnect", "now please"), ("quarantine release", "@someone  now")])
 
     async def test_a_group_alias_still_reaches_its_subcommands(self):
         await self.add("cage quarantine")
-        await self.type("?cage release @someone", administrator=True)
-        await self.type("?cage @someone")
+        await self.type(".cage release @someone", administrator=True)
+        await self.type(".cage @someone")
         self.assertEqual(self.bot.ran, [("quarantine release", "@someone"), ("quarantine", "@someone")])
 
     async def test_permissions_and_cooldowns_belong_to_the_command(self):
         await self.add("gone disconnect")
         await self.add("yeet ban")
         await self.add("free quarantine release")
-        for text in ("?yeet @someone", "?free @someone", "?unjail @someone"):
+        for text in (".yeet @someone", ".free @someone", ".unjail @someone"):
             with self.subTest(text=text), self.assertRaises(commands.MissingPermissions):
                 await self.type(text)
-        await self.type("?disconnect")
+        await self.type(".disconnect")
         with self.assertRaises(commands.CommandOnCooldown):
-            await self.type("?gone")
+            await self.type(".gone")
         self.assertEqual(self.bot.ran, [("disconnect", "")])
 
     async def test_only_administrators_change_aliases_and_anyone_can_look(self):
-        for text in ("?alias add gone disconnect", "?alias remove gone"):
+        for text in (".alias add gone disconnect", ".alias remove gone"):
             with self.subTest(text=text), self.assertRaises(commands.MissingPermissions):
                 await self.type(text, manage_guild=True)
-        self.assertIn("hasn't added any", await self.type("?alias list"))
+        self.assertIn("hasn't added any", await self.type(".alias list"))
 
     async def test_each_server_has_its_own(self):
         await self.add("gone disconnect")
-        self.assertIsNone(await self.type("?gone", guild=11))
-        self.assertIsNone(await self.type("?gone", guild=None))
+        self.assertIsNone(await self.type(".gone", guild=11))
+        self.assertIsNone(await self.type(".gone", guild=None))
         await self.add("gone ban", guild=11)
         self.assertEqual(server_aliases(self.bot, 10), {"gone": "disconnect"})
         self.assertEqual(server_aliases(self.bot, 11), {"gone": "ban"})
 
     async def test_names_already_in_use_are_explained(self):
         await self.add("gone disconnect")
-        for text, words in (("leave disconnect", "already runs `?disconnect`, so there's nothing to add"),
-                            ("gone leave", "already runs `?disconnect`, so there's nothing to add"),
-                            ("unjail quarantine release", "nothing to add"), ("unjail ban", "Actualic's name for `?quarantine release`"),
-                            ("gone ban", "Remove it first with `?alias remove gone`"), ("ban disconnect", "already Actualic's name"),
-                            ("leave ban", "already Actualic's name for `?disconnect`")):
+        for text, words in (("leave disconnect", "already runs `.disconnect`, so there's nothing to add"),
+                            ("gone leave", "already runs `.disconnect`, so there's nothing to add"),
+                            ("unjail quarantine release", "nothing to add"), ("unjail ban", "Actualic's name for `.quarantine release`"),
+                            ("gone ban", "Remove it first with `.alias remove gone`"), ("ban disconnect", "already Actualic's name"),
+                            ("leave ban", "already Actualic's name for `.disconnect`")):
             with self.subTest(text=text), self.assertRaises(UsageError) as caught:
                 await self.add(text)
             self.assertIn(words, str(caught.exception))
@@ -140,25 +140,25 @@ class AliasTests(unittest.IsolatedAsyncioTestCase):
         await self.add("gone disconnect")
         await self.add("bye gone")
         await self.add("free unjail")
-        await self.type("?alias remove gone", administrator=True)
+        await self.type(".alias remove gone", administrator=True)
         self.assertEqual(server_aliases(self.bot, 10), {"bye": "disconnect", "free": "quarantine release"})
 
     async def test_removed_aliases_stop_working_and_leave_the_list(self):
         await self.add("gone disconnect")
-        self.assertIn("`?gone` → `?disconnect`", await self.type("?alias"))
-        self.assertIn("is gone", await self.type("?alias remove ?gone", administrator=True))
-        self.assertIsNone(await self.type("?gone"))
+        self.assertIn("`.gone` → `.disconnect`", await self.type(".alias"))
+        self.assertIn("is gone", await self.type(".alias remove .gone", administrator=True))
+        self.assertIsNone(await self.type(".gone"))
         await self.add("bye leave")
         self.assertEqual(server_aliases(self.bot, 10), {"bye": "disconnect"})
         for name, words in (("gone", "no alias called"), ("leave", "Actualic's own names"), ("unjail", "Actualic's own names")):
             with self.subTest(name=name), self.assertRaises(UsageError) as caught:
-                await self.type(f"?alias remove {name}", administrator=True)
+                await self.type(f".alias remove {name}", administrator=True)
             self.assertIn(words, str(caught.exception))
 
     async def test_a_full_list_fits_and_stops_there(self):
         saved = {f"{n:02d}" + "x" * 22: "quarantine release" for n in range(LIMIT)}
         await self.bot.community.change_entries(10, SECTION, set_values=saved)
-        text = await self.type("?alias list", administrator=True)
+        text = await self.type(".alias list", administrator=True)
         self.assertEqual(text.count("→"), LIMIT)
         with self.assertRaisesRegex(UsageError, f"already has {LIMIT}"):
             await self.add("extra ban")
@@ -166,12 +166,12 @@ class AliasTests(unittest.IsolatedAsyncioTestCase):
     async def test_old_or_damaged_entries_do_nothing(self):
         await self.bot.community.change_entries(10, SECTION, set_values={
             "old": "no such command", "leave": "ban", "up": "maintenance", "extra": "ban now", "loop": "loop", "n": 5, "bad name": "ban"})
-        for text in ("?old", "?up", "?extra", "?loop", "?n", "?bad name"):
+        for text in (".old", ".up", ".extra", ".loop", ".n", ".bad name"):
             with self.subTest(text=text):
                 self.assertIsNone(await self.type(text, administrator=True))
-        await self.type("?leave", administrator=True)
+        await self.type(".leave", administrator=True)
         self.assertEqual(self.bot.ran, [("disconnect", "")])
-        listed = await self.type("?alias")
+        listed = await self.type(".alias")
         self.assertIn("that command has gone", listed)
         self.assertIn("now one of Actualic's own names", listed)
         self.bot.community.change(10, **{SECTION: ["not", "a", "dict"]})
@@ -181,11 +181,11 @@ class AliasTests(unittest.IsolatedAsyncioTestCase):
         await self.add("gone disconnect")
         rules = [{"trigger": "command", "match": name} for name in ("leave", "gone", "unjail", "ban", "mine")]
         self.bot.staff_ops = NS(enabled=lambda guild, module: guild.id == 10, config=lambda guild: {"automation": {"rules": rules}})
-        for text in ("?leave", "?gone", "?unjail @someone"):
+        for text in (".leave", ".gone", ".unjail @someone"):
             with self.subTest(text=text):
                 self.assertIsNone(await self.type(text, administrator=True))
-        await self.type("?ban", ban_members=True)
-        await self.type("?leave", guild=11)
+        await self.type(".ban", ban_members=True)
+        await self.type(".leave", guild=11)
         self.assertEqual(self.bot.ran, [("ban", ""), ("disconnect", "")])
         with self.assertRaisesRegex(UsageError, "own automation command"):
             await self.add("mine disconnect")

@@ -32,12 +32,12 @@ class ListeningSearchTests(LastFmCase):
                 "INSERT INTO fm_listens VALUES(?,?,?,?,?,?)",
                 [("1", 400, "artist", "song", "", 2), ("2", 100, "artist", "song", "", 99)],
             )
-        async with commands.Bot(command_prefix="?", intents=discord.Intents.none()) as bot:
+        async with commands.Bot(command_prefix=".", intents=discord.Intents.none()) as bot:
             install_lastfm_commands(bot, self.service)
             await bot.get_command("dd").callback(self.ctx, artist="ARTIST")
             self.assertIn("<t:400:D> · <t:400:R>", self.ctx.send.call_args.kwargs["embed"].description)
             self.users["1"]["lastfm_username"] = "newaccount"
-            self.ctx.clean_prefix = "?"
+            self.ctx.clean_prefix = "."
             with self.assertRaisesRegex(LastFmError, "opt into"):
                 await bot.get_command("dd").callback(self.ctx, artist="artist")
 
@@ -48,8 +48,8 @@ class ListeningSearchTests(LastFmCase):
         with _connection(self.root) as db:
             prepare(db)
             db.execute("INSERT INTO fm_participants(member,username,generation) VALUES('1','tester','one')")
-        self.ctx.clean_prefix = "?"
-        async with commands.Bot(command_prefix="?", intents=discord.Intents.none()) as bot:
+        self.ctx.clean_prefix = "."
+        async with commands.Bot(command_prefix=".", intents=discord.Intents.none()) as bot:
             install_lastfm_commands(bot, self.service)
             await bot.get_command("discoveries").callback(self.ctx)
             self.assertIn("still importing", self.ctx.send.call_args.args[0])
@@ -90,7 +90,7 @@ class ListeningSearchTests(LastFmCase):
                 ("1", 10, "artist", "earliest", "", 2), ("1", 40, "artist", "next", "", 1),
                 ("1", 20, "other", "other artist", "", 1),
             ])
-        async with commands.Bot(command_prefix="?", intents=discord.Intents.none()) as bot:
+        async with commands.Bot(command_prefix=".", intents=discord.Intents.none()) as bot:
             install_lastfm_commands(bot, self.service)
             await bot.get_command("artistmilestone").callback(self.ctx, artist="Artist | 2")
             reply = self.ctx.send.call_args.kwargs

@@ -95,7 +95,7 @@ class CommandErrorTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("For example", result)
 
     async def test_unexpected_failures_log_the_command_name_only(self):
-        ctx = NS(command=NS(name="fm", qualified_name="fm np"), message=NS(content="?fm np secret-input"),
+        ctx = NS(command=NS(name="fm", qualified_name="fm np"), message=NS(content=".fm np secret-input"),
                  send=AsyncMock())
         with self.assertLogs("core.command_input", "WARNING") as logged:
             await send_command_error(ctx, KeyError("secret-input"))
@@ -124,7 +124,7 @@ class CommandErrorTests(unittest.IsolatedAsyncioTestCase):
     async def test_invoke_no_longer_waits_for_typing(self):
         from bot import ActualicBot
         ctx = NS(command=NS(name="fixture"), typing=AsyncMock())
-        async with ActualicBot(command_prefix="?", intents=discord.Intents.none()) as bot:
+        async with ActualicBot(command_prefix=".", intents=discord.Intents.none()) as bot:
             bot.feature_state = NS(maintenance_check=AsyncMock(return_value=True))
             with patch.object(commands.Bot, "invoke", new_callable=AsyncMock) as invoke:
                 await bot.invoke(ctx)

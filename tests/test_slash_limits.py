@@ -33,6 +33,11 @@ def problems(entry, path=""):
         yield from problems(option, path)
 
 
+def characters(entry):
+    return len(entry["name"]) + len(entry.get("description") or "") + sum(
+        characters(option) for option in entry.get("options") or [])
+
+
 class SlashLimitTests(unittest.TestCase):
     def test_every_slash_command_fits_what_discord_accepts(self):
         reply = subprocess.run([sys.executable, "-B", "-c", LOAD], cwd=ROOT, capture_output=True, text=True,
@@ -42,6 +47,7 @@ class SlashLimitTests(unittest.TestCase):
         self.assertGreater(len(commands), 20)
         self.assertLessEqual(len(commands), 100)
         self.assertEqual([problem for command in commands for problem in problems(command)], [])
+        self.assertEqual([command["name"] for command in commands if characters(command) > 7000], [])
 
     def test_the_check_notices_a_description_that_is_too_long(self):
         option = {"name": "setup", "type": 1, "description": "x" * 101}

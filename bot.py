@@ -1,7 +1,7 @@
 from core import application_emojis as icons
 import logging
 from time import perf_counter
-from core import metrics
+from core import metrics, slash_commands
 from core.supervisor import finish, repeating_jobs
 from core.paths import ROOT, RUNTIME, CONFIG
 
@@ -24,6 +24,7 @@ from core.command_input import (
     suggestions,
 )
 from core.command_ui import (
+    MAIN_PREFIX,
     ActualicContext,
     UsageError,
     RestrictedView,
@@ -84,11 +85,11 @@ DISCORD_TOKEN = os.getenv("DISCORD_TOKEN")
 LASTFM_API_KEY = os.getenv("LASTFM_API_KEY")
 lastfm_client = LastFmClient(LASTFM_API_KEY, os.getenv("LASTFM_API_SECRET"))
 DATA_FILE = BASE_DIR / "user_data.json"
-COMMAND_PREFIX = "?"
+COMMAND_PREFIX = MAIN_PREFIX
 
 
 prefixes = {}
-default_prefix = "?"
+default_prefix = MAIN_PREFIX
 exempt_data = {}
 user_data = {}
 moderator_stats = {}
@@ -164,6 +165,7 @@ class ActualicBot(commands.Bot):
         if getattr(self, "module_registry", None) is None:
             self.module_registry = Registry.discover()
         await self.module_registry.setup_all(self, runtime, offline=offline)
+        slash_commands.install(self)
 
     async def setup_hook(self):
         await icons.activate(self)
@@ -405,13 +407,7 @@ async def on_message(message):
         return
     if await bot.honeypot.handle(message):
         return
-    words = bot.get_cog("BadWords")
-    if words and await words.enforce(message):
-        return
-    invite_links = bot.get_cog("InviteLinks")
-    if invite_links and await invite_links.enforce(message):
-        return
-    if await bot.protection.moderate(message):
+    if await slash_commands.filtered(bot, message):
         return
     staff = bot.get_cog("StaffOperations")
     handled = False
@@ -430,7 +426,8 @@ async def on_message(message):
             logging.getLogger(__name__).warning(
                 "An optional protection operation failed."
             )
-    if not handled:
+    ask = bot.get_cog("Ask")
+    if not handled and not (ask and await ask.heard(message)):
         await bot.process_commands(message)
     if message.guild and bot.community.enabled(message.guild.id, "levels"):
         await bot.award_xp(message)

@@ -1,12 +1,12 @@
 from types import SimpleNamespace as NS
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, Mock, patch
 
 import discord
 
 from community import responses
 from community.settings import Community, ModuleView, install, render, require_module_access, validate
-from core.command_input import OwnerSettingsRequired
-from core.command_ui import UsageError
+from core.command_input import OwnerSettingsRequired, suggestions
+from core.command_ui import ActualicContext, UsageError
 from tests.fixtures import CommunityCase, TempFolderCase
 from tests.support import Guild
 
@@ -18,8 +18,26 @@ class CommunitySettingsTests(CommunityCase):
         bot = NS(user=NS(id=55))
         msg = lambda id: NS(guild=NS(id=id))
         self.assertEqual(other.prefixes(bot, msg(100)), ["<@55> ", "<@!55> ", "!"])
-        self.assertEqual(other.prefixes(bot, msg(101))[-1], "?")
+        self.assertEqual(other.prefixes(bot, msg(101))[-1], ".")
         self.assertFalse(other.enabled(101, "welcome"))
+
+    def test_the_old_prefix_works_until_a_server_chooses_one(self):
+        self.svc.change(100, prefix=".")
+        self.svc.change(101, modules={"prefix": True})
+        bot = NS(user=NS(id=55), community=self.svc)
+        for guild, starts in ((100, ["."]), (101, ["?", "."]), (102, ["?", "."]), (None, ["?", "."])):
+            with self.subTest(guild=guild):
+                message = NS(guild=guild and NS(id=guild))
+                self.assertEqual(self.svc.prefixes(bot, message)[2:], starts)
+        for typed, shown in (("?", "."), (".", "."), ("!", "!")):
+            ctx = ActualicContext(message=NS(guild=NS(id=102), _state=None, attachments=[]), bot=bot, view=None, prefix=typed)
+            with self.subTest(typed=typed), patch.object(ActualicContext, "guild", NS(id=102, me=NS(id=55, mention="<@55>", display_name="Actualic"))):
+                self.assertEqual(ctx.clean_prefix, shown)
+
+    def test_ordinary_messages_that_start_with_dots_get_no_suggestions(self):
+        for word in ("..", "...", ".", "", "5", "50", ".then"):
+            with self.subTest(word=word):
+                self.assertFalse(suggestions(NS(commands=[]), word))
 
     def test_template_substitution_is_literal(self):
         member = NS(display_name="{level}", guild=NS(name="Here", member_count=12))
@@ -65,7 +83,7 @@ class CommunitySettingsTests(CommunityCase):
 
 
     async def test_reply_and_greeting_settings_ignore_capital_letters(self):
-        ctx = NS(guild=self.guild, send=AsyncMock(), clean_prefix="?")
+        ctx = NS(guild=self.guild, send=AsyncMock(), clean_prefix=".")
         install(self.bot, self.root)
         responses.install(self.bot, self.root)
         channel = self.guild.channel()

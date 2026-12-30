@@ -149,7 +149,7 @@ class Recovery:
             await self.notice(
                 guild,
                 obj.id,
-                f"Deleted a quarantine resource (`{obj.id}`). Review active cases with `?q status` before changing private room access.",
+                f"Deleted a quarantine resource (`{obj.id}`). Review active cases with `.q status` before changing private room access.",
             )
             return
         data = snapshot(obj)
@@ -209,11 +209,11 @@ class Recovery:
             names = [f"{'@' if kind == 'role' else '#' if kind != 'category' else ''}{name}" for kind, name, _ in ready.values()]
             more = f" and {len(names) - 15} more" if len(names) > 15 else ""
             await self.notice(guild, next(iter(ready)), f"**{len(names)} channels and roles were deleted**\n"
-                              f"{', '.join(names[:15])}{more}\n\n`?protection recovery status` shows them all, with how to bring each one back.")
+                              f"{', '.join(names[:15])}{more}\n\n`.protection recovery status` shows them all, with how to bring each one back.")
             return
         for key, (kind, name, _) in ready.items():
-            await self.notice(guild, key, f"The {kind} **{name}** was deleted.\n\n`?protection restore {key}` brings it back\n"
-                                          f"`?protection dismiss {key}` leaves it deleted")
+            await self.notice(guild, key, f"The {kind} **{name}** was deleted.\n\n`.protection restore {key}` brings it back\n"
+                                          f"`.protection dismiss {key}` leaves it deleted")
 
     async def own_deletion(self, guild, target):
         self.service.bounded(self.own_deletions, (guild.id, target), time.monotonic(), limit=2048)
@@ -391,7 +391,7 @@ class Recovery:
             return f"This case is {record['state']}. Check the server before taking further action."
         always = automatic and record["snapshot"]["kind"] != "role" and self.always_restore(guild, old_id)
         if not always and (self.mode(guild) == "off" or (automatic and self.mode(guild) != "auto")):
-            return "Recovery is disabled for this action. Check `?protection recovery`."
+            return "Recovery is disabled for this action. Check `.protection recovery`."
         if not automatic and not administrator(reviewer):
             return "An administrator must approve restoration."
         data = record["snapshot"]
@@ -452,7 +452,7 @@ class Recovery:
                     if any(gid == guild.id for gid, _ in manager.releasing):
                         record["state"] = "pending"
                         await asyncio.to_thread(self.save, guild, old_id, record)
-                        return f"Quarantine changes are in progress. Retry `?protection restore {old_id}` after they finish."
+                        return f"Quarantine changes are in progress. Retry `.protection restore {old_id}` after they finish."
                     prior_access = {}
                     acl = options["overwrites"]
                     for uid, case in manager.records(guild.id).items():
@@ -483,7 +483,7 @@ class Recovery:
             if error.status in {400, 401, 403, 404}:
                 record["state"] = "pending"
                 await asyncio.to_thread(self.save, guild, old_id, record)
-                return f"Discord refused creation (code {error.code}). Check permissions or channel limits and retry `?protection restore {old_id}`."
+                return f"Discord refused creation (code {error.code}). Check permissions or channel limits and retry `.protection restore {old_id}`."
             return f"Creation result uncertain. Inspect the server and case `{old_id}` before continuing."
         except OSError, TimeoutError:
             return f"Connection interrupted. Review case `{old_id}` for a possible replacement."
@@ -557,7 +557,7 @@ def install_recovery(bot, root, service, protection):
                     raise commands.BotMissingPermissions(["administrator"])
             await service.change(guild.id, {"recovery": mode})
         elif mode != "status":
-            raise UsageError("Choose `?protection recovery approval`, `auto` or `off`.")
+            raise UsageError("Choose `.protection recovery approval`, `auto` or `off`.")
         records = list(reversed(recovery.records(guild).items()))
         pages = max(1, (len(records) + 7) // 8)
         if not 1 <= page <= pages:
@@ -584,7 +584,7 @@ def install_recovery(bot, root, service, protection):
 
     @protection.command(
         name="restore",
-        help="Approve one saved deletion by its old ID from ?protection recovery.",
+        help="Approve one saved deletion by its old ID from .protection recovery.",
     )
     @commands.guild_only()
     @commands.has_permissions(administrator=True)
@@ -604,7 +604,7 @@ def install_recovery(bot, root, service, protection):
             )
         record = recovery.records(ctx.guild).get(str(old_id))
         if not record or record["state"] in ("restored", "dismissed"):
-            raise UsageError("Choose an open case from `?protection recovery`.")
+            raise UsageError("Choose an open case from `.protection recovery`.")
         await asyncio.to_thread(
             recovery.save, ctx.guild, old_id, dict(record, state="dismissed")
         )

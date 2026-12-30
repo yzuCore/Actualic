@@ -42,7 +42,7 @@ async def userinfo(ctx, member: MemberReference = None):
     await send_profile(ctx, member)
 
 
-@commands.command(help="Share favourite music on your public Passport or use off to hide it. Example: ?passportmusic Artist | Album")
+@commands.command(help="Share favourite music on your public Passport or use off to hide it. Example: .passportmusic Artist | Album")
 @commands.guild_only()
 @commands.cooldown(2, 15, commands.BucketType.user)
 async def passportmusic(ctx, *, favourites: str = ""):

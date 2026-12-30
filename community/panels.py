@@ -120,7 +120,7 @@ def parse_ticket_types(text):
     return chosen
 
 
-def ticket_welcome(member, choice, prefix="?"):
+def ticket_welcome(member, choice, prefix="."):
     heading = f"{choice} ticket" if choice else "Support ticket"
     embed = card(
         icons.prefix("ticket_open", safe(heading, 80), limit=256),
@@ -223,7 +223,7 @@ class Panel(discord.ui.View):
         guild = interaction.guild
         if cfg.get("kind") != "ticket" or not self.service.enabled(guild.id, "tickets"):
             await interaction.response.send_message(
-                "Tickets are turned off in this server. An administrator can turn them on with `?modules tickets on`.", ephemeral=True
+                "Tickets are turned off in this server. An administrator can turn them on with `.modules tickets on`.", ephemeral=True
             )
             return
         await interaction.response.defer(ephemeral=True, thinking=True)
@@ -326,7 +326,7 @@ class Panel(discord.ui.View):
                 return
             await room.send(
                 embed=ticket_welcome(
-                    interaction.user, choice, self.service.config(guild.id).get("prefix") or "?"
+                    interaction.user, choice, self.service.config(guild.id).get("prefix") or "."
                 ),
                 allowed_mentions=discord.AllowedMentions.none(),
             )
@@ -366,7 +366,7 @@ async def publish_ticket_panel(svc, guild_id, send, category, staff, text):
 
 def add_tickets(bot, svc, persist):
     @bot.command(
-        help="Publish a ticket panel here: ?ticketpanel CATEGORY STAFF_ROLE Your panel text"
+        help="Publish a ticket panel here: .ticketpanel CATEGORY STAFF_ROLE Your panel text"
     )
     @commands.check(owner)
     async def ticketpanel(
@@ -381,7 +381,7 @@ def add_tickets(bot, svc, persist):
         await publish_ticket_panel(svc, ctx.guild.id, ctx.send, category, staff, text)
 
     @bot.command(
-        help="Offer ticket types on a panel in this channel: ?tickettypes PANEL_MESSAGE_ID Support, Bug report, Partnership. Use off for one button again."
+        help="Offer ticket types on a panel in this channel: .tickettypes PANEL_MESSAGE_ID Support, Bug report, Partnership. Use off for one button again."
     )
     @commands.check(owner)
     async def tickettypes(ctx, panel_id: int, *, types: str):
@@ -518,7 +518,7 @@ def add_tickets(bot, svc, persist):
                     if actor is None or not has_permission(actor, "administrator"):
                         raise commands.MissingPermissions(["administrator"])
                     if not svc.enabled(ctx.guild.id, "tickets"):
-                        raise UsageError("Tickets are turned off in this server. An administrator can turn them on with `?modules tickets on`.")
+                        raise UsageError("Tickets are turned off in this server. An administrator can turn them on with `.modules tickets on`.")
                     if assignee is None:
                         suspended = set(record.get("suspended_view", ()))
                         review = [
@@ -652,7 +652,7 @@ def add_tickets(bot, svc, persist):
 
 def add_role_panels(bot, svc, persist):
     @bot.command(
-        help="Publish cosmetic role controls: ?rolepanel button|dropdown @Role [@Role ...], or ?rolepanel reaction EMOJI @Role"
+        help="Publish cosmetic role controls: .rolepanel button|dropdown @Role [@Role ...], or .rolepanel reaction EMOJI @Role"
     )
     @commands.check(owner)
     async def rolepanel(ctx, kind: str, *items: str):

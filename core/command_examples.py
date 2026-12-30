@@ -389,6 +389,7 @@ EXAMPLES = {
     "ship": "ship @Alex @Sam",
     "petpet": "petpet @Alex",
     "screenshot": "screenshot example.com",
+    "ask": "ask how much is the universe?",
     "virustotal block": "virustotal block delete",
     "howcooked": "howcooked @Alex",
     "rate": "rate pineapple on pizza",

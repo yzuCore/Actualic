@@ -82,7 +82,7 @@ class WatchCommandTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.temp = tempfile.TemporaryDirectory(dir=Path(__file__).parent.parent)
         self.addCleanup(self.temp.cleanup)
-        self.bot = commands.Bot(command_prefix="?", intents=discord.Intents.none())
+        self.bot = commands.Bot(command_prefix=".", intents=discord.Intents.none())
         self.addAsyncCleanup(self.bot.close)
         self.service = install_protection(self.bot, Path(self.temp.name), lambda: {})
         self.guild = Guild()
@@ -90,7 +90,7 @@ class WatchCommandTests(unittest.IsolatedAsyncioTestCase):
             self.guild.default_role: discord.PermissionOverwrite(view_channel=False),
         })
         self.ctx = NS(guild=self.guild, author=self.guild.members[self.guild.owner_id], channel=self.alerts,
-                      bot=self.bot, clean_prefix="?", send=AsyncMock())
+                      bot=self.bot, clean_prefix=".", send=AsyncMock())
         self.watch = self.bot.get_command("protection watch").callback
 
     async def test_status_lists_every_watcher_off(self):

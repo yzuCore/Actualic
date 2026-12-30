@@ -823,7 +823,7 @@ class Protection:
             embed,
             "Who can be affected?",
             "Any moderator or bot below Actualic, even one doing its job. You, Actualic and anyone exempt are skipped. "
-            f"Exempt moderation bots you trust with `{getattr(ctx, 'clean_prefix', '?')}wl add @bot`.",
+            f"Exempt moderation bots you trust with `{getattr(ctx, 'clean_prefix', '.')}wl add @bot`.",
             inline=False,
         )
         coverage = ACTION_COVERAGE if cfg["preset"] in PRESETS else "Channel/category renames and deletions, role deletions, kicks and bans."
@@ -865,7 +865,7 @@ class Protection:
         channel = guild.get_channel(self.config(guild.id)["alert_channel"] or 0)
         if channel is None:
             raise UsageError(
-                "Actualic has nowhere private to send alerts yet, or the channel was deleted.\nRun `?protection alerts #mod-alerts` with your own channel, then retry this command."
+                "Actualic has nowhere private to send alerts yet, or the channel was deleted.\nRun `.protection alerts #mod-alerts` with your own channel, then retry this command."
             )
         self.check_alert_permissions(guild, channel)
 

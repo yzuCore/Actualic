@@ -84,7 +84,7 @@ def apply(ctx):
 
 
 def typed(ctx, words):
-    return " ".join(words.casefold().split()).removeprefix((ctx.clean_prefix or "").casefold()).strip()
+    return " ".join(words.casefold().split()).removeprefix((ctx.clean_prefix or "").casefold()).removeprefix("?").strip()
 
 
 class Aliases(commands.Cog):
@@ -197,7 +197,7 @@ class Aliases(commands.Cog):
 
 
 def previews():
-    return [("An alias added", card(None, "✅ `?gone` now runs `?disconnect`.", colour=theme.SUCCESS))]
+    return [("An alias added", card(None, "✅ `.gone` now runs `.disconnect`.", colour=theme.SUCCESS))]
 
 
 MODULE = Module(

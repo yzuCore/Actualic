@@ -209,7 +209,7 @@ def install_insights(bot, root, svc):
                 if mode == "off":
                     await clear_insights(ctx.guild)
         enabled = svc.config(ctx.guild.id).get("insights") is True
-        await ctx.send("Insights are on. Counts from public channels and server join totals are kept for up to 31 days, and `?stats` shows them to everyone." if enabled
+        await ctx.send("Insights are on. Counts from public channels and server join totals are kept for up to 31 days, and `.stats` shows them to everyone." if enabled
                        else "Insights are off.")
 
     @bot.command(help="See this month’s community activity milestones from the Levels module.")
@@ -217,7 +217,7 @@ def install_insights(bot, root, svc):
     @commands.cooldown(2, 15, commands.BucketType.user)
     async def serverwrapped(ctx):
         if not svc.enabled(ctx.guild.id, "levels"):
-            raise UsageError("Server Wrapped uses Levels, which is turned off in this server. An administrator can turn it on with `?modules levels on`.")
+            raise UsageError("Server Wrapped uses Levels, which is turned off in this server. An administrator can turn it on with `.modules levels on`.")
         stats = await asyncio.to_thread(monthly_activity, root, ctx.guild.id)
         title = prefix("starboard_featured", "Server Wrapped", limit=256)
         if not stats or not stats["awards"]:
@@ -242,7 +242,7 @@ def install_insights(bot, root, svc):
     @commands.cooldown(1, 15, commands.BucketType.guild)
     async def serveractivity(ctx):
         if not svc.enabled(ctx.guild.id, "levels"):
-            raise UsageError("Activity isn't being counted, because Levels is turned off in this server. An administrator can turn it on with `?modules levels on`.")
+            raise UsageError("Activity isn't being counted, because Levels is turned off in this server. An administrator can turn it on with `.modules levels on`.")
         summary = await asyncio.to_thread(activity_summary, root, ctx.guild.id)
         embed = card(
             prefix("diag_latency", "Server activity", limit=256),

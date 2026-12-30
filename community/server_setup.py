@@ -16,7 +16,7 @@ from core.command_ui import card, field, UsageError
 
 log = logging.getLogger(__name__)
 ALERT_CHANNEL = "actualic-alerts"
-AVOID = re.compile(r"rule|guideline|terms|polic|read-?me|announce|news|update|changelog|info|verify|verification|welcome-?gate", re.I)
+AVOID = re.compile(r"rule|guideline|terms|polic|read-?me|announce|news|update|changelog|info|verify|verification|welcome-.gate", re.I)
 STARTER = {"antinuke": "alerts", "automod": "delete", "recovery": "approval"}
 REASON = "Actualic automatic setup"
 EXTRAS = {
@@ -132,9 +132,9 @@ def plan(bot, guild):
     elif alerts_ready:
         outcome = word_filter_outcome(words)
         steps.append(Step("badwords", "Word filter", "Off", outcome,
-                          note="Add phrases later with ?badwords" if outcome else
+                          note="Add phrases later with .badwords" if outcome else
                           "Your saved rules warn or time members out, so setup leaves it off. "
-                          "Turn it on yourself with ?badwords"))
+                          "Turn it on yourself with .badwords"))
 
     staff = getattr(bot, "staff_ops", None)
     if staff is not None:

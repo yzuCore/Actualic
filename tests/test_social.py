@@ -140,7 +140,7 @@ class PollingTests(unittest.IsolatedAsyncioTestCase):
         self.cog.fetch.assert_not_awaited()
         owner = NS(id=99, guild_permissions=NS(manage_guild=True))
         guild = NS(id=10, owner_id=99, fetch_member=AsyncMock(return_value=owner), get_role=lambda r: None)
-        ctx = NS(guild=guild, author=owner, clean_prefix="?", send=AsyncMock())
+        ctx = NS(guild=guild, author=owner, clean_prefix=".", send=AsyncMock())
         await s.Social.social.callback(self.cog, ctx)
         listed = ctx.send.await_args.kwargs["embed"].fields[0]
         self.assertIn("Reddit", listed.name)

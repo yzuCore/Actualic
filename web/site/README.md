@@ -72,7 +72,7 @@ The production Worker and VPS sampler live in [../pulse](../pulse). The Worker l
 
 `pages/terms.html` and `pages/privacy.html` are published at `/terms` and `/privacy` and linked from every page's footer. The "Last updated" date on both comes from `legal_updated` in `site.json`.
 
-The Privacy Policy describes what the code really does: what each feature stores, when, and for how long. `tests/test_public_site.py` checks its retention periods, off-by-default features and `?forgetprofile` list against the code. When you change one of those in the bot, update the policy, change `legal_updated`, and announce the change in the support server.
+The Privacy Policy describes what the code really does: what each feature stores, when, and for how long. `tests/test_public_site.py` checks its retention periods, off-by-default features and `.forgetprofile` list against the code. When you change one of those in the bot, update the policy, change `legal_updated`, and announce the change in the support server.
 
 ## Deploying
 

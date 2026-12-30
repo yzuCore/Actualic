@@ -37,7 +37,7 @@ class FakePermissionCase(CommunityCase):
         asyncio.run(self.cog.set_grant(self.guild, target, frozenset(actions)))
 
     def ctx(self, command, *given, author=None, message=1):
-        return NS(guild=self.guild, author=author or self.staff, bot=self.bot, command=command, clean_prefix="?",
+        return NS(guild=self.guild, author=author or self.staff, bot=self.bot, command=command, clean_prefix=".",
                   args=[None, *given], kwargs={}, permissions=discord.Permissions.none(), message=NS(id=message), send=AsyncMock())
 
 
@@ -227,7 +227,7 @@ class LimitTests(FakePermissionCase):
             self.use(ban, "900")
 
     def test_taking_several_roles_from_one_person_is_stopped(self):
-        bot = commands.Bot(command_prefix="?", intents=discord.Intents.none(), help_command=None)
+        bot = commands.Bot(command_prefix=".", intents=discord.Intents.none(), help_command=None)
         install_role(bot, self.root)
         group = bot.get_command("role")
         for command in (group, group.get_command("remove"), group.get_command("add")):
@@ -300,7 +300,7 @@ class LimitTests(FakePermissionCase):
         self.stop.assert_not_awaited()
 
     def test_panel_names_people_who_can_go_around_actualic(self):
-        ctx = NS(guild=self.guild, clean_prefix="?")
+        ctx = NS(guild=self.guild, clean_prefix=".")
         self.assertNotIn("Also have the real permission", [f.name for f in self.cog.overview(ctx).fields])
         self.trainee.permissions = discord.Permissions(manage_roles=True)
         found = {f.name: f.value for f in self.cog.overview(ctx).fields}
@@ -355,7 +355,7 @@ class OwnerTests(CommunityCase):
     async def test_only_the_owner_can_open_or_change_settings(self):
         cog = fp.FakePermissions(self.bot, self.root)
         self.assertTrue(owner_settings_only(cog.fakepermissions))
-        ctx = NS(guild=self.guild, author=self.guild.members[1], send=AsyncMock(), clean_prefix="?", bot=self.bot)
+        ctx = NS(guild=self.guild, author=self.guild.members[1], send=AsyncMock(), clean_prefix=".", bot=self.bot)
         for command, args in ((cog.fakepermissions, ()), (cog.give, (self.guild.mod, "ban")), (cog.remove, (self.guild.mod,)),
                               (cog.limit_command, ("ban", 5, "15s")), (cog.restore_command, (self.guild.members[4],))):
             with self.assertRaises(OwnerSettingsRequired):
@@ -365,7 +365,7 @@ class OwnerTests(CommunityCase):
 
     async def test_panel_gives_access_and_changes_limits(self):
         cog = fp.FakePermissions(self.bot, self.root)
-        ctx = NS(guild=self.guild, author=self.guild.members[99], send=AsyncMock(), clean_prefix="?", bot=self.bot)
+        ctx = NS(guild=self.guild, author=self.guild.members[99], send=AsyncMock(), clean_prefix=".", bot=self.bot)
         await cog.fakepermissions.callback(cog, ctx)
         panel = ctx.send.await_args.kwargs["view"]
 

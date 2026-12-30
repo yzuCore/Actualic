@@ -336,12 +336,12 @@ class PanicService:
         async with self.guard(guild.id):
             await self.authorise(guild, actor)
             if self.record(guild.id).get("active") or cfg != self.config(guild.id):
-                raise UsageError("Panic mode changed while this was open. Run `?panic` again.")
+                raise UsageError("Panic mode changed while this was open. Run `.panic` again.")
             jobs, _ = await self.plan(guild, cfg, control_channel)
             def comparable(items):
                 return [{key: value for key, value in job.items() if key != "after" or job["kind"] != "invites"} for job in items]
             if comparable(jobs) != comparable(preview):
-                raise UsageError("The server's settings changed while this was open. Run `?panic` again.")
+                raise UsageError("The server's settings changed while this was open. Run `.panic` again.")
             if not jobs:
                 raise UsageError("There's nothing here for panic mode to change.")
             await self.authorise(guild, actor)
@@ -510,7 +510,7 @@ class PanicView(OwnedView):
     @discord.ui.button(label="Activate panic", style=discord.ButtonStyle.danger)
     async def confirm(self, interaction, button):
         if interaction.guild_id != self.ctx.guild.id or self.used:
-            await interaction.response.send_message("This preview has expired. Run `?panic` again.", ephemeral=True)
+            await interaction.response.send_message("This preview has expired. Run `.panic` again.", ephemeral=True)
             return
         self.used = True
         self.stop()

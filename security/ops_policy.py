@@ -154,7 +154,7 @@ def rule_position(rules, reference):
         index for index, rule in enumerate(rules) if automation_rule_id(rule) == value
     ]
     if len(positions) != 1:
-        raise ValueError("Choose a rule's ID or number from `?automation list`.")
+        raise ValueError("Choose a rule's ID or number from `.automation list`.")
     return positions[0]
 
 
@@ -176,7 +176,7 @@ def aliases(values):
             "cooldown",
             "template",
         }:
-            raise ValueError("Part of that automatic reply isn't right. Run `?automation` to set it up step by step.")
+            raise ValueError("Part of that automatic reply isn't right. Run `.automation` to set it up step by step.")
         if "template" in rule:
             if (
                 not isinstance(rule["template"], str)
@@ -230,7 +230,7 @@ def aliases(values):
         if key is not None and (
             not isinstance(key, str) or not re.fullmatch(r"[a-f0-9]{12}", key)
         ):
-            raise ValueError("That isn't one of the rule IDs. `?automation list` shows them.")
+            raise ValueError("That isn't one of the rule IDs. `.automation list` shows them.")
         if key is None:
             key = automation_rule_id(result[-1])
             while key in ids:
@@ -251,7 +251,7 @@ def normalize(section, patch):
         or not patch
         or set(patch) - FIELDS[section]
     ):
-        raise ValueError("There's no staff setting with that name. Run `?ops` on its own to see them.")
+        raise ValueError("There's no staff setting with that name. Run `.ops` on its own to see them.")
     out = {}
     for key, value in patch.items():
         match key:
@@ -320,7 +320,7 @@ def normalize(section, patch):
                     if not isinstance(scopes, list) or any(
                         not isinstance(v, str) or v not in SCOPES for v in scopes
                     ):
-                        raise ValueError("That isn't one of the staff permissions. `?staff scopes` lists them.")
+                        raise ValueError("That isn't one of the staff permissions. `.staff scopes` lists them.")
                 value = {
                     str(snowflake(role)): sorted(set(scopes))
                     for role, scopes in value.items()

@@ -122,7 +122,7 @@ class RouletteTests(CommunityCase):
         self.members = {n: person(n) for n in (1, 2, 3)}
         self.group = NS(id=9, owner_id=50, get_member=self.members.get,
                         me=NS(top_role=5, guild_permissions=discord.Permissions.all()))
-        self.ctx = NS(guild=self.group, author=self.members[1], clean_prefix="?", channel=NS(id=7),
+        self.ctx = NS(guild=self.group, author=self.members[1], clean_prefix=".", channel=NS(id=7),
                       send=AsyncMock(return_value=NS(edit=AsyncMock())))
 
     async def test_off_until_staff_turn_it_on(self):

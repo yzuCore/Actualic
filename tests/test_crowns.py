@@ -92,7 +92,7 @@ class CrownCommandTests(unittest.IsolatedAsyncioTestCase):
         self.guild = NS(id=G, get_member=self.members.get)
 
     def ctx(self, author=1):
-        return NS(guild=self.guild, author=self.members[author], clean_prefix="?", send=AsyncMock(),
+        return NS(guild=self.guild, author=self.members[author], clean_prefix=".", send=AsyncMock(),
                   command=None)
 
     def sent(self, ctx):
@@ -192,7 +192,7 @@ class WhoKnowsCrownTests(unittest.IsolatedAsyncioTestCase):
         index = ListeningIndex.__new__(ListeningIndex)
         index.service = NS(embed_colour=lambda *_: 0, settings=lambda *_: {})
         member = NS(display_name="Ana")
-        ctx = NS(guild=NS(name="Home", get_member=lambda uid: member), author=NS(id=1), clean_prefix="?",
+        ctx = NS(guild=NS(name="Home", get_member=lambda uid: member), author=NS(id=1), clean_prefix=".",
                  send=AsyncMock())
         listed = [("1", "ana", 50, 0, "g")]
         await index.send_report(ctx, "artist", False, "Muse", "", None, None, listed, 0,
@@ -218,7 +218,7 @@ class WhoKnowsCrownTests(unittest.IsolatedAsyncioTestCase):
     async def test_the_footer_has_genres_and_no_average_for_one(self):
         index = ListeningIndex.__new__(ListeningIndex)
         index.service = NS(embed_colour=lambda *_: 0, settings=lambda *_: {})
-        ctx = NS(guild=NS(name="Home", get_member=lambda uid: None), author=NS(id=1), clean_prefix="?", send=AsyncMock())
+        ctx = NS(guild=NS(name="Home", get_member=lambda uid: None), author=NS(id=1), clean_prefix=".", send=AsyncMock())
         await index.send_report(ctx, "artist", False, "Muse", "", None, None, [("1", "ana", 1, 0, "g")], 0, genres=["hip-hop/rap", "uk drill"])
         embed = ctx.send.await_args.kwargs["embed"]
         self.assertEqual((embed.title, embed.footer.text), ("Muse in Home", "Hip-Hop/Rap · UK Drill\n1 listener · 1 play"))

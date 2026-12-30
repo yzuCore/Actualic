@@ -153,7 +153,7 @@ class LastFmClient:
             elif code in {None, 8, 10, 11, 16, 26}:
                 metrics.event("lastfm_error")
             messages = {
-                4: "Last.fm rejected the authorisation token. Run ?fmlogin again and use the new link.",
+                4: "Last.fm rejected the authorisation token. Run .fmlogin again and use the new link.",
                 8: "Last.fm could not process this request. Please try again shortly.",
                 10: "The bot Last.fm API key is invalid. Ask the bot owner to check its Last.fm application credentials.",
                 11: "Last.fm is temporarily offline. Please try again later.",
@@ -161,9 +161,9 @@ class LastFmClient:
                 16: "Last.fm encountered a temporary error. Please try again shortly.",
                 26: "The bot Last.fm API key has been suspended. The bot owner needs to contact Last.fm.",
                 6: "Last.fm could not find that user, artist or track.",
-                9: "Your Last.fm authorisation expired or was revoked. Use ?fmlogin again.",
+                9: "Your Last.fm authorisation expired or was revoked. Use .fmlogin again.",
                 14: "Approve the Last.fm authorisation link before clicking Finish.",
-                15: "The authorisation link expired. Run ?fmlogin again.",
+                15: "The authorisation link expired. Run .fmlogin again.",
                 29: "Last.fm is rate limiting requests. Please wait before trying again.",
             }
             raise LastFmError(
@@ -241,7 +241,7 @@ class WindowsProtector:
             ctypes.byref(outgoing),
         ):
             raise LastFmError(
-                "Secure Last.fm storage is unavailable. Run ?fmlogin again under the bot Windows account."
+                "Secure Last.fm storage is unavailable. Run .fmlogin again under the bot Windows account."
             )
         try:
             return ctypes.string_at(outgoing.data, outgoing.size)
@@ -258,7 +258,7 @@ class WindowsProtector:
             ).decode("utf-8")
         except ValueError, UnicodeError:
             raise LastFmError(
-                "Your Last.fm sign-in couldn't be read. Run ?fmlogin again."
+                "Your Last.fm sign-in couldn't be read. Run .fmlogin again."
             ) from None
 
 
@@ -318,7 +318,7 @@ class SessionStore:
             or item.get("username", "").casefold() != username.casefold()
         ):
             raise LastFmError(
-                "Use ?fmlogin to authorise your own Last.fm account before loving tracks."
+                "Use .fmlogin to authorise your own Last.fm account before loving tracks."
             )
         return self.protector.unprotect(item["protected_key"])
 

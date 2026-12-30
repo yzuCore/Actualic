@@ -51,13 +51,13 @@ class MemberRoleTests(unittest.IsolatedAsyncioTestCase):
         target.roles.append(chosen)
         guild.fetch_roles = AsyncMock(return_value=guild.roles)
         with tempfile.TemporaryDirectory() as directory:
-            async with commands.Bot(command_prefix="?", intents=discord.Intents.none()) as bot:
+            async with commands.Bot(command_prefix=".", intents=discord.Intents.none()) as bot:
                 bot._connection.user = guild.me
                 bot.feature_state = NS(data={})
                 install(bot, Path(directory))
                 command = bot.get_command("role")
                 ctx = NS(guild=guild, author=guild.members[1], bot=bot, send=AsyncMock(return_value=NS(edit=AsyncMock())),
-                         command=command, clean_prefix="?")
+                         command=command, clean_prefix=".")
                 await command.callback(ctx, target, chosen)
                 target.remove_roles.assert_not_awaited()
                 view = ctx.send.call_args.kwargs["view"]
@@ -76,7 +76,7 @@ class MemberRoleTests(unittest.IsolatedAsyncioTestCase):
         guild.roles.append(role)
         guild.fetch_roles = AsyncMock(return_value=guild.roles)
         with tempfile.TemporaryDirectory() as directory:
-            async with commands.Bot(command_prefix="?", intents=discord.Intents.none()) as bot:
+            async with commands.Bot(command_prefix=".", intents=discord.Intents.none()) as bot:
                 bot._connection.user = guild.me
                 install(bot, Path(directory))
                 ctx = NS(guild=guild, author=guild.members[1], bot=bot, send=AsyncMock())

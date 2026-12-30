@@ -248,8 +248,8 @@ class ServerBackup(commands.Cog, name="ServerBackup"):
     async def find(self, owner_id, backup_id=""):
         found = await asyncio.to_thread(store.backups, self.root, self.need_box(), owner_id, backup_id.casefold() or None)
         if not found:
-            raise UsageError("You don't have a backup with that ID. See yours with `?serverbackup`." if backup_id else
-                             "You don't have any backups yet. Run `?serverbackup create` in the server you want to copy.")
+            raise UsageError("You don't have a backup with that ID. See yours with `.serverbackup`." if backup_id else
+                             "You don't have any backups yet. Run `.serverbackup create` in the server you want to copy.")
         return found[0]
 
     def may_load(self, guild, owner_id, source_id):

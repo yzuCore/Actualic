@@ -284,7 +284,7 @@ class WrappedView(OwnedView):
         self.service.require_generation(self.ctx.author.id, self.generation)
         participant = await asyncio.to_thread(self.service.index.read_participant, self.ctx.author.id)
         if not participant or participant[4] != self.data["generation"]:
-            raise LastFmError("Your listening history settings changed while this was open. Run `?wrapped` again.")
+            raise LastFmError("Your listening history settings changed while this was open. Run `.wrapped` again.")
 
     async def choose(self, interaction):
         page = self.picker.values[0]

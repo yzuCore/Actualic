@@ -538,7 +538,7 @@ class ImageSafety(commands.Cog, name="Image moderation"):
             except discord.HTTPException:
                 sent = None
         where = (f"Review card sent to {review.mention}." if sent else
-                 "Choose a review channel in `?imagescan` to see the review card too.")
+                 "Choose a review channel in `.imagescan` to see the review card too.")
         try:
             await message.reply(f"**Test check** · {scores_text}\n{would} · "
                                 f"checked in {seconds * 1000:.0f} ms\n-# {where}",
@@ -638,10 +638,10 @@ class ImageSafety(commands.Cog, name="Image moderation"):
             return f"Staff see NSFW flags from {nsfw:.0%} confidence, and graphic ones from {graphic:.0%}."
         return await self.update(guild, actor_id, change)
 
-    async def overview(self, guild, prefix="?"):
+    async def overview(self, guild, prefix="."):
         return self.status(guild, prefix, await self.numbers(guild.id))
 
-    def status(self, guild, prefix="?", numbers=None):
+    def status(self, guild, prefix=".", numbers=None):
         cfg = self.config(guild.id)
         ready = self.classifier.available()
         review = guild.get_channel(cfg.get("review") or 0)
@@ -885,7 +885,7 @@ class ImageScanPanel(OwnedView):
           for key, name, hint in (("mute", "Delete and time out", "Lifted if a reviewer picks Not a problem"),
                                   ("mutewarn", "Delete, time out and warn", "Also adds an Image scan warn case"))
           for seconds, text in ((600, "10 minutes"), (3600, "1 hour"), (86400, "1 day"))),
-        discord.SelectOption(label="Delete and quarantine", value="quarantine", description="Staff release them with ?q release"),
+        discord.SelectOption(label="Delete and quarantine", value="quarantine", description="Staff release them with .q release"),
     ])
     async def reaction_menu(self, interaction, select):
         action, _, seconds = select.values[0].partition(":")

@@ -22,7 +22,7 @@ SERIES = (("playing", "players playing", "", MINT), ("cpu", "Lavalink CPU", "%",
 
 def clock(ms):
     if ms is None:
-        return "?"
+        return "."
     minutes, seconds = divmod(ms // 1000, 60)
     hours, minutes = divmod(minutes, 60)
     return f"{hours}:{minutes:02d}:{seconds:02d}" if hours else f"{minutes}:{seconds:02d}"

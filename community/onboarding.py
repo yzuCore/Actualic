@@ -57,7 +57,7 @@ FEATURES = (
 def guild_prefix(bot, guild):
     community = getattr(bot, "community", None)
     if community is None or guild is None:
-        return "?"
+        return "."
     return community.guild_prefix(guild.id)
 
 

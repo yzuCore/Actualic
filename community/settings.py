@@ -6,7 +6,7 @@ import discord
 from discord.ext import commands
 from core.theme import COMMUNITY
 from core.command_input import OwnerSettingsRequired, TextChannelReference, require_server_owner
-from core.command_ui import OwnedView, UsageError, card, field
+from core.command_ui import MAIN_PREFIX, OLD_PREFIX, OwnedView, UsageError, card, field
 from security.protection_common import StateFile
 
 COMMON_TITLES = {
@@ -76,6 +76,7 @@ MODULES = (
     "screenshots",
     "invitelinks",
     "economy",
+    "ask",
 )
 ON_BY_DEFAULT = {"prefix", "economy"}
 TITLES = {"invitelinks": "Invite Links"}
@@ -184,14 +185,18 @@ class Community:
 
     def guild_prefix(self, guild_id):
         return (
-            self.config(guild_id).get("prefix", "?")
+            self.config(guild_id).get("prefix", MAIN_PREFIX)
             if guild_id is not None and self.enabled(guild_id, "prefix")
-            else "?"
+            else MAIN_PREFIX
         )
 
+    def chose_prefix(self, guild_id):
+        return guild_id is not None and self.enabled(guild_id, "prefix") and "prefix" in self.config(guild_id)
+
     def prefixes(self, bot, message):
-        prefix = self.guild_prefix(message.guild.id if message.guild else None)
-        return commands.when_mentioned_or(prefix)(bot, message)
+        guild_id = message.guild.id if message.guild else None
+        old = () if self.chose_prefix(guild_id) else (OLD_PREFIX,)
+        return commands.when_mentioned_or(*old, self.guild_prefix(guild_id))(bot, message)
 
     def greeting_text(self, cfg, member, event):
         channel = member.guild.get_channel(cfg.get("channel"))
@@ -243,6 +248,7 @@ EXAMPLES = {
     "screenshots": "screenshot example.com",
     "invitelinks": "invitelinks allow #partners",
     "economy": "economy",
+    "ask": "ask how much is the universe?",
 }
 
 
@@ -303,7 +309,7 @@ class ModuleView(OwnedView):
             field(result, "Destination", f"<#{configured['channel']}>")
         if self.feature == "prefix":
             field(
-                result, "Active prefix", f"`{cfg.get('prefix','?') if active else '?'}`"
+                result, "Active prefix", f"`{cfg.get('prefix', MAIN_PREFIX) if active else MAIN_PREFIX}`"
             )
         if self.feature in ("tickets", "reactionroles"):
             panels = cfg.get("panels", {}).values()
@@ -375,7 +381,7 @@ def install(bot, root):
         feature, mode = feature.casefold(), mode.casefold()
         if feature or mode:
             if feature not in MODULES or mode not in ("on", "off"):
-                raise UsageError("Choose a feature from `?modules`, then `on` or `off`.")
+                raise UsageError("Choose a feature from `.modules`, then `on` or `off`.")
             require_module_access(ctx.guild, await ctx.guild.fetch_member(ctx.author.id), feature)
             await asyncio.to_thread(
                 service.set_module, ctx.guild.id, feature, mode == "on"
@@ -392,7 +398,7 @@ def install(bot, root):
     async def prefix(ctx, value: str = None):
         if value is not None:
             if not service.enabled(ctx.guild.id, "prefix"):
-                raise UsageError("Changing the prefix is turned off in this server. An administrator can turn it on with `?modules prefix on`.")
+                raise UsageError("Changing the prefix is turned off in this server. An administrator can turn it on with `.modules prefix on`.")
             if not re.fullmatch(r"[^\s@<>]{1,8}", value) or not value.isprintable():
                 raise UsageError(
                     "Choose a prefix of 1 to 8 characters, without spaces, @mentions, < or >."
@@ -402,7 +408,7 @@ def install(bot, root):
         await ctx.send(f"✅ The prefix is now **{current}**" if value is not None else f"The prefix here is **{current}**")
 
     @bot.command(
-        help="Server owner: ?greeting welcome|goodbye #channel text|embed Your message with {user} and {server}."
+        help="Server owner: .greeting welcome|goodbye #channel text|embed Your message with {user} and {server}."
     )
     @commands.guild_only()
     @commands.check(owner)

@@ -323,7 +323,7 @@ async function openStaff(guild, api, note) {
     addPage("settings", title, about, (parent) => {
       if (section === "scam" && data.feed && settings.enabled) {
         const feed = data.feed, checked = feed.last_success && new Date(feed.last_success);
-        const state = { disabled: "The shared list of known scam sites isn't switched on for this bot, so only links your staff have blocked are caught. Add one with ?scam block.",
+        const state = { disabled: "The shared list of known scam sites isn't switched on for this bot, so only links your staff have blocked are caught. Add one with .scam block.",
           ready: "The list of known scam sites is up to date.",
           stale: "The list of known scam sites is out of date, so it's paused until it updates.",
           unavailable: "Waiting for the list of known scam sites to download." }[feed.status];
@@ -424,7 +424,7 @@ async function openStaff(guild, api, note) {
     });
 
   if (data.can_review)
-    addPage("records", "Answer an appeal", "This records your decision. To let them back in, use ?unban in Discord.", (parent) => {
+    addPage("records", "Answer an appeal", "This records your decision. To let them back in, use .unban in Discord.", (parent) => {
       const { form, end } = formFor(parent, () => ({ action: "review", id: id.value.trim(), decision: decision.value, reason: reason.value }),
         { button: "Record decision" });
       const id = typed(form, "Appeal number");

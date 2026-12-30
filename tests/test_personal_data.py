@@ -61,7 +61,7 @@ class PrivacyPanelTests(TempFolderCase):
         with patch.object(discord.app_commands, "ContextMenu"):
             self.saved = MessageRecovery(self.bot, self.root)
         self.guild = NS(id=10, name="Test server", get_member=lambda uid: object())
-        self.ctx = NS(author=NS(id=4), guild=self.guild, clean_prefix="?")
+        self.ctx = NS(author=NS(id=4), guild=self.guild, clean_prefix=".")
         self.cog = privacy.Privacy(self.bot)
         runtime = patch.object(privacy, "RUNTIME", self.root)
         runtime.start()
@@ -121,7 +121,7 @@ class PrivacyPanelTests(TempFolderCase):
     async def test_panel_in_direct_messages_points_to_the_server(self):
         self.ctx.guild = None
         view, text = await self.panel()
-        self.assertIn("Use `?mydata` in the server", text)
+        self.assertIn("Use `.mydata` in the server", text)
         self.assertTrue(view.change.disabled)
 
     async def test_erasing_a_profile_keeps_the_opt_out_and_exports_it(self):

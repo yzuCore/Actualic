@@ -203,7 +203,7 @@ class LevelStore:
 def add_level_commands(bot, root, svc):
     def enabled(ctx):
         if not ctx.guild or not svc.enabled(ctx.guild.id, "levels"):
-            raise UsageError("Levels are turned off in this server. An administrator can turn them on with `?modules levels on`.")
+            raise UsageError("Levels are turned off in this server. An administrator can turn them on with `.modules levels on`.")
         return True
 
     @bot.command(help="Show activity XP and level for a member.")
@@ -580,18 +580,18 @@ def install(bot, root):
                 or preview["actor"] != actor_id
                 or preview["expires"] < time.monotonic()
             ):
-                raise UsageError("This preview is out of date. Run `?levelbackfill` again for a new one.")
+                raise UsageError("This preview is out of date. Run `.levelbackfill` again for a new one.")
             level, role_id = preview["level"], preview["role"]
             role = guild.get_role(role_id)
             if svc.config(guild.id).get("rewards", {}).get(str(level)) != role_id or role is None:
-                raise UsageError("The role for this level has changed. Run `?levelbackfill` again for a new preview.")
+                raise UsageError("The role for this level has changed. Run `.levelbackfill` again for a new preview.")
             problems = role_problems(guild, role, svc)
             if problems:
                 raise UsageError("That role can't be given out yet, so nobody was changed. " + " ".join(problems))
             current = await asyncio.to_thread(store.members_at_level, guild.id, level)
             self.require(guild, actor_id)
             if self.previews.get(guild.id) is not preview:
-                raise UsageError("This preview is out of date. Run `?levelbackfill` again for a new one.")
+                raise UsageError("This preview is out of date. Run `.levelbackfill` again for a new one.")
             del self.previews[guild.id]
             members = [m.id for m in self.eligible(guild, level, role, current & preview["members"])]
             queued = await asyncio.to_thread(store.queue_rewards, guild.id, level, role_id, members)

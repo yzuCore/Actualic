@@ -41,7 +41,7 @@ class TicketTests(CommunityCase):
 
     def restarted_bot(self):
         fresh = Community(self.root)
-        restarted = commands.Bot(command_prefix="?", intents=discord.Intents.none())
+        restarted = commands.Bot(command_prefix=".", intents=discord.Intents.none())
         restarted.community = fresh
         self.addAsyncCleanup(restarted.close)
         panels.install(restarted)

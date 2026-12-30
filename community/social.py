@@ -291,7 +291,7 @@ class Social(commands.Cog, name="Social"):
 
         await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
 
-    @social.command(name="add", help="Manage Server: add a feed. Example: ?social add youtube UC... #videos @Fans")
+    @social.command(name="add", help="Manage Server: add a feed. Example: .social add youtube UC... #videos @Fans")
     @commands.guild_only()
     async def add(self, ctx, platform: str, account: str, channel: str, *, role: str = None):
         await self.can_manage(ctx)
@@ -323,7 +323,7 @@ class Social(commands.Cog, name="Social"):
         await ctx.send(f"✅ New {PLATFORMS[platform]} activity from **{name}** will be posted in {target.mention}.",
                        allowed_mentions=discord.AllowedMentions.none())
 
-    @social.command(name="remove", aliases=["delete"], help="Manage Server: remove a feed. Example: ?social remove bluesky name.bsky.social")
+    @social.command(name="remove", aliases=["delete"], help="Manage Server: remove a feed. Example: .social remove bluesky name.bsky.social")
     @commands.guild_only()
     async def remove(self, ctx, platform: str, account: str):
         await self.can_manage(ctx)

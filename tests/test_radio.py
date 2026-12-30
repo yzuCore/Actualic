@@ -221,7 +221,7 @@ class RadioTests(unittest.IsolatedAsyncioTestCase):
             await self.player.play()
 
     def ctx(self, user=1):
-        ctx = Mock(guild=self.guild, author=self.people[user], clean_prefix="?", send=AsyncMock())
+        ctx = Mock(guild=self.guild, author=self.people[user], clean_prefix=".", send=AsyncMock())
         ctx.typing.return_value = AsyncMock(__aexit__=AsyncMock(return_value=False))
         ctx.channel.send = AsyncMock()
         return ctx
@@ -275,7 +275,7 @@ class RadioTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.radio.sessions, {})
 
     async def test_a_failed_start_leaves_no_radio_behind(self):
-        self.taste.side_effect = LastFmError("Use ?fmlogin to link your Last.fm account.")
+        self.taste.side_effect = LastFmError("Use .fmlogin to link your Last.fm account.")
         with self.assertRaisesRegex(UsageError, "fmlogin"):
             await self.radio.start(self.ctx(), "mix")
         self.assertEqual(self.radio.sessions, {})

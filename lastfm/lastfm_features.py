@@ -210,7 +210,7 @@ class LastFmFeatures:
             return username_value(explicit)
         record = self.users().get(str(user_id), {})
         if not record.get("verified"):
-            raise LastFmError("Use ?fmlogin to link your Last.fm account.")
+            raise LastFmError("Use .fmlogin to link your Last.fm account.")
         return username_value(record.get("lastfm_username"))
 
     def settings(self, user_id):
@@ -498,7 +498,7 @@ class LastFmFeatures:
                 )
         except discord.Forbidden:
             raise LastFmError(
-                "Enable direct messages from this bot, then run ?fmlogin again."
+                "Enable direct messages from this bot, then run .fmlogin again."
             ) from None
         result = await self.request("auth.getToken", _signed=True)
         if self.pending.get(ctx.author.id) != nonce:
@@ -520,7 +520,7 @@ class LastFmFeatures:
             view.token = None
             view.stop()
             raise LastFmError(
-                "Actualic couldn't DM you the sign-in link. Allow DMs from this server, then run ?fmlogin again."
+                "Actualic couldn't DM you the sign-in link. Allow DMs from this server, then run .fmlogin again."
             ) from None
         if ctx.guild is not None and not interaction:
             await ctx.send("📬 Check your DMs for the Last.fm authorisation link.")
@@ -852,14 +852,14 @@ def install_lastfm_commands(bot, service):
     register_music_games(register, service)
 
     @register(
-        "globalartist", "Worldwide all-time artist scrobbles: ?globalartist [artist]"
+        "globalartist", "Worldwide all-time artist scrobbles: .globalartist [artist]"
     )
     async def gwk(ctx, *, artist: str = None):
         await service.global_artist(ctx, artist)
 
     @register(
         "weeklyartists",
-        "Weekly artist chart: ?weeklyartists [artist] [| Last.fm username]",
+        "Weekly artist chart: .weeklyartists [artist] [| Last.fm username]",
     )
     async def wk(ctx, *, query: str = None):
         await service.weekly(ctx, query)
@@ -881,7 +881,7 @@ def install_lastfm_commands(bot, service):
 
     @register(
         "fmindex",
-        "Opt in, opt out, or sync your indexed listening history: ?fmindex on|off|sync|status",
+        "Opt in, opt out, or sync your indexed listening history: .fmindex on|off|sync|status",
     )
     async def fmindex(ctx, mode: str = ""):
         mode = mode.casefold() or "status"
@@ -909,7 +909,7 @@ def install_lastfm_commands(bot, service):
 
     @register(
         "fmsettings",
-        "Customise your Last.fm embeds: ?fmsettings [option] [value]",
+        "Customise your Last.fm embeds: .fmsettings [option] [value]",
         ("fmmode",),
     )
     async def fmsettings(ctx, option: str = None, *, value: str = None):
@@ -949,7 +949,7 @@ def install_lastfm_commands(bot, service):
             "Saved Last.fm authorisation removed. To revoke the app at Last.fm too, visit https://www.last.fm/settings/applications"
         )
 
-    @register("love", "Love a track on Last.fm: ?love [artist | track]", ("heart",))
+    @register("love", "Love a track on Last.fm: .love [artist | track]", ("heart",))
     async def love(ctx, *, query: str = None):
         epoch = service.generation(ctx.author.id)
         artist, track = (
@@ -958,7 +958,7 @@ def install_lastfm_commands(bot, service):
         await service.love(ctx.author.id, artist, track, True, epoch=epoch)
         await ctx.send("❤️ Track loved on your Last.fm account.")
 
-    @register("unlove", "Unlove a track on Last.fm: ?unlove [artist | track]")
+    @register("unlove", "Unlove a track on Last.fm: .unlove [artist | track]")
     async def unlove(ctx, *, query: str = None):
         epoch = service.generation(ctx.author.id)
         artist, track = (
@@ -967,17 +967,17 @@ def install_lastfm_commands(bot, service):
         await service.love(ctx.author.id, artist, track, False, epoch=epoch)
         await ctx.send("✅ Track removed from your Last.fm loved tracks.")
 
-    @register("recent", "Your 10 recent scrobbles: ?recent [Last.fm username]")
+    @register("recent", "Your 10 recent scrobbles: .recent [Last.fm username]")
     async def recent(ctx, username: str = None):
         await service.listing(ctx, "recent", username)
 
-    @register("loved", "Your 10 latest loved tracks: ?loved [Last.fm username]")
+    @register("loved", "Your 10 latest loved tracks: .loved [Last.fm username]")
     async def loved(ctx, username: str = None):
         await service.listing(ctx, "loved", username)
 
     @register(
         "topartists",
-        "Top artists: ?topartists [7day/1month/3month/6month/12month/overall] [username]",
+        "Top artists: .topartists [7day/1month/3month/6month/12month/overall] [username]",
         ("ta",),
     )
     async def topartists(ctx, period: str = "7day", username: str = None):
@@ -985,13 +985,13 @@ def install_lastfm_commands(bot, service):
 
     @register(
         "toptracks",
-        "Top tracks: ?toptracks [7day/1month/3month/6month/12month/overall] [username]",
+        "Top tracks: .toptracks [7day/1month/3month/6month/12month/overall] [username]",
         ("tt",),
     )
     async def toptracks(ctx, period: str = "7day", username: str = None):
         await service.listing(ctx, "toptracks", username, period.lower())
 
-    @register("topalbums", "Top albums: ?topalbums [period] [username]", ("talbums",))
+    @register("topalbums", "Top albums: .topalbums [period] [username]", ("talbums",))
     async def topalbums(ctx, period: str = "7day", username: str = None):
         await service.listing(ctx, "topalbums", username, period.lower())
 
@@ -1008,7 +1008,7 @@ def install_lastfm_commands(bot, service):
                 "Automatic artwork colour is enabled. When Last.fm supplies no usable cover, the card uses Actualic’s accent colour."
             )
 
-    @register("track", "Track details: ?track [artist | track]")
+    @register("track", "Track details: .track [artist | track]")
     async def track(ctx, *, query: str = None):
         await service.track_info(ctx, query)
 
@@ -1021,7 +1021,7 @@ def install_lastfm_commands(bot, service):
         elif isinstance(error, commands.MaxConcurrencyReached):
             message = "Last.fm commands are busy. Please try again shortly."
         elif isinstance(error, commands.UserInputError):
-            message = "Check the command arguments with ?help."
+            message = "Check the command arguments with .help."
         else:
             message = "This Last.fm command could not complete. Please try again later."
         await ctx.send(

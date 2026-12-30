@@ -11,9 +11,9 @@ Citrus is off unless you switch it on, and it only works on a bot you host yours
 3. In your `.env`, set `ACTUALIC_CITRUS_SCRIPTS=citrus-scripts`. A relative path starts at the bot's folder.
 4. Restart the bot.
 
-After that, new, changed and deleted scripts are picked up within a few seconds. `?citrus reload` does the same straight away, and only the bot's owner can use it.
+After that, new, changed and deleted scripts are picked up within a few seconds. `.citrus reload` does the same straight away, and only the bot's owner can use it.
 
-`?citrus` lists the script commands. The bot's owner also sees any script that failed to load, and why.
+`.citrus` lists the script commands. The bot's owner also sees any script that failed to load, and why.
 
 ## Your first script
 
@@ -28,7 +28,7 @@ command {
 }
 ~~~
 
-Save it as `toss.lua` in the scripts folder, wait a few seconds, then use `?citrus toss`. Every script command starts with `?citrus`, or your server's own prefix in place of the `?`.
+Save it as `toss.lua` in the scripts folder, wait a few seconds, then use `.citrus toss`. Every script command starts with `.citrus`, or your server's own prefix in place of the `.`.
 
 You can try a script on your computer without Discord:
 
@@ -64,11 +64,11 @@ Save a script of yours, then execute it. If it runs without a problem, it goes o
 | --- | --- | --- |
 | `name` | yes | Lowercase letters, numbers, `-` and `_`, starting with a letter. Up to 32 characters. |
 | `run` | yes | A function that receives `ctx`. |
-| `description` | no | Shown in `?citrus` and in help. |
+| `description` | no | Shown in `.citrus` and in help. |
 | `usage` | no | How to type it, for example `tally [amount]`. |
 | `permission` | no | One of `manage_messages`, `manage_guild`, `manage_roles`, `moderate_members`, `kick_members`, `ban_members`, `administrator`. People without it can't run the command. |
 
-One file can define several commands. A name used by another script, or `reload`, is skipped and listed as a problem in `?citrus`.
+One file can define several commands. A name used by another script, or `reload`, is skipped and listed as a problem in `.citrus`.
 
 ## What `ctx` holds
 
@@ -76,7 +76,7 @@ One file can define several commands. A name used by another script, or `reload`
 | --- | --- |
 | `ctx.text` | Everything typed after the command: `"will it rain?"` |
 | `ctx.args` | The same, split into words: `{ "will", "it", "rain?" }`. Words in double quotes stay together, so `"will it" rain?` is two. The quotes themselves are left out, but are still in `ctx.text` |
-| `ctx.prefix` | What goes in front of a script command's name, such as `"?citrus "` |
+| `ctx.prefix` | What goes in front of a script command's name, such as `".citrus "` |
 | `ctx.author.id`, `.name`, `.display_name`, `.mention` | The person who ran it. IDs are text. |
 | `ctx.server.id`, `.name`, `.member_count` | The server. |
 | `ctx.server.owner.id`, `.name`, `.display_name`, `.mention` | Who owns the server. |
@@ -106,7 +106,7 @@ A command that doesn't reply gets a 🍊 reaction, so people know it ran.
 Each script has two stores:
 
 - `ctx.store` belongs to the server. Every member's runs share it.
-- `ctx.user_store` belongs to the person running the command, in this server. It's deleted when they use `?forgetprofile`.
+- `ctx.user_store` belongs to the person running the command, in this server. It's deleted when they use `.forgetprofile`.
 
 ~~~lua
 ctx.store:set("motto", "Stay zesty")

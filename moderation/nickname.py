@@ -28,7 +28,7 @@ class NicknameTarget(MemberReference):
 
 
 def install_nickname(bot, root):
-    @bot.command(aliases=["nick"], help="Change your nickname with ?nick me NAME, or choose a member. Use reset to clear it.")
+    @bot.command(aliases=["nick"], help="Change your nickname with .nick me NAME, or choose a member. Use reset to clear it.")
     @commands.guild_only()
     @commands.bot_has_guild_permissions(manage_nicknames=True)
     @commands.cooldown(3, 10, commands.BucketType.member)

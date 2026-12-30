@@ -212,7 +212,7 @@ class LastFmCommandTests(LastFmCase):
             track_query("missing separator")
 
     async def test_album_card_groups_listening_and_keeps_server_rankings_behind_the_button(self):
-        bot = commands.Bot(command_prefix="?", intents=discord.Intents.none())
+        bot = commands.Bot(command_prefix=".", intents=discord.Intents.none())
         self.addAsyncCleanup(bot.close)
         install_lastfm_commands(bot, self.service)
         self.request.return_value = {"album": {
@@ -257,7 +257,7 @@ class LastFmCommandTests(LastFmCase):
         sent["view"].stop()
 
     async def test_extra_commands_and_aliases(self):
-        bot = commands.Bot(command_prefix="?", intents=discord.Intents.none())
+        bot = commands.Bot(command_prefix=".", intents=discord.Intents.none())
         install_lastfm_commands(bot, self.service)
         expected = {
             "gwk",

@@ -28,7 +28,7 @@ class StatsCase(CommunityCase):
         self.cog = Stats(self.bot, self.root)
         self.cog.face = AsyncMock(return_value=None)
         typing = MagicMock(__aenter__=AsyncMock(), __aexit__=AsyncMock(return_value=False))
-        self.ctx = NS(guild=self.guild, author=self.guild.members[5], channel=self.general, clean_prefix="?", send=AsyncMock(),
+        self.ctx = NS(guild=self.guild, author=self.guild.members[5], channel=self.general, clean_prefix=".", send=AsyncMock(),
                       typing=lambda: typing, bot=self.bot)
 
     def xp(self, *rows):

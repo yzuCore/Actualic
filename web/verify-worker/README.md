@@ -10,4 +10,4 @@ Setup (the maintainer does these; Actualic never changes Cloudflare itself):
 4. Copy `wrangler.toml.example` to `wrangler.toml`, fill in the VPC service ID, run `wrangler secret put VERIFY_EDGE_KEY`, then `wrangler deploy`.
 5. Check Cloudflare doesn't keep request logs for this zone: no Logpush job, and Workers observability off.
 
-Server owners then use `?verification method web` and `?verification panel #gate`.
+Server owners then use `.verification method web` and `.verification panel #gate`.

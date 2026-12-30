@@ -145,7 +145,7 @@ class StaffToolTests(TempFolderCase):
             with self.assertRaises(OwnerSettingsRequired):
                 await guild_context(ctx)
         ctx = NS(guild=guild, author=guild.members[4], command=bot.get_command("modules"), send=AsyncMock())
-        async with ActualicBot(command_prefix="?", intents=discord.Intents.none()) as instance:
+        async with ActualicBot(command_prefix=".", intents=discord.Intents.none()) as instance:
             with patch.object(commands.Bot, "invoke", new_callable=AsyncMock) as invoke:
                 await instance.invoke(ctx)
                 invoke.assert_not_awaited()

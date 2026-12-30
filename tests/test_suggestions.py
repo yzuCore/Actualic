@@ -92,7 +92,7 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
         return NS(id=uid, mention=f"<@{uid}>", guild_permissions=discord.Permissions(manage_guild=manage))
 
     def ctx(self, uid):
-        return NS(guild=self.guild, author=self.members[uid], clean_prefix="?", send=AsyncMock())
+        return NS(guild=self.guild, author=self.members[uid], clean_prefix=".", send=AsyncMock())
 
     def click(self, uid):
         return NS(guild=self.guild, user=self.members[uid], message=NS(id=900),

@@ -73,7 +73,7 @@ class RecoveryStatusView(OwnedView):
         if not await super().interaction_check(interaction):
             return False
         if self.is_finished() or interaction.guild_id != self.ctx.guild.id:
-            await interaction.response.send_message("This panel has expired. Run `?recovermessages` in this server for a new one.", ephemeral=True)
+            await interaction.response.send_message("This panel has expired. Run `.recovermessages` in this server for a new one.", ephemeral=True)
             return False
         if self.service.bot.feature_state.data.get("maintenance"):
             await interaction.response.send_message("Actualic is undergoing maintenance.", ephemeral=True)
@@ -95,7 +95,7 @@ class RecoveryStatusView(OwnedView):
         await interaction.response.defer(ephemeral=True, thinking=True)
         guild = self.service.bot.get_guild(self.ctx.guild.id)
         if guild is None or interaction.guild_id != guild.id or self.is_finished():
-            await interaction.followup.send("This panel has expired. Run `?recovermessages` in this server for a new one.", ephemeral=True)
+            await interaction.followup.send("This panel has expired. Run `.recovermessages` in this server for a new one.", ephemeral=True)
             return
         try:
             actor = await guild.fetch_member(interaction.user.id)
@@ -143,7 +143,7 @@ class RecoveryStatusView(OwnedView):
     async def test(self, interaction, button):
         await interaction.response.defer(ephemeral=True, thinking=True)
         if self.is_finished() or interaction.guild_id != self.ctx.guild.id:
-            await interaction.followup.send("This panel has expired. Run `?recovermessages` for a new one.", ephemeral=True)
+            await interaction.followup.send("This panel has expired. Run `.recovermessages` for a new one.", ephemeral=True)
             return
         channel = interaction.channel
         if not isinstance(channel, discord.TextChannel) or channel.is_nsfw():

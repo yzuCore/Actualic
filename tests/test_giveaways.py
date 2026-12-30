@@ -113,7 +113,7 @@ class GiveawayTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_list_leaves_out_channels_the_person_cannot_see(self):
         self.add(ends=time.time() + 600)
-        ctx = NS(guild=self.guild, author=self.members[1], send=AsyncMock(), clean_prefix="?")
+        ctx = NS(guild=self.guild, author=self.members[1], send=AsyncMock(), clean_prefix=".")
         for visible, title_count in ((True, 1), (False, 0)):
             self.channel.permissions_for = lambda _member, visible=visible: NS(view_channel=visible)
             await g.Giveaways.list_giveaways.callback(self.cog, ctx)
@@ -243,7 +243,7 @@ class GiveawayTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_giveaway_refuses_bad_durations_winner_counts_and_long_prizes(self):
         ctx = NS(guild=self.guild, channel=self.channel, author=NS(id=99), message=NS(delete=AsyncMock()),
-                 clean_prefix="?")
+                 clean_prefix=".")
         for duration, winners, prize in (("10s", 1, "x"), ("1d", 0, "x"), ("1d", 21, "x"), ("1d", 1, "x" * 201)):
             with self.assertRaises(UsageError):
                 await g.Giveaways.start.callback(self.cog, ctx, duration, winners, prize=prize)

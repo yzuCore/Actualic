@@ -32,7 +32,7 @@ class Turn:
     now: int
     rng: Random
     symbol: str = "🪙"
-    prefix: str = "?"
+    prefix: str = "."
     waits: dict = field(default_factory=dict)
     betting: bool = True
 

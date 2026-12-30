@@ -87,7 +87,7 @@ class ChannelArchiveTests(ProtectionCase):
         manager.run.assert_awaited_once()
 
     async def test_confirmation_is_short_and_says_nothing_is_deleted(self):
-        bot = commands.Bot(command_prefix="?", intents=discord.Intents.none(), help_command=None)
+        bot = commands.Bot(command_prefix=".", intents=discord.Intents.none(), help_command=None)
         install_archive_command(bot, self.root)
         self.ctx.channel = self.channel
         self.ctx.send = AsyncMock()
