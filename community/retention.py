@@ -3,11 +3,24 @@ import time
 import logging
 import sqlite3
 
+import discord
 from discord import app_commands
 from discord.ext import commands, tasks
 from database.storage import _connection
 from security.file_checks import tidy as tidy_file_reports
 from security.scam_links import REPORT_DAYS
+
+
+KEEP_DAYS = 90
+log = logging.getLogger(__name__)
+
+
+def departures(root, change=None, *values):
+    with _connection(root) as db:
+        db.execute("CREATE TABLE IF NOT EXISTS departures(guild INTEGER PRIMARY KEY, left_at INTEGER NOT NULL)")
+        if change:
+            db.execute(change, values)
+        return dict(db.execute("SELECT guild,left_at FROM departures"))
 
 
 def expire_activity(root, policies, now):
@@ -39,6 +52,7 @@ class Retention(commands.Cog):
     def __init__(self, bot, root):
         self.bot = bot
         self.root = root
+        self.moving = asyncio.Lock()
 
     async def cog_load(self):
         self.sweep.start()
@@ -57,7 +71,48 @@ class Retention(commands.Cog):
                 expire_activity, self.root, policies, int(time.time())
             )
         except (sqlite3.Error, OSError):
-            logging.getLogger(__name__).warning("Activity or scam record retention sweep failed.")
+            log.warning("Activity or scam record retention sweep failed.")
+        try:
+            await self.settle()
+        except (sqlite3.Error, OSError):
+            log.warning("Settings of servers Actualic left couldn't be checked. It will be tried again.")
+
+    @commands.Cog.listener()
+    async def on_guild_remove(self, guild):
+        async with self.moving:
+            if self.bot.get_guild(guild.id) is None:
+                await self.note_departure(guild.id)
+
+    async def note_departure(self, guild_id):
+        await asyncio.to_thread(departures, self.root, "INSERT OR IGNORE INTO departures VALUES(?,?)", guild_id, int(time.time()))
+
+    async def returned(self, guild):
+        async with self.moving:
+            if guild.id not in await asyncio.to_thread(departures, self.root):
+                return False
+            await asyncio.to_thread(departures, self.root, "DELETE FROM departures WHERE guild=?", guild.id)
+            return True
+
+    async def settle(self):
+        left = await asyncio.to_thread(departures, self.root)
+        for guild_id in left:
+            if (guild := self.bot.get_guild(guild_id)) and await self.returned(guild):
+                await self.bot.get_cog("Personas").restore(guild)
+        for key in {*self.bot.community.state.data, *self.bot.protection.state.data, *self.bot.honeypot.settings.data}:
+            if key.isdecimal() and int(key) not in left and self.bot.get_guild(int(key)) is None:
+                await self.note_departure(int(key))
+        for guild_id, at in left.items():
+            if time.time() - at < KEEP_DAYS * 86400:
+                continue
+            async with self.moving:
+                if self.bot.get_guild(guild_id) is None:
+                    await self.forget(discord.Object(guild_id))
+
+    async def forget(self, guild):
+        for cog in list(self.bot.cogs.values()):
+            if forget := getattr(cog, "forget_server", None):
+                await forget(guild)
+        await asyncio.to_thread(departures, self.root, "DELETE FROM departures WHERE guild=?", guild.id)
 
     @sweep.before_loop
     async def wait_ready(self):

@@ -406,12 +406,26 @@ class StarterTests(ProtectionCase):
     async def test_joining_a_server_makes_no_channel_and_changes_no_settings(self):
         self.service.state.mutate(100, lambda _: None)
         self.guild.create_text_channel = AsyncMock()
+        self.bot.get_cog = lambda name: NS(returned=AsyncMock(return_value=False))
         with patch.object(onboarding, "welcome_channel", lambda guild: self.channel):
             await self.cog.on_guild_join(self.guild)
         self.channel.send.assert_awaited_once()
         self.guild.create_text_channel.assert_not_awaited()
         self.assertEqual(self.settings(), ("off", "off", "off"))
         self.assertFalse(self.service.state.data.get("100"))
+
+    async def test_coming_back_says_so_and_puts_the_look_back(self):
+        for worked in (True, False):
+            cog = NS(returned=AsyncMock(return_value=True), restore=AsyncMock(return_value=worked))
+            self.bot.get_cog = lambda name, cog=cog: cog
+            with patch.object(onboarding, "welcome_channel", lambda guild: self.channel):
+                await self.cog.on_guild_join(self.guild)
+            cog.restore.assert_awaited_once_with(self.guild)
+            embed = self.channel.send.await_args.kwargs["embed"]
+            self.assertIn("Good to be back", embed.title)
+            self.assertIn("settings are back", embed.description)
+            self.assertEqual("couldn't put my look back" in embed.description, not worked)
+            self.assertNotIn("Get set up", [field.name for field in embed.fields])
 
     def test_nothing_runs_on_a_timer_or_at_startup_to_turn_protection_on(self):
         from discord.ext import tasks

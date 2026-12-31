@@ -10,6 +10,7 @@ from community.music_library import MAX_TRACKS, packed, playable_track
 from core.command_ui import card, safe, UsageError
 from core.access import require_music
 from core.permissions import has_permission, no_waiting
+from community import equalizer
 from community.music_ui import PlaybackControls
 from community.player_controls import (
     AFTER_LOOP,
@@ -30,6 +31,8 @@ VOTE_QUORUM = 50
 
 
 def add_dashboard_controls(bot, locks, validate_voice, require_dj):
+    sound = equalizer.Equaliser(bot, locks, validate_voice, require_dj)
+
     def dashboard_locked(guild, actor):
         try:
             require_dj(guild, actor)
@@ -52,6 +55,8 @@ def add_dashboard_controls(bot, locks, validate_voice, require_dj):
             if locked := dashboard_locked(guild, actor):
                 raise UsageError(locked)
             require_music(bot, guild, actor, None, action)
+            if action in {"preset", "eq", "eqsave"}:
+                equalizer.require_eq(bot, guild, actor, None)
             audio = vars(bot).get("audio")
             player = audio.player_manager.get(guild.id) if audio else None
             if not player or not player.is_connected:
@@ -74,7 +79,11 @@ def add_dashboard_controls(bot, locks, validate_voice, require_dj):
             elif action == "shuffle" and type(value) is bool:
                 change_shuffle(player, value)
             elif action == "preset" and isinstance(value, str):
-                await set_audio_filter(player, value)
+                await set_audio_filter(player, value, equalizer.saved_presets(bot, guild.id))
+            elif action == "eq" and equalizer.valid_levels(value):
+                await equalizer.set_levels(player, value)
+            elif action == "eqsave" and isinstance(value, str):
+                await sound.save(guild, player, value)
             elif action in {"remove", "up"} and type(index) is int and 0 <= index < len(tracks):
                 track = tracks[index]
                 raw_index = next(i for i, item in enumerate(player.queue) if item is track)
@@ -133,6 +142,8 @@ def player_controls(bot, locks, validate_voice, require_dj, view_for=None):
                     if action != "lyrics":
                         require_dj(guild, member)
                     require_music(bot, guild, member, interaction.channel, action)
+                    if action.startswith("filter:"):
+                        equalizer.require_eq(bot, guild, member, interaction.channel)
                     if (
                         player._next or player.current
                     ) is not view.displayed_track or view.displayed_track is None:
@@ -153,9 +164,7 @@ def player_controls(bot, locks, validate_voice, require_dj, view_for=None):
                         player.store("lyrics", player.fetch("lyrics") is not True)
                         reply = "Lyrics hidden."
                     elif action.startswith("filter:"):
-                        reply = await set_audio_filter(
-                            player, action.removeprefix("filter:")
-                        )
+                        reply = await set_audio_filter(player, action.removeprefix("filter:"))
                     else:
                         raise UsageError("Choose a playback control.")
                     signal_player(player)
@@ -312,7 +321,7 @@ def add_shortcuts(bot, music):
     )
     add_shortcut("volume", "Set playback volume from 0 to 100.", ("vol",), takes_query=True)
     add_shortcut(
-        "musicfilter", "Set the audio preset to flat or bass.", takes_query=True
+        "musicfilter", "Use a sound preset, such as bass or rock. eq has more.", takes_query=True
     )
     add_shortcut("shuffle", "Play the queue in a random order. Run it again to go back to normal.")
     add_shortcut(

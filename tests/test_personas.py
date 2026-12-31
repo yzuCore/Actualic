@@ -54,6 +54,20 @@ class PersonaTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((sent["avatar"], sent["banner"], sent["bio"], sent["nick"]), (None, None, None, "Custom name"))
         self.assertEqual(self.bot.community.config(10)["persona"], {})
 
+    async def test_an_invite_back_puts_the_same_look_on_again(self):
+        self.assertTrue(await self.cog.restore(self.guild))
+        self.me.edit.assert_not_awaited()
+        saved = self.bot.community.config(10)["persona"] = {
+            "name": "cute", "by": 1, "previous_nick": "Mine", "styled": True, "seasonal": True, "base": "cute"}
+        self.me.nick = None
+        self.assertTrue(await self.cog.restore(self.guild))
+        self.assertEqual(self.me.edit.await_args.kwargs["nick"], "actualic ♡")
+        after = self.bot.community.config(10)["persona"]
+        self.assertEqual({key: after[key] for key in saved}, saved)
+        self.me.edit.side_effect = http_error(429)
+        self.assertFalse(await self.cog.restore(self.guild))
+        self.assertEqual(self.bot.community.config(10)["persona"], after)
+
     async def test_only_the_owner_can_change_it_and_wrong_names_are_refused(self):
         with self.assertRaisesRegex(Exception, "server owner"):
             await self.cog.apply(self.guild, 2, "cute")

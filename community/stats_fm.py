@@ -175,7 +175,7 @@ class StatsFm:
             answer, fresh = await self.ask(f"{ADDRESS}users/{quote(profile, safe='')}/streams/current")
             now, new = time.time(), (answer or {}).get("item")
             if fresh:
-                earliest, latest = asked - 1, now
+                earliest, latest = asked - LAG, now
                 if new:
                     self.learn(profile, new, earliest, latest)
             elif new != item or not looked:
@@ -189,6 +189,11 @@ class StatsFm:
                 self.places.pop(gone, None)
         return self.read(item, earliest, latest, self.lag(profile), self.places.get(profile)) if item else None
 
+    async def start_over(self, member):
+        profile = await self.linked(member)
+        self.seen.pop(profile, None)
+        self.places.pop(profile, None)
+
     def lag(self, profile):
         return median(self.lags.get(profile) or [LAG])
 
@@ -199,7 +204,7 @@ class StatsFm:
         if untouched(progress, changed, earliest, latest):
             self.lags.setdefault(profile, deque(maxlen=5)).append(min(3, max(0, latest - progress - changed)))
             return
-        if profile not in self.places or self.places[profile][0] != changed:
+        if profile not in self.places or abs(self.places[profile][0] - changed) > 0.5:
             self.places[profile] = changed, deque(maxlen=5)
         began = start_from(progress, changed, earliest, latest, self.lag(profile))
         if began is not None:
@@ -212,7 +217,7 @@ class StatsFm:
         changed = datetime.fromisoformat(item["date"]).timestamp()
         progress = item["progressMs"] / 1000
         began = start_from(progress, changed, earliest, latest, lag) if playing else None
-        if playing and placed and placed[0] == changed and placed[1] and not untouched(progress, changed, earliest, latest):
+        if playing and placed and abs(placed[0] - changed) <= 0.5 and placed[1] and not untouched(progress, changed, earliest, latest):
             began = median(placed[1])
         return Reading(track["name"], ", ".join(artist["name"] for artist in track["artists"]), began,
                        track["durationMs"] / 1000 if track.get("durationMs") else None,

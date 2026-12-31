@@ -282,6 +282,25 @@ class Personas(commands.Cog, name="Personas"):
         await self.save(guild.id, self.record(state, name, actor_id, settings, extra))
         return name, notes
 
+    async def restore(self, guild):
+        before = self.current(guild.id)
+        name = before.get("name", "default")
+        if name == "default":
+            return True
+
+        def unchanged():
+            if self.current(guild.id) != before:
+                raise UsageError("The persona changed while it was being put back.")
+
+        try:
+            _, extra = await self.change(guild, name, {k: v for k, v in before.items() if k != "styled"}, unchanged)
+        except UsageError as error:
+            log.info("A persona couldn't be put back: %s", error)
+            return False
+        settings = {k: before[k] for k in ("seasonal", "base", "hold", "revert") if k in before}
+        await self.save(guild.id, self.record(before, name, before.get("by", 0), settings, extra))
+        return True
+
     def record(self, state, name, by, settings, extra):
         value = dict(settings)
         if name != "default":

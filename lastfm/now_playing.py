@@ -10,6 +10,9 @@ from lastfm import track_lookup
 from lastfm.account_views import username_value
 
 
+RECOLOUR = (3, 60)
+
+
 def fm_reply_is_private(ctx, interaction):
     if interaction.guild_id is None:
         return False
@@ -29,6 +32,7 @@ class NowPlaying:
         self.features = features
         self.request = request
         self.users = users
+        self.late = set()
 
     async def current(self, lastfm_username, *, include_recent=False, fresh=False):
         return await track_lookup.current_track(
@@ -70,8 +74,34 @@ class NowPlaying:
         settings = self.features.settings(ctx.author.id)
         if settings["bar"] and track.get("now_playing") and (bars := getattr(self.features.bot, "song_bars", None)):
             bars.follow(ctx, message, view, track["song"], track["artist"])
+        if embed.colour is None and track.get("cover") and settings["color"] == "auto":
+            late = asyncio.create_task(self.recolour(ctx.author.id, message, view, track))
+            self.late.add(late)
+            late.add_done_callback(self.late.discard)
         if interaction is None or (not private and interaction.is_guild_integration() and ctx.guild and ctx.guild.me):
             await self.features.react(ctx.author.id, message)
+
+    async def recolour(self, user_id, message, view, track):
+        for wait in RECOLOUR:
+            await asyncio.sleep(wait)
+            if (colour := await self.features.artwork_colours.get(track["cover"])) is not None:
+                break
+        else:
+            return
+        if getattr(getattr(view, "lyrics", None), "words", None) is not None:
+            return
+        bars = getattr(self.features.bot, "song_bars", None)
+        bar = bars.cards.get(user_id, (None,))[0] if bars else None
+        embed = message.embeds[0].copy()
+        embed.colour = colour
+        if bar is not None and bar.message.id == message.id:
+            bar.plain = embed
+            if bar.shown:
+                return
+        try:
+            await message.edit(embed=embed)
+        except discord.HTTPException:
+            pass
 
     async def card(self, member, username, track):
         generation = self.features.generation(member.id)

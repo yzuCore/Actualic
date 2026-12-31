@@ -1,17 +1,23 @@
 import asyncio
 import inspect
+import json
 import logging
 import math
+import os
 import sqlite3
 import time
 
 import discord
 from discord.ext import commands, tasks
 
-from core.command_ui import public_command
+from core.application_emojis import prefix
+from core.command_ui import card, public_command
+from core.paths import CONFIG
+from database.storage import _connection, load_json
 
 log = logging.getLogger(__name__)
 MINUTES = 3
+AWAY = 3
 
 
 async def scrobbles(bot):
@@ -88,3 +94,92 @@ class Presence(commands.Cog):
         if self.rotate.current_loop and self.bot.is_ready():
             self.turn += 1
             await self.show()
+
+
+def about(seconds):
+    minutes = max(1, round(seconds / 60))
+    if minutes < 120:
+        return f"{minutes} minute{'' if minutes == 1 else 's'}"
+    return f"{round(minutes / 60)} hours"
+
+
+def remembered(root, value=None):
+    with _connection(root) as db:
+        db.execute("CREATE TABLE IF NOT EXISTS status_notes(id INTEGER PRIMARY KEY CHECK(id=1), value TEXT NOT NULL)")
+        if value:
+            db.execute("INSERT OR REPLACE INTO status_notes VALUES(1,?)", (json.dumps(value),))
+        row = db.execute("SELECT value FROM status_notes").fetchone()
+    return json.loads(row[0]) if row else None
+
+
+class StatusNotes(commands.Cog):
+    def __init__(self, bot, root):
+        self.bot = bot
+        channel = os.getenv("ACTUALIC_STATUS_CHANNEL", "").strip()
+        self.channel = int(channel) if channel.isdecimal() else None
+        self.root = root
+        self.version = load_json(CONFIG / "release_notes.json").get("version")
+        self.online = False
+
+    async def cog_load(self):
+        if self.channel:
+            self.watch.start()
+
+    async def cog_unload(self):
+        self.watch.cancel()
+
+    @commands.Cog.listener()
+    async def on_ready(self):
+        self.online = True
+
+    @commands.Cog.listener()
+    async def on_resumed(self):
+        self.online = True
+
+    @commands.Cog.listener()
+    async def on_disconnect(self):
+        self.online = False
+
+    def music_works(self):
+        audio = getattr(self.bot, "audio", None)
+        return audio is None or bool(audio.node_manager.available_nodes)
+
+    def news(self, last, now):
+        saved = {"seen": now, "version": self.version}
+        if not last:
+            return [("reply_success", "Online", "I'll post here after updates, when something stops working, and when it's fixed.")], saved
+        notes, gone = [], now - last["seen"]
+        offline = f"I was offline for about {about(gone)}." if gone >= AWAY * 60 else ""
+        if last.get("version") != self.version:
+            notes.append(("reply_success", "Updated and back online", f"Now on **{self.version}**. {offline}".strip()))
+        elif offline:
+            notes.append(("reply_success", "Back online", offline))
+        since, told = last.get("no_music"), last.get("told", False)
+        if self.music_works():
+            if told:
+                notes.append(("reply_success", "Music is working again", f"It was down for about {about(now - since)}."))
+        else:
+            since = since or now
+            if not told and now - since >= AWAY * 60:
+                told = True
+                notes.append(("reply_error", "Music isn't working", "Everything else is fine. I'll post here when it's back."))
+            saved.update(no_music=since, told=told)
+        return notes, saved
+
+    @tasks.loop(minutes=1)
+    async def watch(self):
+        if not self.online:
+            return
+        try:
+            notes, saved = self.news(await asyncio.to_thread(remembered, self.root), int(time.time()))
+            await asyncio.to_thread(remembered, self.root, saved)
+            for emoji, title, text in notes:
+                channel = self.bot.get_channel(self.channel) or await self.bot.fetch_channel(self.channel)
+                await channel.send(embed=card(prefix(emoji, title, limit=256), text))
+        except (discord.DiscordException, OSError, sqlite3.Error):
+            log.warning("A status note couldn't be posted.")
+
+    @watch.before_loop
+    async def before_watch(self):
+        await self.bot.wait_until_ready()
+        self.online = True

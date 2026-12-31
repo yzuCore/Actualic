@@ -273,6 +273,5 @@ class Birthdays(commands.Cog, name="Birthdays"):
         await ctx.send(embed=notice(f"Members get {target.mention} on their birthday."),
                        allowed_mentions=discord.AllowedMentions.none())
 
-    @commands.Cog.listener()
-    async def on_guild_remove(self, guild):
+    async def forget_server(self, guild):
         await asyncio.to_thread(self.store.remove, guild_key(guild.id))

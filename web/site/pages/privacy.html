@@ -176,8 +176,8 @@
           <tr><th scope="col">Information</th><th scope="col">How long</th></tr>
         </thead>
         <tbody>
-          <tr><th scope="row">Server settings</th><td data-label="How long">Until the server changes them. Deleted when Actualic leaves the server.</td></tr>
-          <tr><th scope="row">Custom personas</th><td data-label="How long">Until the server owner deletes the look. Deleted when Actualic leaves the server.</td></tr>
+          <tr><th scope="row">Server settings</th><td data-label="How long">Until the server changes them. If Actualic leaves the server, they're kept for 90 days so they come back if it's invited again, then deleted. They can include the IDs of members the settings name, such as trusted members.</td></tr>
+          <tr><th scope="row">Custom personas</th><td data-label="How long">Until the server owner deletes the look. Deleted 90 days after Actualic leaves the server.</td></tr>
           <tr><th scope="row">Voice room owners</th><td data-label="How long">Until the room closes, which happens when it empties. Deleted when Actualic leaves the server.</td></tr>
           <tr><th scope="row">Moderation cases</th><td data-label="How long">Kept as part of the server's moderation history. They aren't deleted automatically, even if Actualic leaves the server, so staff can still review past decisions. Earlier versions of a changed reason are kept for 365 days. To ask for removal, see <a href="#rights">your rights</a>.</td></tr>
           <tr><th scope="row">Staff records</th><td data-label="How long">For the server's chosen period, from 7 to 365 days (90 days by default).</td></tr>
@@ -190,12 +190,12 @@
           <tr><th scope="row">Server backups</th><td data-label="How long">90 days, up to three per person. They stay if the server is deleted or Actualic leaves it, because that's when they're needed. Deleted sooner with <code>.serverbackup delete</code> or <code>.forgetprofile DELETE</code>.</td></tr>
           <tr><th scope="row">Last.fm link, preferences, listening history, music library and passport</th><td data-label="How long">Until you delete them, unlink, opt out, or erase your profile.</td></tr>
           <tr><th scope="row">Verification reviews</th><td data-label="How long">Reviews expire after 7 days. Actualic removes expired reviews when it next processes the queue. Verification links last 10 minutes, are held in memory only and work once. Deleted when you erase your profile or Actualic leaves the server.</td></tr>
-          <tr><th scope="row">Listening milestones</th><td data-label="How long">Until you opt out in every server, unlink Last.fm or erase your profile. A server's settings are deleted when Actualic leaves it.</td></tr>
+          <tr><th scope="row">Listening milestones</th><td data-label="How long">Until you opt out in every server, unlink Last.fm or erase your profile. Your choice in a server is deleted when Actualic leaves it, and the server's settings 90 days after.</td></tr>
           <tr><th scope="row">Away status</th><td data-label="How long">Until your next regular message in that server, or 7 days. Deleted when Actualic leaves the server.</td></tr>
           <tr><th scope="row">Giveaway entries</th><td data-label="How long">Until 7 days after the giveaway ends. Deleted when Actualic leaves the server.</td></tr>
           <tr><th scope="row">Birthday</th><td data-label="How long">Until you remove it or erase your profile.</td></tr>
-          <tr><th scope="row">Confession authors</th><td data-label="How long">7 days, or until you erase your profile. A block placed by staff stays until it ends or is lifted. Deleted when Actualic leaves the server.</td></tr>
-          <tr><th scope="row">Social feeds</th><td data-label="How long">Until staff remove the feed. Deleted when Actualic leaves the server.</td></tr>
+          <tr><th scope="row">Confession authors</th><td data-label="How long">7 days, or until you erase your profile. A block placed by staff stays until it ends or is lifted. Authors are deleted when Actualic leaves the server, and blocks 90 days after.</td></tr>
+          <tr><th scope="row">Social feeds</th><td data-label="How long">Until staff remove the feed. Deleted 90 days after Actualic leaves the server.</td></tr>
           <tr><th scope="row">Uwulock</th><td data-label="How long">Until it ends, which is a day at most, or staff end it sooner.</td></tr>
           <tr><th scope="row">Nonsense</th><td data-label="How long">Words: a day at most, the newest 500 messages per channel, and gone when Actualic restarts, when you delete or edit the message, or when you opt out. Your opt-out: until you opt back in.</td></tr>
           <tr><th scope="row">File reports</th><td data-label="How long">Your user ID is removed when the report is decided, and undecided reports are deleted after 90 days. Fingerprints of blocked files stay until they're unblocked.</td></tr>
@@ -203,7 +203,7 @@
           <tr><th scope="row">Quote picture settings</th><td data-label="How long">Until you reset them or erase your profile.</td></tr>
           <tr><th scope="row">Fun counts and families</th><td data-label="How long">Until you leave the family or erase your profile. Deleted when Actualic leaves the server.</td></tr>
           <tr><th scope="row">Daily word results</th><td data-label="How long">Until you erase your profile. A server's results are deleted when Actualic leaves it.</td></tr>
-          <tr><th scope="row">Fake permissions</th><td data-label="How long">Until the server owner removes the access. A stop for reaching a limit is a moderation record: it stays until the owner lifts it, even if you erase your profile. Deleted when Actualic leaves the server.</td></tr>
+          <tr><th scope="row">Fake permissions</th><td data-label="How long">Until the server owner removes the access. A stop for reaching a limit is a moderation record: it stays until the owner lifts it, even if you erase your profile. Deleted 90 days after Actualic leaves the server.</td></tr>
           <tr><th scope="row">Dashboard session</th><td data-label="How long">One hour. Sessions are lost when the bot restarts.</td></tr>
           <tr><th scope="row">Backups</th><td data-label="How long">Automatic backups are kept for 7 days. We also copy the database before each update, so a failed update can be undone, and remove those copies once they're no longer needed. Deleted data can remain in a backup until it's removed.</td></tr>
         </tbody>

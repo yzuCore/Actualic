@@ -114,6 +114,8 @@ class MilestoneTests(unittest.IsolatedAsyncioTestCase):
         ms.set_channel(self.root, 10, 30)
         ms.set_member(self.root, 5, 10, True)
         await self.cog.on_guild_remove(NS(id=10))
+        self.assertEqual(ms.status(self.root, 5, 10), (30, False))
+        await self.cog.forget_server(NS(id=10))
         self.assertEqual(ms.status(self.root, 5, 10), (None, False))
 
     async def test_marks_go_with_the_last_server_a_member_joined(self):

@@ -3,6 +3,7 @@ from collections import Counter
 import time
 import re
 import unicodedata
+from urllib.parse import quote
 from uuid import uuid4
 
 import discord
@@ -630,15 +631,13 @@ class ListeningIndex:
     ):
         def listener(uid, username):
             member = None if global_scope else ctx.guild.get_member(int(uid))
-            if member:
-                display, handle = safe(member.display_name, 65), safe(username, 45)
-                return f"{display} ({handle})" if display.casefold() != handle.casefold() else display
-            return safe(username, 70)
+            shown = safe(member.display_name if member else username, 65).replace("[", "\\[").replace("]", "\\]")
+            return f"[{shown}](https://www.last.fm/user/{quote(username, safe='')})"
 
         def line(rank, row):
             own = row[0] == str(ctx.author.id)
-            text = f"{listener(row[0], row[1])} · {row[2]:,}" if own else f"{listener(row[0], row[1])} · **{row[2]:,}**"
-            text = f"{rank}\\. {text} play{'s' * (row[2] != 1)}"
+            plays = f"{row[2]:,}" if own else f"**{row[2]:,}**"
+            text = f"{rank}\\.\u2002{listener(row[0], row[1])} - {plays} play{'s' * (row[2] != 1)}"
             return f"**{text}**" if own else text
 
         lines = [line(rank, row) for rank, row in enumerate(rows[:10], 1)]
@@ -663,10 +662,12 @@ class ListeningIndex:
         if title and kind in {"album", "track"}:
             body = f"By **{safe(artist, 130)}**\n\n{body}"
         embed = artwork_card(
-            f"{safe(title or artist, 180)} {'on Actualic' if global_scope else f'in {safe(ctx.guild.name, 60)}'}",
+            f"{safe(title or artist, 180)} {'globally' if global_scope else f'in {safe(ctx.guild.name, 60)}'}",
             body,
             self.service.embed_colour(self.service.settings(ctx.author.id), colour),
         )
+        page = {"album": (artist, title), "track": (artist, "_", title)}.get(kind, (artist,)) if title else (artist,)
+        embed.url = "https://www.last.fm/music/" + "/".join(quote(part.replace(" ", "+"), safe="+") for part in page)
         if cover:
             if trusted_artwork(cover, hosts=MUSIC_HOSTS) and not placeholder_artwork(cover):
                 embed.set_thumbnail(url=cover)

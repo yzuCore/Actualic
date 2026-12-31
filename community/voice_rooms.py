@@ -437,8 +437,8 @@ class VoiceRooms(commands.Cog):
 
     @commands.Cog.listener()
     async def on_guild_remove(self, guild):
-        for channel_id in self.rooms(guild.id):
-            self.room_locks.pop(channel_id, None)
+        if rooms := self.rooms(guild.id):
+            await self.forget(guild.id, *rooms)
         self.guild_locks.pop(guild.id, None)
         self.created = {k: v for k, v in self.created.items() if k[0] != guild.id}
         self.presses = {k: v for k, v in self.presses.items() if k[0] != guild.id}

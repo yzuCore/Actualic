@@ -527,10 +527,12 @@ class FakePermissions(commands.Cog, name="Fake permissions"):
 
     @commands.Cog.listener()
     async def on_guild_remove(self, guild):
+        self.used = {key: value for key, value in self.used.items() if key[0] != guild.id}
+
+    async def forget_server(self, guild):
         self.grants = {key: value for key, value in self.grants.items() if key[0] != guild.id}
         self.limits = {key: value for key, value in self.limits.items() if key[0] != guild.id}
         self.stops = {key for key in self.stops if key[0] != guild.id}
-        self.used = {key: value for key, value in self.used.items() if key[0] != guild.id}
 
 
 MODULE = Module(
@@ -543,5 +545,6 @@ MODULE = Module(
     files=("moderation/fake_permissions.py",),
     forget_member=forget_member,
     forget_guild=forget_guild,
+    left_guild=lambda root, guild: None,
     configurable=False,
 )

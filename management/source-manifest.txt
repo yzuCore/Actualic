@@ -239,6 +239,7 @@ tests/test_staff_infractions.py
 tests/test_staff_operations.py
 dashboard/STAFF_OPERATIONS.md
 community/music_ui.py
+community/equalizer.py
 security/staff_commands.py
 security/staff_infractions.py
 security/staff_panel.py
@@ -405,3 +406,5 @@ community/server_backup_store.py
 community/server_load.py
 tests/test_server_backup.py
 tests/test_youtube_music.py
+tests/test_lastfm_pace.py
+tests/test_equalizer.py

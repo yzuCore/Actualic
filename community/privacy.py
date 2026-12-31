@@ -600,13 +600,6 @@ class Privacy(commands.Cog):
     @commands.Cog.listener()
     async def on_guild_remove(self, guild):
         self.bot.clear_snipes(guild.id, None)
-        await self.bot.forget_snipe_policy(guild.id)
-        for state in (
-            self.bot.community.state,
-            self.bot.protection.state,
-            self.bot.honeypot.settings,
-        ):
-            await asyncio.to_thread(state.remove, guild.id)
 
         def purge():
             with _connection(RUNTIME) as db:
@@ -617,6 +610,14 @@ class Privacy(commands.Cog):
                     db.execute("DELETE FROM activity_daily WHERE guild=?", (guild.id,))
 
         await asyncio.to_thread(purge)
+        for module in known_modules():
+            if hook := module.left_guild or module.forget_guild:
+                await asyncio.to_thread(hook, RUNTIME, guild.id)
+
+    async def forget_server(self, guild):
+        await self.bot.forget_snipe_policy(guild.id)
+        for state in (self.bot.community.state, self.bot.protection.state, self.bot.honeypot.settings):
+            await asyncio.to_thread(state.remove, guild.id)
         for module in known_modules():
             if module.forget_guild:
                 await asyncio.to_thread(module.forget_guild, RUNTIME, guild.id)

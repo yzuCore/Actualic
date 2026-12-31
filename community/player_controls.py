@@ -1,9 +1,10 @@
 import discord
 
+from community import equalizer
 from community.track_search import TrackPicker
 from core import application_emojis as icons, theme
 from core.command_input import ServiceError
-from core.command_ui import UsageError, card
+from core.command_ui import UsageError, card, safe
 
 
 def move_queued_track(queue, query):
@@ -90,20 +91,13 @@ def change_shuffle(player, on):
     return icons.prefix("music_shuffle", "The queue will play in a random order." if on else "The queue will play in order.")
 
 
-def audio_preset(player):
-    return "bass" if (getattr(player, "filters", None) or {}).get("equalizer") else "flat"
-
-
-async def set_audio_filter(player, preset):
-    from lavalink import Equalizer
-
-    if preset == "flat":
-        await player.remove_filter(Equalizer)
-    elif preset == "bass":
-        await player.set_filter(Equalizer([0.15, 0.12, 0.08] + [0.0] * 12))
-    else:
-        raise UsageError("Choose flat or bass.")
-    return "Bass boost is on." if preset == "bass" else "Bass boost is off."
+async def set_audio_filter(player, preset, saved=None):
+    found = equalizer.find(preset, saved)
+    if found is None:
+        raise UsageError("There's no preset called that. `.eq presets` lists them.")
+    key, title, bands = found
+    await equalizer.set_levels(player, bands, key, title)
+    return "The sound is back to normal." if key == "flat" else f"The sound is set to **{safe(title, 40)}**."
 
 
 async def choose_recording(

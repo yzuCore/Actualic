@@ -66,6 +66,19 @@ class PollingTests(unittest.IsolatedAsyncioTestCase):
         await self.cog.check("10:youtube:ucx", self.cog.store.data["10:youtube:ucx"])
         self.assertEqual(self.channel.send.await_count, 1)
 
+    async def test_posts_from_while_actualic_was_out_of_the_server_are_not_announced(self):
+        key, self.cog.fetch = "10:youtube:ucx", AsyncMock(return_value=("Example", [("yt:video:B", "Second", "https://video.test/B")], "UCx"))
+        self.record()
+        here, self.cog.bot.get_guild = self.cog.bot.get_guild, lambda g: None
+        await self.cog.poll.coro(self.cog)
+        self.cog.fetch.assert_not_awaited()
+        self.cog.bot.get_guild = here
+        await self.cog.poll.coro(self.cog)
+        self.cog.fetch.assert_awaited_once()
+        self.channel.send.assert_not_awaited()
+        self.assertIn("yt:video:B", self.cog.store.data[key]["seen"])
+        self.assertFalse(self.cog.store.data[key]["away"])
+
     async def test_a_refused_post_is_retried_then_dropped(self):
         import discord
         self.record()

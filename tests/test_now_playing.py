@@ -2,13 +2,15 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
+import discord
+
 import bot as botmod
 from database.storage import load_json
 from lastfm.lastfm_client import LastFmError
 from lastfm.lastfm_features import DEFAULT_SETTINGS, LastFmFeatures
 from lastfm.account_views import SettingsView, TrackView
 from tests.fixtures import LastFmCase, context
-from lastfm import track_lookup
+from lastfm import now_playing, track_lookup
 from lastfm.now_playing import NowPlaying
 
 
@@ -129,6 +131,32 @@ class NowPlayingCardTests(LastFmCase):
         self.assertEqual(await self.service.track_colour(1, track), 0x194E80)
         self.assertEqual(track["cover"], cover)
         self.service.artwork_colours.get.assert_awaited_once_with(cover)
+
+    async def test_a_slow_search_for_a_sharp_cover_does_not_cost_the_colour(self):
+        track = {"song": "Song", "artist": "Artist", "album": "Unknown Album",
+                 "cover": "https://lastfm.freetls.fastly.net/i/u/300x300/example.png"}
+        colours = self.service.artwork_colours
+        colours.get, colours.best = AsyncMock(return_value=0x194E80), AsyncMock(return_value=(None, 0))
+        self.assertEqual(await self.service.track_colour(1, track), 0x194E80)
+        self.assertEqual(track["cover"], "https://lastfm.freetls.fastly.net/i/u/300x300/example.png")
+
+    async def test_a_song_without_a_cover_uses_the_one_on_its_track_page(self):
+        cover = "https://lastfm.freetls.fastly.net/i/u/300x300/fixture.png"
+        self.users["1"] = {"lastfm_username": "tester", "verified": True}
+        self.request.return_value = {"track": {"album": {"image": [{"#text": cover, "size": "mega"}]}}}
+        self.service.artwork_colours.get = AsyncMock(return_value=0x194E80)
+        self.service.artwork_colours.resolution = AsyncMock(return_value=700)
+        track = {"song": "Song", "artist": "Artist", "album": "Unknown Album", "cover": None}
+        self.assertEqual(await self.service.track_colour(1, track), 0x194E80)
+        self.assertEqual(track["cover"], cover)
+
+    async def test_a_plain_card_gets_its_colour_when_the_picture_arrives_late(self):
+        colours, message = self.service.artwork_colours, SimpleNamespace(id=5, embeds=[discord.Embed(title="Song")], edit=AsyncMock())
+        colours.get = AsyncMock(side_effect=[None, 0x194E80])
+        playing = NowPlaying(self.service, self.request, lambda: self.users)
+        with patch.object(now_playing, "RECOLOUR", (0, 0)), patch.object(self.service, "bot", SimpleNamespace(), create=True):
+            await playing.recolour(1, message, None, {"cover": "https://x/y"})
+        self.assertEqual(message.edit.await_args.kwargs["embed"].colour.value, 0x194E80)
 
     async def test_the_song_bar_is_off_until_someone_turns_it_on(self):
         ctx = context()

@@ -12,7 +12,7 @@
     "Fun",
     "Utilities"
   ],
-  "total": 541,
+  "total": 542,
   "commands": [
     {
       "name": "about",
@@ -1835,6 +1835,21 @@
       "category": "Moderation"
     },
     {
+      "name": "eq",
+      "description": "Shape the sound with 15 bands and lots of presets. eq bass 4 turns the bass up, and eq save <name> keeps your sound.",
+      "usage": ".eq [query]",
+      "example": ".eq rock",
+      "aliases": [
+        "equaliser",
+        "equalizer"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": "/music eq",
+      "category": "Music"
+    },
+    {
       "name": "eventlog",
       "description": "Choose a private channel to log server events in, and which ones.",
       "usage": ".eventlog <#private-channel> <events>",
@@ -3338,7 +3353,7 @@
     },
     {
       "name": "musicfilter",
-      "description": "Change the sound: bass for more bass, flat for normal.",
+      "description": "Use a sound preset, such as bass or rock. flat is normal.",
       "usage": ".musicfilter [query]",
       "example": ".musicfilter bass",
       "aliases": [],

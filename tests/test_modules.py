@@ -259,7 +259,8 @@ class PrivacyHookTests(unittest.IsolatedAsyncioTestCase):
 
         forgotten = []
         modules = (module("one", forget_guild=lambda root, guild: forgotten.append(("one", guild))),
-                   module("two"),
+                   module("two", forget_guild=lambda root, guild: forgotten.append(("two", guild)),
+                          left_guild=lambda root, guild: forgotten.append(("two, members only", guild))),
                    module("three", forget_guild=lambda root, guild: forgotten.append(("three", guild))))
         remove = Mock()
         bot = NS(clear_snipes=Mock(), forget_snipe_policy=AsyncMock(), community=NS(state=NS(remove=remove)),
@@ -269,7 +270,65 @@ class PrivacyHookTests(unittest.IsolatedAsyncioTestCase):
                 patch.object(privacy, "_connection") as connection:
             connection.return_value.__enter__.return_value.execute.return_value.fetchone.return_value = None
             await privacy.Privacy(bot).on_guild_remove(NS(id=10))
-        self.assertEqual(forgotten, [("one", 10), ("three", 10)])
+            self.assertEqual(forgotten, [("one", 10), ("two, members only", 10), ("three", 10)])
+            remove.assert_not_called()
+            await privacy.Privacy(bot).forget_server(NS(id=10))
+        self.assertEqual(forgotten[3:], [("one", 10), ("two", 10), ("three", 10)])
+        self.assertEqual(remove.call_count, 3)
+
+
+class ComingBackTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        from community.retention import Retention
+
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root, self.here = Path(folder.name), {}
+        self.settings, self.personas = NS(forget_server=AsyncMock()), NS(restore=AsyncMock())
+        store = NS(data={})
+        self.saved = NS(data={"10": {}, "note": {}})
+        self.bot = NS(get_guild=self.here.get, cogs={"One": self.settings, "Two": object()}, get_cog=lambda name: self.personas,
+                      community=NS(state=self.saved), protection=NS(state=store), honeypot=NS(settings=store))
+        self.cog = Retention(self.bot, self.root)
+
+    def left(self):
+        from community.retention import departures
+
+        return departures(self.root)
+
+    async def test_an_invite_back_stops_the_clock(self):
+        guild = NS(id=10)
+        self.assertFalse(await self.cog.returned(guild))
+        await self.cog.on_guild_remove(guild)
+        self.assertEqual(list(self.left()), [10])
+        self.assertTrue(await self.cog.returned(guild))
+        self.assertEqual(self.left(), {})
+        self.settings.forget_server.assert_not_awaited()
+
+    async def test_settings_go_after_ninety_days_and_a_failure_is_tried_again(self):
+        from community import retention
+
+        await self.cog.on_guild_remove(NS(id=10))
+        await self.cog.settle()
+        self.settings.forget_server.assert_not_awaited()
+        retention.departures(self.root, "UPDATE departures SET left_at=left_at-?", 90 * 86400)
+        self.settings.forget_server.side_effect = OSError
+        with self.assertRaises(OSError):
+            await self.cog.settle()
+        self.assertEqual(list(self.left()), [10])
+        self.settings.forget_server.side_effect = None
+        self.saved.data.clear()
+        await self.cog.settle()
+        self.assertEqual(self.settings.forget_server.await_args.args[0].id, 10)
+        self.assertEqual(self.left(), {})
+
+    async def test_changes_while_offline_are_noticed_at_startup(self):
+        await self.cog.settle()
+        self.assertEqual(list(self.left()), [10])
+        self.here[10] = NS(id=10)
+        await self.cog.settle()
+        self.assertEqual(self.left(), {})
+        self.personas.restore.assert_awaited_once_with(self.here[10])
 
 
 if __name__ == "__main__":

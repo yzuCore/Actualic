@@ -265,16 +265,50 @@ class LastFmFeatures:
         return int(settings["color"][1:], 16)
 
     async def track_colour(self, user_id, track):
-        from lastfm.artwork import SHARP, ranked_covers
-        from lastfm.profile_cards import album_cover
-
         settings = self.settings(user_id)
         auto = settings["color"] == "auto"
         if not auto and settings["artwork"] == "off":
             return None
-        urls = list(track.get("covers") or [track.get("cover")])
-        deadline = asyncio.get_running_loop().time() + 5
-        cover, size = await self.artwork_colours.best(urls)
+        urls = [url for url in track.get("covers") or [track.get("cover")] if self.artwork_colours.trusted(url)]
+        early = asyncio.create_task(self.artwork_colours.get(urls[0])) if auto and urls else None
+        try:
+            cover = await self.find_cover(user_id, settings, track, urls)
+            track["cover"] = cover
+            return await self.cover_colour(cover, early) if auto else None
+        finally:
+            if early is not None:
+                early.cancel()
+
+    async def cover_colour(self, cover, early):
+        for task in (early, self.artwork_colours.get(cover) if cover else None):
+            if task is None:
+                continue
+            try:
+                async with asyncio.timeout(2):
+                    if (colour := await task) is not None:
+                        return colour
+            except TimeoutError:
+                pass
+        return None
+
+    async def track_images(self, user_id, track):
+        try:
+            body = await self.request("track.getInfo", username=self.account(user_id), artist=track["artist"],
+                                      track=track["song"], autocorrect=1)
+        except (LastFmError, KeyError):
+            return []
+        info = body.get("track")
+        album = info.get("album") if isinstance(info, dict) else None
+        return objects(album.get("image")) if isinstance(album, dict) else []
+
+    async def find_cover(self, user_id, settings, track, urls):
+        from lastfm.artwork import SHARP, ranked_covers
+        from lastfm.profile_cards import album_cover
+
+        deadline = asyncio.get_running_loop().time() + 4
+        cover, size = await self.artwork_colours.best(urls, timeout=1.5)
+        if not cover and urls:
+            cover = urls[0]
         album, artist = track.get("album"), track.get("artist")
         minimum = 16 if settings["artwork"] == "off" else 300
         if size < minimum and album and album != "Unknown Album" and artist:
@@ -294,6 +328,15 @@ class LastFmFeatures:
                 )
                 if fallback_size > size:
                     cover, size = fallback, fallback_size
+        if not cover:
+            try:
+                async with asyncio.timeout_at(deadline):
+                    extra = [url for _, url in ranked_covers(await self.track_images(user_id, track))]
+                    cover, size = await self.artwork_colours.best(extra, timeout=1.5)
+            except TimeoutError:
+                pass
+        if cover:
+            deadline = min(deadline, asyncio.get_running_loop().time() + 1)
         if settings["artwork"] != "off" and size < SHARP and not (cover and self.artwork_colours.animated(cover)):
             try:
                 async with asyncio.timeout_at(deadline):
@@ -302,14 +345,7 @@ class LastFmFeatures:
                         cover = other
             except TimeoutError:
                 pass
-        track["cover"] = cover
-        if auto and cover:
-            try:
-                async with asyncio.timeout_at(deadline):
-                    return await self.artwork_colours.get(cover)
-            except TimeoutError:
-                pass
-        return None
+        return cover
 
     def render_track(
         self,

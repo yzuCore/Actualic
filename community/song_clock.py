@@ -14,7 +14,8 @@ from lastfm.track_lookup import recent_tracks
 SLACK = 5
 UNSURE = 20
 REFRESH = 32
-LAG = 1.2
+LAG = 0.3
+AHEAD = 0.4
 CLOSE = 3
 FAILED = (aiohttp.ClientError, TimeoutError, ValueError, LookupError, TypeError, AttributeError)
 
@@ -44,6 +45,7 @@ class Sight(NamedTuple):
     current: Playing
     before: Playing | None
     reading: Reading | None
+    silent: bool = False
 
 
 def same_song(playing, title, artist):
@@ -81,7 +83,7 @@ async def song_length(bot, title, artist):
 
 
 def untouched(progress, changed, earliest, latest):
-    return earliest - 2 <= changed + progress <= latest + 2
+    return earliest - 2 <= changed + progress <= latest + AHEAD
 
 
 def start_from(progress, changed, earliest, latest, lag=LAG):
@@ -139,6 +141,7 @@ async def look(bot, user_id):
     for answer in (found, reading):
         if isinstance(answer, BaseException) and not isinstance(answer, FAILED):
             raise answer
+    silent = reading is None
     if isinstance(reading, BaseException):
         reading = None
     if reading is not None and reading.began and reading.seconds and time.time() > reading.began + reading.seconds + SLACK:
@@ -152,7 +155,7 @@ async def look(bot, user_id):
             return None
         return Sight(Playing(reading.title, reading.artist, None, reading.seconds, reading.cover), None, reading)
     current, before = found
-    return Sight(current, before, reading if reading is not None and same_song(reading, current.title, current.artist) else None)
+    return Sight(current, before, reading if reading is not None and same_song(reading, current.title, current.artist) else None, silent)
 
 
 def moved(reading, began):

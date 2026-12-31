@@ -10,7 +10,7 @@ This folder holds the Voice rooms set and the Last.fm icon (`lastfm_brand.png`).
 py -3.14 assets/application-emojis/render.py <folder of Phosphor SVGs> <output folder>
 ```
 
-The log and server backup sets (`log_*`, `step_*`, `bar_*` and `backup_box`), `giveaway_gift`, `staff_hammer`, `music_lyrics`, `music_repeat_on` and `music_repeat_one` are Actualic's own drawings in the same colours. `draw.py` makes them:
+The log and server backup sets (`log_*`, `step_*`, `bar_*` and `backup_box`), `giveaway_gift`, `staff_hammer`, `music_lyrics`, `music_sync`, `music_repeat_on` and `music_repeat_one` are Actualic's own drawings in the same colours. `draw.py` makes them:
 
 ```
 py -3.14 assets/application-emojis/draw.py

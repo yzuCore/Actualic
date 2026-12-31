@@ -516,11 +516,7 @@ class Operations:
 
     async def clean_departed(self, connected):
         async with self.configure_lock:
-            absent = self.store.settings.keys() - connected
-            for guild_id in absent:
-                self.departed.add(guild_id)
-                self.pending_cleanup.add(guild_id)
-                self.store.settings.pop(guild_id, None)
+            self.departed.update(self.store.settings.keys() - connected)
             pending = list(self.pending_cleanup)
             if pending:
                 await self.store.write(

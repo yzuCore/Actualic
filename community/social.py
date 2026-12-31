@@ -211,8 +211,10 @@ class Social(commands.Cog, name="Social"):
             return
         seen = list(record.get("seen", []))
         fresh = [item for item in reversed(items) if item[0] not in seen][-5:]
+        if record.get("away"):
+            fresh = []
         await asyncio.to_thread(self.store.patch, key, {
-            "checked": time.time(), "failures": 0, "name": name,
+            "checked": time.time(), "failures": 0, "name": name, "away": False,
             "seen": (seen + [item[0] for item in items if item[0] not in seen])[-SEEN:]})
         if not fresh:
             if record.get("undelivered"):
@@ -254,14 +256,17 @@ class Social(commands.Cog, name="Social"):
         for key, record in list(self.store.data.items()):
             if record["platform"] in RETIRED:
                 continue
+            if self.bot.get_guild(record["guild"]) is None:
+                if not record.get("away"):
+                    await asyncio.to_thread(self.store.patch, key, {"away": True})
+                continue
             backoff = min(record.get("failures", 0), 6)
             if now - record.get("checked", 0) >= INTERVAL[record["platform"]] * (2 ** backoff):
                 due.append((key, record))
         due.sort(key=lambda pair: pair[1].get("checked", 0))
         await asyncio.gather(*(self.check(key, record) for key, record in due[:20]), return_exceptions=True)
 
-    @commands.Cog.listener()
-    async def on_guild_remove(self, guild):
+    async def forget_server(self, guild):
         def purge():
             for key, record in list(self.store.data.items()):
                 if record["guild"] == guild.id:

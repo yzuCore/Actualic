@@ -102,12 +102,13 @@ ABOUT = {
 }
 ABOUT_HERE = {
     "loop query": "The song, the whole queue, or off", "movequeue query": "Which song, then its new place, such as 3 1",
-    "musicfilter query": "Flat or bass", "play query": "A song and its artist, or a link", "playartist artist": "The artist's name",
+    "musicfilter query": "A preset, such as bass or rock", "eq query": "A preset, or a part and its level, such as bass 4", "play query": "A song and its artist, or a link", "playartist artist": "The artist's name",
     "queue query": "A title to look for. Leave it empty for the whole queue", "remove query": "The song's place in the queue",
     "search query": "What to search Google for", "seek query": "A time in the song, such as 1:30",
     "volume query": "From 0 to 100", "protection staff role": "The role that can see quarantine rooms",
     "shazam link": "A link to audio or video", "fmcompare username": "A Last.fm username, or @mention someone",
 }
+SOUND = ("flat", "bass", "treble", "vocals", "loudness", "rock", "pop", "hip-hop", "electronic", "dance", "jazz", "classical")
 SWITCH, LISTENS = ("on", "off"), ("7day", "1month", "3month", "6month", "12month", "overall")
 WORDS = {
     "discover period": ("week", "month", "year", "all"),
@@ -120,7 +121,7 @@ WORDS = {
     "honeypot choice": ("softban", "ban", "kick", "timeout", "quarantine", "alert"),
     "imagescan action action": ("alert", "mute", "mutewarn", "quarantine"),
     "invitelinks action choice": ("warn", "delete"), "mixtape action": ("show", "open", "add", "play", "close", "remove", "reset"),
-    "modules mode": SWITCH, "loop query": ("track", "queue", "off"), "musicfilter query": ("flat", "bass"),
+    "modules mode": SWITCH, "loop query": ("track", "queue", "off"), "musicfilter query": SOUND, "eq query": ("presets", *SOUND),
     "antinuke preset": ("light", "medium", "harsh"), "protection protected mode": ("status", "add", "remove"),
     "protection integrations kind": ("status", "bots", "webhooks", "contain", "guard"), "protection integrations mode": SWITCH,
     "protection watch mode": SWITCH, "protection inviteroles action": ("status", "off", "alert", "timeout", "quarantine"),

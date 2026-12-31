@@ -209,11 +209,13 @@ class WhoKnowsCrownTests(unittest.IsolatedAsyncioTestCase):
         await index.send_report(ctx, "artist", True, "Muse", "", None, None, rows, 1)
         embed = ctx.send.await_args.kwargs["embed"]
         lines = embed.description.splitlines()
-        self.assertEqual(lines[0], "1\\. listener 1 · **99** plays")
-        self.assertEqual(lines[10:], ["**11\\. listener 11 · 89 plays**"])
+        self.assertEqual(lines[0], "1\\.\u2002[listener 1](https://www.last.fm/user/listener%201) - **99** plays")
+        self.assertEqual(lines[10:], ["**11\\.\u2002[listener 11](https://www.last.fm/user/listener%2011) - 89 plays**"])
         self.assertNotIn("indexed plays", embed.description)
         self.assertEqual(embed.footer.text, "11 listeners · 1,034 plays · 94 average\nSome members are still syncing")
-        self.assertEqual(embed.title, "Muse on Actualic")
+        self.assertEqual((embed.title, embed.url), ("Muse globally", "https://www.last.fm/music/Muse"))
+        await index.send_report(ctx, "track", True, "Some Band", "A/B Song", None, None, rows, 0)
+        self.assertEqual(ctx.send.await_args.kwargs["embed"].url, "https://www.last.fm/music/Some+Band/_/A%2FB+Song")
 
     async def test_the_footer_has_genres_and_no_average_for_one(self):
         index = ListeningIndex.__new__(ListeningIndex)

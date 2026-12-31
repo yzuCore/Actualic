@@ -5,6 +5,8 @@ function addStage({address, playback, refresh, clock}) {
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   const EARLY = 250;
   const LOOPS = ["off", "this song", "the queue"];
+  const BANDS = [25, 40, 63, 100, 160, 250, 400, 630, 1000, 1600, 2500, 4000, 6300, 10000, 16000];
+  const decibels = (level) => (level > 0 ? "+" : "") + Number(level);
   let hint = 0, now = null, readAt = 0, shown = "", times = [], lines = [], active = -2, frame = 0, handsOff = 0, seeking = false;
 
   function position() {
@@ -95,6 +97,58 @@ function addStage({address, playback, refresh, clock}) {
     if (reason) el(id).dataset.locked = reason;
     else delete el(id).dataset.locked;
   }
+  const sound = el("stage-preset"), panel = el("stage-eq");
+  let listed = "", sending = false, moved = false;
+  async function sendBands() {
+    moved = true;
+    if (sending) return;
+    sending = true;
+    while (moved) {
+      moved = false;
+      await playback("eq", {value: sliders.map((one) => Number(one.value))});
+    }
+    sending = false;
+  }
+  const sliders = BANDS.map((hertz) => {
+    const label = document.createElement("label"), level = document.createElement("output"), slider = document.createElement("input");
+    const name = document.createElement("span");
+    Object.assign(slider, {type: "range", min: -12, max: 12, step: 1, value: 0});
+    name.textContent = hertz < 1000 ? hertz : hertz / 1000 + "k";
+    slider.setAttribute("aria-label", hertz + " hertz");
+    slider.oninput = () => { level.textContent = decibels(slider.value); };
+    slider.onchange = sendBands;
+    label.append(level, slider, name);
+    el("stage-bands").append(label);
+    return slider;
+  });
+  function showBands(open) {
+    panel.hidden = !open;
+    el("stage-eq-open").setAttribute("aria-expanded", String(open));
+  }
+  function drawSound(latest, locked) {
+    for (const control of panel.querySelectorAll("button, input")) control.disabled = locked || !latest;
+    if (!latest) return showBands(false);
+    const key = JSON.stringify([latest.presets, latest.eq.key === "custom"]);
+    if (document.activeElement !== sound || key !== listed) {
+      if (key !== listed) {
+        sound.replaceChildren(...latest.presets.map(([title, presets]) => {
+          const group = document.createElement("optgroup");
+          group.label = title;
+          group.append(...presets.map(([value, name]) => new Option(name, value)));
+          return group;
+        }));
+        if (latest.eq.key === "custom") sound.prepend(new Option("Custom", "custom"));
+        listed = key;
+      }
+      sound.value = latest.eq.key;
+    }
+    if (sending || panel.querySelector("input[type=range]:active")) return;
+    sliders.forEach((slider, band) => {
+      slider.value = latest.eq.bands[band];
+      slider.previousSibling.textContent = decibels(latest.eq.bands[band]);
+      slider.setAttribute("aria-valuetext", decibels(latest.eq.bands[band]) + " decibels");
+    });
+  }
   function update(latest, at) {
     now = latest; readAt = at;
     if (!stage.open) return;
@@ -108,7 +162,7 @@ function addStage({address, playback, refresh, clock}) {
     el("stage-controls").hidden = !latest;
     lock("stage-controls", locked);
     lock("stage-progress", latest?.seekable && locked);
-    for (const control of el("stage-controls").querySelectorAll("button, input")) control.disabled = Boolean(locked);
+    for (const control of el("stage-controls").querySelectorAll("button, input, select")) control.disabled = Boolean(locked);
     if (performance.now() > hint) {
       el("stage-hint").textContent = locked;
       el("stage-hint").hidden = !locked;
@@ -125,8 +179,7 @@ function addStage({address, playback, refresh, clock}) {
     el("stage-toggle").setAttribute("aria-label", latest?.paused ? "Resume" : "Pause");
     stage.dataset.paused = !latest || latest.paused ? "yes" : "";
     if (latest && document.activeElement !== el("stage-volume")) el("stage-volume").value = latest.volume;
-    for (const button of stage.querySelectorAll("[data-preset]"))
-      button.setAttribute("aria-pressed", String(button.dataset.preset === latest?.preset));
+    drawSound(latest, Boolean(locked));
     for (const line of lines) line.firstChild.disabled = seek.disabled;
     if (!latest) { shown = ""; el("stage-cover").hidden = el("stage-glow").hidden = true; message("Nothing is playing."); }
     else if (latest.key !== shown) loadSong(latest.key);
@@ -147,8 +200,15 @@ function addStage({address, playback, refresh, clock}) {
   el("stage-skip").onclick = () => playback("skip");
   el("stage-loop").onclick = () => playback("loop", {value: {0: 2, 2: 1, 1: 0}[now?.loop] ?? 0});
   el("stage-shuffle").onclick = () => playback("shuffle", {value: !now?.shuffle});
-  for (const button of stage.querySelectorAll("[data-preset]"))
-    button.onclick = () => playback("preset", {value: button.dataset.preset});
+  sound.onchange = () => playback("preset", {value: sound.value});
+  el("stage-eq-flat").onclick = () => playback("preset", {value: "flat"});
+  el("stage-eq-open").onclick = () => showBands(el("stage-eq").hidden);
+  el("stage-eq-save").onsubmit = async (event) => {
+    event.preventDefault();
+    const name = el("stage-eq-name");
+    await playback("eqsave", {value: name.value});
+    name.value = "";
+  };
   el("stage-volume").onchange = (event) => playback("volume", {value: Number(event.target.value)});
   seek.oninput = () => { seeking = true; el("stage-time").textContent = clock(Number(seek.value)); };
   seek.onchange = async () => {

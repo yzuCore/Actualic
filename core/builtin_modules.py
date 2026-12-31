@@ -19,13 +19,18 @@ def hook(path, name):
     return lambda *args: getattr(import_module(path), name)(*args)
 
 
-def cog(name, title, path, cls, *, args=("bot",), background=False, forgets=False, optional=False):
+def nothing(root, guild):
+    pass
+
+
+def cog(name, title, path, cls, *, args=("bot",), background=False, forgets=False, keeps=False, optional=False):
     return Module(
         name=name, title=title, configurable=False,
         cogs=(partial(make_cog, path, cls, args),), background=background, optional=optional,
         files=(path.replace(".", "/") + ".py",),
         forget_member=hook(path, "forget_member") if forgets else None,
         forget_guild=hook(path, "forget_guild") if forgets else None,
+        left_guild=nothing if keeps else None,
     )
 
 
@@ -100,8 +105,9 @@ BUILTIN = (
     cog("web-screenshots", "Website screenshots", "utilities.web_screenshot", "WebScreenshots", optional=True),
     cog("image-safety", "Image safety", "security.image_safety", "ImageSafety", background=True),
     cog("onboarding", "Onboarding", "community.onboarding", "Onboarding"),
-    cog("personas", "Personas", "community.personas", "Personas", args=("bot", "root"), forgets=True),
+    cog("personas", "Personas", "community.personas", "Personas", args=("bot", "root"), forgets=True, keeps=True),
     cog("presence", "Status line", "core.presence", "Presence", background=True, optional=True),
+    cog("status-notes", "Status notes", "core.presence", "StatusNotes", args=("bot", "root"), background=True, optional=True),
     cog("inspirations", "Inspirations", "community.inspirations", "Inspirations", optional=True),
     cog("crowns", "Crowns", "lastfm.crowns", "Crowns", args=("bot", "root"), optional=True),
     cog("citrus", "Citrus scripts", "utilities.citrus_scripts", "Citrus", args=("bot", "root"), forgets=True),

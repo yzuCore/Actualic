@@ -270,7 +270,7 @@ class ListeningTests(unittest.IsolatedAsyncioTestCase):
         await self.index.participation(8, True)
         await self.index.report(ctx, "artist", False, "Artist")
         embed = ctx.send.await_args.kwargs["embed"]
-        self.assertIn("Display Name (tester)", embed.description)
+        self.assertIn("[Display Name](https://www.last.fm/user/tester)", embed.description)
         self.assertIn("Some members are still syncing", embed.footer.text)
         self.assertFalse(any(field.name == "Indexed lead" for field in embed.fields))
 

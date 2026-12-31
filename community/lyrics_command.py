@@ -7,7 +7,7 @@ import discord
 from discord.ext import commands
 
 from community.lyrics import Lyrics
-from community.lyrics_sync import Follower
+from community.lyrics_sync import Follower, SyncButton, sync_again
 from community.song_bars import SongBars
 from community.song_clock import FAILED, Playing, look, on_profile, place, same_song, song_length
 from community.music_ui import covers, website_link
@@ -143,11 +143,13 @@ class LyricsView(OwnedView):
         self.following, self.finished, self.artwork = following, finished, artwork
         self.songs, self.since, self.recolouring = 1, time.monotonic(), None
         note(self.everything)
+        self.again = SyncButton(lambda press: sync_again(self, ctx.bot, ctx.author.id, press))
         self.set_buttons()
 
     def set_buttons(self):
         self.clear_items()
-        for button in (*self.words.buttons(), self.everything):
+        follows = self.lyrics.timed and (self.words.profile or self.words.watch)
+        for button in (*self.words.buttons(), self.everything, *([self.again] if follows else [])):
             self.add_item(button)
 
     def embed(self, ended=False):
@@ -268,6 +270,7 @@ class CardLyrics:
     def __init__(self, view, bot, user_id, artist, title):
         self.view, self.bot, self.user_id, self.song = view, bot, user_id, (title, artist)
         self.words = self.original = self.press = None
+        self.again = SyncButton(lambda press: sync_again(self, bot, user_id, press))
 
     async def toggle(self, interaction):
         if self.words is not None:
@@ -317,6 +320,7 @@ class CardLyrics:
         self.words = Follower(self, lyrics, profile=profile if live else None, watch=lambda: look(self.bot, self.user_id),
                               song=self.song, seconds=seconds, controls=False, linked=linked)
         self.view.timeout = self.LIMIT
+        self.view.add_item(self.again)
         if began is not None:
             self.words.begin(began, estimated=not exact)
         self.words.paused = reading is not None and not reading.playing
@@ -345,6 +349,7 @@ class CardLyrics:
         if words is None:
             return
         words.finish()
+        self.view.remove_item(self.again)
         try:
             if interaction is not None:
                 await interaction.response.edit_message(embed=self.original, view=self.view)

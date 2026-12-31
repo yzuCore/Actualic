@@ -25,13 +25,21 @@ class TargetCheckTests(unittest.IsolatedAsyncioTestCase):
     async def test_cannot_act_on_yourself_the_owner_or_equal_and_higher_roles(self):
         ctx = context()
         ctx.author.top_role = Rank(10)
-        for uid, role, said in [(1, 1, "to yourself"), (99, 1, "owns this server"), (3, 1, "Nice try."),
+        for uid, role, said in [(1, 1, "to yourself"), (99, 1, "owns this server"), (3, 1, "do that to me"),
                                 (4, 10, "the same as yours"), (4, 30, "is above yours, <@&10>")]:
             self.assertFalse(await botmod.check_target(ctx, target(uid, role)))
             reply = ctx.send.await_args.args[0]
             self.assertTrue(reply.startswith("⚠️ "))
             self.assertIn(said, reply)
         self.assertTrue(await botmod.check_target(ctx, target(4, 2)))
+
+    async def test_only_kicking_or_banning_actualic_gets_nice_try_as_plain_text(self):
+        ctx = context()
+        for name, plain in (("kick", True), ("ban", True), ("mute", False)):
+            ctx.command = NS(name=name)
+            self.assertFalse(await botmod.check_target(ctx, target(3, 1)))
+            self.assertEqual(ctx.send.await_args.args[0] == "Nice try.", plain)
+            self.assertEqual(ctx.send.await_args.kwargs.get("as_written", False), plain)
 
     async def test_owner_may_moderate_lower_bot_role(self):
         ctx = context()

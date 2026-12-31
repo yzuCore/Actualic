@@ -218,8 +218,17 @@ def repeat(icon, colour, once=False):
         icon.line([(92, 22), (100, 16), (100, 44)], 8, DARK)
 
 
+def sync(icon):
+    for turn in (0, 180):
+        icon.arc(64, 64, 49, 200 + turn, 318 + turn, 13, CYAN)
+        tip = [(cos(radians(turn)) * x - sin(radians(turn)) * y + 64, sin(radians(turn)) * x + cos(radians(turn)) * y + 64)
+               for x, y in ((48, -46), (48, -10), (14, -14))]
+        icon.shape(tip, CYAN, 4)
+
+
 ICONS = {
     "giveaway_gift": gift,
+    "music_sync": sync,
     "staff_hammer": hammer,
     "music_lyrics": notes,
     "music_repeat_on": lambda icon: repeat(icon, GREEN),

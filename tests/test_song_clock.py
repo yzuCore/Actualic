@@ -5,7 +5,7 @@ import tempfile
 import time
 from types import SimpleNamespace as NS
 import unittest
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from community import lyrics_sync as sync, song_clock, stats_fm
 from community.lyrics import Lyrics
@@ -33,8 +33,11 @@ class PlaceTests(unittest.TestCase):
     def test_an_untouched_song_uses_its_exact_start_even_when_the_reading_is_old(self):
         self.assertEqual(start_from(40, 1000, 1010, 1042), 1000)
 
+    def test_an_early_pause_is_not_mistaken_for_an_untouched_song(self):
+        self.assertAlmostEqual(start_from(32, 1000, 1030, 1030.1, 0.1), 998)
+
     def test_after_a_pause_or_a_jump_only_the_position_counts(self):
-        self.assertAlmostEqual(start_from(80, 1000, 1019, 1021), 941 - song_clock.LAG)
+        self.assertAlmostEqual(start_from(80, 1000, 1020.9, 1021), 941 - song_clock.LAG)
         self.assertAlmostEqual(start_from(80, 1000, 1019, 1021, lag=2), 939)
 
     def test_a_vague_position_after_a_jump_is_never_used(self):
@@ -233,7 +236,7 @@ class CardTests(unittest.IsolatedAsyncioTestCase):
         view.message = NS(edit=AsyncMock())
         self.assertIn("Finding your place", view.embed().description)
         labels = lambda: [child.label for child in view.children]
-        self.assertEqual(labels(), ["All lyrics"])
+        self.assertEqual(labels(), ["All lyrics", "Sync"])
 
         async def after(**said):
             view.words.watch.return_value = Sight(song, None, reading(**said))
@@ -241,13 +244,13 @@ class CardTests(unittest.IsolatedAsyncioTestCase):
 
         with patch.object(sync, "WATCH", 0.01):
             await after(began=now - 25)
-            self.assertEqual((view.words.line, labels()), (2, ["All lyrics"]))
+            self.assertEqual((view.words.line, labels()), (2, ["All lyrics", "Sync"]))
             await after(began=now - 65)
             self.assertEqual(view.words.line, 6)
             await after(began=None, playing=False)
             self.assertIn("Paused", view.embed().description)
             self.assertIsNone(view.words.started)
-            self.assertEqual(labels(), ["All lyrics"])
+            self.assertEqual(labels(), ["All lyrics", "Sync"])
             await after(began=now - 45)
             self.assertEqual((view.words.line, view.words.paused), (4, False))
             await view.closed()
@@ -269,6 +272,46 @@ class CardTests(unittest.IsolatedAsyncioTestCase):
             await asyncio.sleep(0.1)
             self.assertEqual(view.message.edit.await_count, edits)
             await view.closed()
+
+    async def test_stats_fm_going_blank_is_a_pause_but_one_miss_is_not(self):
+        lines = Lyrics(tuple("abcdefghij"), tuple(range(0, 100_000, 10_000)))
+        now, song = time.time(), Playing("Song", "Artist", None)
+        with patch.object(sync, "WATCH", 0.05):
+            watch = AsyncMock(return_value=Sight(song, None, reading(now - 25)))
+            view = LyricsView(NS(author=NS(id=7), clean_prefix="."), ("Song", "Artist"), lines, seconds=100, linked=True, watch=watch)
+            view.message = NS(edit=AsyncMock())
+            await asyncio.sleep(0.12)
+            watch.return_value = Sight(song, None, None)
+            await asyncio.sleep(0.2)
+            self.assertFalse(view.words.paused)
+            watch.return_value = Sight(song, None, None, True)
+            await asyncio.sleep(0.2)
+            self.assertTrue(view.words.paused)
+            self.assertIn("Paused", view.embed().description)
+            watch.return_value = Sight(song, None, reading(time.time() - 45))
+            await asyncio.sleep(0.2)
+            self.assertEqual((view.words.line, view.words.paused), (4, False))
+            await view.closed()
+
+    async def test_sync_forgets_the_place_and_looks_again_at_once(self):
+        lines = Lyrics(tuple("abcdefghij"), tuple(range(0, 100_000, 10_000)))
+        now, song, stats = time.time(), Playing("Song", "Artist", None), NS(start_over=AsyncMock())
+        watch = AsyncMock(return_value=Sight(song, None, reading(now - 25)))
+        view = LyricsView(NS(author=NS(id=7), clean_prefix=".", bot=NS(stats_fm=stats)), ("Song", "Artist"), lines,
+                          seconds=100, linked=True, watch=watch)
+        view.message = NS(edit=AsyncMock())
+        view.words.begin(now - 65)
+        view.set_buttons()
+        self.assertIs(view.children[-1], view.again)
+        press = NS(response=NS(edit_message=AsyncMock(), defer=AsyncMock()))
+        await view.again.callback(press)
+        self.assertIn("Finding your place", press.response.edit_message.await_args.kwargs["embed"].description)
+        await asyncio.sleep(0.05)
+        self.assertEqual(view.words.line, 2)
+        await view.again.callback(press)
+        press.response.defer.assert_awaited_once()
+        stats.start_over.assert_awaited_once_with(7)
+        await view.closed()
 
     async def test_the_time_an_edit_takes_is_allowed_for(self):
         with patch.object(sync, "delays", [200, 700, 900]):
@@ -297,7 +340,7 @@ class CardTests(unittest.IsolatedAsyncioTestCase):
                 await asyncio.sleep(0.1)
                 shown = view.message.edit.await_args.kwargs["embed"].description
                 self.assertEqual((view.words.line, "Syncing lyrics..." in shown), (line, syncing))
-                self.assertEqual([child.label for child in view.children], ["All lyrics"])
+                self.assertEqual([child.label for child in view.children], ["All lyrics", "Sync"])
             await view.closed()
 
     async def test_a_rough_time_never_replaces_an_exact_one(self):
@@ -312,7 +355,7 @@ class CardTests(unittest.IsolatedAsyncioTestCase):
             watch.return_value = Sight(song, scrobble, None)
             await asyncio.sleep(0.1)
             self.assertEqual((view.words.line, view.words.exact), (2, True))
-            self.assertEqual([child.label for child in view.children], ["All lyrics"])
+            self.assertEqual([child.label for child in view.children], ["All lyrics", "Sync"])
             await view.closed()
 
     async def test_the_buttons_come_back_when_nothing_finds_the_place(self):
@@ -321,7 +364,7 @@ class CardTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(sync, "WATCH", 0.01), patch.object(sync, "FINDING", 0.05):
             view = LyricsView(NS(author=NS(id=7), clean_prefix="."), ("Song", "Artist"), lines, seconds=100, linked=True, watch=watch)
             view.message = NS(edit=AsyncMock())
-            self.assertEqual([child.label for child in view.children], ["All lyrics"])
+            self.assertEqual([child.label for child in view.children], ["All lyrics", "Sync"])
             await asyncio.sleep(0.2)
             shown = view.message.edit.await_args.kwargs
             self.assertIn("Press **Now**", shown["embed"].description)
@@ -353,7 +396,7 @@ class CardTests(unittest.IsolatedAsyncioTestCase):
                    response=NS(defer=AsyncMock(), edit_message=AsyncMock()), followup=NS(send=AsyncMock()))
         shown = lambda: press.edit_original_response.await_args.kwargs["embed"].description
         with patch.object(sync, "WATCH", 0.01):
-            words = CardLyrics(NS(timeout=1), bot, 7, "Artist", "Song")
+            words = CardLyrics(NS(timeout=1, add_item=Mock(), remove_item=Mock()), bot, 7, "Artist", "Song")
             await words.toggle(press)
             self.assertIn("Finding your place", shown())
             self.assertNotIn("###", shown())

@@ -49,7 +49,7 @@ def target_problem(guild, actor, member):
     if fault is None:
         return None
     if fault == "actualic":
-        return "Nice try."
+        return "You can't do that to me."
     if fault == "yourself":
         return "You can't do that to yourself."
     if fault == "owner":
@@ -69,6 +69,9 @@ def check_protected_member(ctx, target_id):
 
 
 async def check_target(ctx, member):
+    if member.id == ctx.guild.me.id and getattr(getattr(ctx, "command", None), "name", None) in {"kick", "ban"}:
+        await ctx.send("Nice try.", as_written=True)
+        return False
     if problem := target_problem(ctx.guild, ctx.author, member):
         await ctx.send(f"⚠️ {problem}")
         return False

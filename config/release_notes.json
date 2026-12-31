@@ -1,23 +1,15 @@
 {
-  "version": "2026.12.31.1",
-  "title": "Lyrics on time, truer colours",
-  "description": "Lyrics keep up with your song, and cards match their covers.",
+  "version": "2026.12.31.6",
+  "title": "Settings that come back",
+  "description": "Remove me by mistake, or on purpose, and nothing is lost.",
   "sections": [
     {
-      "name": "Lyrics",
-      "value": "The time and the words no longer run a second behind, and a quick pause doesn't throw them off. `.lyrics` finds your place sooner and moves to your next song faster. **All lyrics** now replies to the card it belongs to."
+      "name": "Coming back",
+      "value": "If I'm removed from a server and invited again within 90 days, its settings and persona come back by themselves. Members' data, such as XP, is still deleted straight away."
     },
     {
-      "name": "Colours",
-      "value": "A card takes the colour that covers most of the artwork, so a nearly black cover looks black instead of brown. If there's no cover, or it can't be read, the card has no colour instead of purple."
-    },
-    {
-      "name": "Covers",
-      "value": "Lyrics, albums, tracks, top lists and the music player show the sharpest cover there is, as `.fm` does. Moving covers use their biggest size that Discord can show."
-    },
-    {
-      "name": "Control centre",
-      "value": "For anyone running their own Actualic: `ls`, `cat` and `find` in the shell can look through the bot's files and databases. Nothing can be changed, and keys, tokens and saved messages stay hidden."
+      "name": "Moderation",
+      "value": "Trying to `kick` or `ban` me gets a short answer. Other commands say plainly that you can't do that to me."
     }
   ]
 }

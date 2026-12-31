@@ -202,10 +202,13 @@ class Confessions(commands.Cog, name="Confessions"):
     async def on_guild_remove(self, guild):
         def purge():
             for key in list(self.store.data):
-                if key == settings_key(guild.id) or key.startswith(f"entry:{guild.id}:"):
+                if key.startswith(f"entry:{guild.id}:"):
                     self.store.remove(key)
 
         await asyncio.to_thread(purge)
+
+    async def forget_server(self, guild):
+        await asyncio.to_thread(self.store.remove, settings_key(guild.id))
 
 
     async def can_manage(self, ctx):

@@ -43,7 +43,9 @@ class ReadingTests(unittest.TestCase):
         lyrics = words.read(record())
         self.assertEqual(lyrics.times, (1000, 4500, 9000, 12000, 20000))
         self.assertEqual([lyrics.at(ms) for ms in (0, 1000, 4499, 99999)], [-1, 0, 0, 4])
-        self.assertEqual((lyrics.wait(1000), lyrics.wait(4000), lyrics.wait(99999)), (3.5, words.PACE, 30))
+        with patch.object(words, "PACE", 2):
+            self.assertEqual((lyrics.wait(1000), lyrics.wait(4000), lyrics.wait(99999)), (3.5, 2, 30))
+            self.assertEqual(lyrics.wait(4000, 0.1), 0.5)
 
     def test_an_excerpt_is_three_lines_with_markdown_escaped(self):
         lyrics = words.read(record())
@@ -193,7 +195,7 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
         self.bot.now_playing.current.assert_awaited_once()
         self.bot.lyrics.find.assert_awaited_once_with("Other Song", "Somebody", 100)
         self.assertEqual((view.words.line, view.cover), (1, "https://i.scdn.co/image/abc"))
-        self.assertEqual([item.label for item in view.children], ["All lyrics"])
+        self.assertEqual([item.label for item in view.children], ["All lyrics", "Sync"])
         self.assertNotIn("Press", view.embed().description)
 
     async def test_the_song_before_never_places_this_one(self):
@@ -202,7 +204,7 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
             view = await self.open_card()
             self.assertIsNone(view.words.started)
             self.assertIn("Finding your place", view.embed().description)
-            self.assertEqual([item.label for item in view.children], ["All lyrics"])
+            self.assertEqual([item.label for item in view.children], ["All lyrics", "Sync"])
             view.words.since = 0
             view.set_buttons()
             self.assertIn("Press **Now**", view.embed().description)
@@ -248,7 +250,7 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
                 while view.song[0] != "Next" or view.words is first:
                     await asyncio.sleep(0.01)
             self.assertIsNotNone(view.words.started)
-            self.assertEqual([item.label for item in view.children], ["Back", "Pause", "Forward", "All lyrics"])
+            self.assertEqual([item.label for item in view.children], ["Back", "Pause", "Forward", "All lyrics", "Sync"])
             self.assertIn(view.words.now, view.children)
             watching = view.words.watching
             await view.closed()
@@ -278,7 +280,7 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(view.words.started)
             shown = self.message.edit.await_args.kwargs
             self.assertIn("Paused", shown["embed"].description)
-            self.assertEqual([item.label for item in shown["view"].children], ["All lyrics"])
+            self.assertEqual([item.label for item in shown["view"].children], ["All lyrics", "Sync"])
             await view.closed()
 
     async def test_a_scrobble_corrects_the_card_unless_they_found_their_own_place(self):
@@ -574,8 +576,10 @@ class LastFmCardTests(unittest.IsolatedAsyncioTestCase):
         await view.words.callback(press)
         shown = press.edit_original_response.await_args.kwargs["embed"]
         self.assertTrue(shown.description.startswith("**Artist** · *Album*\n\n-# first"))
-        self.assertEqual((shown.footer.text, len(view.children)), ("12 artist scrobbles", 2))
+        self.assertEqual(shown.footer.text, "12 artist scrobbles")
+        self.assertEqual([item.label for item in view.children], ["Loved", "Lyrics", "Sync"])
         await view.words.callback(press)
+        self.assertEqual([item.label for item in view.children], ["Loved", "Lyrics"])
         self.assertEqual(press.response.edit_message.await_args.kwargs["embed"].description, "**Artist** · *Album*")
         person.activities = ()
         press.edit_original_response.reset_mock()
@@ -594,7 +598,7 @@ class LastFmCardTests(unittest.IsolatedAsyncioTestCase):
         shown = press.edit_original_response.await_args.kwargs["embed"].description
         self.assertIn("### chorus of nothing", shown)
         self.assertNotIn("Back or Forward", shown)
-        self.assertEqual([item.label for item in view.children], ["Loved", "Lyrics"])
+        self.assertEqual([item.label for item in view.children], ["Loved", "Lyrics", "Sync"])
         await view.on_timeout()
         self.assertEqual(press.edit_original_response.await_args.kwargs["embed"].description, "**Artist** · *Album*")
         self.assertIsInstance(view.lyrics, CardLyrics)

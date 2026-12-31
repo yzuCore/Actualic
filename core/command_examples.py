@@ -231,6 +231,7 @@ EXAMPLES = {
     "music": "music play Stay by Rihanna",
     "musicdj": "musicdj @DJ",
     "musicfilter": "musicfilter bass",
+    "eq": "eq rock",
     "mute": "mute @Member 10m Repeated spam",
     "mw": "mw @Member low",
     "nickname": "nick @Member New nickname",

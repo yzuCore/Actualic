@@ -391,10 +391,11 @@ class StaffOperations(commands.Cog):
 
     @commands.Cog.listener()
     async def on_guild_remove(self, guild):
-        try:
-            await self.ops.leave(guild)
-        except OSError:
-            LOG.warning("Staff settings cleanup failed.")
+        async with self.ops.configure_lock:
+            self.ops.departed.add(guild.id)
+
+    async def forget_server(self, guild):
+        await self.ops.leave(guild)
 
     async def automate(self, guild, actor, trigger, content="", channel=None):
         if (

@@ -20,7 +20,9 @@ WATCH = 3
 CROWD = 6
 SOON = 1.5
 LATE = 9
+AGAIN = 5
 OFF = 0.4
+JUMP = 1.5
 SLOWEST = 1500
 FINDING = 45
 
@@ -32,6 +34,31 @@ class Step(discord.ui.Button):
 
     async def callback(self, interaction):
         await self.pressed(interaction)
+
+
+class SyncButton(discord.ui.Button):
+    def __init__(self, pressed):
+        emoji = icon("music_sync")
+        super().__init__(emoji=emoji, label=None if emoji else "Sync", style=discord.ButtonStyle.secondary)
+        self.pressed = pressed
+
+    async def callback(self, interaction):
+        await self.pressed(interaction)
+
+
+async def sync_again(card, bot, user_id, interaction):
+    words = card.words
+    if words is None or time.monotonic() - words.synced < AGAIN:
+        await interaction.response.defer()
+        return
+    words.synced = time.monotonic()
+    if words.watch and getattr(bot, "stats_fm", None) is not None:
+        await bot.stats_fm.start_over(user_id)
+    if card.words is not words:
+        await interaction.response.defer()
+        return
+    words.resync()
+    await card.draw(interaction)
 
 
 watching = set()
@@ -53,10 +80,8 @@ class Follower:
         self.exact = profile is not None
         self.seconds, self.watch = seconds, None if profile else watch
         self.placed = time.time() if line is not None else 0
-        self.watching = asyncio.create_task(self.keep_watching()) if self.watch else None
-        if self.watching is not None:
-            watching.add(self.watching)
-            self.watching.add_done_callback(watching.discard)
+        self.hurry, self.synced, self.watching = False, -AGAIN, None
+        self.start_watching()
         self.line = line if line is not None else next((n for n, text in enumerate(lyrics.lines) if text), 0)
         self.started = None
         self.since = time.time()
@@ -67,6 +92,27 @@ class Follower:
         self.back = Step("Back", lambda press: self.move(press, -1))
         self.now = Step("Now", self.toggle, style=discord.ButtonStyle.primary)
         self.forward = Step("Forward", lambda press: self.move(press, 1))
+
+    def start_watching(self):
+        if self.watch is None:
+            return
+        self.watching = asyncio.create_task(self.keep_watching())
+        watching.add(self.watching)
+        self.watching.add_done_callback(watching.discard)
+
+    def resync(self):
+        self.placed = 0
+        if self.profile is not None:
+            playing = self.profile()
+            if playing is not None and same_song(playing, *self.song):
+                self.begin(playing.began)
+            return
+        self.lose_place()
+        self.paused, self.held = False, None
+        if self.watching is not None:
+            self.watching.cancel()
+        self.hurry = True
+        self.start_watching()
 
     def buttons(self):
         if self.exact or not self.controls or self.settling or (self.paused and self.linked and not self.placed):
@@ -143,6 +189,9 @@ class Follower:
         self.watching = None
 
     async def next_look(self):
+        if self.hurry:
+            self.hurry = False
+            return
         wait = WATCH
         if self.started is None and not self.paused:
             wait = min(wait, SOON)
@@ -152,7 +201,7 @@ class Follower:
         await asyncio.sleep(wait * max(1, len(watching) / CROWD))
 
     async def keep_watching(self):
-        quiet, finding, looked = 0, 0, time.time()
+        quiet, finding, looked, heard, blank = 0, 0, time.time(), self.exact, 0
         while quiet < PAUSED and (self.controls or finding < FINDING):
             settling = self.settling
             await self.next_look()
@@ -165,7 +214,9 @@ class Follower:
                 quiet += WATCH
                 continue
             before_that, looked = looked, time.time()
-            stopped = sight is None or (sight.reading is not None and not sight.reading.playing)
+            heard = heard or bool(sight and sight.reading)
+            blank = blank + 1 if heard and sight is not None and sight.silent else 0
+            stopped = sight is None or (sight.reading is not None and not sight.reading.playing) or blank >= 2
             if stopped and (sight is None or same_song(sight.current, *self.song)):
                 quiet += WATCH
                 if not await self.pause(sight, quiet):
@@ -193,6 +244,10 @@ class Follower:
             if (began is None or not newer or not self.lyrics.timed
                     or (self.started is not None and abs(self.started - began) < OFF and (self.exact or not exact))):
                 continue
+            if self.started is not None and self.exact and exact and abs(self.started - began) < JUMP:
+                self.started = began
+                if self.lyrics.at(self.position() + lead()) == self.line:
+                    continue
             self.begin(began, estimated=not exact)
             if not await self.redraw():
                 break
@@ -215,11 +270,11 @@ class Follower:
 
     async def pause(self, sight, quiet):
         if sight is not None:
-            if self.paused or sight.reading.taken <= self.placed:
+            if self.paused or (sight.reading.taken if sight.reading else time.time()) <= self.placed:
                 return True
             self.lose_place()
             self.paused = True
-            if sight.reading.between:
+            if sight.reading and sight.reading.between:
                 self.held = (sight.reading.taken - sight.reading.between[1]) * 1000
             return await self.redraw()
         if self.started is None:
@@ -283,7 +338,8 @@ class Follower:
             if self.profile is None and over and not (moving and self.watch):
                 await asyncio.sleep(AFTER)
                 return None
-            wait = MOVE if over else self.lyrics.wait(self.position() + lead())
+            soonest = max(0.05, timing.PACE - (time.monotonic() - drawn))
+            wait = MOVE if over else self.lyrics.wait(self.position() + lead(), soonest)
             if moving:
                 wait = min(wait, MOVE)
             await asyncio.sleep(wait if self.profile is None else min(wait, CHECK))

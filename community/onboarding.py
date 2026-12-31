@@ -1,4 +1,5 @@
 import logging
+import sqlite3
 from time import monotonic
 
 import discord
@@ -61,21 +62,23 @@ def guild_prefix(bot, guild):
     return community.guild_prefix(guild.id)
 
 
-def info_embed(bot, guild, *, joined=False):
+def info_embed(bot, guild, *, joined=False, back=False, look=True):
     prefix = guild_prefix(bot, guild)
-    title = "Thanks for adding Actualic" if joined else "Hi, I'm Actualic"
+    title = "Good to be back" if back else "Thanks for adding Actualic" if joined else "Hi, I'm Actualic"
     embed = card(
         f"{glyph('reply_help')}{title}",
-        f"My prefix here is `{prefix}`. Start with `{prefix}help`.",
+        ("Your settings are back on, as you left them. " if back else "") + f"My prefix here is `{prefix}`. Start with `{prefix}help`."
+        + ("" if look else f"\nI couldn't put my look back on. Choose it again with `{prefix}persona`."),
         colour=theme.PRIMARY,
     )
     embed.timestamp = None
     field(embed, "What I can do", "\n".join(
         f"{glyph(name)}**{label}** · {text}" for name, label, text in FEATURES), inline=False)
-    field(embed, "Get set up",
-          f"The server owner can press **Set up Actualic** or run `{prefix}autosetup`. "
-          "Nothing is turned on until then.",
-          inline=False)
+    if not back:
+        field(embed, "Get set up",
+              f"The server owner can press **Set up Actualic** or run `{prefix}autosetup`. "
+              "Nothing is turned on until then.",
+              inline=False)
     field(embed, "Links", f"[Website]({WEBSITE}) · [Dashboard]({DASHBOARD}) · [Support server]({SUPPORT})",
           inline=False)
     me = getattr(guild, "me", None) or getattr(bot, "user", None)
@@ -366,11 +369,17 @@ class Onboarding(commands.Cog):
 
     @commands.Cog.listener()
     async def on_guild_join(self, guild):
+        try:
+            back = await self.bot.get_cog("Retention").returned(guild)
+            look = not back or await self.bot.get_cog("Personas").restore(guild)
+        except (OSError, sqlite3.Error):
+            log.warning("A returning server's settings couldn't be checked.")
+            back = look = False
         channel = welcome_channel(guild)
         if channel is None:
             return
         try:
-            await send_info(channel.send, self.bot, guild, info={"joined": True})
+            await send_info(channel.send, self.bot, guild, info={"joined": True, "back": back, "look": look})
         except discord.HTTPException:
             log.info("Welcome message unavailable in a new server.")
 

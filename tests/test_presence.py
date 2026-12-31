@@ -88,5 +88,52 @@ class PresenceTests(unittest.IsolatedAsyncioTestCase):
         await self.cog.show()
 
 
+class StatusNoteTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.nodes, self.channel = [1], NS(send=AsyncMock())
+        self.bot = NS(audio=NS(node_manager=NS(available_nodes=self.nodes)), get_channel=lambda _: self.channel)
+        with patch.dict("os.environ", {"ACTUALIC_STATUS_CHANNEL": "42"}):
+            self.cog = presence.StatusNotes(self.bot, Path(folder.name))
+        self.cog.version, self.cog.online = "1", True
+
+    async def look(self, minute):
+        self.channel.send.reset_mock()
+        with patch.object(presence.time, "time", lambda: 1_000_000 + minute * 60):
+            await self.cog.watch.coro(self.cog)
+        return [call.kwargs["embed"] for call in self.channel.send.await_args_list]
+
+    async def test_updates_and_long_gaps_get_a_note_but_quick_restarts_do_not(self):
+        self.assertEqual(len(await self.look(0)), 1)
+        self.assertEqual(await self.look(2), [])
+        self.assertIn("about 8 minutes", (await self.look(10))[0].description)
+        self.cog.version = "2"
+        note, = await self.look(11)
+        self.assertEqual(note.description, "Now on **2**.")
+
+    async def test_nothing_is_posted_while_disconnected(self):
+        await self.look(0)
+        await self.cog.on_disconnect()
+        self.assertEqual(await self.look(20), [])
+        await self.cog.on_resumed()
+        self.assertIn("about 21 minutes", (await self.look(21))[0].description)
+
+    async def test_music_gets_one_note_when_it_stops_and_one_when_it_works(self):
+        await self.look(0)
+        self.nodes.clear()
+        found = [len(await self.look(minute)) for minute in range(1, 8)]
+        self.assertEqual(found, [0, 0, 0, 1, 0, 0, 0])
+        self.nodes.append(1)
+        note, = await self.look(8)
+        self.assertIn("Music is working again", note.title)
+        self.assertEqual(await self.look(9), [])
+
+    async def test_a_refused_note_is_not_repeated(self):
+        self.channel.send.side_effect = discord.DiscordException
+        self.assertEqual(len(await self.look(0)), 1)
+        self.assertEqual(await self.look(1), [])
+
+
 if __name__ == "__main__":
     unittest.main()

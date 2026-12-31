@@ -42,13 +42,17 @@ def api_signature(params, secret):
     return hashlib.md5(text.encode("utf-8"), usedforsecurity=False).hexdigest()
 
 
+GAP = 0.5
+BURST = 6
+
+
 class LastFmClient:
     def __init__(self, api_key, api_secret=None):
         self.api_key = api_key
         self.api_secret = api_secret
         self.rate_lock = asyncio.Lock()
         self.next_request = 0.0
-        self.inflight = asyncio.Semaphore(2)
+        self.inflight = asyncio.Semaphore(BURST)
         self.cache = OrderedDict()
         self.cache_locks = WeakValueDictionary()
         self.cache_revision = 0
@@ -115,8 +119,9 @@ class LastFmClient:
         payload["format"] = "json"
         async with self.inflight:
             async with self.rate_lock:
+                self.next_request = max(self.next_request, time.monotonic() - GAP * (BURST - 1))
                 await asyncio.sleep(max(0, self.next_request - time.monotonic()))
-                self.next_request = time.monotonic() + 0.5
+                self.next_request += GAP
             try:
                 session = self.session()
                 request = (

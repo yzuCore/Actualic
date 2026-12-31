@@ -38,6 +38,7 @@ class Module:
     files: tuple[str, ...] = ()
     forget_member: Callable | None = None
     forget_guild: Callable | None = None
+    left_guild: Callable | None = None
     previews: Callable | None = None
     configurable: bool = True
 

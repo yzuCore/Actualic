@@ -39,11 +39,11 @@ class Lyrics:
     def at(self, position):
         return bisect_right(self.times, position) - 1
 
-    def wait(self, position):
+    def wait(self, position, soonest=None):
         following = self.at(position) + 1
         if following >= len(self.times):
             return 30
-        return min(30, max(PACE, (self.times[following] - position) / 1000))
+        return min(30, max(PACE if soonest is None else soonest, (self.times[following] - position) / 1000))
 
     def excerpt(self, index):
         def line(number, blank):

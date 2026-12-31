@@ -30,7 +30,7 @@ from community.music_status import ChannelStatus
 from community.music_ui import cover_colour, music_card, refresh_playback_card
 from community.music_voice import Voice, search_player_type
 from community.track_search import SearchSuggestions, source_problem, select_track
-from community import youtube_music as youtube
+from community import equalizer, youtube_music as youtube
 from community.music_sets import install_sets
 from community.radio import before_radio, install_radio
 from community.player_controls import (
@@ -391,6 +391,7 @@ def install(bot):
         )
 
     add_dashboard_controls(bot, locks, validate_voice, require_dj)
+    eq = equalizer.install(bot, locks, validate_voice, require_dj)
     controls = player_controls(bot, locks, validate_voice, require_dj,
                                view_for=lambda ctx, apply, track: radio.view(ctx, apply, track))
     add_mixtape(bot, mixtapes, validate_voice, library_voice)
@@ -622,7 +623,7 @@ def install(bot):
                 await player.set_volume(int(query))
                 message = f"Volume set to {player.volume}%."
             elif action == "filter":
-                message = await set_audio_filter(player, query.strip().casefold())
+                message = await set_audio_filter(player, query, equalizer.saved_presets(bot, guild.id))
             elif action == "shuffle":
                 message = change_shuffle(player, not player.shuffle)
             elif action == "loop":

@@ -121,11 +121,15 @@ def forget_member(db, member):
     db.execute("UPDATE suggestions SET author=0 WHERE author=?", (member,))
 
 
-def forget_guild(root, guild):
+def forget_guild(root, guild, tables=("suggestions", "suggestion_votes", "suggestion_guilds")):
     def work(db):
-        for table in ("suggestions", "suggestion_votes", "suggestion_guilds"):
+        for table in tables:
             db.execute(f"DELETE FROM {table} WHERE guild=?", (guild,))
     _run(root, work)
+
+
+def left_guild(root, guild):
+    forget_guild(root, guild, ("suggestions", "suggestion_votes"))
 
 
 def suggestion_card(record, author_name):
@@ -330,6 +334,6 @@ MODULE = Module(
     cogs=(lambda ctx: Suggestions(ctx.bot, ctx.runtime),),
     files=("community/suggestions.py", "tests/test_suggestions.py"),
     forget_member=forget_member,
-    forget_guild=forget_guild,
+    forget_guild=forget_guild, left_guild=left_guild,
     previews=previews,
 )

@@ -187,9 +187,10 @@ def describe(name, mark):
     return f"**{mark:,}** scrobbles" if name is None else f"**{mark:,}** plays of **{safe(name, 100)}**"
 
 
-def guild_data(root, guild):
+def guild_data(root, guild, *, channel=True):
     def work(db):
-        db.execute("DELETE FROM fm_milestone_guilds WHERE guild=?", (guild,))
+        if channel:
+            db.execute("DELETE FROM fm_milestone_guilds WHERE guild=?", (guild,))
         db.execute("DELETE FROM fm_milestone_members WHERE guild=?", (guild,))
         db.execute("DELETE FROM fm_milestone_outbox WHERE guild=?", (guild,))
         for table in ("fm_milestone_marks", "fm_milestone_seen", "fm_milestone_backoff"):
@@ -312,4 +313,7 @@ class ListeningMilestones(commands.Cog):
 
     @commands.Cog.listener()
     async def on_guild_remove(self, guild):
+        await asyncio.to_thread(guild_data, self.root, guild.id, channel=False)
+
+    async def forget_server(self, guild):
         await asyncio.to_thread(guild_data, self.root, guild.id)

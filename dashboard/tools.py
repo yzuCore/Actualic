@@ -10,7 +10,8 @@ from community.levels import member_xp, RewardAccessError, MAX_REWARD_LEVEL
 from community.activity_insights import monthly_activity, activity_insights
 from community.music_library import playable_track
 from community.music_ui import covers
-from community.player_controls import audio_preset, player_revision
+from community import equalizer
+from community.player_controls import player_revision
 from community.youtube_music import from_youtube
 from database.storage import get_record, update_record
 from core.command_input import OwnerSettingsRequired
@@ -29,7 +30,7 @@ IMAGES = ((b"\xff\xd8\xff", "image/jpeg"), (b"\x89PNG", "image/png"), (b"RIFF", 
 
 PLAYER_PAGES = frozenset({"player", "song", "cover"})
 OWNER_ACTIONS = frozenset({"remove", "up"})
-PLAYER_ACTIONS = OWNER_ACTIONS | {"toggle", "skip", "seek", "volume", "preset", "loop", "shuffle"}
+PLAYER_ACTIONS = OWNER_ACTIONS | {"toggle", "skip", "seek", "volume", "preset", "eq", "eqsave", "loop", "shuffle"}
 
 
 def current_player(bot, guild):
@@ -103,7 +104,8 @@ def player_state(bot, guild, member):
         "loop": None if radio else player.loop, "shuffle": None if radio else player.shuffle,
         "revision": player_revision(player, tracks),
         "key": track_key(current), "source": "YouTube" if from_youtube(current) else "SoundCloud",
-        "volume": getattr(player, "volume", 100), "preset": audio_preset(player),
+        "volume": getattr(player, "volume", 100), "eq": equalizer.current(player),
+        "presets": equalizer.groups(equalizer.saved_presets(bot, guild.id)),
         "seekable": length is not None and getattr(current, "is_seekable", False) is True,
     }
 

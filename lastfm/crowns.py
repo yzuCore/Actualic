@@ -51,9 +51,9 @@ def forget_member(db, member):
         db.execute("UPDATE fm_crown_history SET previous=NULL WHERE previous=?", (str(member),))
 
 
-def forget_guild(root, guild):
+def forget_guild(root, guild, tables=("fm_crowns", "fm_crown_history", "fm_crown_guilds")):
     def work(db):
-        for table in ("fm_crowns", "fm_crown_history", "fm_crown_guilds"):
+        for table in tables:
             db.execute(f"DELETE FROM {table} WHERE guild=?", (guild,))
     _run(root, work)
 
@@ -309,4 +309,7 @@ class Crowns(commands.Cog):
 
     @commands.Cog.listener()
     async def on_guild_remove(self, guild):
+        await asyncio.to_thread(forget_guild, self.root, guild.id, ("fm_crowns", "fm_crown_history"))
+
+    async def forget_server(self, guild):
         await asyncio.to_thread(forget_guild, self.root, guild.id)

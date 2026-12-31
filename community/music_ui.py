@@ -10,6 +10,7 @@ from pathlib import Path
 
 import discord
 from core import theme
+from community.equalizer import PRESETS, QUICK
 from community.lyrics import LEAD
 from community.music_library import playable_track
 from community.player_controls import LOOPS
@@ -309,10 +310,7 @@ class PlaybackControls(OwnedView):
 
     @discord.ui.select(
         placeholder="Audio preset",
-        options=[
-            discord.SelectOption(label="Flat", value="flat"),
-            discord.SelectOption(label="Bass boost", value="bass"),
-        ],
+        options=[discord.SelectOption(label=PRESETS[key][0], value=key) for key in QUICK],
     )
     async def filter(self, interaction, select):
         await self.handle(interaction, f"filter:{select.values[0]}")
