@@ -3,6 +3,7 @@ import time
 
 import discord
 
+from community.lyrics_sync import lead
 from community.music_ui import song_bar
 from community.song_clock import FAILED, look, moved, on_profile, place, same_song, song_length
 
@@ -61,7 +62,7 @@ class CardBar:
         if getattr(getattr(self.view, "lyrics", None), "words", None) is not None:
             return True
         embed = self.plain.copy()
-        embed.description = f"{embed.description or ''}\n\n{song_bar(position * 1000, self.seconds * 1000)}"[:4096]
+        embed.description = f"{embed.description or ''}\n\n{song_bar(position * 1000 + (lead() if self.held is None else 0), self.seconds * 1000)}"[:4096]
         self.shown = True
         await self.message.edit(embed=embed)
         return True

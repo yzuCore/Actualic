@@ -14,7 +14,7 @@ from community.music_ui import covers, website_link
 from community.stats_fm import LinkPanel
 from community.track_matching import split_request
 from core import application_emojis as icons
-from core.command_ui import OwnedView, PagesView, UsageError, card, safe
+from core.command_ui import OwnedView, PagesView, UsageError, artwork_card, safe
 from lastfm.artwork import trusted_artwork
 
 LINES = 12
@@ -63,15 +63,15 @@ def song_pages(song, lyrics, colour):
     for page in filter(any, pages):
         while not page[-1]:
             page.pop()
-        cards.append(card(None, f"{title}\n" + "\n".join(f"> {line or '\u200b'}" for line in page), colour=colour))
+        cards.append(artwork_card(None, f"{title}\n" + "\n".join(f"> {line or '\u200b'}" for line in page), colour))
         cards[-1].set_footer(text=f"Lyrics from {lyrics.source}")
     return cards
 
 
 class WholeSong(PagesView):
-    def __init__(self, user, pages, *, private=True):
+    def __init__(self, user, pages, *, private=True, source=None):
         super().__init__(SimpleNamespace(author=user), pages)
-        self.timeout = 600
+        self.timeout, self.source = 600, source
         if len(pages) == 1:
             self.remove_item(self.previous)
             self.remove_item(self.next)
@@ -95,8 +95,15 @@ class WholeSong(PagesView):
         await interaction.response.edit_message(embed=self.embed(), view=self)
         public = WholeSong(interaction.user, self.pages, private=False)
         shown = {"view": public} if public.children else {}
-        public.message = await interaction.followup.send(
-            embed=public.embed(), ephemeral=False, wait=True, allowed_mentions=discord.AllowedMentions.none(), **shown)
+        shown.update(embed=public.embed(), allowed_mentions=discord.AllowedMentions.none())
+        if self.source is not None:
+            try:
+                public.message = await interaction.channel.send(
+                    reference=self.source.to_reference(fail_if_not_exists=False), mention_author=False, **shown)
+                return
+            except (discord.HTTPException, AttributeError):
+                pass
+        public.message = await interaction.followup.send(ephemeral=False, wait=True, **shown)
 
 
 def no_words(song, lyrics):
@@ -104,14 +111,25 @@ def no_words(song, lyrics):
     return f"**{safe(song[0], 100)}** {reason}."
 
 
+async def answer(interaction, **said):
+    if not interaction.response.is_done():
+        await interaction.response.send_message(ephemeral=True, **said)
+        return await interaction.original_response()
+    if interaction.response.type is discord.InteractionResponseType.deferred_channel_message:
+        return await interaction.edit_original_response(**said)
+    return await interaction.followup.send(ephemeral=True, wait=True, **said)
+
+
 async def show_whole_song(interaction, song, lyrics, colour, why=None):
     pages = song_pages(song, lyrics, colour) if lyrics is not None else []
     if not pages:
-        await interaction.followup.send(no_words(song, lyrics), ephemeral=True)
+        await answer(interaction, content=no_words(song, lyrics))
         return
-    view = WholeSong(interaction.user, pages)
+    card_message = getattr(interaction, "message", None)
+    private = card_message is None or card_message.flags.ephemeral
+    view = WholeSong(interaction.user, pages, source=None if private else card_message)
     said = {"content": why} if why else {}
-    view.message = await interaction.followup.send(embed=view.embed(), view=view, ephemeral=True, wait=True, **said)
+    view.message = await answer(interaction, embed=view.embed(), view=view, **said)
 
 
 class LyricsView(OwnedView):
@@ -135,8 +153,8 @@ class LyricsView(OwnedView):
     def embed(self, ended=False):
         title, artist = self.song
         link = self.on_website()
-        embed = card(None, f"**{safe(title, 140)}** · {safe(artist, 80)}\n\n{self.words.text(ended)}"
-                     + (f"\n-# {link}" if link else ""), colour=self.colour)
+        embed = artwork_card(None, f"**{safe(title, 140)}** · {safe(artist, 80)}\n\n{self.words.text(ended)}"
+                             + (f"\n-# {link}" if link else ""), self.colour)
         if self.cover:
             embed.set_thumbnail(url=self.cover)
         return embed
@@ -241,7 +259,6 @@ class LyricsView(OwnedView):
 
     @discord.ui.button(label="All lyrics", style=discord.ButtonStyle.secondary)
     async def everything(self, interaction, button):
-        await interaction.response.defer(ephemeral=True, thinking=True)
         await show_whole_song(interaction, self.song, self.lyrics, self.colour)
 
 
@@ -286,7 +303,6 @@ class CardLyrics:
         colour = interaction.message.embeds[0].colour
         if lyrics.timed and began is None and not linked:
             async def everything(press):
-                await press.response.defer(ephemeral=True, thinking=True)
                 await show_whole_song(press, self.song, lyrics, colour)
 
             panel = LinkPanel(SimpleNamespace(author=interaction.user), self.bot.stats_fm, False,
@@ -373,25 +389,23 @@ def install_lyrics(bot):
         return (await covers.get(track["cover"]) if colour is None else colour), track["cover"]
 
     async def artwork(user_id, playing):
-        colour, cover = await covers.get(playing.cover), playing.cover
         record = bot.now_playing.users().get(str(user_id)) or {}
-        if colour is None and record.get("verified"):
+        if record.get("verified"):
             try:
                 track = await bot.now_playing.current(record["lastfm_username"], include_recent=True)
                 if track and same_song(Playing(track["song"], track["artist"], None), playing.title, playing.artist):
-                    colour, found = await full_search(user_id, track)
-                    cover = found or cover
+                    colour, cover = await full_search(user_id, track)
+                    if cover and colour is not None:
+                        return colour, cover
             except FAILED:
                 pass
-        return colour, cover
+        sharp = (await covers.best([playing.cover]))[0] if trusted_artwork(playing.cover) else None
+        return await covers.get(playing.cover), sharp or playing.cover
 
     async def look_up(playing, user_id):
-        async def sharpest():
-            return (await covers.best([playing.cover]))[0] if trusted_artwork(playing.cover) else None
-
-        found, (colour, cover), sharp = await asyncio.gather(
-            bot.lyrics.find(playing.title, playing.artist, playing.seconds), artwork(user_id, playing), sharpest())
-        return found, colour, sharp or cover
+        found, (colour, cover) = await asyncio.gather(
+            bot.lyrics.find(playing.title, playing.artist, playing.seconds), artwork(user_id, playing))
+        return found, colour, cover
 
     @bot.command(help="Follow the words of the song you're listening to.")
     @commands.cooldown(3, 10, commands.BucketType.user)

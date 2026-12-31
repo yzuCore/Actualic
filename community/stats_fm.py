@@ -1,9 +1,10 @@
 import asyncio
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from datetime import datetime
 import json
 import re
 import sqlite3
+from statistics import median
 import time
 from urllib.parse import quote
 
@@ -13,7 +14,7 @@ from discord.ext import commands
 
 from community.lyrics import clean_title
 from community.song_clock import (
-    FAILED, REFRESH, Playing, Reading, lastfm_name, look, on_profile, same_song, start_from,
+    FAILED, LAG, REFRESH, Playing, Reading, lastfm_name, look, on_profile, same_song, start_from, untouched,
 )
 from community.track_matching import name_key
 from core import application_emojis as icons
@@ -27,7 +28,7 @@ AGENT = "Actualic/1.0 (https://github.com/yzuCore/Actualic)"
 GREEN = 0x1ED760
 MAX_BYTES = 1024 * 1024
 RENOWN = 20
-EVERY = 4
+EVERY = 2
 LINK = re.compile(r"(?:https?://)?(?:www\.)?stats\.fm/(?:user/)?([^/?#\s]{1,64})/?(?:[?#]\S*)?", re.I)
 SHORT_RELEASE = re.compile(r"\s+-\s+(?:single|ep)$", re.I)
 NAME = re.compile(r"[^/?#\s]{1,64}")
@@ -93,6 +94,8 @@ class StatsFm:
     def __init__(self, root):
         self.root = root
         self.seen = OrderedDict()
+        self.lags = {}
+        self.places = {}
         self.asking = {}
         self.covers = OrderedDict()
         self.artists = OrderedDict()
@@ -173,26 +176,48 @@ class StatsFm:
             now, new = time.time(), (answer or {}).get("item")
             if fresh:
                 earliest, latest = asked - 1, now
+                if new:
+                    self.learn(profile, new, earliest, latest)
             elif new != item or not looked:
                 earliest, latest = max(looked, now - REFRESH), now
             item = new
             self.seen[profile] = now, item, earliest, latest
             self.seen.move_to_end(profile)
             while len(self.seen) > 200:
-                self.seen.popitem(last=False)
-        return self.read(item, earliest, latest) if item else None
+                gone, _ = self.seen.popitem(last=False)
+                self.lags.pop(gone, None)
+                self.places.pop(gone, None)
+        return self.read(item, earliest, latest, self.lag(profile), self.places.get(profile)) if item else None
+
+    def lag(self, profile):
+        return median(self.lags.get(profile) or [LAG])
+
+    def learn(self, profile, item, earliest, latest):
+        if item["isPlaying"] is not True:
+            return
+        progress, changed = item["progressMs"] / 1000, datetime.fromisoformat(item["date"]).timestamp()
+        if untouched(progress, changed, earliest, latest):
+            self.lags.setdefault(profile, deque(maxlen=5)).append(min(3, max(0, latest - progress - changed)))
+            return
+        if profile not in self.places or self.places[profile][0] != changed:
+            self.places[profile] = changed, deque(maxlen=5)
+        began = start_from(progress, changed, earliest, latest, self.lag(profile))
+        if began is not None:
+            self.places[profile][1].append(began)
 
     @staticmethod
-    def read(item, earliest, latest):
+    def read(item, earliest, latest, lag=LAG, placed=None):
         track, playing = item["track"], item["isPlaying"] is True
         ids, albums = track.get("externalIds") or {}, track.get("albums") or ()
         changed = datetime.fromisoformat(item["date"]).timestamp()
         progress = item["progressMs"] / 1000
-        began = start_from(progress, changed, earliest, latest) if playing else None
+        began = start_from(progress, changed, earliest, latest, lag) if playing else None
+        if playing and placed and placed[0] == changed and placed[1] and not untouched(progress, changed, earliest, latest):
+            began = median(placed[1])
         return Reading(track["name"], ", ".join(artist["name"] for artist in track["artists"]), began,
                        track["durationMs"] / 1000 if track.get("durationMs") else None,
                        albums[0].get("image") if albums else None, playing, latest,
-                       first_id(ids, "spotify"), first_id(ids, "appleMusic"), (earliest - progress, latest - progress))
+                       first_id(ids, "spotify"), first_id(ids, "appleMusic"), (earliest - lag - progress, latest - progress))
 
     async def cover(self, album, artist):
         def name(text):

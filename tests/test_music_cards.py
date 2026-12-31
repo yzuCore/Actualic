@@ -134,6 +134,25 @@ class MusicCardTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(shown, [0x111111, 0x222222, 0x222222, 0x222222])
         get.assert_awaited_once_with("https://i1.sndcdn.com/two.jpg")
 
+    async def test_a_cover_that_cannot_be_read_never_turns_the_player_purple(self):
+        from community import music_ui
+
+        first, second = (NS(source_name="soundcloud", title=name, author="Artist", duration=80000, is_stream=False,
+                            artwork_url=f"https://i1.sndcdn.com/{name}.jpg") for name in ("one", "two"))
+        for colour in (None, 0):
+            player = NS(current=first, _next=None, queue=[], paused=False, position=0, fetch=lambda _: None)
+            message = NS(embeds=[music_card(player, "nowplaying")], edit=AsyncMock())
+            steps = iter([second, None])
+
+            async def advance(_):
+                player.current = next(steps)
+
+            with patch("community.music_ui.asyncio.sleep", side_effect=advance), \
+                 patch.object(music_ui.covers, "get", AsyncMock(return_value=colour)):
+                await music_ui.refresh_playback_card(message, player, first, lambda: True, follow_queue=True)
+            shown = message.edit.await_args_list[0].kwargs["embed"].colour
+            self.assertEqual(None if shown is None else shown.value, colour)
+
     async def test_missing_or_broken_artwork_leaves_the_card_uncoloured(self):
         from community import music_ui
 

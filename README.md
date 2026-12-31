@@ -9,6 +9,12 @@
   <a href="https://discord.gg/MzY8UuR2RN"><img src="https://img.shields.io/badge/Support_server-1b1626?style=for-the-badge" alt="Support server"></a>
 </p>
 
+<p align="center">
+  <img src="https://img.shields.io/badge/Lines_of_code-123%2C177-9d3ffd?style=flat-square&logo=python&logoColor=white&labelColor=1b1626" alt="Lines of code">
+  <img src="https://img.shields.io/badge/Commands-541-9d3ffd?style=flat-square&logo=gnometerminal&logoColor=white&labelColor=1b1626" alt="Commands">
+  <img src="https://img.shields.io/badge/Servers-7-9d3ffd?style=flat-square&logo=discord&logoColor=white&labelColor=1b1626" alt="Servers">
+</p>
+
 Actualic is a free Discord bot that runs a server with you: it moderates, stops raids, puts back what gets deleted, plays music and keeps a community busy. Every feature is free, and you can run your own copy.
 
 **[Get started](#get-started)** · **[Features](#features)** · **[Dashboard](#dashboard)** · **[Apps](#apps)** · **[Self-hosting](#run-your-own-copy)** · **[Guides](#guides)** · **[Releases](https://github.com/yzuCore/Actualic/releases)**

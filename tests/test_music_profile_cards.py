@@ -23,6 +23,14 @@ class MusicProfileCardTests(unittest.IsolatedAsyncioTestCase):
             [call.args[0] for call in colour.call_args_list], [urls[1], urls[0]]
         )
 
+    async def test_a_small_album_cover_is_swapped_for_a_sharper_one_and_its_colour(self):
+        small, sharp = "https://lastfm.freetls.fastly.net/i/u/300x300/small.jpg", "https://i.scdn.co/image/abc"
+        for size, moves, expected in ((300, False, (sharp, 2)), (300, True, (small, 1)), (900, False, (small, 1))):
+            covers = NS(get=AsyncMock(side_effect=lambda url: 2 if url == sharp else 1), animated=lambda _: moves,
+                        best=AsyncMock(return_value=(small, size)), resolution=AsyncMock(return_value=640))
+            service = NS(artwork_colours=covers, bot=NS(stats_fm=NS(cover=AsyncMock(return_value=sharp))))
+            self.assertEqual(await choose_art(service, [{"#text": small}], "Album", "Artist"), expected)
+
     def test_collage_counts_failed_render_and_leaves_unused_cells_blank(self):
         source = BytesIO()
         Image.new("RGB", (40, 40), "white").save(source, format="PNG")

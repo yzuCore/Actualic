@@ -14,6 +14,7 @@ from lastfm.track_lookup import recent_tracks
 SLACK = 5
 UNSURE = 20
 REFRESH = 32
+LAG = 1.2
 CLOSE = 3
 FAILED = (aiohttp.ClientError, TimeoutError, ValueError, LookupError, TypeError, AttributeError)
 
@@ -79,11 +80,15 @@ async def song_length(bot, title, artist):
     return await bot.lyrics.length(title, artist)
 
 
-def start_from(progress, changed, earliest, latest):
-    if earliest - 2 <= changed + progress <= latest + 2:
+def untouched(progress, changed, earliest, latest):
+    return earliest - 2 <= changed + progress <= latest + 2
+
+
+def start_from(progress, changed, earliest, latest, lag=LAG):
+    if untouched(progress, changed, earliest, latest):
         return changed
     if latest - earliest <= CLOSE:
-        return (earliest + latest) / 2 - progress
+        return latest - max(lag, (latest - earliest) / 2) - progress
     return None
 
 
@@ -106,12 +111,13 @@ def scrobbled(current, before, seconds):
     return before.began if 0 <= time.time() - before.began < seconds else None
 
 
-def carried_on(song, before, seconds, looked):
+def carried_on(song, before, seconds, looked, known=None):
     now = time.time()
     if now - looked > UNSURE:
         return None
-    if before is not None and seconds and same_song(before, *song) and looked - SLACK <= before.began + seconds <= now:
-        return before.began + seconds
+    for start in (known, before.began if before is not None and same_song(before, *song) else None):
+        if start and seconds and looked - SLACK <= start + seconds <= now:
+            return start + seconds
     return (looked + now) / 2
 
 

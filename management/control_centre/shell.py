@@ -22,6 +22,7 @@ from management.control_centre.palette import AMBER, CYAN, DIM, FAINT, GREEN, PU
 from management.control_centre.shell_agents import Agents
 from management.control_centre.shell_jobs import Jobs
 from management.control_centre.shell_language import Language
+from management.control_centre.shell_looking import Looking
 from management.control_centre.shell_packages import PACKAGES, Packages
 from management.control_centre.shell_readings import Readings
 from management.control_centre.status import LABELS, MAINTENANCE_MEANINGS, Mood, classify, duration, health_note, meaning, size
@@ -69,7 +70,7 @@ class Command:
     reads: bool = False
 
 
-class Shell(Language, Jobs, Packages, Readings, Agents):
+class Shell(Language, Jobs, Packages, Readings, Agents, Looking):
     def __init__(self, backend, host, root=None, runtime=None):
         from core.paths import ROOT, RUNTIME
 
@@ -86,6 +87,7 @@ class Shell(Language, Jobs, Packages, Readings, Agents):
         self.start_language()
         self.start_jobs()
         self.start_readings()
+        self.start_looking()
         self._builtins()
         for action in host.actions():
             self._add_action(action)
@@ -168,6 +170,8 @@ class Shell(Language, Jobs, Packages, Readings, Agents):
             options += self.module_names()
         if len(words) == 2 and command.name in ("cd", "ls"):
             options += self.places(last)
+        if (len(words) == 2 and command.name in ("cd", "ls", "cat")) or (command.name == "find" and len(words) > 2):
+            options += self.inside_names(last)
         if len(words) == 2 and command.name in ("cat", "run"):
             options += self.file_names(".ash" if command.name == "run" else "")
         if len(words) == 2 and command.name in ("man", "help"):

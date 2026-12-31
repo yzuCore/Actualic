@@ -367,7 +367,7 @@ class RadioTests(unittest.IsolatedAsyncioTestCase):
             await self.radio.lyrics(ctx)
             sent = ctx.send.await_args.kwargs
             self.assertEqual([item.label for item in sent["view"].children], ["Previous", "Next"])
-            self.assertEqual((sent["embed"].colour.value, sent["as_written"]), (0x9D3FFD, True))
+            self.assertEqual((sent["embed"].colour, sent["as_written"]), (None, True))
             self.assertIn("> made up 0", sent["embed"].description)
             self.bot.lyrics.for_track.return_value = None
             with self.assertRaisesRegex(UsageError, "no lyrics"):

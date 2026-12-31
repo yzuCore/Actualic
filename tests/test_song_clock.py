@@ -34,7 +34,8 @@ class PlaceTests(unittest.TestCase):
         self.assertEqual(start_from(40, 1000, 1010, 1042), 1000)
 
     def test_after_a_pause_or_a_jump_only_the_position_counts(self):
-        self.assertAlmostEqual(start_from(80, 1000, 1019, 1021), 940)
+        self.assertAlmostEqual(start_from(80, 1000, 1019, 1021), 941 - song_clock.LAG)
+        self.assertAlmostEqual(start_from(80, 1000, 1019, 1021, lag=2), 939)
 
     def test_a_vague_position_after_a_jump_is_never_used(self):
         self.assertIsNone(start_from(80, 1000, 1000, 1032))
@@ -153,6 +154,18 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
             paused = await self.stats.reading(7)
             self.assertEqual((paused.playing, paused.began), (False, None))
 
+    async def test_a_positions_age_is_learnt_and_taken_off_after_a_pause(self):
+        await self.stats.link(7, "abc")
+        now = time.time()
+        with patch.object(stats_fm, "EVERY", 0):
+            self.stats.ask = AsyncMock(return_value=({"item": item(40, now - 42)}, True))
+            self.assertAlmostEqual(now - (await self.stats.reading(7)).began, 42, delta=0.01)
+            self.assertAlmostEqual(self.stats.lag("abc"), 2, delta=0.3)
+            for progress in (47.5, 48.5, 48):
+                self.stats.ask.return_value = ({"item": item(progress, now - 5)}, True)
+                placed = await self.stats.reading(7)
+            self.assertAlmostEqual(now - placed.began, 50, delta=0.4)
+
     async def test_song_links_use_exact_ids_and_fall_back_to_a_search(self):
         self.stats.reading = AsyncMock(return_value=reading(time.time() - 5))
         self.stats.find = AsyncMock(return_value=None)
@@ -238,6 +251,36 @@ class CardTests(unittest.IsolatedAsyncioTestCase):
             await after(began=now - 45)
             self.assertEqual((view.words.line, view.words.paused), (4, False))
             await view.closed()
+
+    async def test_a_second_of_pause_moves_the_words_back(self):
+        lines = Lyrics(tuple("abcdefghij"), tuple(range(0, 100_000, 10_000)))
+        now, song = time.time(), Playing("Song", "Artist", None)
+        watch = AsyncMock(return_value=Sight(song, None, reading(now - 30)))
+        with patch.object(sync, "WATCH", 0.01):
+            view = LyricsView(NS(author=NS(id=7), clean_prefix="."), ("Song", "Artist"), lines, seconds=100, linked=True, watch=watch)
+            view.message = NS(edit=AsyncMock())
+            await asyncio.sleep(0.1)
+            self.assertEqual(view.words.line, 3)
+            watch.return_value = Sight(song, None, reading(now - 28.9))
+            await asyncio.sleep(0.1)
+            self.assertEqual(view.words.line, 2)
+            edits = view.message.edit.await_count
+            watch.return_value = Sight(song, None, reading(now - 29.1))
+            await asyncio.sleep(0.1)
+            self.assertEqual(view.message.edit.await_count, edits)
+            await view.closed()
+
+    async def test_the_time_an_edit_takes_is_allowed_for(self):
+        with patch.object(sync, "delays", [200, 700, 900]):
+            self.assertEqual(sync.lead(), 700)
+            follow = sync.Follower(NS(draw=AsyncMock()), Lyrics(("a",), (0,)), song=("Song", "Artist"), seconds=100)
+            follow.begin(time.time() - 41.5)
+            self.assertIn("0:42 / 1:40", follow.bar())
+            follow.paused, follow.held = True, 41_500
+            self.assertIn("0:41 / 1:40", follow.bar())
+            follow.finish()
+        with patch.object(sync, "delays", [9000]):
+            self.assertEqual(sync.lead(), sync.SLOWEST)
 
     async def test_skipping_says_it_is_syncing_until_the_new_place_is_known(self):
         lines = Lyrics(tuple("abcdefghij"), tuple(range(0, 100_000, 10_000)))

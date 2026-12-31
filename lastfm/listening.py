@@ -7,7 +7,7 @@ from uuid import uuid4
 
 import discord
 
-from core.command_ui import card, safe
+from core.command_ui import artwork_card, safe
 from database.storage import _connection
 from lastfm.lastfm_client import LastFmError
 from lastfm.artwork import MUSIC_HOSTS, placeholder_artwork, trusted_artwork
@@ -512,8 +512,9 @@ class ListeningIndex:
             raise LastFmError("Last.fm doesn't know that artist, track or album. Check the spelling.")
         if cover is None and kind == "artist":
             cover, _ = await artist_art(self.service, artist, [])
+        album = title if kind == "album" else (info.get("album") or {}).get("title") if kind == "track" else None
+        cover = await sharper_cover(self.service, cover, album, artist)
         colour = await self.service.artwork_colours.get(cover)
-        cover = await sharper_cover(self.service, cover)
         genres = await genres_of(self.service, artist, title, info)
         snapshot = await asyncio.to_thread(self.totals, artist, title, kind, submitted)
         async with self.service.write_lock:
@@ -661,10 +662,10 @@ class ListeningIndex:
             body += "\n\n" + crown_line(crown, name_of)
         if title and kind in {"album", "track"}:
             body = f"By **{safe(artist, 130)}**\n\n{body}"
-        embed = card(
+        embed = artwork_card(
             f"{safe(title or artist, 180)} {'on Actualic' if global_scope else f'in {safe(ctx.guild.name, 60)}'}",
             body,
-            colour=self.service.embed_colour(self.service.settings(ctx.author.id), colour),
+            self.service.embed_colour(self.service.settings(ctx.author.id), colour),
         )
         if cover:
             if trusted_artwork(cover, hosts=MUSIC_HOSTS) and not placeholder_artwork(cover):

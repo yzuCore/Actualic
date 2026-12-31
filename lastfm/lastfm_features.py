@@ -10,7 +10,6 @@ import re
 import time
 import uuid
 
-import aiohttp
 import discord
 from discord.ext import commands
 from community.music_ui import song_bar
@@ -18,7 +17,7 @@ from database.configuration import Configuration
 from core.command_ui import usage_text
 from lastfm.lastfm_client import LastFmError, SessionStore, valid_auth_value
 from database.storage import _connection
-from lastfm.artwork import ArtworkColours, trusted_artwork, placeholder_artwork
+from lastfm.artwork import ArtworkColours
 from lastfm.listening import ListeningIndex, clear_index
 from lastfm.account_views import (
     objects,
@@ -49,7 +48,6 @@ PERIOD_LABELS = {"7day": "Last 7 days", "1month": "Last month", "3month": "Last 
 PERIODS = set(PERIOD_LABELS)
 
 
-SHARP = 600
 SYNC_IDLE_SECONDS = 10
 SYNC_BUSY_SECONDS = 1
 SYNC_BATCH = 4
@@ -261,13 +259,14 @@ class LastFmFeatures:
             self.preferences.patch(user_id, {option: self.parse_setting(option, value)})
 
     @staticmethod
-    def embed_colour(settings, artwork_colour=None):
+    def embed_colour(settings, artwork_colour=theme.BRAND):
         if settings["color"] == "auto":
-            return theme.BRAND if artwork_colour is None else artwork_colour
+            return artwork_colour
         return int(settings["color"][1:], 16)
 
     async def track_colour(self, user_id, track):
-        from lastfm.artwork import ranked_covers
+        from lastfm.artwork import SHARP, ranked_covers
+        from lastfm.profile_cards import album_cover
 
         settings = self.settings(user_id)
         auto = settings["color"] == "auto"
@@ -295,15 +294,13 @@ class LastFmFeatures:
                 )
                 if fallback_size > size:
                     cover, size = fallback, fallback_size
-        store = getattr(self.bot, "stats_fm", None)
-        if (store and album and album != "Unknown Album" and artist and settings["artwork"] != "off" and size < SHARP
-                and not (cover and self.artwork_colours.animated(cover))):
+        if settings["artwork"] != "off" and size < SHARP and not (cover and self.artwork_colours.animated(cover)):
             try:
                 async with asyncio.timeout_at(deadline):
-                    other = await store.cover(album, artist)
+                    other = await album_cover(self, album, artist)
                     if other and await self.artwork_colours.resolution(other) > size:
                         cover = other
-            except (aiohttp.ClientError, TimeoutError, ValueError, LookupError, TypeError, AttributeError):
+            except TimeoutError:
                 pass
         track["cover"] = cover
         if auto and cover:
@@ -381,6 +378,7 @@ class LastFmFeatures:
             },
             42,
             track_scrobbles=8,
+            artwork_colour=theme.BRAND,
         )
         if self.settings(user_id)["bar"]:
             embed.description += "\n\n" + song_bar(75_000, 180_000)
@@ -532,7 +530,8 @@ class LastFmFeatures:
         if picture:
             for embed in embeds:
                 embed.set_thumbnail(url=picture)
-                embed.colour = self.embed_colour(self.settings(user_id), colour)
+        for embed in embeds:
+            embed.colour = self.embed_colour(self.settings(user_id), colour)
 
     async def weekly(self, ctx, query):
         parts = [part.strip() for part in (query or "").split("|", 1)]
@@ -729,7 +728,8 @@ class LastFmFeatures:
             raise LastFmError("Last.fm could not find that track.")
         from lastfm.profile_cards import choose_art, readable_count
 
-        cover, colour = await choose_art(self, (info.get("album") or {}).get("image"))
+        album = info.get("album") or {}
+        cover, colour = await choose_art(self, album.get("image"), album.get("title"), text_value(info.get("artist"), artist))
         self.require_generation(ctx.author.id, generation)
         embed = discord.Embed(
             title=str(info["name"])[:256],

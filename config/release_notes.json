@@ -1,19 +1,23 @@
 {
-  "version": "2026.12.30.22",
-  "title": "Slash commands for nearly everything, a new prefix and an AI to talk to",
-  "description": "Use Actualic with slashes or by typing, with . as its new prefix.",
+  "version": "2026.12.31.1",
+  "title": "Lyrics on time, truer colours",
+  "description": "Lyrics keep up with your song, and cards match their covers.",
   "sections": [
     {
-      "name": "Slash commands",
-      "value": "Nearly every command has one now, in groups: `/music play`, `/games trivia`, `/money daily`, `/giveaway start`. Permissions, limits and word filters are the same as for typed commands. Staff groups only show to people who can manage messages. `.help` shows each command's slash version."
+      "name": "Lyrics",
+      "value": "The time and the words no longer run a second behind, and a quick pause doesn't throw them off. `.lyrics` finds your place sooner and moves to your next song faster. **All lyrics** now replies to the card it belongs to."
     },
     {
-      "name": "New prefix",
-      "value": "The main prefix is now `.`, so it's `.play` and `.help`. A prefix your server chose stays as it is, and `?` still works where none was chosen."
+      "name": "Colours",
+      "value": "A card takes the colour that covers most of the artwork, so a nearly black cover looks black instead of brown. If there's no cover, or it can't be read, the card has no colour instead of purple."
     },
     {
-      "name": "Ask",
-      "value": "`.ask how much is the universe` starts a chat with Actualic, and replying to its answer carries on. It's an AI, so it gets things wrong. Your question goes to an AI run by Cloudflare, or one on the computer of whoever runs Actualic. Nothing is saved. Off until the server owner uses `.modules ask on`."
+      "name": "Covers",
+      "value": "Lyrics, albums, tracks, top lists and the music player show the sharpest cover there is, as `.fm` does. Moving covers use their biggest size that Discord can show."
+    },
+    {
+      "name": "Control centre",
+      "value": "For anyone running their own Actualic: `ls`, `cat` and `find` in the shell can look through the bot's files and databases. Nothing can be changed, and keys, tokens and saved messages stay hidden."
     }
   ]
 }

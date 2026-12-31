@@ -11,6 +11,7 @@ import aiohttp
 import discord
 from discord.ext import commands
 
+from core import theme
 from core.command_ui import BriefUsageError
 
 log = logging.getLogger(__name__)
@@ -160,7 +161,7 @@ class WebScreenshots(commands.Cog, name="Website screenshots"):
         self.check_access(ctx.guild, ctx.channel)
         if adult and not ctx.channel.is_nsfw():
             raise ScreenshotError("This channel's age restriction changed. Try again.")
-        embed = discord.Embed(title=host, url=link)
+        embed = discord.Embed(title=host, url=link, colour=theme.BRAND)
         size = f"{len(image) / 1024:,.0f} KB" if len(image) < 1024 * 1024 else f"{len(image) / 1024 / 1024:.1f} MB"
         embed.set_footer(text=f"Took {took:.1f}s · {WIDTH}×{HEIGHT} · {size}")
         embed.set_image(url="attachment://screenshot.jpg")

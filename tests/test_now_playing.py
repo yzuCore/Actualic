@@ -59,7 +59,7 @@ class NowPlayingCardTests(LastFmCase):
             ).colour.value,
             colour,
         )
-        self.assertEqual(self.service.render_track(1, "tester", track, 1).colour.value, 0x9D3FFD)
+        self.assertIsNone(self.service.render_track(1, "tester", track, 1).colour)
         self.service.update_setting(1, "color", "#123456")
         self.service.artwork_colours.get.reset_mock()
         self.assertIsNone(await self.service.track_colour(1, track))

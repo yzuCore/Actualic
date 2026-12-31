@@ -693,11 +693,13 @@ def install(bot):
                 embed = card(None, message, colour=theme.MUSIC)
                 view = None
         if action in ("play", "nowplaying", "pause", "resume", "skip"):
-            embed.colour = await cover_colour(track or player._next or player.current) or theme.MUSIC
+            if (shown := track or player._next or player.current) is not None:
+                embed.colour = await cover_colour(shown)
+        plain = {"as_written": True} if embed.colour is None else {}
         if view is None:
-            await ctx.send(embed=embed)
+            await ctx.send(embed=embed, **plain)
         else:
-            view.message = await ctx.send(embed=embed, view=view)
+            view.message = await ctx.send(embed=embed, view=view, **plain)
             if live_track is not None:
                 start_card_refresh(view.message, player, live_track, guild, voice, view)
 

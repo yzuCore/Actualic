@@ -2,6 +2,7 @@ import asyncio
 from collections import OrderedDict
 from io import BytesIO
 import logging
+import math
 import re
 import time
 from urllib.parse import urlsplit
@@ -22,6 +23,8 @@ MAX_BYTES = 2 * 1024 * 1024
 SHOWN_BYTES = 8 * 1024 * 1024
 HEADER = 256 * 1024
 MAX_PIXELS = 4_000_000
+SHARP = 600
+ALIKE = 0.12
 
 
 def trusted_artwork(url, *, hosts=ARTWORK_HOSTS):
@@ -58,6 +61,30 @@ def ranked_covers(images):
     return sorted(candidates, key=lambda item: item[0], reverse=True)
 
 
+def oklab(rgb):
+    red, green, blue = (c / 3294.6 if c <= 10 else ((c / 255 + 0.055) / 1.055) ** 2.4 for c in rgb)
+    long = (0.4122214708 * red + 0.5363325363 * green + 0.0514459929 * blue) ** (1 / 3)
+    medium = (0.2119034982 * red + 0.6806995451 * green + 0.1073969566 * blue) ** (1 / 3)
+    short = (0.0883024619 * red + 0.2817188376 * green + 0.6299787005 * blue) ** (1 / 3)
+    return (0.2104542553 * long + 0.7936177850 * medium - 0.0040720468 * short,
+            1.9779984951 * long - 2.4285922050 * medium + 0.4505937099 * short,
+            0.0259040371 * long + 0.7827717662 * medium - 0.8086757660 * short)
+
+
+def main_colour(counted):
+    groups = []
+    for pixels, rgb in sorted(counted, reverse=True):
+        place = oklab(rgb)
+        near = min(groups, key=lambda group: math.dist(group[0], place), default=None)
+        if near is not None and math.dist(near[0], place) < ALIKE:
+            near[1].append((pixels, rgb))
+        else:
+            groups.append((place, [(pixels, rgb)]))
+    _, shades = max(groups, key=lambda group: sum(n for n, _ in group[1]) * (1 + 1.2 * math.hypot(*group[0][1:])))
+    total = sum(pixels for pixels, _ in shades)
+    return tuple(round(sum(pixels * rgb[part] for pixels, rgb in shades) / total) for part in range(3))
+
+
 def inspect_artwork(data):
     from PIL import Image
 
@@ -77,18 +104,12 @@ def inspect_artwork(data):
                 return 0, None
             strip = Image.new("RGB", (len(pixels), 1))
             strip.putdata(pixels)
-            indexed = strip.quantize(colors=8)
+            indexed = strip.quantize(colors=32, kmeans=2)
             palette = indexed.getpalette()
             if not palette:
                 return min(width, height), None
-
-            def score(entry):
-                count, index = entry
-                rgb = palette[3 * index : 3 * index + 3]
-                return count * (1 + (max(rgb) - min(rgb)) / 510)
-
-            _, index = max(indexed.getcolors(), key=score)
-            red, green, blue = palette[3 * index : 3 * index + 3]
+            red, green, blue = main_colour(
+                [(count, tuple(palette[3 * index : 3 * index + 3])) for count, index in indexed.getcolors()])
             return min(width, height), (red << 16) | (green << 8) | blue
     except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
         return 0, None
@@ -215,6 +236,17 @@ class ArtworkColours:
         candidates = list(dict.fromkeys([*advertised, *advertised.values()]))
         if not candidates:
             return None, 0
+        deadline = asyncio.get_running_loop().time() + timeout
+        url, size = await self.sharpest(candidates, timeout)
+        moving = next((copy for copy in advertised if copy.endswith(".gif")), None)
+        if moving and url != moving:
+            smaller = [copy for part in ("770x0", "500x500") if (copy := cover_copy(moving, part))]
+            other, wide = await self.sharpest(smaller, max(0, deadline - asyncio.get_running_loop().time()))
+            if wide > size:
+                return other, wide
+        return url, size
+
+    async def sharpest(self, candidates, timeout):
         tasks = [asyncio.create_task(self.resolution(url)) for url in candidates]
         try:
             await asyncio.wait(tasks, timeout=timeout)
@@ -227,14 +259,16 @@ class ArtworkColours:
         return (candidates[best], sizes[best]) if sizes[best] else (None, 0)
 
     async def get(self, url):
-        return (await self.lookup(cover_copy(url, "174s") or url))[2]
+        small = cover_copy(url, "174s") or url
+        colour = (await self.lookup(small))[2]
+        return colour if colour is not None or small == url else (await self.lookup(url))[2]
 
 
-def large_cover(url):
+def large_cover(url, side=544):
     if not isinstance(url, str):
         return url
     url = re.sub(r"-(?:original|large|t\d+x\d+)(\.\w+)$", r"-t500x500\1", url)
-    return re.sub(r"=w\d+-h\d+[\w-]*$", "=w544-h544", url)
+    return re.sub(r"=w\d+-h\d+[\w-]*$", f"=w{side}-h{side}", url)
 
 
 class MusicColours(ArtworkColours):

@@ -190,7 +190,7 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
         self.listener.activities = (spotify("Other Song", "Somebody", 6),)
         with patch("community.lyrics_command.covers", NS(get=AsyncMock(return_value=0x123456))):
             view = await self.open_card()
-        self.bot.now_playing.current.assert_not_awaited()
+        self.bot.now_playing.current.assert_awaited_once()
         self.bot.lyrics.find.assert_awaited_once_with("Other Song", "Somebody", 100)
         self.assertEqual((view.words.line, view.cover), (1, "https://i.scdn.co/image/abc"))
         self.assertEqual([item.label for item in view.children], ["All lyrics"])
@@ -262,6 +262,7 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
                 began = song_clock.carried_on(song, song_clock.Playing(title, "Artist", now - ago), 100, now - 6)
                 self.assertAlmostEqual(now - began, expected)
             self.assertAlmostEqual(now - song_clock.carried_on(song, None, 100, now - 6), 3)
+            self.assertAlmostEqual(now - song_clock.carried_on(song, None, 100, now - 6, now - 102), 2)
             self.assertIsNone(song_clock.carried_on(song, None, 100, now - 60))
 
     async def test_pausing_part_way_stops_the_words_instead_of_running_on(self):
@@ -366,6 +367,23 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(view.recolouring)
         await view.closed()
 
+    async def test_lyrics_show_the_same_sharp_cover_as_the_fm_card(self):
+        self.listener.activities = (spotify("Song", "Artist", 6),)
+        moving = "https://lastfm.freetls.fastly.net/i/u/" + "a" * 32 + ".gif"
+
+        async def search(_, track):
+            track["cover"] = moving
+            return 0x101112
+        self.bot.now_playing.features.track_colour.side_effect = search
+        view = await self.open_card()
+        self.assertEqual((view.cover, view.embed().colour.value), (moving, 0x101112))
+        await view.closed()
+
+    async def test_words_without_a_cover_have_no_colour_at_all(self):
+        view = await self.open_card()
+        self.assertIsNone(view.embed().colour)
+        await view.closed()
+
     async def test_a_colour_that_failed_is_tried_again_and_then_shown(self):
         picture, colours = "https://i.scdn.co/image/abc", [None, None, 0x123456]
         self.bot.now_playing.current.return_value = {"song": "Song", "artist": "Artist", "cover": picture, "now_playing": True}
@@ -386,7 +404,7 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
         async def sleep(seconds):
             waits.append(seconds)
             raise asyncio.CancelledError
-        for others, expected in ((0, sync.WATCH), (sync.CROWD * 3 - 1, sync.WATCH * 3)):
+        for others, expected in ((0, sync.SOON), (sync.CROWD * 3 - 1, sync.SOON * 3)):
             crowd = {object() for _ in range(others)}
             with patch.object(sync, "watching", crowd), patch.object(sync, "asyncio", NS(sleep=sleep, create_task=asyncio.create_task)):
                 follow = sync.Follower(NS(), Lyrics(("a",), (0,)), watch=AsyncMock(), song=("Song", "Artist"))
@@ -490,7 +508,23 @@ class ProfileTests(unittest.TestCase):
 class WholeSongTests(unittest.IsolatedAsyncioTestCase):
     def press(self, **allowed):
         return NS(user=NS(id=7), guild_id=1, channel_id=2, channel=None, permissions=NS(**{"send_messages": True, **allowed}),
-                  response=NS(edit_message=AsyncMock(), send_message=AsyncMock()), followup=NS(send=AsyncMock()))
+                  response=NS(edit_message=AsyncMock(), send_message=AsyncMock(), is_done=lambda: False),
+                  original_response=AsyncMock(), edit_original_response=AsyncMock(), followup=NS(send=AsyncMock()))
+
+    async def test_the_words_reply_to_the_card(self):
+        source = NS(flags=NS(ephemeral=False), to_reference=lambda **_: "the card")
+        press, late = self.press(), self.press()
+        press.message = late.message = source
+        press.channel = NS(send=AsyncMock())
+        await show_whole_song(press, ("Song", "Artist"), words.read(record()), 1)
+        view = press.response.send_message.await_args.kwargs["view"]
+        await view.share.callback(press)
+        self.assertEqual(press.channel.send.await_args.kwargs["reference"], "the card")
+        late.response.is_done, late.response.type = lambda: True, discord.InteractionResponseType.deferred_channel_message
+        await show_whole_song(late, ("Song", "Artist"), words.read(record()), 1)
+        late.edit_original_response.assert_awaited_once()
+        for one in (press, late):
+            one.followup.send.assert_not_awaited()
 
     def test_long_songs_turn_the_page_and_nothing_is_lost(self):
         lines = tuple("" if n % 5 == 4 else f"made up line {n}" for n in range(400))
@@ -506,7 +540,7 @@ class WholeSongTests(unittest.IsolatedAsyncioTestCase):
     async def test_the_words_are_private_until_someone_shows_them(self):
         press = self.press()
         await show_whole_song(press, ("Song", "Artist"), words.read(record()), 1)
-        sent = press.followup.send.await_args.kwargs
+        sent = press.response.send_message.await_args.kwargs
         self.assertTrue(sent["ephemeral"])
         view = sent["view"]
         self.assertEqual([item.label for item in view.children], ["Show everyone"])
@@ -520,7 +554,7 @@ class WholeSongTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_song_without_words_says_so(self):
         press = self.press()
         await show_whole_song(press, ("Song", "Artist"), None, 1)
-        self.assertIn("no lyrics", press.followup.send.await_args.args[0])
+        self.assertIn("no lyrics", press.response.send_message.await_args.kwargs["content"])
 
 
 class LastFmCardTests(unittest.IsolatedAsyncioTestCase):
@@ -534,8 +568,9 @@ class LastFmCardTests(unittest.IsolatedAsyncioTestCase):
         view = TrackView(NS(bot=bot, generation=lambda _: 1, require_generation=Mock()), 7, "Artist", "Song", True)
         self.assertEqual([item.label for item in view.children], ["Loved", "Lyrics"])
         original = discord.Embed(title="Song", description="**Artist** · *Album*").set_footer(text="12 artist scrobbles")
-        press = NS(user=NS(id=7), guild=NS(get_member=lambda _: person), message=NS(embeds=[original]), edit_original_response=AsyncMock(),
-                   response=NS(defer=AsyncMock(), edit_message=AsyncMock()), followup=NS(send=AsyncMock()))
+        press = NS(user=NS(id=7), guild=NS(get_member=lambda _: person), message=NS(embeds=[original], flags=NS(ephemeral=False)),
+                   edit_original_response=AsyncMock(),
+                   response=NS(defer=AsyncMock(), edit_message=AsyncMock(), is_done=lambda: True, type=None), followup=NS(send=AsyncMock()))
         await view.words.callback(press)
         shown = press.edit_original_response.await_args.kwargs["embed"]
         self.assertTrue(shown.description.startswith("**Artist** · *Album*\n\n-# first"))

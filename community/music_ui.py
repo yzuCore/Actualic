@@ -166,7 +166,7 @@ def music_card(player, action, *, track=None, status=None, lyrics=None):
             field(embed, "Playing from", note, inline=False)
         artwork = getattr(track, "artwork_url", None)
         if isinstance(artwork, str) and artwork.startswith("https://"):
-            embed.set_thumbnail(url=large_cover(artwork))
+            embed.set_thumbnail(url=large_cover(artwork, 1200))
     problem = player.fetch("last_problem")
     if isinstance(problem, str):
         field(embed, "Last playback issue", safe(problem, 250), inline=False)
@@ -235,7 +235,7 @@ async def refresh_playback_card(
             embed.timestamp = original.timestamp
             if follow_queue and current_track is not None and current_track is not coloured:
                 colour, coloured = await cover_colour(current_track), current_track
-            embed.colour = colour or theme.MUSIC
+            embed.colour = theme.MUSIC if coloured is None else colour
             current = embed.to_dict()
             previous_fields = {f["name"]: f["value"] for f in previous.get("fields", ())}
             for item in current.get("fields", ()):

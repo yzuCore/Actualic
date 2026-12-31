@@ -1,8 +1,11 @@
 import asyncio
+from collections import deque
+from statistics import median
 import time
 
 import discord
 
+from community import lyrics as timing
 from community.lyrics import LEAD
 from community.music_ui import song_bar
 from community.song_clock import FAILED, carried_on, moved, place, same_song
@@ -10,11 +13,15 @@ from core.application_emojis import icon
 
 STEP = 3
 AFTER = 8
-CHECK = 3
+CHECK = 1
 MOVE = 8
 PAUSED = 300
-WATCH = 5
-CROWD = 10
+WATCH = 3
+CROWD = 6
+SOON = 1.5
+LATE = 9
+OFF = 0.4
+SLOWEST = 1500
 FINDING = 45
 
 
@@ -28,6 +35,11 @@ class Step(discord.ui.Button):
 
 
 watching = set()
+delays = deque(maxlen=15)
+
+
+def lead():
+    return max(LEAD, min(SLOWEST, median(delays))) if delays else LEAD
 
 
 def busy(text):
@@ -67,7 +79,7 @@ class Follower:
                 and time.time() - self.since < FINDING)
 
     def bar(self):
-        position = self.held if self.paused else self.position() if self.started is not None else None
+        position = self.held if self.paused else self.position() + lead() if self.started is not None else None
         return "\n\n" + song_bar(position, self.seconds * 1000) if self.seconds and position is not None else ""
 
     def text(self, ended=False):
@@ -108,7 +120,7 @@ class Follower:
         self.started, self.estimated, self.paused, self.skipped, self.held = started, estimated, False, None, None
         self.exact = not (estimated or by_ear)
         if not by_ear:
-            self.line = self.lyrics.at(self.position() + LEAD)
+            self.line = self.lyrics.at(self.position() + lead())
         self.now.label, self.now.style = "Pause", discord.ButtonStyle.secondary
         self.task = asyncio.create_task(self.run())
 
@@ -130,11 +142,20 @@ class Follower:
             self.watching.cancel()
         self.watching = None
 
+    async def next_look(self):
+        wait = WATCH
+        if self.started is None and not self.paused:
+            wait = min(wait, SOON)
+        elif self.started is not None and self.seconds:
+            left = self.started + self.seconds - time.time()
+            wait = min(wait, left + 0.7) if left > 0 else min(wait, SOON) if left > -LATE else wait
+        await asyncio.sleep(wait * max(1, len(watching) / CROWD))
+
     async def keep_watching(self):
         quiet, finding, looked = 0, 0, time.time()
         while quiet < PAUSED and (self.controls or finding < FINDING):
             settling = self.settling
-            await asyncio.sleep(WATCH * max(1, len(watching) / CROWD))
+            await self.next_look()
             if settling and not (self.settling or self.exact or self.paused) and not await self.redraw():
                 break
             finding = 0 if self.started is not None or self.paused else finding + WATCH
@@ -154,7 +175,8 @@ class Follower:
             if not same_song(sight.current, *self.song):
                 began, exact = place(sight, None)
                 if began is None and sight.before is not None:
-                    began = carried_on(self.song, sight.before, self.seconds, before_that)
+                    known = self.started if self.exact else None
+                    began = carried_on(self.song, sight.before, self.seconds, before_that, known)
                 cover = sight.current.cover or (sight.reading.cover if sight.reading else None)
                 await self.card.changed(sight.current._replace(began=began, cover=cover), exact)
                 return
@@ -169,7 +191,7 @@ class Follower:
                 continue
             newer = sight.reading.taken > self.placed if exact else not self.placed
             if (began is None or not newer or not self.lyrics.timed
-                    or (self.started is not None and abs(self.started - began) < 1.5 and (self.exact or not exact))):
+                    or (self.started is not None and abs(self.started - began) < OFF and (self.exact or not exact))):
                 continue
             self.begin(began, estimated=not exact)
             if not await self.redraw():
@@ -183,7 +205,7 @@ class Follower:
             if not moved(reading, self.started):
                 return True
             self.skipped = time.time()
-        elif exact and abs(self.started - reading.began) >= 1.5:
+        elif exact and abs(self.started - reading.began) >= OFF:
             return True
         elif exact or time.time() - self.skipped > FINDING or (reading and not moved(reading, self.started)):
             self.skipped = None
@@ -202,7 +224,7 @@ class Follower:
             return await self.redraw()
         if self.started is None:
             return True
-        if quiet >= 2 * WATCH and not self.placed and self.position() < (self.seconds or 0) * 1000:
+        if quiet >= 3 * WATCH and not self.placed and self.position() < (self.seconds or 0) * 1000:
             self.lose_place()
             self.paused = self.linked
             return await self.redraw()
@@ -210,10 +232,15 @@ class Follower:
 
     async def redraw(self):
         try:
-            await self.card.draw()
+            await self.draw()
         except discord.HTTPException:
             return False
         return True
+
+    async def draw(self):
+        sent = time.monotonic()
+        await self.card.draw()
+        delays.append((time.monotonic() - sent) * 1000)
 
     async def run(self):
         try:
@@ -229,7 +256,7 @@ class Follower:
             await self.card.changed(following)
 
     async def follow(self):
-        waited, drawn = 0, time.monotonic()
+        waited, drawn, jumped = 0, time.monotonic(), False
         while True:
             if self.profile is not None:
                 playing = self.profile()
@@ -238,25 +265,25 @@ class Follower:
                 if (playing is None) != self.paused:
                     self.held = self.position() if playing is None else None
                     self.paused, waited = playing is None, 0
-                    await self.card.draw()
+                    await self.draw()
                 if playing is None:
                     if waited >= PAUSED:
                         return None
                     waited += CHECK
                     await asyncio.sleep(CHECK)
                     continue
+                jumped = abs(self.started - playing.began) >= OFF
                 self.started = playing.began
-            position = self.position() + LEAD
-            line = self.lyrics.at(position)
+            line, since = self.lyrics.at(self.position() + lead()), time.monotonic() - drawn
             moving = self.seconds and self.position() < self.seconds * 1000
-            if line != self.line or (moving and time.monotonic() - drawn >= MOVE):
-                self.line, drawn = line, time.monotonic()
-                await self.card.draw()
+            if jumped or (line != self.line and since >= timing.PACE) or (moving and since >= MOVE):
+                self.line, drawn, jumped = line, time.monotonic(), False
+                await self.draw()
             over = line >= len(self.lyrics.lines) - 1
             if self.profile is None and over and not (moving and self.watch):
                 await asyncio.sleep(AFTER)
                 return None
-            wait = MOVE if over else self.lyrics.wait(self.position() + LEAD)
+            wait = MOVE if over else self.lyrics.wait(self.position() + lead())
             if moving:
                 wait = min(wait, MOVE)
             await asyncio.sleep(wait if self.profile is None else min(wait, CHECK))

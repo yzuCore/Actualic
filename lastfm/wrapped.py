@@ -4,7 +4,8 @@ from io import BytesIO
 import discord
 from datetime import datetime, timedelta, timezone
 
-from core.command_ui import OwnedView, card, field, safe
+from core import theme
+from core.command_ui import OwnedView, artwork_card, field, safe
 from database.storage import _connection
 from lastfm.lastfm_client import LastFmError
 from lastfm.listening import display_names, prepare
@@ -238,7 +239,7 @@ class WrappedView(OwnedView):
             f"Since <t:{data['start']}:D>" if data["period"] == "all"
             else f"<t:{data['start']}:d> to <t:{data['end']}:d> · UTC"
         )
-        embed = card(title, when, colour=self.service.embed_colour(self.service.settings(user), self.artwork_colour))
+        embed = artwork_card(title, when, self.service.embed_colour(self.service.settings(user), self.artwork_colour))
         embed.timestamp = None
         total = data["total"]
         if page == "overview":
@@ -340,7 +341,8 @@ def register_wrapped(register, service):
             )
         cover_url, covers = await album_covers(service, data["top"]["albums"])
         artwork_colour = await service.artwork_colours.get(cover_url) if cover_url else None
-        colour = service.embed_colour(service.settings(user), artwork_colour)
+        drawn = theme.BRAND if artwork_colour is None else artwork_colour
+        colour = service.embed_colour(service.settings(user), drawn)
         view = WrappedView(ctx, service, data, colour, covers, generation, artwork_colour)
         embed, files = await view.page("overview")
         async with service.write_lock:

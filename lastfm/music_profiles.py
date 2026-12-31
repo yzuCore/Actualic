@@ -8,7 +8,7 @@ from urllib.parse import quote
 
 from core.application_emojis import prefix
 from core.command_input import matching_choices
-from core.command_ui import card, field, safe
+from core.command_ui import artwork_card, card, field, safe
 from lastfm.listening import name_key
 from lastfm.lastfm_client import LastFmError
 from lastfm.profile_cards import (
@@ -73,10 +73,10 @@ def register_artist(register, service):
             profile = {}
         selected_colour = service.embed_colour(service.settings(ctx.author.id), colour)
         bio = clean_summary((info.get("bio") or {}).get("summary"))
-        embed = card(
+        embed = artwork_card(
             glyph("lastfm_top") + safe(name, 180),
             bio or None,
-            colour=selected_colour,
+            selected_colour,
         )
         embed.url = "https://www.last.fm/music/" + quote(name, safe="")
         if cover:
@@ -155,17 +155,17 @@ def register_album(register, service):
         now = datetime.now(timezone.utc)
         start = now - timedelta(days=30)
         (cover, colour), profile, recent = await asyncio.gather(
-            choose_art(service, album.get("image")),
+            choose_art(service, album.get("image"), name, artist),
             optional_data(service, "user.getInfo", user=username),
             optional_period(service, username, start, now, pages=2),
         )
         description = clean_summary((album.get("wiki") or {}).get("summary"))
         selected_colour = service.embed_colour(service.settings(ctx.author.id), colour)
-        embed = card(
+        embed = artwork_card(
             glyph("lastfm_scrobble") + safe(name, 180),
             f"Album by **{safe(artist,160)}**"
             + ("\n\n" + description if description else ""),
-            colour=selected_colour,
+            selected_colour,
         )
         embed.url = "https://www.last.fm/music/" + quote(artist, safe="") + "/" + quote(name, safe="")
         if cover:

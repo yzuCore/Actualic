@@ -186,6 +186,12 @@ class LocalBackend:
             snap.tests = "running"
         return {"local": self.jobs.apply(snap)}
 
+    def look(self, instance, request):
+        from core.paths import ROOT, RUNTIME
+        from management.control_centre.looking import answer
+
+        return answer(ROOT, RUNTIME, request)
+
     def read_process_metrics(self, process, created, snap):
         identity = (process.pid, created)
         try:
@@ -495,6 +501,13 @@ class VpsBackend:
         self.log_failed = set()
         self.jobs = Jobs()
         self.action_status = self.jobs.apply
+
+    def look(self, instance, request):
+        from management.control_centre.shell_looking import ask_vps
+
+        if not self.quiet:
+            raise LookupError("The VPS console is too old to look through files.")
+        return ask_vps(quiet_ssh, instance, request)
 
     def source_folder(self, instance):
         from core.paths import operator_path

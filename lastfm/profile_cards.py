@@ -8,7 +8,8 @@ from urllib.parse import quote
 
 import discord
 
-from core.command_ui import OwnedView, PagesView, card, safe
+from core.command_ui import OwnedView, PagesView, artwork_card, card, safe
+from lastfm.artwork import SHARP, trusted_artwork
 from lastfm.lastfm_client import LastFmError
 
 
@@ -84,7 +85,7 @@ def clean_summary(value):
 
 
 def art_urls(images):
-    from lastfm.artwork import placeholder_artwork, trusted_artwork
+    from lastfm.artwork import placeholder_artwork
     from lastfm.account_views import objects
 
     return list(
@@ -97,16 +98,42 @@ def art_urls(images):
     )
 
 
-async def sharper_cover(service, url):
-    return (await service.artwork_colours.best([url]))[0] or url if url else url
+async def album_cover(service, album, artist):
+    import aiohttp
+
+    store = getattr(getattr(service, "bot", None), "stats_fm", None)
+    if store is None or not album or album == "Unknown Album" or not artist:
+        return None
+    try:
+        async with asyncio.timeout(3):
+            return await store.cover(album, artist)
+    except (aiohttp.ClientError, TimeoutError, ValueError, LookupError, TypeError, AttributeError):
+        return None
 
 
-async def choose_art(service, images):
+async def sharper_cover(service, url, album=None, artist=None):
+    best, size = await service.artwork_colours.best([url]) if url else (None, 0)
+    if size < SHARP and not (best and service.artwork_colours.animated(best)):
+        other = await album_cover(service, album, artist)
+        if other and await service.artwork_colours.resolution(other) > size:
+            return other
+    return best or url
+
+
+async def choose_art(service, images, album=None, artist=None):
+    found, colour = None, None
     for url in art_urls(images)[:3]:
         colour = await service.artwork_colours.get(url)
         if colour is not None:
-            return await sharper_cover(service, url), colour
-    return None, None
+            found = url
+            break
+    cover = await sharper_cover(service, found, album, artist)
+    if cover is None:
+        return None, None
+    if found is None or trusted_artwork(cover) != trusted_artwork(found):
+        other = await service.artwork_colours.get(cover)
+        colour = colour if other is None else other
+    return (cover, colour) if colour is not None else (None, None)
 
 
 async def artist_picture(service, artist):
@@ -158,7 +185,7 @@ async def artist_art(service, artist, images):
         return cover, colour
     body = await optional_data(service, "artist.getTopAlbums", artist=artist, autocorrect=1, limit=5)
     for album in objects((body.get("topalbums") or {}).get("album"))[:5]:
-        cover, colour = await choose_art(service, album.get("image"))
+        cover, colour = await choose_art(service, album.get("image"), album.get("name"), artist)
         if cover:
             return cover, colour
     return None, None
@@ -199,7 +226,7 @@ def milestone_card(*, position, total, track, artist, album, stamp, colour,
         f"{glyph('lastfm_top')}`#{position:,}` of `{total:,}`"
         + (f" · `{share:.1f}%` through your {'index' if indexed else 'history'}" if total else ""),
     ]
-    embed = card(glyph("lastfm_scrobble") + title, "\n".join(lines), colour=colour)
+    embed = artwork_card(glyph("lastfm_scrobble") + title, "\n".join(lines), colour)
     embed.timestamp = None
     profile = f"https://www.last.fm/user/{quote(username)}" if username else None
     embed.set_author(
@@ -215,17 +242,18 @@ def milestone_card(*, position, total, track, artist, album, stamp, colour,
 
 
 async def track_cover(service, artist, track, album, images):
-    cover, colour = await choose_art(service, images)
+    cover, colour = await choose_art(service, images, album, artist)
     if cover:
         return cover, colour
     try:
         async with asyncio.timeout(5):
             if album:
                 info = await optional_data(service, "album.getInfo", artist=artist, album=album, autocorrect=1)
-                cover, colour = await choose_art(service, (info.get("album") or {}).get("image"))
+                cover, colour = await choose_art(service, (info.get("album") or {}).get("image"), album, artist)
             if not cover:
                 info = await optional_data(service, "track.getInfo", artist=artist, track=track, autocorrect=1)
-                cover, colour = await choose_art(service, ((info.get("track") or {}).get("album") or {}).get("image"))
+                found = (info.get("track") or {}).get("album") or {}
+                cover, colour = await choose_art(service, found.get("image"), found.get("title"), artist)
     except TimeoutError:
         pass
     return cover, colour
@@ -361,8 +389,8 @@ class MusicDetailView(discord.ui.View):
         for offset in range(0, len(rows) or 1, 10):
             content = "\n".join(rows[offset : offset + 10])
             lead = f"**{safe(self.artist, 150)}** · {len(rows)} listed" if rows else f"Last.fm returned no {kind}."
-            embed = card(glyph("lastfm_scrobble") + safe(self.title, 180),
-                         lead + ("\n\n" + content if content else ""), colour=self.colour)
+            embed = artwork_card(glyph("lastfm_scrobble") + safe(self.title, 180),
+                                 lead + ("\n\n" + content if content else ""), self.colour)
             embed.set_author(name=section)
             if self.cover:
                 embed.set_thumbnail(url=self.cover)

@@ -23,12 +23,13 @@ EXAMPLES = {
     "set": ("set TARGET=beta", "logs @$TARGET"),
     "alias": ('alias st="status all"', "alias trouble='logs @$TARGET | filter ERROR'"),
     "cd": ("cd /instances/beta", "cd .."),
-    "ls": ("ls", "ls /files"),
+    "ls": ("ls", "ls /files", "ls /instances/beta/files", "ls databases/actualic.sqlite3"),
     "filter": ("logs | filter timeout", "logs | filter -v INFO"),
     "count": ("logs @beta | filter ERROR | count",),
     "inspect": ("inspect beta", "inspect $(instance current)"),
     "run": ("run maintenance.ash",),
-    "cat": ("cat report.txt | head 20",),
+    "cat": ("cat report.txt | head 20", "cat files/bot.py", "cat databases/actualic.sqlite3/economy"),
+    "find": ("find radio files/community", "find 1500 databases/actualic.sqlite3/economy"),
     "deploy": ("deploy @beta",),
     "update": ("update @beta",),
     "diff": ("diff @production",),
@@ -316,6 +317,8 @@ class Language:
         return path.read_text(encoding="utf-8-sig", errors="replace").splitlines()
 
     def cat(self, args):
+        if args and self.bot_path(path := self.go_to(args[0])) and (len(args) == 1 or len(args) == 2 and args[1].isdigit()):
+            return self.show_inside(path, max(1, int(args[1])) if len(args) == 2 else 1)
         if len(args) != 1:
             return self.complain("Use: cat <file>. Type ls /files to see them.")
         self.lines(self.read_file(args[0]))
@@ -443,7 +446,7 @@ class Language:
 
     @property
     def cwd(self):
-        return f"/instances/{self.host.selected()}" if self.in_bot else self.place
+        return f"/instances/{self.host.selected()}" + f"/{self.inner}" * bool(self.inner) if self.in_bot else self.place
 
     def go_to(self, path):
         return posixpath.normpath(posixpath.join(self.cwd, path)).replace("//", "/")
@@ -453,9 +456,11 @@ class Language:
         bot = path.removeprefix("/instances/")
         if bot in self.backend.instances and path != bot:
             self.host.select(bot)
-            self.in_bot = True
+            self.in_bot, self.inner = True, ""
+        elif self.bot_path(path):
+            self.enter(path)
         elif path in ("/", "/instances", "/modules", "/files", "/recordings"):
-            self.in_bot, self.place = False, path
+            self.in_bot, self.inner, self.place = False, "", path
         else:
             return self.complain(f"There's no folder called {path}. Type ls / to look around.")
         self.note(self.cwd)
@@ -470,8 +475,12 @@ class Language:
                 self.say(f"{name + '/':<13} {LABELS[classify(snap)][0] if snap else 'no reading yet'}")
         elif path.removeprefix("/instances/") in self.backend.instances and path.startswith("/instances/"):
             bot = path.removeprefix("/instances/")
+            if hasattr(self.backend, "look"):
+                self.lines(["files/", "databases/"], PURPLE)
             self.lines(["status", "logs", "errors", "diff", "inspect",
                         *(name for name, action in self.actions.items() if bot in action.instances)])
+        elif self.bot_path(path):
+            self.list_inside(path)
         elif path == "/modules":
             self.lines(self.module_names())
         elif path == "/files":
@@ -553,7 +562,8 @@ class Language:
             ("alias", "Give a command a short name, kept for next time", self.alias, 'alias name="command"', ()),
             ("unalias", "Remove an alias", self.unalias, "unalias <name>", ()),
             ("echo", "Print some text", self.echo, "echo <text>", ()),
-            ("cat", "Show a saved file", self.cat, "cat <file>", ()),
+            ("cat", "Show a saved file, a bot's file or a table", self.cat, "cat <file> [line]", ()),
+            ("find", "Search a bot's files or a table", self.find, "find <words> [path]", ("grep", "search")),
             ("run", "Run a script of commands; it stops at the first one that fails", self.run_script, "run <script.ash>", ()),
             ("man", "How to use a command, with examples", self.man, "man <command>", ()),
         ):

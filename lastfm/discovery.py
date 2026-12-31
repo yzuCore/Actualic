@@ -68,6 +68,6 @@ def register_discovery(register, service):
             lines.append(f"**{number}.** [{safe(name, 80).replace(']', ')')}]({link}) · because you play "
                          + ", ".join(safe(b, 60) for b in because[:2]))
         embed = card(f"New artists for {safe(username, 60)}", "\n".join(lines),
-                     colour=service.embed_colour(service.settings(ctx.author.id), None))
+                     colour=service.embed_colour(service.settings(ctx.author.id)))
 
         await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())

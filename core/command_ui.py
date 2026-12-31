@@ -93,6 +93,12 @@ def card(title, description=None, *, ctx=None, colour=None):
     )
 
 
+def artwork_card(title, description, colour):
+    embed = card(title, description)
+    embed.colour = colour
+    return embed
+
+
 def field(embed, name, value, *, inline=True):
     embed.add_field(name=clipped(name, 256), value=clipped(value), inline=inline)
     return embed
@@ -214,7 +220,7 @@ class ActualicContext(commands.Context):
             and (self.command.extras.get("lastfm") or self.command.name == "fm")
         ):
             embed = discord.Embed.from_dict(deepcopy(kwargs["embed"].to_dict()))
-            if embed.colour is None:
+            if embed.colour is None and not as_written:
                 embed.colour = PRIMARY
             for index, item in enumerate(embed.fields):
                 if not item.name:

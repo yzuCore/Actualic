@@ -22,6 +22,31 @@ class ArtworkTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(dominant_colour(b"not an image"))
         self.assertIsNone(dominant_colour(b"x" * (MAX_BYTES + 1)))
 
+    def test_a_nearly_black_cover_is_black_even_with_a_patch_of_brown(self):
+        cover = Image.new("RGB", (64, 64), (92, 58, 30))
+        for y in range(40):
+            for x in range(64):
+                cover.putpixel((x, y), (4 + x % 32, 4 + y % 28, 6 + (x + y) % 30))
+        saved = BytesIO()
+        cover.save(saved, "PNG")
+        self.assertLess(max(dominant_colour(saved.getvalue()).to_bytes(3)), 40)
+
+    def test_a_vivid_colour_wins_only_when_it_covers_nearly_as_much(self):
+        for rows, vivid in ((30, True), (12, False)):
+            cover = Image.new("RGB", (64, 64), (240, 240, 240))
+            cover.paste((30, 60, 200), (0, 0, 64, rows))
+            saved = BytesIO()
+            cover.save(saved, "PNG")
+            red, _, blue = dominant_colour(saved.getvalue()).to_bytes(3)
+            self.assertEqual(blue - red > 100, vivid)
+
+    async def test_a_moving_cover_too_big_for_discord_gets_its_next_size(self):
+        base = "https://lastfm.freetls.fastly.net/i/u/"
+        shown, moving = base + "300x300/" + "b" * 32 + ".gif", base + "770x0/" + "b" * 32 + ".gif"
+        artwork = ArtworkColours()
+        artwork.resolution = AsyncMock(side_effect=lambda url: {shown: 300, moving: 770}.get(url, 0))
+        self.assertEqual(await artwork.best([shown]), (moving, 770))
+
     def test_only_trusted_https_urls(self):
         self.assertTrue(trusted_artwork("https://lastfm.freetls.fastly.net/i/u/cover.jpg"))
         for url in (
