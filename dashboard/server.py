@@ -57,7 +57,6 @@ SECURITY_HEADERS = {
     "Cross-Origin-Opener-Policy": "same-origin",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
 }
-SONG_BYTES = 65536
 VERIFY_ASSETS = {"/verify.css": ROOT / "verify.css", "/brand/tokens.css": BRAND / "tokens.css",
                  "/brand/assets/actualic-mark-256.png": BRAND / "assets" / "actualic-mark-256.png",
                  "/favicon.ico": BRAND / "assets" / "favicon.ico"}
@@ -481,10 +480,10 @@ async def start_dashboard(bot):
             if verify and req.host == verify_host:
                 if not hmac.compare_digest(req.headers.get("X-Actualic-Edge-Key", "").encode(), verify_key.encode()):
                     raise web.HTTPForbidden()
-                if not (req.path in VERIFY_ASSETS or req.path.startswith(("/v/", "/song/")) or req.path == "/oauth"):
+                if not (req.path in VERIFY_ASSETS or req.path.startswith("/v/") or req.path == "/oauth"):
                     raise web.HTTPNotFound()
                 req["verify"] = verify
-            elif req.path.startswith(("/v/", "/song/")) or req.path in ("/oauth", "/verify.css"):
+            elif req.path.startswith("/v/") or req.path in ("/oauth", "/verify.css"):
                 raise web.HTTPNotFound()
             elif req.host == url.netloc:
                 req["dashboard"] = dashboard
@@ -547,20 +546,6 @@ async def start_dashboard(bot):
     app.router.add_get(r"/v/{token:[A-Za-z0-9_-]{20,64}}", verification("show"))
     app.router.add_post(r"/v/{token:[A-Za-z0-9_-]{20,64}}", verification("check"))
     app.router.add_get("/oauth", verification("oauth"))
-
-    async def song(req):
-        receiver, body = getattr(bot, "web_scrobbler", None), b""
-        if not req.get("verify") or receiver is None:
-            raise web.HTTPNotFound()
-        async with asyncio.timeout(10):
-            async for part in req.content.iter_chunked(16384):
-                body += part
-                if len(body) > SONG_BYTES:
-                    raise web.HTTPRequestEntityTooLarge(SONG_BYTES, len(body))
-        return web.Response(status=await receiver.receive(req.match_info["token"], body))
-
-    app.router.add_post(r"/song/{token:[A-Za-z0-9_-]{43}}", song)
-
     async def login(req):
         return await req["dashboard"].login(req, peer=req.get("dashboard_peer"))
 

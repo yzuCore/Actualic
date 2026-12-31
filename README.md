@@ -10,8 +10,8 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Lines_of_code-129%2C490-9d3ffd?style=flat-square&logo=python&logoColor=white&labelColor=1b1626" alt="Lines of code">
-  <img src="https://img.shields.io/badge/Commands-572-9d3ffd?style=flat-square&logo=gnometerminal&logoColor=white&labelColor=1b1626" alt="Commands">
+  <img src="https://img.shields.io/badge/Lines_of_code-129%2C071-9d3ffd?style=flat-square&logo=python&logoColor=white&labelColor=1b1626" alt="Lines of code">
+  <img src="https://img.shields.io/badge/Commands-571-9d3ffd?style=flat-square&logo=gnometerminal&logoColor=white&labelColor=1b1626" alt="Commands">
   <img src="https://img.shields.io/badge/Servers-7-9d3ffd?style=flat-square&logo=discord&logoColor=white&labelColor=1b1626" alt="Servers">
 </p>
 

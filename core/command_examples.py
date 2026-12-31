@@ -277,7 +277,6 @@ EXAMPLES = {
     "nowplaying": "nowplaying lyrics",
     "lyrics": "lyrics popstar by OsamaSon",
     "statsfm": "statsfm",
-    "webscrobbler": "webscrobbler",
     "listening": "listening",
     "spotify": "spotify",
     "applemusic": "applemusic",

@@ -83,6 +83,16 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
             stats_fm.forget_member(db, 7)
         self.assertIsNone(await self.stats.linked(7))
 
+    async def test_old_browser_links_are_deleted_and_profiles_kept(self):
+        await self.stats.link(7, "abc")
+        with _connection(self.root) as db:
+            db.execute("CREATE TABLE web_scrobbler_links (member INTEGER PRIMARY KEY, fingerprint TEXT, since INTEGER)")
+        for _ in range(2):
+            await self.cog.cog_load()
+        with _connection(self.root) as db:
+            self.assertIsNone(db.execute("SELECT 1 FROM sqlite_master WHERE name='web_scrobbler_links'").fetchone())
+        self.assertEqual(await self.stats.linked(7), "abc")
+
     async def test_the_card_never_shows_which_profile_is_connected(self):
         await self.stats.link(7, "secret-profile")
         panel = LinkPanel(self.ctx, self.stats, True)

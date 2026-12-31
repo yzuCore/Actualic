@@ -6,7 +6,7 @@ import discord
 from community.lyrics import edited
 from community.lyrics_sync import lead
 from community.music_ui import song_bar
-from community.song_clock import FAILED, in_browser, look, moved, on_profile, place, same_song, song_length
+from community.song_clock import FAILED, look, moved, on_profile, place, same_song, song_length
 
 EVERY = 10
 LOOK = 30
@@ -30,12 +30,8 @@ class CardBar:
     async def find(self):
         playing = on_profile(self.bot, self.user_id, self.guild)
         if playing is not None:
-            self.began, self.seconds, self.exact, self.held = playing.began, playing.seconds or self.seconds, True, None
+            self.began, self.seconds, self.exact = playing.began, playing.seconds or self.seconds, True
             return same_song(playing, *self.song)
-        heard = in_browser(self.bot, self.user_id)
-        if heard is not None and heard.held is not None and same_song(heard, *self.song):
-            self.held, self.seconds = heard.held, heard.seconds or self.seconds
-            return True
         if time.monotonic() - self.looked < LOOK and self.looked:
             return True
         self.looked = time.monotonic()

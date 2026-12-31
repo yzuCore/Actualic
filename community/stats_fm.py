@@ -1,11 +1,8 @@
 import asyncio
 from collections import OrderedDict, deque
 from datetime import datetime
-import hashlib
 import json
-import os
 import re
-import secrets
 import sqlite3
 from statistics import median
 import time
@@ -17,14 +14,13 @@ from discord.ext import commands
 
 from community.lyrics import clean_title
 from community.song_clock import (
-    FAILED, LAG, REFRESH, BrowserSongs, Playing, Reading, lastfm_name, look, on_profile, same_song, start_from, untouched,
+    FAILED, LAG, REFRESH, Playing, Reading, lastfm_name, look, on_profile, same_song, start_from, untouched,
 )
 from community.track_matching import name_key
 from core import application_emojis as icons
 from core.command_ui import OwnedView, UsageError, card
 from core.modules import Module
 from database.storage import _connection
-from security.web_verification import configured
 
 ADDRESS = "https://api.stats.fm/api/v1/"
 APPLE_SEARCH = "https://itunes.apple.com/search"
@@ -46,8 +42,6 @@ def prepare(db):
     db.execute("""CREATE TABLE IF NOT EXISTS stats_fm_links (
         member INTEGER PRIMARY KEY, profile TEXT NOT NULL, since INTEGER NOT NULL)""")
     db.execute("CREATE TABLE IF NOT EXISTS stats_fm_zones (member INTEGER PRIMARY KEY, zone TEXT NOT NULL)")
-    db.execute("""CREATE TABLE IF NOT EXISTS web_scrobbler_links (
-        member INTEGER PRIMARY KEY, fingerprint TEXT NOT NULL UNIQUE, since INTEGER NOT NULL)""")
 
 
 def run(root, work):
@@ -82,19 +76,6 @@ def forget_member(db, member):
     prepare(db)
     db.execute("DELETE FROM stats_fm_links WHERE member=?", (member,))
     db.execute("DELETE FROM stats_fm_zones WHERE member=?", (member,))
-    db.execute("DELETE FROM web_scrobbler_links WHERE member=?", (member,))
-
-
-def fingerprint(token):
-    return hashlib.sha256(token.encode()).hexdigest()
-
-
-def browser_link(db, *, member=None, token=None):
-    column, value = ("member", member) if token is None else ("fingerprint", fingerprint(token))
-    try:
-        return db.execute(f"SELECT member, since FROM web_scrobbler_links WHERE {column}=?", (value,)).fetchone()
-    except sqlite3.OperationalError:
-        return None
 
 
 def profile_name(text):
@@ -139,10 +120,7 @@ class StatsFm:
             "INSERT OR REPLACE INTO stats_fm_links VALUES (?,?,?)", (member, profile, int(time.time()))))
 
     async def unlink(self, member):
-        def remove(db):
-            db.execute("DELETE FROM stats_fm_links WHERE member=?", (member,))
-            db.execute("DELETE FROM stats_fm_zones WHERE member=?", (member,))
-        await asyncio.to_thread(run, self.root, remove)
+        await asyncio.to_thread(run, self.root, lambda db: forget_member(db, member))
 
     async def ask(self, url, **params):
         timeout = aiohttp.ClientTimeout(total=6)
@@ -300,102 +278,6 @@ class StatsFm:
         return None
 
 
-class WebScrobbler:
-    def __init__(self, root, songs):
-        self.root, self.songs = root, songs
-        self.turn, self.waiting = asyncio.Semaphore(4), 0
-
-    async def linked(self, **end):
-        def read():
-            with _connection(self.root) as db:
-                return browser_link(db, **end)
-        return await asyncio.to_thread(read)
-
-    async def link(self, member):
-        token = secrets.token_urlsafe(32)
-        await asyncio.to_thread(run, self.root, lambda db: db.execute(
-            "INSERT OR REPLACE INTO web_scrobbler_links VALUES (?,?,?)", (member, fingerprint(token), int(time.time()))))
-        self.songs.forget(member)
-        return f"{os.environ['ACTUALIC_VERIFY_ORIGIN'].rstrip('/')}/song/{token}"
-
-    async def unlink(self, member):
-        await asyncio.to_thread(run, self.root, lambda db: db.execute(
-            "DELETE FROM web_scrobbler_links WHERE member=?", (member,)))
-        self.songs.forget(member)
-
-    async def receive(self, token, body):
-        if self.waiting >= 50:
-            return 503
-        self.waiting += 1
-        try:
-            async with self.turn:
-                found = await self.linked(token=token)
-        finally:
-            self.waiting -= 1
-        if found is None:
-            return 404
-        try:
-            self.songs.hear(found[0], json.loads(body))
-        except (ValueError, TypeError, LookupError, AttributeError, RecursionError):
-            return 400
-        return 200
-
-
-class BrowserPanel(OwnedView):
-    def __init__(self, ctx, browser, linked):
-        super().__init__(ctx)
-        self.timeout = 600
-        self.browser, self.linked = browser, linked
-        self.arrange()
-
-    def arrange(self):
-        self.clear_items()
-        self.connect.label = "New link" if self.linked else "Connect"
-        self.connect.style = discord.ButtonStyle.secondary if self.linked else discord.ButtonStyle.success
-        self.add_item(self.connect)
-        if self.linked:
-            self.add_item(self.disconnect)
-        self.add_item(discord.ui.Button(label="Get Web Scrobbler", url="https://web-scrobbler.com"))
-
-    def embed(self):
-        p = getattr(self.ctx, "clean_prefix", ".")
-        if self.linked:
-            heard = self.browser.songs.get(self.ctx.author.id) is not None
-            return card(None, "**Web Scrobbler is connected**\n\n" + (
-                f"Actualic can hear your browser. Lyrics and `{p}fm` will pause when you do." if heard else
-                f"Play a song in your browser, then use `{p}webscrobbler` again to check that it's working."))
-        return card(None, "**Connect Web Scrobbler**\n\n"
-                    "This browser extension tells Actualic as soon as you pause, so lyrics stop with the song. It works with "
-                    "music you play in your browser, such as YouTube or Spotify's web player. It can't see phones or desktop "
-                    "apps.\n\n**Your listening isn't saved.** Actualic only remembers the current song, and forgets it when "
-                    "it's over.")
-
-    async def redraw(self, interaction, linked):
-        self.linked = linked
-        self.arrange()
-        await interaction.edit_original_response(embed=self.embed(), view=self)
-
-    @discord.ui.button(label="Connect", style=discord.ButtonStyle.success)
-    async def connect(self, interaction, button):
-        await interaction.response.defer()
-        address = await self.browser.link(interaction.user.id)
-        await interaction.followup.send(embed=card(
-            None, "**Your private link**\n"
-            f"```\n{address}\n```\n"
-            "1. Install **Web Scrobbler** in your browser.\n"
-            "2. Open its options, then **Accounts**, and press **Add Webhook**.\n"
-            "3. Paste the link, and call it Actualic.\n\n"
-            "-# Keep it to yourself, because anyone with it could change what you seem to be playing. It's only shown once."),
-            ephemeral=True)
-        await self.redraw(interaction, True)
-
-    @discord.ui.button(label="Disconnect", style=discord.ButtonStyle.danger)
-    async def disconnect(self, interaction, button):
-        await interaction.response.defer()
-        await self.browser.unlink(interaction.user.id)
-        await self.redraw(interaction, False)
-
-
 class ProfileForm(discord.ui.Modal, title="Connect stats.fm"):
     profile = discord.ui.TextInput(label="Your stats.fm link or username", placeholder="https://stats.fm/yourname", max_length=200)
 
@@ -470,24 +352,15 @@ class StatsFmCommands(commands.Cog):
     def __init__(self, bot, root):
         self.bot = bot
         self.stats = bot.stats_fm = StatsFm(root)
-        bot.browser_songs = BrowserSongs()
-        self.browser = bot.web_scrobbler = WebScrobbler(root, bot.browser_songs)
+
+    async def cog_load(self):
+        await asyncio.to_thread(run, self.stats.root, lambda db: db.execute("DROP TABLE IF EXISTS web_scrobbler_links"))
 
     @commands.command(aliases=["stats.fm"])
     @commands.cooldown(3, 30, commands.BucketType.user)
     async def statsfm(self, ctx):
         """Connect stats.fm, so lyrics keep time with Spotify or Apple Music."""
         view = LinkPanel(ctx, self.stats, await self.stats.linked(ctx.author.id) is not None)
-        view.message = await ctx.send(embed=view.embed(), view=view, as_written=True)
-
-    @commands.command()
-    @commands.cooldown(3, 30, commands.BucketType.user)
-    async def webscrobbler(self, ctx):
-        """Connect Web Scrobbler, so lyrics pause when music in your browser does."""
-        if not configured():
-            raise UsageError("Web Scrobbler can't be connected to this copy of Actualic, because it has no web address of its "
-                             "own.")
-        view = BrowserPanel(ctx, self.browser, await self.browser.linked(member=ctx.author.id) is not None)
         view.message = await ctx.send(embed=view.embed(), view=view, as_written=True)
 
     async def song_link(self, ctx, store):

@@ -1,11 +1,11 @@
 {
-  "version": "2026.12.31.16",
-  "title": "Lyrics that pause when you do",
-  "description": "Connect your browser, and lyrics stop as soon as the music does.",
+  "version": "2026.12.31.17",
+  "title": "Web Scrobbler removed",
+  "description": "The browser connection from the last update is gone.",
   "sections": [
     {
-      "name": "New",
-      "value": "- `webscrobbler` connects the Web Scrobbler browser extension. When you pause or resume music in your browser, `lyrics` and `fm` do the same.\n- It works with music played in a browser, such as YouTube or Spotify's web player. It can't see phones or desktop apps.\n- Your listening isn't saved. Only the current song is remembered, until it's over."
+      "name": "Removed",
+      "value": "- `webscrobbler` and its private links are gone, and the saved links are deleted. Its **Get Web Scrobbler** button had the wrong address, which can lead to a scam site.\n- If you pressed that button, close the page, and don't download or enter anything there."
     }
   ]
 }
