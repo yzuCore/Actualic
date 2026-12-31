@@ -117,7 +117,7 @@ Three features sound alike. **Channel recovery** puts a deleted channel back. **
 | Area | Entry point and example |
 |---|---|
 | Quick setup | `.autosetup` (server owner; pick a kind of server, check the changes, then apply. It fills in only what's missing: a private alerts channel, anti-nuke and raid alerts, word filter, scam-link alerts and music, plus welcomes, levels, starboard, suggestions, voice rooms, tickets and a server log if you choose them. Afterwards it can post a guide for members. Automatic quarantine is a separate confirmation. **Literally Everything** turns on every feature, a honeypot, image checks and protection that acts on people by itself, then lists what's left for you to do). Mention Actualic or run `.about` for its prefix and links |
-| Community modules and prefix | `.modules`, `.prefix !` |
+| Community modules and prefix | `.modules`, `.prefix` (press **Change prefix** and type the new one, which changes only that bot), `.prefix !` |
 | Command responses | `.response warn fields case,reason`, `.response ban title {member} is gone`, `.response ban dm You were banned from {server}: {reason}`. It shows a preview with a button. `{user}`, `{server}`, `{channel}`, `{member_count}` and `{date}` fill themselves in |
 | Who can use what | `.access command play @DJ #music`, `.access module Games #bots`, `.access list`, `.access reset play` (administrators). Someone without access is told which roles or channels they need |
 | Welcome and goodbye | `.greeting welcome #arrivals embed Welcome {user}!` (`{user}` mentions the member in a welcome, and is their name in a goodbye) |
@@ -179,7 +179,8 @@ recap by DM, with artwork, charts and a page selector. See FINAL_MAJOR_RELEASE.m
 
 | Command | Input and behaviour |
 |---|---|
-| `.panel` / `.maintenance` | Owner-only maintenance switch. Security scanning continues during maintenance. |
+| `.panel` | Bot owner only, in DMs: servers with icons and invite links, health, updates, announcements, new server notes, read-only questions and Citrus scripts. |
+| `.maintenance` | Bot owner's maintenance switch. Security scanning continues during maintenance. |
 | `.lock` / `.unlock` | Recheck live permissions and reuse saved recovery information after a failed request. |
 | `.unban Someone` | Accepts an exact banned username, mention or ID. Name lookup is bounded to 500 bans. |
 | `.cases @member`, `.casehistory @member/3`, `.casereason @member/3 updated reason` | Accept a mention, exact member name or ID. Quote the complete reference when the name contains spaces. |
@@ -202,7 +203,7 @@ Default moderation receipts include the action, member, case number and duration
 - `.newyear` returns immediately. The latest countdown per channel is edited at midnight UTC, including after a restart. Transient errors retry for up to one day.
 - `.cases @member` shows eight recent cases. Follow the older-page command in the footer.
 - `.protection integrations` shows integration alert settings. Use `.protection integrations webhooks on` or `.protection integrations bots on` after configuring a private alert channel. The existing staff exemptions apply. These switches send alerts only and are off by default.
-- `.panel` shows when maintenance status was checked. Use **Refresh status** to update it after another console or panel changes the setting.
+- `.panel` shows when it was last checked. Use **Refresh** to update it after another console or panel changes something. Its Query page only reads (`servers where members > 50 sort members`), and its Citrus page runs Lua in the Citrus sandbox. Both see plain copies of the bot's numbers, never saved data or tokens.
 
 ### SoundCloud, saved messages and profile privacy
 

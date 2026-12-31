@@ -112,6 +112,7 @@ BUILTIN = (
     cog("personas", "Personas", "community.personas", "Personas", args=("bot", "root"), forgets=True, keeps=True),
     cog("presence", "Status line", "core.presence", "Presence", background=True, optional=True),
     cog("status-notes", "Status notes", "core.presence", "StatusNotes", args=("bot", "root"), background=True, optional=True),
+    cog("server-notes", "New server notes", "utilities.owner_panel", "ServerNotes", optional=True),
     cog("inspirations", "Inspirations", "community.inspirations", "Inspirations", optional=True),
     cog("crowns", "Crowns", "lastfm.crowns", "Crowns", args=("bot", "root"), optional=True),
     cog("citrus", "Citrus scripts", "utilities.citrus_scripts", "Citrus", args=("bot", "root"), forgets=True),

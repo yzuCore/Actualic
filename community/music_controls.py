@@ -16,7 +16,7 @@ from core.command_ui import card, safe, UsageError
 from core.access import require_music
 from core.permissions import has_permission, no_waiting
 from community import equalizer
-from community.music_ui import PlaybackControls, clock
+from community.music_ui import REDRAWS, PlaybackControls, clock
 from community.music_voice import Voice
 from community.radio import take_turns
 from community.track_search import SearchSuggestions, select_track
@@ -182,7 +182,14 @@ def player_controls(bot, locks, validate_voice, require_dj, view_for=None):
                         reply = await set_audio_filter(player, action.removeprefix("filter:"))
                     else:
                         raise UsageError("Choose a playback control.")
+                    redraw = action in REDRAWS and view.follow(player)
                     signal_player(player)
+                if redraw:
+                    try:
+                        await interaction.edit_original_response(view=view)
+                    except discord.HTTPException:
+                        view.shown = None
+                        signal_player(player)
                 if action == "lyrics" and player.fetch("lyrics") is True:
                     found = await bot.lyrics.for_track(view.displayed_track)
                     reply = ("Lyrics are on the card now." if found is not None and found.timed else

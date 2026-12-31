@@ -110,6 +110,10 @@ class SafeEvents(logging.Formatter):
         )
         if record.name == "actualic.supervisor":
             event = supervisor.plain_message(record) or event
+        if record.name == "community.music_status" and record.levelno >= logging.WARNING:
+            name, code = record.args if isinstance(record.args, tuple) and len(record.args) == 2 else (None, None)
+            if type(code) is int and re.fullmatch(r"[A-Za-z_]\w{0,47}", str(name)):
+                event = f"Voice channel status refused: {name} {code}"
         if record.name == "community.music" and record.msg == "Disconnected from Discord; Lavalink cleanup unavailable":
             event = record.msg
         if record.name == "actualic.modules" and record.msg == MODULE_FAILED:

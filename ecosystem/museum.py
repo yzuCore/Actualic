@@ -259,7 +259,11 @@ def shelves(root):
     return found
 
 
-def collect(places, report=None):
+def arranged(versions):
+    return sorted(versions, key=lambda item: (item.when, version_key(item.title)))
+
+
+def collect(places, report=None, found=None):
     versions, unreadable = {}, []
     for number, (place, shelf, title) in enumerate(places, 1):
         if report:
@@ -276,7 +280,9 @@ def collect(places, report=None):
         if kept is not version:
             kept.also.append(version.place)
             kept.when = min(kept.when, version.when)
-    return sorted(versions.values(), key=lambda item: (item.when, version_key(item.title))), unreadable
+        elif found:
+            found(arranged(versions.values()))
+    return arranged(versions.values()), unreadable
 
 
 def version_key(title):

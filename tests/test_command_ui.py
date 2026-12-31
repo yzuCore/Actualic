@@ -13,7 +13,7 @@ from core import command_ui as ui, help_ui, theme
 from core.command_input import owner_only
 from core.help_catalogue import CATEGORIES, OWNER, OWNER_WORDING
 from core.command_ui import ActualicContext, card, command_usage
-from tests.fixtures import PROJECT, TempFolderCase, context
+from tests.fixtures import PROJECT, TempFolderCase, context, menu_text
 from tests.support import Guild
 from utilities import service_commands
 
@@ -22,14 +22,14 @@ class CommandUITests(unittest.IsolatedAsyncioTestCase):
     async def test_owner_panel_opens_when_process_diagnostics_fail(self):
         ctx = context()
         ctx.author.send = AsyncMock()
-        with patch("management.operations.stats", side_effect=OSError), \
-                patch("management.operations.audio_node.process", side_effect=OSError):
+        with patch("psutil.Process", side_effect=OSError), \
+                patch("management.console.recent_logs", side_effect=OSError):
             await botmod.panel.callback(ctx)
-        reply = ctx.author.send.await_args.kwargs
-        fields = {entry.name: entry.value for entry in reply["embed"].fields}
-        self.assertEqual(fields["Resources"], "Unavailable")
-        self.assertIn("Lavalink process: Unavailable", fields["Services"])
-        reply["view"].stop()
+            menu = ctx.author.send.await_args.kwargs["view"]
+            menu.page = "health"
+            await menu.prepare()
+        self.assertIn("**Processor and memory** Unavailable", menu_text(menu))
+        menu.stop()
 
     async def test_panel_only_sent_in_dm(self):
         ctx = context()
@@ -37,26 +37,21 @@ class CommandUITests(unittest.IsolatedAsyncioTestCase):
         await botmod.panel.callback(ctx)
         ctx.send.assert_not_awaited()
         controls = ctx.author.send.await_args.kwargs["view"]
-        self.assertEqual(
-            [item.label for item in controls.children],
-            ["Announce", "Maintenance", "Refresh status", "Servers", "Cancel"],
-        )
-        refresh = next(
-            item for item in controls.children if item.label == "Refresh status"
-        )
+        buttons = {item.label: item for item in controls.walk_children() if isinstance(item, discord.ui.Button)}
+        self.assertEqual(list(buttons), ["Maintenance", "New server notes: on", "Refresh", "Close"])
         interaction = NS(
-            response=NS(defer=AsyncMock()), edit_original_response=AsyncMock()
+            response=NS(defer=AsyncMock(), is_done=lambda: False), edit_original_response=AsyncMock()
         )
         with patch.dict(botmod.bot.feature_state.data, {"maintenance": True}):
-            await refresh.callback(interaction)
-        embed = interaction.edit_original_response.await_args.kwargs["embed"]
-        self.assertTrue(
-            next(
-                field.value for field in embed.fields if field.name == "Maintenance"
-            ).startswith("Enabled")
-        )
+            await buttons["Refresh"].callback(interaction)
+        self.assertIs(interaction.edit_original_response.await_args.kwargs["view"], controls)
+        self.assertIn("Maintenance on", menu_text(controls))
+        self.assertEqual(interaction.edit_original_response.await_args.kwargs["attachments"][0].filename, "eye-maintenance.gif")
 
-        self.assertTrue(controls.owner_only)
+        press = NS(user=ctx.author, response=NS(send_message=AsyncMock()))
+        with patch.object(botmod.bot, "is_owner", AsyncMock(return_value=False)):
+            self.assertFalse(await controls.interaction_check(press))
+        controls.stop()
 
     async def test_slash_commands_get_private_maintenance_warning(self):
         interaction = NS(response=AsyncMock())

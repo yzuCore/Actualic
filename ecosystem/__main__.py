@@ -1,9 +1,10 @@
-"""Open Actualic Studio, the ecosystem tools, on live data where it can reach it, or on samples."""
+"""Open Actualic Studio's apps, each in its own terminal, on live data where they can reach it, or on samples."""
 
 import argparse
 from html import escape
 from importlib.util import find_spec
 import json
+import os
 from pathlib import Path
 import sqlite3
 
@@ -15,7 +16,8 @@ def home_of(folder):
     return folder.parents[3] if inside == ("runtime", "shell", "packages") else folder
 
 
-ROOT = home_of(HERE.parent)
+FOLDER = "ACTUALIC_STUDIO_FOLDER"
+ROOT = Path(os.environ[FOLDER]) if os.environ.get(FOLDER) else home_of(HERE.parent)
 MAX_INPUT = 2 * 1024 * 1024
 APPS = {
     "laboratory": ("Laboratory", "Rehearse a failure and inspect the recovery."),
@@ -84,16 +86,38 @@ def studio_app(args, payload):
                         source=args.input.name if args.input else None, sources=sources)
 
 
+def separate_app(args, payload):
+    from ecosystem.apps.open import make
+    from ecosystem.studio.sources import Sources
+    from management.control_centre.__main__ import reduced_motion_enabled
+
+    sources = None if getattr(args, "sample", True) else Sources(ROOT)
+    return make(args.app or "studio", root=ROOT, sample=sources is None, payload=payload, store=args.store, compare=args.compare,
+                export=args.export, source=args.input.name if args.input else None, sources=sources,
+                still=reduced_motion_enabled(args.reduced_motion), prefs_home=ROOT / "runtime" / "studio")
+
+
+def run_app(args, payload):
+    if args.app == "classic":
+        args.app = None
+        return studio_app(args, payload).run()
+    from ecosystem.apps.open import name_window
+
+    app = separate_app(args, payload)
+    name_window(args.app)
+    app.run()
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("app", nargs="?", choices=(*APPS, *TERMINAL_ONLY, "all"),
-                        help="the room to open first; leave out for the start screen")
+    parser.add_argument("app", nargs="?", choices=(*APPS, *TERMINAL_ONLY, "classic", "all"),
+                        help="the app to open; leave out for the launcher, or use classic for the older Studio with rooms")
     parser.add_argument("--out", type=Path, help="generate a legacy offline HTML export")
     parser.add_argument("--input", type=Path, help="read a local JSON file")
     parser.add_argument("--compare", help="Git revision for Blueprint's change view")
     parser.add_argument("--store", type=Path, help="private Archive SQLite database")
     parser.add_argument("--export", type=Path, help="new JSON export path for Composer")
-    parser.add_argument("--reduced-motion", action="store_true", help="keep the eye still")
+    parser.add_argument("--reduced-motion", action="store_true", help="show no animation")
     parser.add_argument("--sample", action="store_true", help="show sample data instead of live sources")
     args = parser.parse_args(argv)
     allowed_input = {"atlas", "composer", "frequencies"}
@@ -101,6 +125,8 @@ def main(argv=None):
         allowed_input.update(("archive", "timeline"))
     if args.out is not None and args.app is None:
         parser.error("Choose an app, or all, to export.")
+    if args.out is not None and args.app == "classic":
+        parser.error("The older Studio opens in the terminal only.")
     if args.out is not None and args.app in TERMINAL_ONLY:
         parser.error("The Museum opens in the terminal only.")
     if args.input and args.app not in allowed_input:
@@ -113,13 +139,13 @@ def main(argv=None):
         parser.error("--export is for the terminal Composer.")
     if args.out is None:
         if args.app == "all":
-            parser.error("Studio opens one room at a time. Use all only with --out.")
+            parser.error("Studio opens one app at a time. Use all only with --out.")
         if not all(find_spec(name) for name in ("textual", "numpy")):
             parser.error("Install the optional packages in config/requirements-console.txt.")
     try:
         payload = load_input(args.input) if args.input else None
         if args.out is None:
-            studio_app(args, payload).run()
+            run_app(args, payload)
         else:
             for app in APPS if args.app == "all" else (args.app,):
                 build(app, args.out, payload=payload, compare=args.compare)

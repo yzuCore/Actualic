@@ -1,49 +1,59 @@
 # Actualic Studio
 
-Actualic Studio is one terminal app with eight rooms of tools for running and understanding Actualic. Rooms read live data where Studio can reach it (the bot's database, your Last.fm history, the Lavalink node and your Discord server) and say so plainly where it can't. Made-up sample data appears only with `--sample`; the Laboratory's rehearsals are always synthetic, so nothing real breaks. You can also open your own file in any room that reads one. Studio only ever reads: it never changes the bot, its database or your server.
+Actualic Studio is eight separate terminal apps for running and understanding Actualic, and a small launcher that opens them. Each has its own window, layout, colours, settings and ASCII start-up film, and you can have several open at once. They read live data where they can reach it (the bot's database, your Last.fm history, the Lavalink node and your Discord server) and say so plainly where they can't. Made-up data appears only with `--sample`; the Laboratory's rehearsals are always synthetic, so nothing real breaks. Studio only ever reads: it never changes the bot, its database or your server.
 
-Install the base and optional console requirements described in [self-hosting](https://github.com/yzuCore/Actualic/blob/main/SELF_HOSTING.md), then run Studio from the source checkout. On Windows you can double-click `apps\Studio.bat` or `apps\Museum.bat` instead:
+Install the base and optional console requirements described in [self-hosting](https://github.com/yzuCore/Actualic/blob/main/SELF_HOSTING.md), then start an app from the source checkout. On Windows you can double-click its file in `apps\` instead, such as `apps\Atlas.bat`:
 
 ~~~sh
-python -m ecosystem            # the start screen
-python -m ecosystem archive    # straight into a room
-python -m ecosystem --sample   # sample data only, nothing live
+python -m ecosystem                    # the launcher
+python -m ecosystem atlas              # one app by itself
+python -m ecosystem atlas --sample     # made-up data, nothing live
+python -m ecosystem classic            # the older Studio, with all eight as rooms in one window
 ~~~
 
-## Rooms
+## The apps
 
-| Key | Room | For | What you can do |
-| --- | --- | --- | --- |
-| 1 | Laboratory | operators | Run Actualic's real permission, status and storage code against synthetic data: Discord outages, a write interrupted mid-transaction, a checkpoint restore and role hierarchy checks. Everything runs in a temporary folder that is deleted afterwards. |
-| 2 | Atlas | server admins | See who can view, send, connect and manage in each channel of a server plan. Pick a second snapshot to see what a change would give or take away. |
-| 3 | Blueprint | contributors | Search the source by module, command or table. Follow imports, importers and tests from module to module, go back with `b`, and spot import cycles. |
-| 4 | Archive | members | Explore a listening history: a weekly rhythm heatmap, plays by month, rankings, first plays, milestones and streaks. |
-| 5 | Frequencies | operators | Check a saved Lavalink report: versions, sources, plugins, load and the queue. |
-| 6 | Composer | server admins | Build automation rules with a form, rehearse them against a made-up event and see why each rule fires or not. Edit the JSON directly on its own tab, and export to a new file. |
-| 7 | Timeline | operators | Step through daily counts of moderation, configuration, recovery and availability events. |
-| 8 | Museum | everyone | Browse old versions of the bot: what each one added, when a command first appeared, and the code itself. |
+| App | What it looks like | What you can do |
+| --- | --- | --- |
+| Laboratory | Eight test chambers, a role bench and a printer | Run Actualic's real permission, status and storage code against synthetic failures, soak them many times, slide roles up and down to see what the bot would allow, and save the printout. Everything runs in a temporary folder that is deleted afterwards. |
+| Atlas | A sea chart, with categories as islands and channels as towns | Sail as any role or member to see what's hidden from them, compare snapshots over time, read it as a table, and run an audit that points out risky permissions. |
+| Blueprint | A drawing sheet with the module in the middle | Follow imports from module to module, read the source, list the most used files, find import loops and see what changed since a Git revision. |
+| Archive | A record player and a crate of sleeves | Flip through your albums, artists or tracks, and see a year wall, charts, your listening clock, first plays, milestones and streaks. Space replays your whole history. |
+| Frequencies | A rack of scopes and level meters | Watch the music node live, freeze it, read any moment, set alarm lines for CPU, memory and dropped frames, and save the readings. |
+| Composer | A patch bay with wires from trigger to reply | Write automatic replies, rehearse them against a made-up message, see why each one runs or doesn't, copy the bot's rules, undo anything and save the JSON. |
+| Timeline | A river that widens on busy days | See the bot's days by day, week or month, play through them, jump between spikes, compare two periods and save a CSV. |
+| Museum | A gallery you walk through | Look at old versions of the bot, read their code, see what changed in a file, compare any two, and find when a command first appeared. |
 
 ## Keys
 
+Each app lists its main keys along the bottom, and `?` shows the rest. Everything can be clicked too. These work everywhere:
+
 | Key | Does |
 | --- | --- |
-| `1`–`8`, `0` | Open a room, or the start screen |
-| `↑` `↓`, `Enter` | Move through the room list and open a room |
-| `Tab` | Move between controls in a room |
-| `Esc` | Back to the room list |
-| `f`, `Ctrl+P` | Find anything in any room: commands, modules, channels, artists, rules, days, rehearsals and old versions |
-| `o` | Open a file in the current room |
-| `s` | Settings: where Studio finds live data |
-| `?` | Help for the current room |
+| `?` | Help for this app |
+| `s` | Settings |
+| `t`, `T` | Next or last theme |
+| `f`, `Ctrl+P`, `/` | Find anything in this app |
+| `o` | Open a file |
+| `b` | Play the start-up film again |
 | `q` | Quit |
 
-The start screen says what each room has found. On it, `w`, `i` and `u` change the eye's colour theme, form and background; the Control Centre uses the same choice.
+In the launcher, `1` to `8` open an app. `w` chooses between a new window and the current one, `m` opens an app with made-up data, and `h` fills the screen with the eye.
 
-Each room lists its own keys along the bottom: `u` and `r` choose a Last.fm user and sync in Archive, `g` picks a server in Atlas and Composer, `r` takes a new Atlas snapshot or reconnects Frequencies, `r` reruns the Laboratory rehearsals, `[` and `]` step through Timeline's days and reorder Composer's rules, `a`, `x` and `e` add, delete and export rules in Composer, `/` searches Blueprint and the Museum, and `c` compares two versions in the Museum. Room keys also work while the room list has focus. On a terminal narrower than 100 columns the room list hides, and `Esc` returns to the start screen instead.
+## Settings
+
+Press `s` in any app. Changes show behind the panel as you make them, and each app keeps its own in `runtime/studio/apps.json`. `a` copies one app's look to all of them, and `r` puts it back.
+
+- **Theme**: the app's own, eleven shared ones (phosphor, amber, ice, ember, neon, forest, Actualic purple, deep black, mono, paper and high contrast) or four colours you choose. Words are adjusted if they'd be hard to read.
+- **Look and feel**: accent colour, borders, scanlines, clock, motion, smoothness and sound. The start-up film can play every time, faster, once a day or never.
+- **This app**: four or more of its own, such as fog in Atlas, turntable speed in Archive or alarm lines in Frequencies.
+- **Live data**: where that app finds what it shows. The launcher has them all.
+
+`--reduced-motion` or `ACTUALIC_REDUCED_MOTION=1` turns off the films and all movement, as it does for the Control Centre.
 
 ## Opening your own files
 
-Press `o` in a room, or start Studio with the file:
+Press `o` in an app, or start it with the file:
 
 ~~~sh
 python -m ecosystem atlas --input plan.json
@@ -52,13 +62,12 @@ python -m ecosystem composer --input workflow.json --export edited.json
 python -m ecosystem blueprint --compare development
 ~~~
 
-- `--input` reads a JSON file of up to 2 MiB into the room you start in.
+- `--input` reads a JSON file of up to 2 MiB.
 - `--store` keeps a private Archive database. Reimporting overlapping exports doesn't count plays twice. Use `--store` alone to reopen an archive, or press `o` in Archive and choose a `.sqlite3`, `.sqlite` or `.db` file, which opens read-only.
-- `--export` sets Composer's export file. Without it, `e` asks for one. Composer never overwrites an existing file.
+- `--export` sets the name Composer suggests when you press `w` to save. No app ever overwrites an existing file.
 - `--compare` adds the files changed since a local Git revision to Blueprint.
-- `--reduced-motion` keeps the eye still. Setting `ACTUALIC_REDUCED_MOTION=1` does the same, as it does for the Control Centre.
 
-The masthead shows where the current room's data came from: a green **LIVE** badge and its source, **NOT CONNECTED** with the reason, **SAMPLE DATA** when started with `--sample`, or the name of the file you opened. The room list shows each room's current state, such as `8/8 ✓`, `2.4k` plays or `offline`.
+Each app says where its data came from: **LIVE** and the source, **NOT CONNECTED** with the reason, **SAMPLE DATA** when started with `--sample`, or **FILE** and its name.
 
 ## Museum
 
@@ -70,14 +79,14 @@ Old versions are never run, imported or unpacked. ZIP files are read in memory. 
 
 Studio reads its settings from `runtime/studio/settings.json` (press `s` to change them) and its keys from `config/.env`, or the `.env` file chosen in Settings. Values already in the environment win, as they do for the bot. Studio reads only the four keys below and never shows them.
 
-| Room | Live source | Needs |
+| App | Live source | Needs |
 | --- | --- | --- |
 | Timeline, Composer | The bot's SQLite database, opened read-only. Timeline counts moderation cases, audit records, incidents and appeals per day; Composer loads a server's saved automation rules. | `runtime/actualic.sqlite3`, or the path in Settings |
 | Archive | Your Last.fm scrobbles, synced into a private cache at `runtime/studio/lastfm-<user>.sqlite3`. The first sync fetches the whole history (up to 100,000 plays); later syncs fetch only new plays. | `LASTFM_API_KEY` and a username (press `u`) |
 | Frequencies | Lavalink's `/v4/info` and `/v4/stats`, every 5 seconds, with load charts for the last few minutes. Lavalink doesn't report queues, so the queue panel hides. | `LAVALINK_PASSWORD`, and the node address in Settings (default `http://127.0.0.1:2333`) |
 | Atlas | Your server's roles, channels and overwrites through the Discord API, saved as snapshots in `runtime/studio/atlas-<server>.json` (the last 12 are kept) so you can compare them over time. Press `r` for a new snapshot. | `DISCORD_TOKEN` |
 
-When a source can't be reached, the room stays empty, or keeps its last reading, and the masthead says why. Everything Studio saves stays under `runtime/`, which is never committed.
+When a source can't be reached, the app stays empty, or keeps its last reading, and says why. Everything Studio saves stays under `runtime/`, which is never committed.
 
 ### A bot on a server
 
@@ -122,7 +131,8 @@ Atlas, Frequencies and Composer embed the input you choose in the generated page
 
 ## For contributors
 
-- `ecosystem/studio/app.py` is the shell: the masthead, room list, key bar, room switching and file opening.
+- `ecosystem/apps/` holds the separate apps, one module each. `kit.py` has what they share (the start-up film, settings, help, search and live data), `sheet.py` is the page each one draws itself on, `films.py` the start-up films, `themes.py` the colours and `open.py` starts one with its data. They're tested in `tests/test_ecosystem_apps.py`.
+- `ecosystem/studio/app.py` is the older Studio's shell: the masthead, room list, key bar, room switching and file opening.
 - `ecosystem/studio/rooms/` holds one module per room, each a `Room` subclass with its key, title, accent colour, help text and keys.
 - `ecosystem/studio/style.py` and `parts.py` hold the shared widgets and helpers. The colours come from `management/control_centre/palette.py`, which both apps use; text colours there must reach a contrast of 4.5:1. A room can also give one sentence for the start screen (`glance`) and things to find (`find`).
 - `ecosystem/studio/sources.py` holds the live sources. Each one is read-only and can be tested with a temporary database and a fake fetch function.

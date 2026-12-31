@@ -13,7 +13,7 @@ py -3.14 -m pip install -r config\requirements-console.txt
 | Control Centre on demo data | `apps\Control Centre (demo).bat` | `python -m management.control_centre --demo` |
 | [The eye](#the-eye) | `apps\Eye.bat` | `python -m management.control_centre --eye` |
 | [Studio](#studio) | `apps\Studio.bat` | `python -m ecosystem` |
-| [Museum](#studio) | `apps\Museum.bat` | `python -m ecosystem museum` |
+| [One Studio app](#studio) | `apps\Atlas.bat`, `apps\Museum.bat` and so on | `python -m ecosystem atlas` |
 
 Every picture here uses made-up data. To look around without a bot, use the demo, or `python -m ecosystem --sample`.
 
@@ -37,28 +37,30 @@ The eye follows your pointer and shows how the bot is doing. Press `h` to fill t
 
 ## Studio
 
-![Studio's start screen](.github/media/studio.png)
+![The Studio launcher, playing the chosen app's film](.github/media/studio.png)
 
-| Room | What it's for |
+Eight separate apps and a launcher. Each has its own window, layout, themes, settings and ASCII start-up film.
+
+| App | What it's for |
 | --- | --- |
 | Laboratory | Rehearse outages and interrupted writes on synthetic data |
-| Atlas | See who can view, send and manage in each channel |
-| Blueprint | Search the source and follow its imports |
-| Archive | Explore a Last.fm listening history |
-| Frequencies | Check the music node |
-| Composer | Build and rehearse automation rules |
-| Timeline | Step through server activity by day |
-| Museum | Browse old versions of the bot |
+| Atlas | See who can view, send and manage in each channel, on a sea chart |
+| Blueprint | Follow the source's imports from module to module |
+| Archive | Explore a Last.fm listening history on a record player |
+| Frequencies | Watch the music node live |
+| Composer | Build and rehearse automatic replies |
+| Timeline | See server activity by day, week or month |
+| Museum | Walk through old versions of the bot |
 
 <table>
   <tr>
-    <td width="50%"><img src=".github/media/studio-composer.png" alt="Composer, with automation rules and a rehearsal"></td>
-    <td width="50%"><img src=".github/media/studio-museum.png" alt="The Museum, comparing old versions"></td>
+    <td width="50%"><img src=".github/media/studio-composer.png" alt="Composer, with rules wired from trigger to reply"></td>
+    <td width="50%"><img src=".github/media/studio-timeline.png" alt="Timeline, a river of activity that widens on busy days"></td>
   </tr>
-  <tr><td align="center"><b>Composer</b></td><td align="center"><b>Museum</b></td></tr>
+  <tr><td align="center"><b>Composer</b></td><td align="center"><b>Timeline</b></td></tr>
 </table>
 
-Studio only reads. The [Studio guide](ecosystem/README.md) covers live data, your own files and every key.
+Studio only reads. The [Studio guide](ecosystem/README.md) covers settings, live data, your own files and every key. The older Studio, with all eight in one window, is still there as `python -m ecosystem classic`.
 
 ## Resilience
 

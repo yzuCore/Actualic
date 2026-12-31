@@ -275,6 +275,9 @@ async def refresh_playback_card(
         log.exception("Music card refresh stopped")
 
 
+REDRAWS = ("loop", "shuffle")
+
+
 class PlaybackControls(OwnedView):
     def __init__(self, ctx, apply):
         super().__init__(ctx)
@@ -287,24 +290,21 @@ class PlaybackControls(OwnedView):
         self.shown = None
         self.arrange()
 
-    def buttons(self, loop, shuffle, several, lyrics):
-        found = [self.filter, self.pause, self.skip, self.loop]
-        found += [self.shuffle] if several or shuffle else []
-        return found + [self.words] + ([self.everything] if lyrics else [])
+    def buttons(self, shuffle, several):
+        return [self.filter, self.pause, self.skip, self.loop, *([self.shuffle] if several or shuffle else []), self.words]
 
-    def arrange(self, *state):
-        loop, shuffle, several, lyrics = state or (0, False, False, False)
+    def arrange(self, loop=0, shuffle=False, several=False):
         self.loop.emoji = icons.icon(LOOPS[loop][0])
         self.loop.style = discord.ButtonStyle.success if loop else discord.ButtonStyle.secondary
         self.loop.label = "Loop song" if loop == 1 else "Loop"
         self.shuffle.style = discord.ButtonStyle.success if shuffle else discord.ButtonStyle.secondary
         self.clear_items()
-        for item in self.buttons(loop, shuffle, several, lyrics):
+        for item in self.buttons(shuffle, several):
             self.add_item(item)
 
     def follow(self, player):
         loop = player.loop if player.loop in LOOPS else 0
-        shown = (loop, player.shuffle is True, len(player.queue) > 1, player.fetch("lyrics") is True)
+        shown = (loop, player.shuffle is True, len(player.queue) > 1)
         if shown == self.shown:
             return False
         self.shown = shown
@@ -322,7 +322,10 @@ class PlaybackControls(OwnedView):
         await self.handle(interaction, f"filter:{select.values[0]}")
 
     async def handle(self, interaction, action):
-        await interaction.response.defer(ephemeral=True, thinking=True)
+        if action in REDRAWS:
+            await interaction.response.defer()
+        else:
+            await interaction.response.defer(ephemeral=True, thinking=True)
         await self.apply(interaction, action)
 
     @discord.ui.button(label="Pause / resume", style=discord.ButtonStyle.secondary)
@@ -344,15 +347,3 @@ class PlaybackControls(OwnedView):
     @discord.ui.button(label="Lyrics", style=discord.ButtonStyle.secondary)
     async def words(self, interaction, button):
         await self.handle(interaction, "lyrics")
-
-    @discord.ui.button(label="All lyrics", style=discord.ButtonStyle.secondary, row=2)
-    async def everything(self, interaction, button):
-        from community.lyrics_command import show_whole_song
-
-        await interaction.response.defer(ephemeral=True, thinking=True)
-        track = self.displayed_track
-        if track is None:
-            await interaction.followup.send("Nothing is playing right now.", ephemeral=True)
-            return
-        found = await interaction.client.lyrics.for_track(track)
-        await show_whole_song(interaction, (track.title, track.author), found, await cover_colour(track))

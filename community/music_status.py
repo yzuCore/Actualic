@@ -1,6 +1,7 @@
 import asyncio
 import logging
 
+import aiohttp
 import discord
 
 from community import youtube_music as youtube
@@ -10,6 +11,10 @@ from core import application_emojis as icons
 log = logging.getLogger(__name__)
 SETTLE = 1.5
 LEAVING = 2
+SENDING = 15
+AGAIN = (5, 30, 120)
+REFUSED = "Voice channel status refused: %s %s"
+OLD = ""
 
 
 def status_text(track):
@@ -36,26 +41,48 @@ class ChannelStatus:
     def finished(self, guild_id, task):
         if self.tasks.get(guild_id) is task:
             del self.tasks[guild_id]
-        if not task.cancelled() and task.exception():
-            log.warning("A voice channel status could not be updated (%s).", type(task.exception()).__name__)
+        if task.cancelled():
+            return
+        if task.exception():
+            log.warning(REFUSED, type(task.exception()).__name__, 0)
+        if guild_id in self.waiting and guild_id not in self.tasks:
+            self.refresh(guild_id)
 
     async def follow(self, guild_id):
+        tries = 0
         while guild_id in self.waiting:
             await asyncio.sleep(SETTLE)
             self.waiting.discard(guild_id)
-            await self.update(guild_id)
+            if await self.update(guild_id) is not False:
+                tries = 0
+            elif tries < len(AGAIN):
+                await self.pause(guild_id, AGAIN[tries])
+                tries += 1
+                self.waiting.add(guild_id)
+
+    async def pause(self, guild_id, seconds):
+        loop = asyncio.get_running_loop()
+        until = loop.time() + seconds
+        while guild_id not in self.waiting and loop.time() < until:
+            await asyncio.sleep(min(1, seconds))
+
+    def channel(self, guild, player):
+        voice = guild.voice_client if guild else None
+        if voice:
+            return voice.channel
+        kept = getattr(player, "channel_id", None)
+        return guild.get_channel(int(kept)) if guild and kept else None
 
     async def update(self, guild_id):
         guild = self.bot.get_guild(guild_id)
-        voice = guild.voice_client if guild else None
-        channel = voice.channel if voice else None
+        player = self.bot.audio.player_manager.get(guild_id)
+        channel = self.channel(guild, player)
         shown = self.shown.get(guild_id)
         if shown and (channel is None or shown[0].id != channel.id):
             await self.clear(guild_id)
             shown = None
         if channel is None:
             return
-        player = self.bot.audio.player_manager.get(guild_id)
         track = (player._next or player.current) if player else None
         if not playable_track(track) or (getattr(track, "extra", None) or {}).get("intro"):
             await self.clear(guild_id)
@@ -64,8 +91,16 @@ class ChannelStatus:
         if shown and shown[1] == text:
             return
         if channel.type is discord.ChannelType.voice and channel.permissions_for(guild.me).set_voice_channel_status:
-            self.shown[guild_id] = (channel, text)
-            await self.send(channel, text)
+            entry = self.shown[guild_id] = (channel, text)
+            sent = await self.send(channel, text)
+            if sent is not True and self.shown.get(guild_id) is entry:
+                if shown or sent is False:
+                    self.shown[guild_id] = (channel, OLD)
+                else:
+                    del self.shown[guild_id]
+                if sent is None and shown and shown[1] != OLD:
+                    await self.send(channel, None)
+            return sent
 
     async def clear(self, guild_id):
         shown = self.shown.pop(guild_id, None)
@@ -90,6 +125,10 @@ class ChannelStatus:
 
     async def send(self, channel, text):
         try:
-            await channel.edit(status=text, reason="The song playing changed")
-        except (discord.HTTPException, OSError) as error:
-            log.info("A voice channel status was not accepted (%s).", type(error).__name__)
+            async with asyncio.timeout(SENDING):
+                await channel.edit(status=text, reason="The song playing changed")
+            return True
+        except (discord.DiscordException, aiohttp.ClientError, OSError) as error:
+            code = getattr(error, "status", 0)
+            log.warning(REFUSED, type(error).__name__, code if type(code) is int else 0)
+            return None if type(code) is int and 400 <= code < 500 and code != 429 else False

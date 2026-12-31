@@ -11,7 +11,7 @@ from importlib.util import find_spec
 from pathlib import Path
 
 PACKAGES = {
-    "studio": ("Actualic Studio, all eight rooms", ("ecosystem",), "ecosystem/__main__.py"),
+    "studio": ("Actualic Studio and its eight apps", ("ecosystem",), "ecosystem/__main__.py"),
     "museum": ("The Museum of old versions", ("ecosystem", "museum"), "ecosystem/museum.py"),
     "control-centre": ("The animated Control Centre for the VPS bots", ("management.control_centre", "--vps"),
                        "management/control_centre/__main__.py"),

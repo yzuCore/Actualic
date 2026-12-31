@@ -3,6 +3,7 @@ import unittest
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, Mock, patch
 
+import aiohttp
 import discord
 
 from community import music_status
@@ -98,6 +99,84 @@ class ChannelStatusTests(unittest.IsolatedAsyncioTestCase):
         self.channel.edit.side_effect = discord.Forbidden(Mock(status=403, reason="No"), "Missing Permissions")
         await self.settle()
         self.assertEqual(self.sent(), ["One · Artist", None, "One · Artist"])
+
+    async def test_an_update_that_fails_is_sent_again_until_it_works(self):
+        answer = NS(status=503, reason="Busy")
+        for problem in (discord.DiscordServerError(answer, "Busy"), aiohttp.ServerDisconnectedError(), TimeoutError()):
+            with self.subTest(problem=type(problem).__name__):
+                self.status.shown.clear()
+                self.channel.edit = AsyncMock(side_effect=[problem, problem, None])
+                with patch.object(music_status, "AGAIN", (0, 0, 0)), self.assertLogs("community.music_status", "WARNING"):
+                    await self.settle()
+                self.assertEqual(self.sent(), ["One · Artist"] * 3)
+                self.assertEqual(self.status.shown[1][1], "One · Artist")
+
+    async def test_a_silent_rate_limit_wait_cannot_hold_an_old_song(self):
+        sent = []
+
+        async def edit(*, status, reason):
+            if not sent:
+                sent.append("held up")
+                self.player.current = song("Two")
+                await asyncio.sleep(30)
+            sent.append(status)
+
+        self.channel.edit = edit
+        with patch.multiple(music_status, SENDING=0.01, AGAIN=(0,)), self.assertLogs(level="WARNING"):
+            await self.settle()
+        self.assertEqual(sent, ["held up", "Two · Artist"])
+
+    async def test_a_new_song_does_not_wait_for_the_next_try(self):
+        self.channel.edit.side_effect = [discord.DiscordServerError(NS(status=500, reason=""), ""), None]
+        with patch.object(music_status, "AGAIN", (60,)), self.assertLogs(level="WARNING"):
+            self.status.refresh(1)
+            while not self.channel.edit.await_count:
+                await asyncio.sleep(0)
+            self.player.current = song("Two")
+            self.status.refresh(1)
+            async with asyncio.timeout(5):
+                await self.status.tasks[1]
+        self.assertEqual(self.sent(), ["One · Artist", "Two · Artist"])
+
+    async def test_a_refused_title_clears_the_last_song_and_the_next_one_shows(self):
+        await self.settle()
+        self.channel.edit.side_effect = [discord.HTTPException(NS(status=400, reason=""), "Invalid"), None, None]
+        self.player.current = song("Two")
+        with self.assertLogs("community.music_status", "WARNING"):
+            await self.settle()
+        self.player.current = song("Three")
+        await self.settle()
+        self.assertEqual(self.sent(), ["One · Artist", "Two · Artist", None, "Three · Artist"])
+
+    async def test_keeps_up_after_discord_starts_a_new_session(self):
+        await self.settle()
+        self.guild.voice_client, self.guild.get_channel = None, {10: self.channel}.get
+        self.player.channel_id, self.player.current = "10", song("Two")
+        await self.settle()
+        self.assertEqual(self.sent(), ["One · Artist", "Two · Artist"])
+
+    async def test_a_song_that_starts_as_the_last_update_ends_is_not_lost(self):
+        await self.settle()
+        done = asyncio.get_running_loop().create_future()
+        done.set_result(None)
+        self.status.tasks[1] = done
+        self.player.current = song("Two")
+        self.status.refresh(1)
+        self.status.finished(1, done)
+        await self.status.tasks[1]
+        self.assertEqual(self.sent()[-1], "Two · Artist")
+
+    def test_the_saved_log_names_the_reason_and_nothing_else(self):
+        import logging
+
+        from management.monitor import SafeEvents
+
+        def line(*args):
+            record = logging.LogRecord("community.music_status", logging.WARNING, "", 1, music_status.REFUSED, args, None)
+            return SafeEvents().format(record)
+
+        self.assertTrue(line("Forbidden", 403).endswith("Voice channel status refused: Forbidden 403"))
+        self.assertTrue(line("https://a.test/token", 403).endswith("(details withheld)"))
 
     async def test_leaving_clears_the_status_before_the_call_ends(self):
         from community.music_voice import Voice

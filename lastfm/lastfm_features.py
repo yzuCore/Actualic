@@ -280,8 +280,8 @@ class LastFmFeatures:
                 early.cancel()
 
     async def cover_colour(self, cover, early):
-        for task in (early, self.artwork_colours.get(cover) if cover else None):
-            if task is None:
+        for find in (lambda: early, lambda: self.artwork_colours.get(cover) if cover else None):
+            if (task := find()) is None:
                 continue
             try:
                 async with asyncio.timeout(2):

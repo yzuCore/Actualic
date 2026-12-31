@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Lines_of_code-129%2C071-9d3ffd?style=flat-square&logo=python&logoColor=white&labelColor=1b1626" alt="Lines of code">
+  <img src="https://img.shields.io/badge/Lines_of_code-136%2C833-9d3ffd?style=flat-square&logo=python&logoColor=white&labelColor=1b1626" alt="Lines of code">
   <img src="https://img.shields.io/badge/Commands-571-9d3ffd?style=flat-square&logo=gnometerminal&logoColor=white&labelColor=1b1626" alt="Commands">
   <img src="https://img.shields.io/badge/Servers-7-9d3ffd?style=flat-square&logo=discord&logoColor=white&labelColor=1b1626" alt="Servers">
 </p>
@@ -67,12 +67,12 @@ Start, stop, update and watch a bot from one screen. The eye shows its state: gr
 
 ### Studio
 
-Eight rooms of tools: rehearse outages, map who can see which channel, explore a listening history, build automations and browse old versions of the bot. Studio only reads, so it can't change your server.
+Eight separate terminal apps, each with its own look: rehearse outages, map who can see which channel, explore a listening history, watch the music node, build automatic replies and browse old versions of the bot. Studio only reads, so it can't change your server.
 
 <table>
   <tr>
-    <td width="50%"><img src=".github/media/studio-archive.png" alt="Studio's Archive room, with a listening heatmap and most played artists"></td>
-    <td width="50%"><img src=".github/media/studio-atlas.png" alt="Studio's Atlas room, showing who can see each channel"></td>
+    <td width="50%"><img src=".github/media/studio-archive.png" alt="Archive, with a record player and a crate of albums"></td>
+    <td width="50%"><img src=".github/media/studio-atlas.png" alt="Atlas, a sea chart showing who can see each channel"></td>
   </tr>
   <tr>
     <td align="center"><b>Archive</b>: your listening history</td>

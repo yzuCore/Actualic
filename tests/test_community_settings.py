@@ -2,9 +2,10 @@ from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, Mock, patch
 
 import discord
+from discord.ext import commands
 
 from community import responses
-from community.settings import Community, ModuleView, install, render, require_module_access, validate
+from community.settings import Community, ModuleView, PrefixForm, PrefixView, install, render, require_module_access, validate
 from core.command_input import OwnerSettingsRequired, suggestions
 from core.command_ui import ActualicContext, UsageError
 from tests.fixtures import CommunityCase, TempFolderCase
@@ -146,6 +147,46 @@ class SettingsWriterTests(TempFolderCase):
         view.embed()
         self.assertTrue(view.enable.disabled)
         self.assertTrue(view.disable.disabled)
+
+    async def test_the_prefix_button_changes_only_that_bot(self):
+        guild = Guild()
+        user = guild.members[guild.owner_id]
+        folders = self.root / "one", self.root / "two"
+        for folder in folders:
+            folder.mkdir()
+        service, other = map(Community, folders)
+        view = PrefixView(NS(author=user, guild=guild), service)
+        self.addCleanup(view.stop)
+        interaction = NS(guild=guild, guild_id=guild.id, user=user, response=AsyncMock())
+        await view.change.callback(interaction)
+        form = interaction.response.send_modal.await_args.args[0]
+        self.assertIsInstance(form, PrefixForm)
+        for typed, saved in ((" ! ", "!"), ("a b", "!"), ("<@1>", "!"), ("b.", "b.")):
+            form.value._value = typed
+            await form.on_submit(interaction)
+            self.assertEqual(service.guild_prefix(guild.id), saved)
+        self.assertEqual(interaction.response.send_message.await_count, 2)
+        self.assertIn("**b.**", interaction.response.edit_message.await_args.kwargs["content"])
+        self.assertEqual(other.guild_prefix(guild.id), ".")
+        guild.owner_id += 1
+        form.value._value = "$"
+        await form.on_submit(interaction)
+        self.assertEqual(service.guild_prefix(guild.id), "b.")
+
+    async def test_prefix_shows_a_button_and_still_takes_one_typed(self):
+        guild = Guild()
+        install(bot := commands.Bot(".", intents=discord.Intents.none()), self.root)
+        bot._connection.user = NS(id=55)
+        ctx = NS(author=guild.members[guild.owner_id], guild=guild, message=NS(guild=guild), send=AsyncMock())
+        await bot.get_command("prefix").callback(ctx)
+        view = ctx.send.await_args.kwargs["view"]
+        self.addCleanup(view.stop)
+        self.assertEqual(view.change.label, "Change prefix")
+        await bot.get_command("prefix").callback(ctx, "!")
+        self.assertEqual(ctx.send.await_args.args, ("✅ The prefix is now **!**",))
+        bot.community.set_module(guild.id, "prefix", False)
+        await bot.get_command("prefix").callback(ctx)
+        self.assertNotIn("view", ctx.send.await_args.kwargs)
 
     async def test_all_module_changes_require_server_owner(self):
         guild = Guild()

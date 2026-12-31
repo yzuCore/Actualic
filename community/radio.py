@@ -91,7 +91,7 @@ class RadioControls(PlaybackControls):
         self.never.emoji = icons.icon("voice_block")
         self.join.emoji = icons.icon("lastfm_brand")
 
-    def buttons(self, loop, shuffle, several, lyrics):
+    def buttons(self, shuffle, several):
         return [self.filter, self.pause, self.skip, self.words, self.love, self.never] + ([self.join] if self.group else [])
 
     async def answer(self, interaction, action):

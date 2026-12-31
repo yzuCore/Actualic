@@ -1,12 +1,15 @@
+import asyncio
 import hashlib
 import os
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import AsyncMock, Mock, patch
 
 import aiohttp
 
+from lastfm import lastfm_client, track_lookup
 from lastfm.lastfm_client import (
     LastFmClient,
     LastFmError,
@@ -199,3 +202,48 @@ class LastFmHttpErrorTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(LastFmError) as caught:
                 await LastFmClient("fixture-key").request("artist.getInfo", artist="A")
         self.assertNotIn("synthetic-secret", str(caught.exception))
+
+
+class PaceTests(unittest.IsolatedAsyncioTestCase):
+    async def test_one_card_asks_at_once_but_the_average_stays_the_same(self):
+        sent = []
+
+        class Answer:
+            status = 200
+
+            async def __aenter__(self):
+                sent.append(time.monotonic())
+                return self
+
+            async def __aexit__(self, *_):
+                return False
+
+            async def json(self):
+                return {}
+
+            def raise_for_status(self):
+                pass
+
+        client = LastFmClient("key")
+        with patch.object(lastfm_client, "GAP", 0.05), \
+                patch.object(client, "session", return_value=type("Session", (), {"get": lambda *_, **__: Answer()})()):
+            began = time.monotonic()
+            await asyncio.gather(*(client.request("track.getInfo", _fresh=True) for _ in range(lastfm_client.BURST + 6)))
+        self.assertLess(sent[lastfm_client.BURST - 1] - began, 0.05)
+        self.assertGreater(sent[-1] - began, 0.25)
+
+
+class TrackLookupTests(unittest.IsolatedAsyncioTestCase):
+    async def test_malformed_artist_stats_do_not_hide_now_playing(self):
+        for payload in (None, {"artist": None}, {"artist": {"stats": []}}):
+            with self.subTest(payload=payload):
+                self.assertEqual(
+                    await track_lookup.artist_total(AsyncMock(return_value=payload), "listener", "artist"),
+                    "Unavailable",
+                )
+
+    async def test_missing_track_count_and_missing_track_are_distinct(self):
+        self.assertEqual(await track_lookup.track_total(AsyncMock(return_value={"track": {}}),
+                                                       "listener", "artist", "track"), 0)
+        self.assertEqual(await track_lookup.track_total(AsyncMock(return_value=[]),
+                                                       "listener", "artist", "track"), "Unavailable")

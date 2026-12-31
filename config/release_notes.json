@@ -1,11 +1,11 @@
 {
-  "version": "2026.12.31.17",
-  "title": "Web Scrobbler removed",
-  "description": "The browser connection from the last update is gone.",
+  "version": "2026.12.31.20",
+  "title": "Change the prefix from a button",
+  "description": "For servers where two bots answer to the same prefix.",
   "sections": [
     {
-      "name": "Removed",
-      "value": "- `webscrobbler` and its private links are gone, and the saved links are deleted. Its **Get Web Scrobbler** button had the wrong address, which can lead to a scam site.\n- If you pressed that button, close the page, and don't download or enter anything there."
+      "name": "Prefix",
+      "value": "`.prefix` now has a **Change prefix** button. Press it on one bot and type the new one, and the other bot keeps its own. `.prefix !` still works."
     }
   ]
 }

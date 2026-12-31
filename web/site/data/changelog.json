@@ -2,6 +2,21 @@
   "source": "Production release notes (config/release_notes.json) for each production release. Add the new entry at the top when a production release ships.",
   "releases": [
     {
+      "version": "2026.12.31.20",
+      "title": "Change the prefix from a button",
+      "description": ".prefix now has a Change prefix button. It changes only the bot you press it on, which helps when two bots answer to the same prefix. Typing the new one after .prefix still works."
+    },
+    {
+      "version": "2026.12.31.19",
+      "title": "A voice status that keeps up",
+      "description": "The voice channel status follows the song again, and tries again if Discord doesn't take an update. Loop and Shuffle change the moment they're pressed, and the play card no longer has an All lyrics button."
+    },
+    {
+      "version": "2026.12.31.18",
+      "title": "A new owner panel",
+      "description": "The bot owner's panel is rebuilt around an animated eye, with server details, health checks and read-only questions. The owner now gets a DM when a server adds or removes Actualic, and can make a one-use invite that shows in the server's audit log. Commands in servers are unchanged."
+    },
+    {
       "version": "2026.12.31.17",
       "title": "Web Scrobbler removed",
       "description": "The browser connection from the last update is gone, and its saved links are deleted. Its button had the wrong address, which can lead to a scam site. If you opened it, close the page, and don't download or enter anything there."

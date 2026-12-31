@@ -84,6 +84,7 @@ tests/test_vote_skip.py
 tests/test_ticket_types.py
 community/suggestions.py
 tests/test_suggestions.py
+tests/test_owner_panel.py
 tests/test_owner_waiting.py
 tests/test_permission_alerts.py
 moderation/reason_templates.py
@@ -154,11 +155,9 @@ tests/fixtures.py
 tests/test_antinuke.py
 tests/test_applications.py
 tests/test_authorization.py
-tests/test_badges.py
 tests/test_bot_and_webhook_guard.py
 tests/test_bot_doctor.py
 tests/test_channel_archive.py
-tests/test_command_arguments.py
 tests/test_command_errors.py
 tests/test_command_registry.py
 tests/test_command_ui.py
@@ -215,6 +214,9 @@ utilities/__init__.py
 utilities/community_commands.py
 utilities/emoji_tools.py
 utilities/offline_games.py
+utilities/owner-eye.json
+utilities/owner_panel.py
+utilities/owner_query.py
 utilities/utility_features.py
 utilities/polls.py
 utilities/channel_rename.py
@@ -247,7 +249,6 @@ COMMAND_GUIDE.md
 lastfm/artwork.py
 lastfm/track_lookup.py
 tests/test_artwork.py
-tests/test_track_lookup.py
 lastfm/listening.py
 tests/test_listening_index.py
 lastfm/sync_checkpoints.py
@@ -406,5 +407,4 @@ community/server_backup_store.py
 community/server_load.py
 tests/test_server_backup.py
 tests/test_youtube_music.py
-tests/test_lastfm_pace.py
 tests/test_equalizer.py

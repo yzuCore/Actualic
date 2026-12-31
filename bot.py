@@ -16,7 +16,8 @@ if __name__ == "__main__":
     relocate(ROOT)
 
 import discord
-from utilities.utility_features import maintenance_notice, panel
+from utilities.owner_panel import panel
+from utilities.utility_features import maintenance_notice
 from core.clear_errors import problem_embed
 from core.command_input import (
     send_command_error,

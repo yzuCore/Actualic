@@ -1,7 +1,6 @@
 from core import application_emojis as icons, theme
 from core.theme import WARNING
 import asyncio
-from contextlib import suppress
 import random
 import time
 import sqlite3
@@ -10,9 +9,8 @@ from weakref import WeakValueDictionary
 from datetime import datetime, timezone
 import discord
 from discord.ext import commands, tasks
-from discord.ui import Button
 from core.command_input import MemberReference, RoleReference, TextChannelReference, duration_seconds
-from core.command_ui import card, field, PagesView, RestrictedView, safe
+from core.command_ui import card, field, safe
 from core.permissions import has_permission
 from database.configuration import Configuration
 from database.storage import load_json, save_json, update_record
@@ -90,6 +88,15 @@ class FeatureState:
             except asyncio.CancelledError:
                 committed(await work)
                 raise
+
+    async def set_server_notes(self, enabled=None):
+        async with self.guard:
+            value = await asyncio.to_thread(
+                update_record, self.path, "server_notes",
+                lambda current: current is False if enabled is None else enabled,
+            )
+            self.data = dict(self.data, server_notes=value)
+            return value
 
     async def channel_lock(self, ctx, channel, *, unlock=False):
         if (
@@ -227,192 +234,6 @@ def lock_card(channel, result, *, unlock=False):
     if result.startswith("The saved @everyone Send Messages setting has been restored"):
         return card(None, icons.prefix("mod_unlock", f"{where} is unlocked."), colour=theme.SUCCESS)
     return card(None, icons.prefix("mod_unlock" if unlock else "mod_lock", result), colour=WARNING)
-
-
-@commands.command(hidden=True)
-@commands.is_owner()
-async def panel(ctx):
-    import psutil
-
-    from management.console import recent_logs
-
-    from management import operations
-
-    bot = ctx.bot
-
-    def health():
-        try:
-            resources = operations.stats().get("CPU / RAM", "Unavailable")
-        except (OSError, psutil.Error):
-            resources = "Unavailable"
-        try:
-            audio_status = "Running" if operations.audio_node.process() else "Stopped"
-        except (OSError, psutil.Error):
-            audio_status = "Unavailable"
-        return resources, audio_status, len(recent_logs("errors"))
-
-    resources, audio_status, recent_errors = await asyncio.to_thread(health)
-    embed = discord.Embed(title=icons.prefix("reply_info", "Actualic owner panel"), color=theme.ACCENT)
-    embed.add_field(
-        name="Services",
-        value=(
-            f"Discord: {'Connected' if bot.is_ready() else 'Connecting'}\n"
-            f"Lavalink process: {audio_status}\n"
-            f"Dashboard listener: {'Running' if getattr(bot, 'dashboard_runner', None) else 'Inactive'}"
-        ),
-        inline=False,
-    )
-    embed.add_field(name="Resources", value=resources)
-    embed.add_field(
-        name="Recent errors",
-        value=f"**{recent_errors}{'+' if recent_errors == 18 else ''}** · Control Centre → Logs",
-    )
-    embed.add_field(
-        name="Connected servers",
-        value=f"{len(bot.guilds)} · Use Servers to browse IDs and member counts.",
-        inline=False,
-    )
-    embed.add_field(name="Maintenance", value="Disabled")
-
-    servers_button = Button(label="Servers", style=discord.ButtonStyle.secondary)
-
-    async def servers_callback(interaction):
-        pages = []
-        guilds = sorted(bot.guilds, key=lambda guild: guild.name.casefold())
-        for offset in range(0, len(guilds), 12):
-            lines = [
-                f"{safe(guild.name, 70)} · `{guild.id}` · {guild.member_count if guild.member_count is not None else 'Unknown'} members"
-                for guild in guilds[offset : offset + 12]
-            ]
-            pages.append(card("Connected servers", "\n".join(lines)))
-        if not pages:
-            await interaction.response.send_message(
-                "Actualic has no connected servers.", ephemeral=True
-            )
-            return
-        pager = PagesView(ctx, pages)
-        await interaction.response.send_message(
-            embed=pager.embed(), view=pager, ephemeral=True
-        )
-
-    servers_button.callback = servers_callback
-
-    announce_button = Button(label="Announce", style=discord.ButtonStyle.primary)
-    maintenance_button = Button(
-        label="Maintenance", style=discord.ButtonStyle.secondary
-    )
-    cancel_button = Button(label="Cancel", style=discord.ButtonStyle.red)
-
-    async def announce_callback(interaction):
-        await interaction.response.send_message(
-            "Please enter the announcement message:", ephemeral=True
-        )
-
-        def msg_check(m):
-            return m.author == ctx.author and m.channel == interaction.channel
-
-        try:
-            msg = await bot.wait_for("message", timeout=60.0, check=msg_check)
-            if not 1 <= len(msg.content.strip()) <= 4096:
-                await interaction.followup.send(
-                    "Enter between 1 and 4,096 characters.", ephemeral=True
-                )
-                return
-            announcement_embed = discord.Embed(
-                title="Staff announcement", description=msg.content, color=theme.ACCENT
-            )
-            from community.server_setup import welcome_channel
-
-            guilds = list(bot.guilds)
-            delivered = 0
-            for guild in guilds:
-                channel = welcome_channel(guild)
-                if channel is None:
-                    continue
-                try:
-                    await channel.send(
-                        embed=announcement_embed,
-                        allowed_mentions=discord.AllowedMentions.none(),
-                    )
-                    delivered += 1
-                except discord.HTTPException:
-                    continue
-            await interaction.followup.send(
-                f"Delivered to {delivered} of {len(guilds)} servers.", ephemeral=True
-            )
-        except asyncio.TimeoutError:
-            await interaction.followup.send(
-                "Timed out waiting for the announcement message.", ephemeral=True
-            )
-
-    maintenance_panel_lock = asyncio.Lock()
-    refresh_button = Button(label="Refresh status", style=discord.ButtonStyle.secondary)
-
-    def refresh_maintenance():
-        for index, item in enumerate(embed.fields):
-            if item.name == "Maintenance":
-                stamp = int(discord.utils.utcnow().timestamp())
-                reason = bot.feature_state.maintenance_reason
-                state = f"Enabled · {MAINTENANCE_LABELS.get(reason, 'reason unavailable')}" if reason else "Disabled"
-                embed.set_field_at(
-                    index,
-                    name=item.name,
-                    value=f"{state} · checked <t:{stamp}:R>",
-                    inline=item.inline,
-                )
-                break
-
-    async def refresh_callback(interaction):
-        await interaction.response.defer()
-        async with maintenance_panel_lock:
-            refresh_maintenance()
-            await interaction.edit_original_response(embed=embed)
-
-    refresh_button.callback = refresh_callback
-    refresh_maintenance()
-
-    async def maintenance_callback(interaction):
-        await interaction.response.defer(ephemeral=True)
-        async with maintenance_panel_lock:
-            try:
-                enabled = await bot.feature_state.set_maintenance()
-            except OSError, RuntimeError:
-                await interaction.followup.send(
-                    "Could not save maintenance mode; no change was applied.",
-                    ephemeral=True,
-                )
-                return
-            refresh_maintenance()
-            with suppress(discord.HTTPException):
-                await interaction.message.edit(embed=embed)
-        await interaction.followup.send(
-            (
-                "Maintenance enabled. Commands are paused across servers."
-                if enabled
-                else "Maintenance disabled. Commands are available."
-            ),
-            ephemeral=True,
-        )
-
-    async def cancel_callback(interaction):
-        view.stop()
-        await interaction.response.edit_message(view=None)
-
-    announce_button.callback = announce_callback
-    maintenance_button.callback = maintenance_callback
-    cancel_button.callback = cancel_callback
-
-    view = RestrictedView(ctx, owner_only=True)
-    view.add_item(announce_button)
-    view.add_item(maintenance_button)
-    view.add_item(refresh_button)
-    view.add_item(servers_button)
-    view.add_item(cancel_button)
-
-    try:
-        await ctx.author.send(embed=embed, view=view)
-    except discord.Forbidden:
-        await ctx.send("I couldn’t DM you. Enable DMs and try again.")
 
 
 def install_utility_commands(bot, root):

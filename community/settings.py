@@ -367,6 +367,55 @@ class ModuleView(OwnedView):
         await self.set_enabled(interaction, False)
 
 
+async def save_prefix(service, guild_id, value):
+    if not service.enabled(guild_id, "prefix"):
+        raise UsageError("Changing the prefix is turned off in this server. An administrator can turn it on with `.modules prefix on`.")
+    if not re.fullmatch(r"[^\s@<>]{1,8}", value) or not value.isprintable():
+        raise UsageError(
+            "Choose a prefix of 1 to 8 characters, without spaces, @mentions, < or >."
+        )
+    await asyncio.to_thread(service.change, guild_id, prefix=value)
+
+
+class PrefixForm(discord.ui.Modal, title="Change the prefix"):
+    value = discord.ui.TextInput(label="New prefix", placeholder="Such as ! or b.", min_length=1, max_length=8)
+
+    def __init__(self, view):
+        super().__init__()
+        self.view = view
+
+    async def on_submit(self, interaction):
+        if not await self.view.interaction_check(interaction):
+            return
+        value = self.value.value.strip()
+        try:
+            await save_prefix(self.view.service, interaction.guild.id, value)
+        except UsageError as error:
+            await interaction.response.send_message(str(error), ephemeral=True)
+            return
+        await interaction.response.edit_message(
+            content=f"✅ The prefix is now **{discord.utils.escape_markdown(value)}**", view=self.view
+        )
+
+
+class PrefixView(OwnedView):
+    def __init__(self, ctx, service):
+        super().__init__(ctx)
+        self.service = service
+
+    async def interaction_check(self, interaction):
+        if not await super().interaction_check(interaction):
+            return False
+        if interaction.guild_id != self.ctx.guild.id or interaction.user.id != interaction.guild.owner_id:
+            await interaction.response.send_message("Only the server owner can change the prefix.", ephemeral=True)
+            return False
+        return True
+
+    @discord.ui.button(label="Change prefix", style=discord.ButtonStyle.primary)
+    async def change(self, interaction, button):
+        await interaction.response.send_modal(PrefixForm(self))
+
+
 def install(bot, root):
     service = bot.community = Community(root)
     service.bot = bot
@@ -397,15 +446,15 @@ def install(bot, root):
     @commands.check(owner)
     async def prefix(ctx, value: str = None):
         if value is not None:
-            if not service.enabled(ctx.guild.id, "prefix"):
-                raise UsageError("Changing the prefix is turned off in this server. An administrator can turn it on with `.modules prefix on`.")
-            if not re.fullmatch(r"[^\s@<>]{1,8}", value) or not value.isprintable():
-                raise UsageError(
-                    "Choose a prefix of 1 to 8 characters, without spaces, @mentions, < or >."
-                )
-            await asyncio.to_thread(service.change, ctx.guild.id, prefix=value)
+            await save_prefix(service, ctx.guild.id, value)
         current = discord.utils.escape_markdown(service.prefixes(bot, ctx.message)[-1])
-        await ctx.send(f"✅ The prefix is now **{current}**" if value is not None else f"The prefix here is **{current}**")
+        if value is not None:
+            await ctx.send(f"✅ The prefix is now **{current}**")
+        elif not service.enabled(ctx.guild.id, "prefix"):
+            await ctx.send(f"The prefix here is **{current}**")
+        else:
+            view = PrefixView(ctx, service)
+            view.message = await ctx.send(f"The prefix here is **{current}**", view=view)
 
     @bot.command(
         help="Server owner: .greeting welcome|goodbye #channel text|embed Your message with {user} and {server}."

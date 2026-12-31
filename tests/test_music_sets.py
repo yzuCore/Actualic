@@ -145,7 +145,7 @@ class SetTests(unittest.IsolatedAsyncioTestCase):
 
 class ButtonTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
-        self.player = Player()
+        self.player, self.sent = Player(), []
         self.player.loop, self.player.current = 0, upload("Song", "Artist")
         self.member = NS(id=1)
         guild = NS(id=10, get_member=lambda _: self.member)
@@ -159,10 +159,13 @@ class ButtonTests(unittest.IsolatedAsyncioTestCase):
 
     async def press(self, button):
         press = NS(guild_id=10, user=self.member, channel=None, message=None, response=NS(defer=AsyncMock()),
-                   followup=NS(send=AsyncMock()))
+                   followup=NS(send=AsyncMock()), edit_original_response=AsyncMock(side_effect=self.drawn))
         await button.callback(press)
         self.view.follow(self.player)
         return press.followup.send.await_args.args[0]
+
+    async def drawn(self, *, view):
+        self.sent.append((view.loop.label, view.loop.style, view.shuffle.style))
 
     def labels(self):
         return [item.label for item in self.view.children if isinstance(item, discord.ui.Button)]
@@ -188,11 +191,28 @@ class ButtonTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("DJ role", await self.press(self.view.loop))
         self.assertEqual(self.player.loop, 0)
 
-    async def test_all_lyrics_appears_with_the_words(self):
-        self.assertNotIn("All lyrics", self.labels())
+    async def test_the_card_has_no_all_lyrics_button_with_the_words_on(self):
         self.player.store("lyrics", True)
         self.view.follow(self.player)
-        self.assertEqual(self.labels()[-2:], ["Lyrics", "All lyrics"])
+        self.assertEqual(self.labels(), ["Pause / resume", "Skip", "Loop", "Lyrics"])
+
+    async def test_pressing_loop_twice_draws_each_step_once(self):
+        wake = Mock()
+        self.player.store("card_wake", wake)
+        wake.set.side_effect = lambda: self.assertFalse(self.view.follow(self.player))
+        await self.press(self.view.loop)
+        await self.press(self.view.loop)
+        on, off = discord.ButtonStyle.success, discord.ButtonStyle.secondary
+        self.assertEqual(self.sent, [("Loop", on, off), ("Loop song", on, off)])
+        self.assertEqual(self.player.loop, 1)
+
+    async def test_the_refresh_draws_a_button_discord_would_not_take(self):
+        answer = discord.HTTPException(NS(status=500, reason=""), "")
+        self.drawn = AsyncMock(side_effect=answer)
+        self.view.follow = Mock(return_value=True)
+        self.view.shown = "drawn"
+        await self.press(self.view.loop)
+        self.assertIsNone(self.view.shown)
 
     async def test_radio_cards_have_no_loop_shuffle_or_stop(self):
         from community.radio import RadioControls
