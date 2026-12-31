@@ -9,8 +9,10 @@ from unittest.mock import AsyncMock
 import discord
 
 from security.operations import Operations
+from security.antinuke_shortcuts import TrustBots, trust_bots
 from security.security_features import Protection
 from security.protection_rules import ACTIONS, PRESETS, preset_changes, qualifying_action
+from tests.fixtures import ProtectionCase
 from tests.support import Guild
 
 
@@ -328,3 +330,100 @@ class NukePresetTests(unittest.IsolatedAsyncioTestCase):
             finish_send.set()
         await task
         self.assertIn("Quarantine finished.", self.message.edit.call_args.kwargs["embed"].description)
+
+
+class DeletedChannelTests(ProtectionCase):
+    def setUp(self):
+        super().setUp()
+        self.service.update(100, antinuke="quarantine", **preset_changes("harsh"))
+        self.nuker = self.guild.members[1]
+
+    async def delete(self, number):
+        await self.service.audit(NS(id=number, action=discord.AuditLogAction.channel_delete, guild=self.guild, user_id=1,
+                                    target=NS(id=900 + number, name="gen"), created_at=discord.utils.utcnow(),
+                                    before=NS(), after=NS()))
+
+    def status(self):
+        return (self.service.quarantine.active(100, 1) or {}).get("status")
+
+    async def test_a_changed_quarantine_category_never_stops_a_quarantine(self):
+        category = self.guild.channel("Quarantine", category=True, overwrites={
+            self.guild.default_role: discord.PermissionOverwrite(view_channel=True)})
+        self.service.quarantine.state.mutate(100, lambda data: {**(data or {}), "category_id": category.id})
+        await self.delete(1)
+        self.assertEqual(self.status(), "active")
+        self.assertFalse(self.nuker.guild_permissions.administrator)
+        room = self.guild.get_channel(self.service.quarantine.active(100, 1)["room_id"])
+        self.assertIs(room.overwrites[self.guild.default_role].view_channel, False)
+
+    async def test_the_incident_card_mentions_people_and_never_shows_raw_ids(self):
+        await self.delete(1)
+        await asyncio.sleep(0.1)
+        shown = next(call.kwargs["embed"] for call in reversed(self.channel.send.await_args_list)
+                     if "Anti-nuke incident" in (call.kwargs["embed"].title or ""))
+        self.assertIn("<@1>", shown.description)
+        self.assertNotIn("`1`", shown.description)
+        fields = {field.name: field.value for field in shown.fields}
+        self.assertNotIn("Incident", fields)
+        self.assertEqual(fields["Affected"], "**gen**")
+
+    async def test_a_failed_quarantine_is_tried_again_on_the_next_deletion(self):
+        real, attempts = self.service.quarantine.apply, []
+
+        async def apply(*args, **kwargs):
+            attempts.append(args)
+            if len(attempts) == 1:
+                raise OSError("busy")
+            return await real(*args, **kwargs)
+
+        self.service.quarantine.apply = apply
+        await self.delete(1)
+        self.assertIsNone(self.status())
+        await self.delete(2)
+        self.assertEqual((len(attempts), self.status()), (2, "active"))
+
+    async def test_roles_handed_back_without_a_release_are_taken_again(self):
+        await self.delete(1)
+        saved = self.service.quarantine.active(100, 1)["roles"]
+        self.service.reports.clear()
+        await self.nuker.edit(roles=[*self.nuker.roles[1:], self.guild.admin], reason="by hand")
+        self.assertTrue(self.nuker.guild_permissions.administrator)
+        await self.delete(2)
+        self.assertFalse(self.nuker.guild_permissions.administrator)
+        self.assertLessEqual(set(saved), set(self.service.quarantine.active(100, 1)["roles"]))
+
+
+class TrustedBotTests(ProtectionCase):
+    def setUp(self):
+        super().setUp()
+        self.helper, _ = self.added_bot()
+        found = self.guild.members
+        self.guild.get_member = found.get
+        self.guild.members = list(found.values())
+        self.owner = found[99]
+        self.ctx.author, self.ctx.clean_prefix, self.bot.protection = self.owner, ".", self.service
+
+    async def test_only_bots_are_listed_and_choosing_one_trusts_it(self):
+        view = TrustBots(self.ctx, self.service)
+        menu = view.children[0]
+        self.assertEqual([option.value for option in menu.options], ["7"])
+        self.assertIn("<@7> · Administrator", view.embed().description)
+        click = NS(user=self.owner, response=AsyncMock(), edit_original_response=AsyncMock())
+        await view.save(click, {7}, {7})
+        self.assertTrue(self.service.exempt(self.guild, 7))
+        self.assertTrue(view.children[0].options[0].default)
+        await view.save(click, {7}, set())
+        self.assertFalse(self.service.exempt(self.guild, 7))
+        self.assertIn("stopped trusting 1", click.edit_original_response.await_args.kwargs["embed"].footer.text)
+        view.stop()
+
+    async def test_nobody_but_the_owner_can_open_or_save_it(self):
+        view = TrustBots(self.ctx, self.service)
+        administrator = self.guild.get_member(1)
+        with self.assertRaises(discord.ext.commands.CommandError):
+            await view.save(NS(user=administrator, response=AsyncMock()), {7}, {7})
+        self.assertFalse(self.service.exempt(self.guild, 7))
+        self.ctx.author = administrator
+        with self.assertRaises(discord.ext.commands.CommandError):
+            await trust_bots.callback(self.ctx)
+        view.stop()

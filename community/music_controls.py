@@ -1,5 +1,9 @@
 import asyncio
+import logging
+import re
+import time
 
+import aiohttp
 import discord
 from discord.ext import commands
 
@@ -7,16 +11,21 @@ from core.paths import RUNTIME
 from core import theme
 from database.storage import get_record, update_record
 from community.music_library import MAX_TRACKS, packed, playable_track
+from core.command_input import ServiceError, duration_seconds
 from core.command_ui import card, safe, UsageError
 from core.access import require_music
 from core.permissions import has_permission, no_waiting
 from community import equalizer
-from community.music_ui import PlaybackControls
+from community.music_ui import PlaybackControls, clock
+from community.music_voice import Voice
+from community.radio import take_turns
+from community.track_search import SearchSuggestions, select_track
 from community.player_controls import (
     AFTER_LOOP,
     LOOPS,
     change_loop,
     change_shuffle,
+    choose_recording,
     player_revision,
     set_audio_filter,
     signal_player,
@@ -27,7 +36,13 @@ from community.player_controls import (
     votes_needed,
 )
 
+log = logging.getLogger(__name__)
 VOTE_QUORUM = 50
+SLEEP_MOST = 12 * 3600
+FADE_STEPS, FADE_PAUSE = 12, 1.5
+INTRO_LENGTH = 8000
+INTRO_WAIT = 300
+INTRO_SETTLE = 1.5
 
 
 def add_dashboard_controls(bot, locks, validate_voice, require_dj):
@@ -401,3 +416,247 @@ def add_vote_skip(bot, locks, validate_voice):
                 embed = skip_card("Vote to skip", f"**{title}**\n{vote_bar(len(voters), needed)} "
                                   f"**{len(voters)}/{needed}** · `{ctx.clean_prefix}voteskip`")
         await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+
+
+def add_queue_extras(bot, locks, validate_voice, require_dj, *, stop_adding):
+    timers = bot.music_sleep_timers = {}
+
+    def music_on(guild):
+        if not bot.community.enabled(guild.id, "music"):
+            raise UsageError("Music is turned off in this server. An administrator can turn it on with `.modules music on`.")
+
+    @bot.command(help="Take turns in the queue, so one person can't fill it. Needs Manage Server to change.")
+    @commands.guild_only()
+    async def fairqueue(ctx, mode: str = ""):
+        music_on(ctx.guild)
+        mode = mode.casefold()
+        now = bot.community.config(ctx.guild.id).get("music_fair_queue") is True
+        if not mode:
+            await ctx.send(f"The fair queue is **{'on' if now else 'off'}**. "
+                           + ("Everyone's songs take turns." if now else "Songs play in the order they were added.")
+                           + f"\n-# Staff can change it with `{ctx.clean_prefix}fairqueue {'off' if now else 'on'}`.")
+            return
+        if mode not in {"on", "off"}:
+            raise UsageError(f"Use `{ctx.clean_prefix}fairqueue on` or `{ctx.clean_prefix}fairqueue off`.")
+        if not has_permission(ctx.author, "manage_guild"):
+            raise commands.MissingPermissions(["manage_guild"])
+        async with locks.setdefault(ctx.guild.id, asyncio.Lock()):
+            await asyncio.to_thread(bot.community.change, ctx.guild.id, music_fair_queue=mode == "on" or None)
+            audio = vars(bot).get("audio")
+            player = audio.player_manager.get(ctx.guild.id) if audio else None
+            if mode == "on" and player:
+                take_turns(player)
+                signal_player(player)
+        await ctx.send("✅ The fair queue is on. Everyone's songs take turns now." if mode == "on"
+                       else "✅ The fair queue is off. New songs go to the end.")
+
+    def running_in(guild):
+        timer = timers.get(guild.id)
+        return timer if timer and timer[2] is guild.voice_client else None
+
+    async def wind_down(guild, voice, seconds):
+        from lavalink.errors import LavalinkError
+
+        await asyncio.sleep(seconds)
+        player = bot.audio.player_manager.get(guild.id)
+        volume = player.volume if player else 0
+        try:
+            if player and player.current and not player.paused:
+                for step in range(1, FADE_STEPS + 1):
+                    if guild.voice_client is not voice:
+                        return
+                    await player.set_volume(round(volume * (1 - step / FADE_STEPS)))
+                    await asyncio.sleep(FADE_PAUSE)
+        except asyncio.CancelledError:
+            if guild.voice_client is voice:
+                await player.set_volume(volume)
+            raise
+        except (LavalinkError, aiohttp.ClientError, TimeoutError):
+            pass
+        async with locks.setdefault(guild.id, asyncio.Lock()):
+            if guild.voice_client is voice:
+                stop_adding(guild.id)
+                await voice.disconnect(force=True)
+
+    def finished(guild_id, task):
+        if timers.get(guild_id, (None,))[0] is task:
+            del timers[guild_id]
+        if not task.cancelled() and task.exception():
+            log.warning("A sleep timer couldn't finish (%s).", type(task.exception()).__name__)
+
+    @bot.command(help="Fade the music out and leave after a while: sleeptimer 30m. Use off to stop it.")
+    @commands.guild_only()
+    @commands.cooldown(3, 10, commands.BucketType.member)
+    async def sleeptimer(ctx, *, length: str = ""):
+        guild, length = ctx.guild, length.strip().casefold()
+        music_on(guild)
+        running = running_in(guild)
+        if not length:
+            await ctx.send(f"The music fades out <t:{int(running[1])}:R>.\n-# `{ctx.clean_prefix}sleeptimer off` stops that."
+                           if running else f"No sleep timer is set. Try `{ctx.clean_prefix}sleeptimer 30m`.")
+            return
+        channel = ctx.author.voice.channel if ctx.author.voice else None
+        voice = validate_voice(guild, ctx.author, channel) if isinstance(channel, discord.VoiceChannel) else None
+        if voice is None:
+            raise UsageError("Join the voice channel Actualic is in, then try again.")
+        require_dj(guild, ctx.author)
+        if length in {"off", "stop", "cancel"}:
+            if running is None:
+                raise UsageError("No sleep timer is set.")
+            running[0].cancel()
+            await ctx.send("✅ Sleep timer off. The music carries on.")
+            return
+        seconds = duration_seconds(length + "m" if length.isdecimal() else length, maximum=SLEEP_MOST)
+        if not seconds or seconds < 60:
+            raise UsageError("Choose a time from 1 minute to 12 hours, such as `30m` or `1h`.")
+        if guild.id in timers:
+            timers[guild.id][0].cancel()
+        voice.visiting = False
+        ends = time.time() + seconds
+        task = asyncio.create_task(wind_down(guild, voice, seconds))
+        timers[guild.id] = (task, ends, voice)
+        task.add_done_callback(lambda done: finished(guild.id, done))
+        await ctx.send(f"😴 The music fades out <t:{int(ends)}:R>, then Actualic leaves."
+                       f"\n-# `{ctx.clean_prefix}sleeptimer off` stops that.")
+
+
+def intro_request(text):
+    found = re.fullmatch(r"(.+?)\s+at\s+([0-9]{1,2}):([0-5][0-9])", text.strip(), re.IGNORECASE | re.DOTALL)
+    return (found[1], (int(found[2]) * 60 + int(found[3])) * 1000) if found else (text.strip(), 0)
+
+
+class Intros:
+    def __init__(self, bot, locks, backend, sweep, path):
+        self.bot, self.locks, self.backend, self.sweep, self.path = bot, locks, backend, sweep, path
+        self.lately = {}
+
+    def allowed(self, guild):
+        return (self.bot.community.config(guild.id).get("music_intros") is True and self.bot.community.enabled(guild.id, "music")
+                and not self.bot.feature_state.data.get("maintenance"))
+
+    async def saved(self, user):
+        return (await asyncio.to_thread(get_record, self.path, user) or {}).get("intro")
+
+    async def save(self, user, intro):
+        def change(current):
+            current = current or {}
+            current.pop("intro", None)
+            return {**current, "intro": intro} if intro else current or None
+
+        await asyncio.to_thread(update_record, self.path, user, change)
+
+    async def joined(self, member, before, after):
+        guild = member.guild
+        if member.bot or before.channel is not None or after.channel is None or not self.allowed(guild):
+            return
+        now = time.monotonic()
+        self.lately = {key: when for key, when in self.lately.items() if now - when < INTRO_WAIT}
+        if (guild.id, member.id) in self.lately or not (intro := await self.saved(member.id)):
+            return
+        from lavalink.errors import LavalinkError
+
+        await asyncio.sleep(INTRO_SETTLE)
+        try:
+            await self.play(guild, member, intro)
+        except (LavalinkError, aiohttp.ClientError, discord.HTTPException, TimeoutError,
+                ServiceError, UsageError, ValueError) as error:
+            log.info("An intro couldn't be played (%s).", type(error).__name__)
+
+    def room(self, guild, member):
+        channel, voice = member.voice.channel if member.voice else None, guild.voice_client
+        if not isinstance(channel, discord.VoiceChannel) or channel == guild.afk_channel or not self.allowed(guild):
+            return None
+        if voice is not None:
+            audio = vars(self.bot).get("audio")
+            player = audio.player_manager.get(guild.id) if audio else None
+            busy = player and (player.current or player._next or player.queue)
+            return channel if isinstance(voice, Voice) and voice.channel == channel and not busy else None
+        rights = channel.permissions_for(guild.me)
+        full = channel.user_limit and len(channel.members) >= channel.user_limit and not rights.move_members
+        return channel if rights.connect and rights.speak and not full and guild.me.voice is None else None
+
+    async def play(self, guild, member, intro):
+        lock = self.locks.setdefault(guild.id, asyncio.Lock())
+        if lock.locked() or self.room(guild, member) is None:
+            return
+        voice = track = None
+        try:
+            async with lock:
+                client = await self.backend()
+                track, = await client.decode_tracks([intro[0]])
+                channel = self.room(guild, member)
+                if channel is None or not playable_track(track):
+                    return
+                player = client.player_manager.create(guild.id)
+                voice = guild.voice_client
+                if voice is None:
+                    voice = await channel.connect(cls=Voice, timeout=10, self_deaf=True, self_mute=False)
+                    voice.visiting = True
+                    if not self.sweep.is_running():
+                        self.sweep.start()
+                track.extra["intro"] = True
+                self.lately[guild.id, member.id] = time.monotonic()
+                await player.play(track, start_time=intro[2], end_time=min(intro[2] + INTRO_LENGTH, track.duration))
+            for _ in range(INTRO_LENGTH // 1000 + 8):
+                await asyncio.sleep(1)
+                if track not in (player.current, player._next):
+                    break
+        finally:
+            if voice is not None and voice.visiting:
+                await self.leave(guild, voice, track, lock)
+
+    async def leave(self, guild, voice, track, lock):
+        async with lock:
+            player = self.bot.audio.player_manager.get(guild.id)
+            using = player and (player.queue or any(song not in (None, track) for song in (player.current, player._next)))
+            if voice.visiting and guild.voice_client is voice and not using:
+                await voice.disconnect(force=True)
+
+
+def add_intros(bot, locks, backend, sweep, path):
+    intros = bot.music_intros = Intros(bot, locks, backend, sweep, path)
+    bot.add_listener(intros.joined, "on_voice_state_update")
+
+    async def switch(ctx, mode):
+        if mode not in {"on", "off"}:
+            raise UsageError(f"Use `{ctx.clean_prefix}intro server on` or `{ctx.clean_prefix}intro server off`.")
+        if not has_permission(ctx.author, "manage_guild"):
+            raise commands.MissingPermissions(["manage_guild"])
+        await asyncio.to_thread(bot.community.change, ctx.guild.id, music_intros=mode == "on" or None)
+        await ctx.send(f"✅ Intros are on. Members choose theirs with `{ctx.clean_prefix}intro <song>`."
+                       if mode == "on" else "✅ Intros are off in this server.")
+
+    @bot.command(help="Choose a song to play briefly when you join voice: intro <song> at 1:05. Use off to remove it.")
+    @commands.guild_only()
+    @commands.cooldown(3, 10, commands.BucketType.member)
+    async def intro(ctx, *, song: str = ""):
+        words, prefix = song.casefold().split(), ctx.clean_prefix
+        if len(words) == 2 and words[0] == "server":
+            return await switch(ctx, words[1])
+        if not bot.community.enabled(ctx.guild.id, "music"):
+            raise UsageError("Music is turned off in this server. An administrator can turn it on with `.modules music on`.")
+        note = "" if intros.allowed(ctx.guild) else f"\n-# Intros are off here. Staff can use `{prefix}intro server on`."
+        if not words:
+            mine = await intros.saved(ctx.author.id)
+            await ctx.send((f"Your intro is **{safe(mine[1], 100)}** from {clock(mine[2])}.\n-# `{prefix}intro off` removes it."
+                            if mine else f"You haven't chosen an intro. Try `{prefix}intro Song by Artist at 1:05`.") + note)
+            return
+        if words in (["off"], ["remove"]):
+            await intros.save(ctx.author.id, None)
+            await ctx.send("✅ Your intro is gone.")
+            return
+        query, start = intro_request(song)
+        found = await select_track(await backend(), query, catalogue=getattr(bot, "lastfm_service", None))
+        if isinstance(found, list):
+            extra = {"heading": found.heading} if isinstance(found, SearchSuggestions) else {}
+            found = await choose_recording(ctx, list(found), getattr(found, "description", None), **extra)
+            if found is None:
+                return
+        item = packed(found)
+        if item is None or getattr(found, "is_stream", False):
+            raise UsageError("That can't be an intro. Choose an ordinary song.")
+        if start and start + INTRO_LENGTH > found.duration:
+            raise UsageError(f"That song is only {clock(found.duration)} long. Start a bit earlier.")
+        await intros.save(ctx.author.id, [*item, start])
+        await ctx.send(f"✅ **{safe(item[1], 100)}** plays from {clock(start)} for {INTRO_LENGTH // 1000} seconds "
+                       f"when you join voice.{note}")

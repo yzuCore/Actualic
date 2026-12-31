@@ -30,6 +30,8 @@ from security.protection_rules import (
     preset_changes,
     DEFAULTS,
     alert_embed,
+    mention,
+    webhook_line,
     is_timeout_entry,
     gained_permissions,
     overwrite_grants,
@@ -243,7 +245,7 @@ class Protection:
             return
         try:
             await channel.send(
-                embed=alert_embed(title, description, incident_context),
+                embed=alert_embed(title, description, incident_context, guild),
                 allowed_mentions=discord.AllowedMentions.none(),
             )
         except discord.HTTPException:
@@ -398,7 +400,7 @@ class Protection:
                 return
             self.bounded(self.audit_seen, evidence_key, time.monotonic())
             await self.alert(
-                guild, title, f"By <@{actor}> · ID `{target}`",
+                guild, title, f"<@{actor}> added <@{target}>." if setting == "bots" else webhook_line(entry, actor),
                 key=(setting, target), incident_context={"actor": actor, "target": target},
             )
             return
@@ -432,7 +434,7 @@ class Protection:
             steps.append("**Who added it:** not quarantined, because anti-nuke isn't set to quarantine.")
         await self.alert(
             guild, "Unapproved bot contained" if is_bot else "Unapproved webhook removed",
-            f"Added by <@{actor}> · ID `{target}`\n\n" + "\n".join(steps),
+            f"<@{actor}> added {f'<@{target}>' if is_bot else 'a webhook'}.\n\n" + "\n".join(steps),
             key=("guard", target), incident_context={"actor": actor, "target": target},
         )
 
@@ -514,7 +516,9 @@ class Protection:
         if report and report["policy"] == policy and (key in self.inflight or tick - report["latest"] <= 30):
             report["watchers"].update((title, detail) for title, detail, _ in notices)
             self.add_evidence(report, evidence)
-            if rename and key not in self.inflight and report.get("contained"):
+            if report.get("failed") and report["tries"] < 3 and key not in self.inflight:
+                await self.contain(guild, actor, report, f"Another qualifying action ({label}) after quarantine failed.")
+            elif rename and key not in self.inflight and report.get("contained"):
                 await self.restore_channel_names(guild, actor, report)
             await self.publish_report(guild, actor, report)
             return report
@@ -527,7 +531,8 @@ class Protection:
         if len(times) < cfg["threshold"]:
             return
         self.bursts.pop(key, None)
-        if cfg["antinuke"] == "quarantine" and (key in self.inflight or self.quarantine.active(guild.id, actor)):
+        if cfg["antinuke"] == "quarantine" and (key in self.inflight or (
+                self.quarantine.active(guild.id, actor) and not await self.quarantine.loose(guild, actor))):
             return
         if len(self.inflight) >= 64:
             LOG.warning("Automatic quarantine capacity reached. Review transient security load.")
@@ -541,35 +546,42 @@ class Protection:
             self.add_evidence(report, row)
         self.bounded(self.reports, key, report, limit=512)
         if cfg["antinuke"] == "quarantine":
-            self.inflight.add(key)
-            reason = (f"{len(times)} qualifying audit actions in {cfg['window']} seconds; "
-                      f"latest: {label}, target {target}, audit entry {reference}.")
-            report["status"] = "Containment in progress."
-            publication = asyncio.create_task(self.publish_report(guild, actor, report))
-            member = guild.get_member(actor)
-            maybe_bot = {"clear_bot_role": True} if member is None or member.bot else {}
-            try:
-                result = await self.quarantine.apply(
-                    guild, actor, reason, still_authorized=lambda: self.policy(guild.id) == policy, **maybe_bot,
-                )
-                record = self.quarantine.active(guild.id, actor) or {}
-                contained = record.get("status") == "active"
-                report["status"] = result
-                report["contained"] = contained
-                report["needs_review"] = not contained or bool(record.get("partial")) or "Could not" in result
-                if contained:
-                    await self.restore_channel_names(guild, actor, report)
-            except (discord.HTTPException, commands.CommandError, OSError, RuntimeError, sqlite3.Error, TimeoutError) as error:
-                detail = str(error) if isinstance(error, commands.CommandError) else type(error).__name__
-                report["status"] = f"Containment needs administrator review ({detail}). Check the quarantine record."
-            finally:
-                self.inflight.discard(key)
-                if report["status"] == "Containment in progress.":
-                    report["status"] = "Containment interrupted. Review the quarantine record."
-                report["revision"] += 1
-                await publication
+            await self.contain(guild, actor, report, (
+                f"{len(times)} qualifying audit actions in {cfg['window']} seconds; "
+                f"latest: {label}, target {target}, audit entry {reference}."))
         await self.publish_report(guild, actor, report)
         return report
+
+    async def contain(self, guild, actor, report, reason):
+        key, policy = (guild.id, actor), report["policy"]
+        self.inflight.add(key)
+        report.update(status="Containment in progress.", failed=False, tries=report.get("tries", 0) + 1)
+        report["revision"] += 1
+        publication = asyncio.create_task(self.publish_report(guild, actor, report))
+        member = guild.get_member(actor)
+        maybe_bot = {"clear_bot_role": True} if member is None or member.bot else {}
+        try:
+            still_authorized = lambda: self.policy(guild.id) == policy  # noqa: E731
+            if self.quarantine.active(guild.id, actor):
+                result = await self.quarantine.hold(guild, actor, reason, still_authorized=still_authorized)
+            else:
+                result = await self.quarantine.apply(guild, actor, reason, still_authorized=still_authorized, **maybe_bot)
+            record = self.quarantine.active(guild.id, actor) or {}
+            contained = record.get("status") == "active"
+            report["status"] = result
+            report["contained"] = contained
+            report["needs_review"] = not contained or bool(record.get("partial")) or "Could not" in result
+            if contained:
+                await self.restore_channel_names(guild, actor, report)
+        except (discord.HTTPException, commands.CommandError, OSError, RuntimeError, sqlite3.Error, TimeoutError) as error:
+            detail = str(error) if isinstance(error, commands.CommandError) else type(error).__name__
+            report.update(status=f"Containment needs administrator review ({detail}). Check the quarantine record.", failed=True)
+        finally:
+            self.inflight.discard(key)
+            if report["status"] == "Containment in progress.":
+                report["status"] = "Containment interrupted. Review the quarantine record."
+            report["revision"] += 1
+            await publication
 
     async def restore_channel_names(self, guild, actor, report):
         if report.get("restoring_names"):
@@ -672,24 +684,24 @@ class Protection:
     async def deliver_report(self, guild, actor, report, details):
         embed = alert_embed(
             "Anti-nuke incident",
-            f"Responsible member <@{actor}> · `{actor}`\n{safe(details['status'], 720)}",
+            f"<@{actor}>\n{safe(details['status'], 720)}",
         )
-        field(embed, "Incident", report["reference"], inline=False)
         field(embed, "Preset", details["preset"].title())
-        field(embed, "Qualifying actions", str(details["count"]))
+        field(embed, "Actions counted", str(details["count"]))
         review = "Wait for containment" if details["status"] == "Containment in progress." else (
             "Required" if details["needs_review"] else "Containment recorded"
         )
         field(embed, "Administrator review", review)
         field(embed, "Activity", f"<t:{details['first']}:T> to <t:{details['last']}:T>", inline=False)
-        field(embed, "Actions", "\n".join(f"{name} · {count}" for name, count in details["actions"].items()), inline=False)
+        field(embed, "What they did", "\n".join(f"{name} · {count}" for name, count in details["actions"].items()), inline=False)
         if details["watchers"]:
             field(embed, "Related monitoring", "\n".join(f"{title} · {detail}" for title, detail in details["watchers"].items()), inline=False)
         if names := details.get("channel_names"):
             restored = sum(result == "restored" for result in names.values())
             field(embed, "Channel names", f"{restored}/{len(names)} restored", inline=False)
         resources = list(dict.fromkeys((row[3], row[4]) for row in reversed(details["evidence"])))
-        field(embed, "Recent affected resources", "\n".join(f"{name or 'Resource'} · `{target}`" for target, name in resources[:8]), inline=False)
+        field(embed, "Affected", "\n".join(dict.fromkeys(
+            self.named(guild, target, name) for target, name in resources[:8])), inline=False)
         channel = guild.get_channel(self.config(guild.id)["alert_channel"] or 0)
         if channel is None:
             report["delivery_status"] = "no_channel"
@@ -716,6 +728,16 @@ class Protection:
             report["delivered"] = details["revision"]
             report["delivered_count"] = details["count"]
             report["delivery_status"] = "delivered"
+
+    def named(self, guild, target, name):
+        if shown := mention(guild, target):
+            return shown
+        recovery = getattr(self, "recovery", None)
+        saved = recovery.records(guild).get(str(target), {}).get("snapshot", {}) if recovery is not None else {}
+        if saved.get("name"):
+            mark = "@" if saved.get("kind") == "role" else "" if saved.get("kind") == "category" else "#"
+            return f"**{mark}{safe(saved['name'], 70)}** (deleted)"
+        return f"**{name}**" if name and name != "Not available" else "Something that has been deleted"
 
     def was_deleted(self, message_id):
         return time.monotonic() - self.deleted.get(message_id, -1000) < 600
@@ -778,7 +800,7 @@ class Protection:
         await self.alert(
             guild,
             "Automoderation",
-            f"{message.author.mention} · `{message.author.id}` in {message.channel.mention}: {reason}\n{outcome}",
+            f"{message.author.mention} in {message.channel.mention}: {reason}\n{outcome}",
             key=("spam", message.author.id),
         )
         now = time.monotonic()

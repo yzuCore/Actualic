@@ -1,5 +1,7 @@
+from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
+import unicodedata
 
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
@@ -18,6 +20,7 @@ FONTS = {
     False: ("C:/Windows/Fonts/segoeui.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
     True: ("C:/Windows/Fonts/segoeuib.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
 }
+MONO = ("C:/Windows/Fonts/consola.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf")
 WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 _fonts = {}
 
@@ -34,6 +37,16 @@ def font(size, bold=False):
         else:
             _fonts[key] = ImageFont.load_default(size)
     return _fonts[key]
+
+
+@lru_cache(maxsize=8)
+def mono(size):
+    for path in MONO:
+        try:
+            return ImageFont.truetype(path, size)
+        except OSError:
+            continue
+    return font(size)
 
 
 def rgb(colour):
@@ -193,3 +206,93 @@ def patterns(data, colour):
          accent, title="By hour (UTC)", every=3)
     draw.text((1152, 540), "actualic.net", font=font(18), fill=MUTED, anchor="rs")
     return save(image)
+
+
+def cover_strip(covers):
+    tiles = [tile for tile in map(chart_tile, covers[:5]) if tile is not None]
+    if not tiles:
+        return None
+    size, gap = tiles[0].width, 12
+    mask = Image.new("L", (size, size), 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, size - 1, size - 1), radius=18, fill=255)
+    image = Image.new("RGBA", (5 * size + 4 * gap, size))
+    for index, tile in enumerate(tiles):
+        image.paste(tile, (index * (size + gap), 0), mask)
+    return save(image)
+
+
+def printable(text, face):
+    missing, kept = bytes(face.getmask("\U0010ffff")), []
+    for letter in unicodedata.normalize("NFC", text):
+        if letter.isspace():
+            kept.append(" ")
+        elif unicodedata.bidirectional(letter) in ("R", "AL") or bytes(face.getmask(letter)) == missing:
+            if unicodedata.category(letter)[0] in "LMN":
+                return None
+        elif unicodedata.category(letter)[0] != "C":
+            kept.append(letter)
+    return " ".join("".join(kept).split()) or None
+
+
+PAPER, INK, FADED = (244, 241, 232), (38, 35, 33), (112, 106, 98)
+
+
+def receipt(items, period, username, total, when):
+    width, edge, small, normal, big = 640, 46, mono(20), mono(24), mono(46)
+    rows, unprinted = [], []
+    for number, (song, artist, plays) in enumerate(items, 1):
+        names = [printable(name, face) or printable(name.split(" (")[0], face)
+                 for name, face in ((song, normal), (artist, small))]
+        if None in names:
+            unprinted.append(number)
+            names = f"SONG {number:02}", "name below the receipt"
+        rows.append((f"{number:02}", names[0].upper(), names[1], f"{plays:,}"))
+    height = 650 + 64 * len(rows)
+    image = Image.new("RGBA", (width, height))
+    draw = ImageDraw.Draw(image)
+    teeth = [(x, 14 if index % 2 else 0) for index, x in enumerate(range(0, width + 1, 16))]
+    draw.polygon(teeth + [(x, height - 1 - y) for x, y in reversed(teeth)], fill=PAPER)
+
+    def fit(text, face, room):
+        while text and face.getlength(text) > room:
+            text = text[:-2].rstrip() + "…" if len(text) > 2 else ""
+        return text
+
+    def pair(y, left, right, face=normal, fill=INK):
+        draw.text((edge, y), left, font=face, fill=fill)
+        draw.text((width - edge, y), right, font=face, fill=fill, anchor="ra")
+
+    def rule(y):
+        for x in range(edge, width - edge, 14):
+            draw.line((x, y, min(x + 7, width - edge), y), fill=FADED, width=2)
+
+    middle = width // 2
+    draw.text((middle, 48), "ACTUALIC", font=big, fill=INK, anchor="ma")
+    draw.text((middle, 112), period.upper(), font=normal, fill=INK, anchor="ma")
+    pair(170, "FOR", fit(username, small, 380), small, FADED)
+    pair(200, "DATE", f"{when.day} {when:%b %Y}".upper(), small, FADED)
+    rule(244)
+    pair(258, "    ITEM", "PLAYS", small, FADED)
+    rule(296)
+    y = 314
+    for number, song, artist, plays in rows:
+        room = width - 2 * edge - 56 - normal.getlength(plays) - 20
+        draw.text((edge, y), number, font=normal, fill=FADED)
+        draw.text((edge + 56, y), fit(song, normal, room), font=normal, fill=INK)
+        draw.text((edge + 56, y + 29), fit(artist, small, room), font=small, fill=FADED)
+        draw.text((width - edge, y), plays, font=normal, fill=INK, anchor="ra")
+        y += 64
+    rule(y + 6)
+    pair(y + 24, "THESE SONGS", f"{sum(item[2] for item in items):,}")
+    if total:
+        pair(y + 58, "ALL SCROBBLES", f"{total:,}")
+    rule(y + 104)
+    draw.text((middle, y + 128), "THANK YOU FOR LISTENING", font=normal, fill=INK, anchor="ma")
+    x, seed = edge + 60, sum(map(ord, username)) * 7919 + sum(item[2] for item in items)
+    while x < width - edge - 60:
+        seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF
+        bar = 2 + (seed >> 16) % 4
+        draw.rectangle((x, y + 180, x + bar - 1, y + 250), fill=INK)
+        x += bar + 2 + (seed >> 20) % 4
+    draw.text((middle, y + 264), "actualic.net", font=small, fill=FADED, anchor="ma")
+    return save(image), unprinted

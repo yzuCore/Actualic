@@ -478,7 +478,47 @@ class CommunityCommands(commands.Cog, name="Community"):
             embed.description = "There’s no avatar available for this member."
             await ctx.send(embed=embed)
             return
+        await self.full_picture(ctx, embed, image)
+
+    async def full_picture(self, ctx, embed, image):
         embed.set_image(url=image)
         view = View()
         view.add_item(Button(label="Open original", url=image))
         await ctx.send(embed=embed, view=view)
+
+    @commands.command()
+    @commands.cooldown(3, 10, commands.BucketType.user)
+    async def banner(self, ctx, user: MemberReference = None):
+        """View a member's profile banner at full size."""
+        user = user or ctx.author
+        image = getattr(user, "guild_banner", None)
+        if image is None:
+            try:
+                image = (await ctx.bot.fetch_user(user.id)).banner
+            except discord.HTTPException:
+                raise BriefUsageError("Discord didn't answer. Try again in a moment.") from None
+        if image is None:
+            await ctx.send(f"{user.mention} doesn't have a profile banner.", allowed_mentions=discord.AllowedMentions.none())
+            return
+        title = prefix("reply_info", f"{safe(user.display_name, 80)}’s banner")
+        await self.full_picture(ctx, card(title, colour=theme.COMMUNITY), image.with_size(4096).url)
+
+    @commands.command(aliases=["sbanner"])
+    @commands.guild_only()
+    async def serverbanner(self, ctx):
+        """View this server's banner at full size."""
+        if ctx.guild.banner is None:
+            await ctx.send("This server doesn't have a banner. Discord unlocks them with enough boosts.")
+            return
+        title = prefix("reply_info", f"{safe(ctx.guild.name, 80)}’s banner")
+        await self.full_picture(ctx, card(title, colour=theme.COMMUNITY), ctx.guild.banner.with_size(4096).url)
+
+    @commands.command(aliases=["sicon"])
+    @commands.guild_only()
+    async def servericon(self, ctx):
+        """View this server's icon at full size."""
+        if ctx.guild.icon is None:
+            await ctx.send("This server doesn't have an icon.")
+            return
+        title = prefix("reply_info", f"{safe(ctx.guild.name, 80)}’s icon")
+        await self.full_picture(ctx, card(title, colour=theme.COMMUNITY), ctx.guild.icon.with_size(4096).url)

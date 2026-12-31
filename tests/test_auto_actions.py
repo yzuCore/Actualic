@@ -67,6 +67,14 @@ class PunishTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await punish(self.bot, g, 11, "timeout", "scam", seconds=5), "Timed out")
         self.assertEqual(self.confirmed.call_count, 3)
 
+    async def test_an_image_mute_goes_through_the_timed_roles(self):
+        g, mute = guild(member()), AsyncMock(return_value="Image muted")
+        self.bot.get_cog.return_value = NS(mute_flagged=mute)
+        self.assertEqual(await punish(self.bot, g, 11, "imute", "nsfw", seconds=600), "Image muted")
+        self.assertEqual(mute.await_args.args[2:], ("nsfw", 600))
+        self.bot.get_cog.return_value = None
+        self.assertIn("Not applied", await punish(self.bot, g, 11, "imute", "nsfw"))
+
     async def test_protected_members_are_never_punished(self):
         for case, why in (
             (dict(bot=True), "is a bot"),

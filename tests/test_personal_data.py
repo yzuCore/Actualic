@@ -9,7 +9,11 @@ from core.command_ui import UsageError
 from database.storage import update_record
 from security import chat_backup, recovery_store
 from security.message_recovery import MessageRecovery
-from tests.fixtures import TempFolderCase
+from tests.fixtures import TempFolderCase, use_private_key
+
+
+def setUpModule():
+    use_private_key()
 
 
 class PersonalDataTests(TempFolderCase):

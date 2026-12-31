@@ -115,10 +115,11 @@ class AuditLogCardTests(TempFolderCase):
         item = audit_card(entry)
         self.assertEqual((item.event, item.embed.title), ("role", "Member roles changed"))
         fields = {f.name: f.value for f in item.embed.fields}
-        self.assertIn(f"By {actor.mention} · **{actor.name}**", item.embed.description)
-        self.assertIn(guild.members[4].name, item.embed.description)
-        self.assertEqual(fields["Roles added"], guild.admin.name)
-        self.assertEqual(fields["Roles removed"], guild.mod.name)
+        self.assertIn(f"By {actor.mention}", item.embed.description)
+        self.assertNotIn(actor.name, item.embed.description)
+        self.assertIn("<@4>", item.embed.description)
+        self.assertEqual(fields["Roles added"], f"<@&{guild.admin.id}>")
+        self.assertEqual(fields["Roles removed"], f"<@&{guild.mod.id}>")
         self.assertEqual(fields["Reason"], "Review complete")
         entry.action.name = "member_update"
         entry.before, entry.after = NS(timed_out_until=None), NS(

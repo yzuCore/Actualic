@@ -2,6 +2,56 @@
   "source": "Production release notes (config/release_notes.json) for each production release. Add the new entry at the top when a production release ships.",
   "releases": [
     {
+      "version": "2026.12.31.15",
+      "title": "Saved messages are always encrypted",
+      "description": "A copy of Actualic without an encryption key now saves no messages and says why. Before, it kept their text unencrypted."
+    },
+    {
+      "version": "2026.12.31.14",
+      "title": "Fair queues, voice intros and .delete",
+      "description": "Take turns with .fairqueue, wind down with .sleeptimer, and pick a song to join voice with using .intro once staff turn intros on. .delete removes a channel, .quarantine works on bots, and .banner, .serverbanner and .servericon show pictures at full size."
+    },
+    {
+      "version": "2026.12.31.13",
+      "title": "Sharper hints in Pixel",
+      "description": "Each hint in .pixel makes the cover much clearer, and there are always eight."
+    },
+    {
+      "version": "2026.12.31.12",
+      "title": "Music games, a Last.fm profile and a Game Boy",
+      "description": "Guess your own artists and albums with .jumble, .pixel and .fmhigherlower. See .fmprofile, .onthisday and .receipt, or play .gameboy. .purge can keep the newest messages, and .stickyroles gives people their roles back."
+    },
+    {
+      "version": "2026.12.31.11",
+      "title": "Pauses in the lyrics",
+      "description": "Lyrics stop about a second after you pause, if Spotify shows on your Discord profile."
+    },
+    {
+      "version": "2026.12.31.10",
+      "title": "One-click setup and clearer logs",
+      "description": "Literally Everything in .autosetup turns every feature on, after showing you the list. Logs mention people, channels and roles, and say more about what happened."
+    },
+    {
+      "version": "2026.12.31.9",
+      "title": "Reminders, events and image mutes",
+      "description": "Plan things with .remind and .event, and stop someone posting images with .imute. Anti-nuke now quarantines people even if its category was changed."
+    },
+    {
+      "version": "2026.12.31.6",
+      "title": "Settings that come back",
+      "description": "If Actualic is removed from a server and invited again within 90 days, its settings and persona come back by themselves. Members' data, such as XP, is still deleted straight away."
+    },
+    {
+      "version": "2026.12.31.4",
+      "title": "An equaliser for music",
+      "description": ".eq has 15 bands and 32 presets, here and in the website player. Lyrics have a sync button that finds your place again, and .fm answers sooner."
+    },
+    {
+      "version": "2026.12.31.1",
+      "title": "Lyrics on time, truer colours",
+      "description": "Lyrics no longer run a second behind, and .lyrics finds your place sooner. Cards take the colour that covers most of the artwork, and have none when there's no cover."
+    },
+    {
       "version": "2026.12.30.22",
       "title": "Slash commands for nearly everything",
       "description": "Nearly every command has a slash version, such as /music play. The main prefix is now . (a prefix your server chose stays). .ask starts a chat with Actualic, once the server owner turns it on."

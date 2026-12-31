@@ -8,12 +8,16 @@ from unittest.mock import AsyncMock, Mock, patch
 import discord
 
 from community import onboarding, server_setup
+from community.birthdays import Birthdays
+from community.confessions import Confessions
 from community.onboarding import Onboarding
 from community.server_setup import apply_plan, plan, welcome_channel
 from community.settings import Community
 from community.suggestions import channel_for
 from community.voice_rooms import VoiceRooms
 from core.command_ui import UsageError
+from security.honeypot_features import Honeypot
+from security.security_setup import FullProtectionView, SecurityPanel, full_protection, turn_on_full_protection
 from tests.fixtures import ProtectionCase
 from tests.support import Guild
 
@@ -339,6 +343,100 @@ class SetupPanelTests(FeatureCase):
         await view.guide.callback(click)
         self.guild.channels[0].send.assert_awaited_once()
         self.assertTrue(view.guide.disabled)
+
+
+class EverythingTests(ProtectionCase):
+    def setUp(self):
+        super().setUp()
+        make = self.guild.channel
+
+        def channel(*args, **kwargs):
+            made = make(*args, **kwargs)
+            made.send = AsyncMock(return_value=NS(id=9000 + made.id))
+            return made
+
+        self.guild.channel = channel
+        self.guild.system_channel = self.guild.rules_channel = self.guild.public_updates_channel = None
+        general = channel("general")
+        general.is_news.return_value = False
+        self.guild.text_channels = [general]
+        self.guild.create_voice_channel = AsyncMock(
+            side_effect=lambda name, *, category, reason: self.guild.channel(name, parent=category))
+        self.guild.create_text_channel = AsyncMock(
+            side_effect=lambda name, *, overwrites=None, **_: self.guild.channel(name, overwrites=overwrites))
+        self.owner = self.guild.members[99]
+        self.bot.protection, self.bot.community = self.service, Community(self.root)
+        self.bot.staff_ops = None
+        self.bot.honeypot = Honeypot(self.bot, self.root)
+        cogs = {"Suggestions": NS(root=self.root), "VoiceRooms": VoiceRooms(self.bot),
+                "Confessions": Confessions(self.bot, self.root), "Birthdays": Birthdays(self.bot, self.root)}
+        self.bot.get_cog = cogs.get
+        self.ctx = NS(bot=self.bot, guild=self.guild, author=self.owner, clean_prefix=".")
+
+    def click(self, user=None):
+        return NS(guild=self.guild, guild_id=self.guild.id, channel=self.guild.channels[0], user=user or self.owner,
+                  message=None, response=AsyncMock(), followup=AsyncMock(), edit_original_response=AsyncMock())
+
+    async def chosen(self):
+        view = onboarding.AutoSetupView(self.ctx, plan(self.bot, self.guild))
+        await view.choose(self.click(), tuple(onboarding.EXTRAS), self.guild.mod, True)
+        return view
+
+    async def test_choosing_literally_everything_only_shows_a_preview(self):
+        before = len(self.guild.channels), self.service.config(100), self.bot.community.config(100)
+        view = await self.chosen()
+        self.assertEqual((len(self.guild.channels), self.service.config(100), self.bot.community.config(100)), before)
+        shown = onboarding.setup_embed(self.guild, view.steps, prefix=".", everything=True)
+        self.assertIn("acts on people by itself", shown.description)
+        self.assertLessEqual(len(shown), 6000)
+        self.assertTrue(next(option for option in view.kind.options if option.value == onboarding.LITERALLY).default)
+
+    async def test_applying_it_turns_on_every_feature_and_says_what_is_next(self):
+        view, click = await self.chosen(), self.click()
+        await view.apply.callback(click)
+        click.followup.send.assert_not_awaited()
+        result, guide = click.edit_original_response.await_args.kwargs["embeds"]
+        self.assertLessEqual(len(result) + len(guide), 6000)
+        self.assertEqual([name for name, on in self.bot.community.module_status(100).items() if not on], [])
+        self.assertEqual(full_protection(self.service.config(100)), {})
+        self.assertEqual([step.key for step in server_setup.more_steps(self.bot, self.guild) if step.status != "Already on"], ["images"])
+        self.assertIn("trustbots", guide.description)
+        count = len(self.guild.channels)
+        self.assertEqual(await server_setup.apply_more(self.bot, self.guild, self.owner, server_setup.MORE), ({}, {}))
+        self.assertEqual(len(self.guild.channels), count)
+
+    async def test_ordinary_everything_still_never_punishes(self):
+        view = onboarding.AutoSetupView(self.ctx, plan(self.bot, self.guild))
+        await view.choose(self.click(), tuple(onboarding.EXTRAS), self.guild.mod)
+        await view.apply.callback(self.click())
+        cfg = self.service.config(100)
+        self.assertEqual((cfg["antinuke"], cfg["raid_mode"], cfg.get("guard_integrations")), ("alerts", "alerts", None))
+        self.assertFalse(server_setup.more_ready(self.bot, self.guild, "honeypot"))
+
+    def test_chosen_presets_and_spam_timeouts_are_kept(self):
+        self.service.update(100, antinuke="quarantine", preset="harsh", threshold=1, window=30, automod="delete", spam_timeout=600)
+        changes = full_protection(self.service.config(100))
+        self.assertFalse({"antinuke", "preset", "threshold", "window", "automod", "spam_timeout"} & set(changes))
+        self.assertTrue(changes["guard_integrations"])
+
+    async def test_set_up_everything_on_the_antinuke_page_works_in_one_go(self):
+        panel = SecurityPanel(self.ctx, self.service, "antinuke")
+        self.assertIn("Set up everything", [getattr(item, "label", None) for item in panel.children])
+        view, click = FullProtectionView(self.ctx, self.service), self.click()
+        self.assertIn("Quarantines anyone", view.embed().description)
+        await view.confirm.callback(click)
+        self.assertEqual(full_protection(self.service.config(100)), {})
+        self.assertIn("What to do next", str(click.edit_original_response.await_args.kwargs["embed"].to_dict()))
+        panel = SecurityPanel(self.ctx, self.service, "antinuke")
+        self.assertNotIn("Set up everything", [getattr(item, "label", None) for item in panel.children])
+
+    async def test_only_the_owner_can_turn_on_full_protection(self):
+        before = self.service.config(100)
+        view, click = FullProtectionView(self.ctx, self.service), self.click(self.guild.members[1])
+        self.assertFalse(await view.interaction_check(click))
+        with self.assertRaises(discord.ext.commands.CommandError):
+            await turn_on_full_protection(self.service, self.guild, self.guild.members[1])
+        self.assertEqual(self.service.config(100), before)
 
 
 class MentionTests(unittest.IsolatedAsyncioTestCase):

@@ -1,15 +1,11 @@
 {
-  "version": "2026.12.31.6",
-  "title": "Settings that come back",
-  "description": "Remove me by mistake, or on purpose, and nothing is lost.",
+  "version": "2026.12.31.15",
+  "title": "Saved messages are always encrypted",
+  "description": "A privacy fix for saved messages.",
   "sections": [
     {
-      "name": "Coming back",
-      "value": "If I'm removed from a server and invited again within 90 days, its settings and persona come back by themselves. Members' data, such as XP, is still deleted straight away."
-    },
-    {
-      "name": "Moderation",
-      "value": "Trying to `kick` or `ban` me gets a short answer. Other commands say plainly that you can't do that to me."
+      "name": "Fixed",
+      "value": "- If a copy of Actualic has no encryption key, `recovermessages` now saves nothing and says why. Before, it kept the text unencrypted.\n- Messages already saved on this bot were encrypted, and still work."
     }
   ]
 }

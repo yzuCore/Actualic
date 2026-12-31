@@ -464,7 +464,7 @@ class FilterPanel(discord.ui.View):
             )
             return
         rows = [
-            f"{tier.title()} · {action} · <@{member}> · `{member}` · <t:{stamp}:R>"
+            f"{tier.title()} · {action} · <@{member}> · <t:{stamp}:R>"
             for gid, tier, action, member, stamp in reversed(self.service.recent)
             if gid == guild.id
         ][:12]

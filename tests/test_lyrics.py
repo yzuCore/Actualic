@@ -732,3 +732,34 @@ class WebPlayerTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("website", source_line(self.track, player))
         with public, patch("community.music_ui.test_copy", return_value=False):
             self.assertIn("[View on website](https://dash.example/#song=123456789012345678)", source_line(self.track, player))
+
+
+class EditBudgetTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.now = 100.0
+        self.enterContext(patch.dict(words.recent, clear=True))
+        self.enterContext(patch.object(words.time, "monotonic", lambda: self.now))
+
+    def test_quick_lines_go_straight_out_and_a_long_run_waits(self):
+        for _ in range(words.EDITS):
+            self.assertEqual(words.room(1), 0)
+            words.edited(1)
+            self.now += 0.6
+        self.assertAlmostEqual(words.room(1), words.WINDOW - 0.6 * words.EDITS)
+        self.assertEqual(words.room(2), 0)
+        self.now = 100 + words.WINDOW
+        self.assertEqual(words.room(1), 0)
+
+    def test_there_are_never_five_edits_within_five_seconds(self):
+        made = []
+        for _ in range(60):
+            self.now += max(words.PACE, words.room(1))
+            words.edited(1)
+            made.append(self.now)
+        self.assertTrue(all(later - first > 5 for first, later in zip(made, made[4:])))
+
+    def test_channels_that_went_quiet_are_forgotten(self):
+        for channel in range(300):
+            words.edited(channel)
+            self.now += 1
+        self.assertLessEqual(len(words.recent), 256)

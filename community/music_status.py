@@ -57,7 +57,7 @@ class ChannelStatus:
             return
         player = self.bot.audio.player_manager.get(guild_id)
         track = (player._next or player.current) if player else None
-        if not playable_track(track):
+        if not playable_track(track) or (getattr(track, "extra", None) or {}).get("intro"):
             await self.clear(guild_id)
             return
         text = status_text(track)

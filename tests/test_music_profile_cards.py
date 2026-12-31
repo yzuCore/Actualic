@@ -6,8 +6,14 @@ from unittest.mock import AsyncMock, Mock, patch
 
 from PIL import Image
 
+from core.command_ui import BriefUsageError
+from database.storage import get_record
+from lastfm import music_profiles
+from lastfm.lastfm_client import LastFmError
 from lastfm.music_profiles import register_profiles
 from lastfm.profile_cards import chart_image, choose_art, genres_of
+from lastfm.wrapped_card import receipt
+from tests.fixtures import LastFmCase
 
 
 class MusicProfileCardTests(unittest.IsolatedAsyncioTestCase):
@@ -216,3 +222,99 @@ class MusicProfileCardTests(unittest.IsolatedAsyncioTestCase):
         with Image.open(chart_image([None, b"invalid"], 2, "#AF4120")) as image:
             self.assertEqual(image.size, (450, 228))
             self.assertEqual(image.getpixel((7, 7)), (175, 65, 32))
+
+
+class LookingBackTests(LastFmCase):
+    def setUp(self):
+        super().setUp()
+        self.commands = {}
+
+        def register(name, help_text, aliases=(), **options):
+            def keep(callback):
+                self.commands[name] = callback
+                return callback
+            return keep
+        register_profiles(register, self.service)
+        self.ctx.clean_prefix, self.ctx.interaction = ".", None
+        self.ctx.author.display_name, self.ctx.author.display_avatar = "Mocha", NS(url="https://cdn.example/a.png")
+
+    def answers(self, found):
+        async def answer(method, **params):
+            result = found.get(method, {})
+            return result(params) if callable(result) else result
+        self.request.side_effect = answer
+
+    async def test_the_profile_shows_totals_tops_and_loved_songs(self):
+        songs = [{"name": f"Song {n}", "playcount": str(90 - n), "artist": {"name": "Ferry"}} for n in range(6)]
+        self.answers({
+            "user.getInfo": {"user": {"playcount": "1000", "artist_count": "1", "album_count": "30",
+                                      "registered": {"unixtime": "1700000000"}}},
+            "user.getTopArtists": {"topartists": {"artist": [{"name": "Ferry", "playcount": "400"}]}},
+            "user.getTopTracks": {"toptracks": {"track": songs}},
+            "user.getLovedTracks": {"lovedtracks": {"track": songs[0], "@attr": {"total": "77"}}}})
+        await self.commands["fmprofile"](self.ctx, bio="bio Mostly *sad* songs")
+        await self.commands["fmprofile"](self.ctx)
+        embed = self.ctx.send.await_args.kwargs["embed"]
+        for expected in ("Mostly", "**1,000** scrobbles since <t:1700000000:D>", "**1** artist ·", "**30** albums"):
+            self.assertIn(expected, embed.description)
+        artists, tracks, loved = embed.fields
+        self.assertIn("**Ferry** · 400", artists.value)
+        self.assertEqual(tracks.value.count("Song"), 5)
+        self.assertIn("77", loved.name)
+        await self.commands["fmprofile"](self.ctx, bio="bio off")
+        self.assertIsNone(get_record(self.root / "passport.json", 1))
+
+    async def test_bios_stay_short_clean_and_your_own(self):
+        for text in ("bio " + "x" * 191, "bio join discord.gg/abc", "bio see example.com", "@Sam", "bio"):
+            with self.assertRaises(BriefUsageError):
+                await self.commands["fmprofile"](self.ctx, bio=text)
+        with patch.object(music_profiles, "has_slur", return_value=True), self.assertRaises(BriefUsageError):
+            await self.commands["fmprofile"](self.ctx, bio="bio hello")
+        self.request.assert_not_awaited()
+
+    def test_leap_days_only_look_at_leap_years(self):
+        days = list(music_profiles.days_like(datetime(2028, 2, 29, 15, tzinfo=timezone.utc), 2015))
+        self.assertEqual([start.year for start, _ in days], [2024, 2020])
+        self.assertEqual(int((days[0][1] - days[0][0]).total_seconds()), 86399)
+
+    async def test_on_this_day_lists_each_year_that_has_plays(self):
+        now = datetime.now(timezone.utc)
+
+        def day(params):
+            year = datetime.fromtimestamp(params["from"], timezone.utc).year
+            plays = {now.year - 1: ["Hall", "Hall", "Door"], now.year - 3: ["Lamp"]}.get(year, [])
+            return {"recenttracks": {"@attr": {"total": str(len(plays)), "totalPages": "1"}, "track": [
+                {"name": name, "artist": {"#text": "Ferry"}, "album": {"#text": ""}, "date": {"uts": str(params["from"] + 60)}}
+                for name in plays]}}
+        self.answers({"user.getRecentTracks": day, "user.getInfo": {"user": {"registered": {"unixtime": "1500000000"}}}})
+        await self.commands["onthisday"](self.ctx)
+        first, second = self.ctx.send.await_args.kwargs["embed"].fields
+        self.assertEqual(first.name, f"{now.year - 1} · 1 year ago")
+        self.assertIn("Most played: **Hall** by Ferry, 2 times", first.value)
+        self.assertIn("3 years ago", second.name)
+        self.assertIn("**1** play ·", second.value)
+        self.answers({})
+        with self.assertRaises(LastFmError):
+            await self.commands["onthisday"](self.ctx)
+
+    async def test_the_receipt_names_the_songs_it_cannot_print(self):
+        tracks = [{"name": name, "artist": {"name": "Ferry"}, "playcount": "5"} for name in ("Hall (ホール)", "夜の歌", "Čaj 💜")]
+        self.answers({"user.getTopTracks": {"toptracks": {"track": tracks}},
+                      "user.getRecentTracks": {"recenttracks": {"@attr": {"total": "4"}}}})
+        await self.commands["receipt"](self.ctx, "week")
+        sent = self.ctx.send.await_args.kwargs
+        self.assertEqual(sent["file"].filename, "receipt.png")
+        self.assertIn("Song 02: **夜の歌** by Ferry", sent["embed"].description)
+        self.assertEqual(len(sent["embed"].description.splitlines()), 1)
+        with self.assertRaises(LastFmError):
+            await self.commands["receipt"](self.ctx, "fortnight")
+
+    def test_receipts_fit_long_names_and_grow_with_the_list(self):
+        heights = []
+        for count in (1, 10):
+            picture, unprinted = receipt([("Long " * 60, "Name " * 60, 10 ** 9)] * count, "All time", "u" * 40, None,
+                                         datetime(2026, 12, 31))
+            with Image.open(picture) as image:
+                heights.append(image.height)
+            self.assertEqual(unprinted, [])
+        self.assertEqual(heights[1] - heights[0], 64 * 9)

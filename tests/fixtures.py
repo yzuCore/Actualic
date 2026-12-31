@@ -1,9 +1,10 @@
 from datetime import timedelta
+import os
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace as NS
 import unittest
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, Mock, patch
 
 import discord
 from discord.ext import commands
@@ -11,11 +12,29 @@ from discord.ext import commands
 import bot as app
 from community import levels
 from community.settings import Community
+from core import at_rest
 from database.storage import _connection
 from lastfm.lastfm_client import SessionStore
 from lastfm.lastfm_features import LastFmFeatures
 from security.security_features import Protection
 from tests.support import Guild, Member, Role
+
+
+
+def use_private_key():
+    from cryptography.fernet import Fernet
+
+    folder = tempfile.TemporaryDirectory()
+    key = Path(folder.name) / "session.key"
+    key.write_bytes(Fernet.generate_key())
+    if os.name != "nt":
+        key.chmod(0o600)
+    patcher = patch.dict(os.environ, ACTUALIC_SESSION_KEY_FILE=str(key))
+    patcher.start()
+    at_rest.cipher.cache_clear()
+    for undo in (patcher.stop, at_rest.cipher.cache_clear, folder.cleanup):
+        unittest.addModuleCleanup(undo)
+
 
 PROJECT = Path(__file__).resolve().parent.parent
 

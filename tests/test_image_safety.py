@@ -408,7 +408,7 @@ class ReactionTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(patch.stopall)
 
     async def test_acting_on_a_flagged_image_also_deletes_the_message(self):
-        for action in ("mute", "mutewarn", "quarantine"):
+        for action in ("mute", "mutewarn", "imute", "quarantine"):
             self.cog.reacted = {}
             self.flagged(action)
             message = self.message()
@@ -585,6 +585,24 @@ class ReactionTests(unittest.IsolatedAsyncioTestCase):
         journaled, note = await dismiss(ends, moderator=False)
         journaled.assert_not_awaited()
         self.assertIn("ask a moderator", note)
+
+    async def test_an_image_mute_can_be_chosen_and_lifted(self):
+        timers = NS(set_up=AsyncMock(), lift_flagged=AsyncMock(return_value=True))
+        self.bot.get_cog = lambda name: timers if name == "TimedRoles" else None
+        self.guild.me = NS(guild_permissions=NS(moderate_members=True, manage_roles=True, manage_messages=True))
+        with patch("security.image_safety.require_server_owner"):
+            note = await self.cog.set_reaction(self.guild, 99, "imute", 3600)
+        timers.set_up.assert_awaited_once()
+        self.assertIn("stop them posting images for 1h", note)
+        self.flagged("imute", 3600)
+        with patch("security.auto_actions.punish", AsyncMock(return_value="Image muted")) as punish:
+            await self.cog.on_message(self.message())
+            await self.drain()
+        self.assertEqual(punish.await_args.args[3], "imute")
+        self.assertIn("until:", self.review.send.await_args.kwargs["embed"].footer.text)
+        self.guild.fetch_member = AsyncMock(return_value=NS(id=5))
+        reviewer = NS(id=50, guild_permissions=NS(moderate_members=True, administrator=False))
+        self.assertIn("image mute lifted", await self.cog.lift_timeout(self.guild, 5, 1, reviewer))
 
     async def test_several_flagged_images_punish_once(self):
         self.flagged("mutewarn")

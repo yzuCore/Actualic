@@ -83,7 +83,7 @@ async def cases(ctx, user: str, before: int = None, *, action: str = None):
     await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
 
 
-CASE_LABELS = {"imagescan_warn": "Image scan warn"}
+CASE_LABELS = {"imagescan_warn": "Image scan warn", "imute": "Image mute", "iunmute": "Image mute lifted"}
 
 
 async def parse_case_reference(ctx, reference):

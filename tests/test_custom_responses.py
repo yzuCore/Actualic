@@ -124,7 +124,7 @@ class OwnWordingTests(CommunityCase):
         self.assertEqual(await notices.notify(self.ctx, self.member, "Banned", "Spam."), "Delivered")
         embed = self.member.send.await_args.kwargs["embed"]
         self.assertEqual(embed.description, "Bye Member 5. Spam. Appeal at example.com")
-        self.assertEqual([(item.name, item.value) for item in embed.fields], [("Server", "Fixture")])
+        self.assertEqual((embed.author.name, embed.fields), ("Fixture", []))
         await self.change("ban", "dm", value="OFF")
         self.member.send.reset_mock()
         self.assertEqual(await notices.notify(self.ctx, self.member, "Banned", "Spam."), notices.NO_DM)

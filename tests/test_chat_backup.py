@@ -1,5 +1,4 @@
 import asyncio
-import os
 import tempfile
 import time
 import unittest
@@ -15,23 +14,11 @@ from core.command_input import OwnerSettingsRequired
 from core.command_ui import UsageError
 from database.storage import _connection
 from security import chat_backup as cb, chat_backup_store
-
-KEY_DIR = tempfile.TemporaryDirectory()
+from tests.fixtures import use_private_key
 
 
 def setUpModule():
-    from cryptography.fernet import Fernet
-
-    key = Path(KEY_DIR.name) / "session.key"
-    key.write_bytes(Fernet.generate_key())
-    if os.name != "nt":
-        key.chmod(0o600)
-    patcher = patch.dict(os.environ, ACTUALIC_SESSION_KEY_FILE=str(key))
-    patcher.start()
-    at_rest.cipher.cache_clear()
-    unittest.addModuleCleanup(patcher.stop)
-    unittest.addModuleCleanup(at_rest.cipher.cache_clear)
-    unittest.addModuleCleanup(KEY_DIR.cleanup)
+    use_private_key()
 
 
 def cipher():

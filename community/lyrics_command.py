@@ -134,12 +134,12 @@ async def show_whole_song(interaction, song, lyrics, colour, why=None):
 
 class LyricsView(OwnedView):
     def __init__(self, ctx, song, lyrics, *, line=None, colour=None, cover=None, profile=None,
-                 watch=None, seconds=None, linked=False, following=None, finished=None, artwork=None):
+                 watch=None, spotted=None, seconds=None, linked=False, following=None, finished=None, artwork=None):
         super().__init__(ctx)
         self.timeout = FOLLOWING if profile or watch else 900
         self.song, self.lyrics, self.colour, self.cover = song, lyrics, colour, cover
-        self.words = Follower(self, lyrics, profile=profile, watch=watch, song=song, seconds=seconds, line=line,
-                              linked=linked)
+        self.words = Follower(self, lyrics, profile=profile, watch=watch, spotted=spotted, song=song, seconds=seconds,
+                              line=line, linked=linked)
         self.following, self.finished, self.artwork = following, finished, artwork
         self.songs, self.since, self.recolouring = 1, time.monotonic(), None
         note(self.everything)
@@ -193,8 +193,8 @@ class LyricsView(OwnedView):
         self.song, self.cover = (playing.title, playing.artist), cover
         self.paint(colour, playing)
         self.lyrics = lyrics if lyrics is not None and lyrics.timed else Lyrics()
-        self.words = Follower(self, self.lyrics, profile=self.words.profile, watch=watch, song=self.song,
-                              seconds=playing.seconds, linked=self.words.linked)
+        self.words = Follower(self, self.lyrics, profile=self.words.profile, watch=watch, spotted=self.words.spotted,
+                              song=self.song, seconds=playing.seconds, linked=self.words.linked)
         if watch is None or (self.lyrics.timed and playing.began):
             self.words.begin(playing.began, estimated=not exact)
         self.set_buttons()
@@ -318,7 +318,7 @@ class CardLyrics:
             return
         self.original, self.press = getattr(self.view, "plain", None) or interaction.message.embeds[0], interaction
         self.words = Follower(self, lyrics, profile=profile if live else None, watch=lambda: look(self.bot, self.user_id),
-                              song=self.song, seconds=seconds, controls=False, linked=linked)
+                              spotted=profile, song=self.song, seconds=seconds, controls=False, linked=linked)
         self.view.timeout = self.LIMIT
         self.view.add_item(self.again)
         if began is not None:
@@ -457,7 +457,7 @@ def install_lyrics(bot):
 
         async def opened():
             view = LyricsView(ctx, (title, artist), found, line=line, cover=cover,
-                              profile=profile if live else None, watch=watch, seconds=seconds, linked=linked,
+                              profile=profile if live else None, watch=watch, spotted=profile, seconds=seconds, linked=linked,
                               following=lambda song: look_up(song, ctx.author.id), finished=finished,
                               artwork=lambda song: artwork(ctx.author.id, song))
             if cover or live or watch:

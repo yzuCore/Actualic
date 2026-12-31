@@ -28,6 +28,7 @@ PERMISSIONS = {
     "ban": "ban_members",
     "softban": "ban_members",
     "quarantine": "manage_roles",
+    "imute": "manage_roles",
 }
 TIMEOUT_DEFAULT = 86400
 TIMEOUT_MAX = 28 * 86400
@@ -105,6 +106,11 @@ async def punish(bot, guild, member_id, action, reason, *, seconds=TIMEOUT_DEFAU
             if label:
                 await post(channel, member.id, "timeout", label)
             return "Timed out"
+        if action == "imute":
+            timers = bot.get_cog("TimedRoles")
+            if timers is None:
+                return "Not applied: image mutes aren't working right now"
+            return await timers.mute_flagged(guild, member, reason, seconds)
         if action == "kick":
             await journaled(guild, member, "kick", reason, ("kicks",),
                             lambda audit: guild.kick(member, reason=audit))

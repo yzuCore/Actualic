@@ -4,7 +4,7 @@ from time import time
 
 import discord
 
-from core import application_emojis as icons
+from core import application_emojis as icons, at_rest
 from core.command_ui import OwnedView, UsageError
 from core.permissions import has_permission
 from security.recovery_store import (
@@ -105,7 +105,10 @@ class RecoveryStatusView(OwnedView):
                 await self.service.set_auto(guild.id, actor.id, True)
             else:
                 await self.service.change_availability(guild, actor, mode == "enable")
-        except (UsageError, discord.HTTPException, sqlite3.Error, OSError):
+        except UsageError as error:
+            await interaction.followup.send(str(error), ephemeral=True)
+            return
+        except (discord.HTTPException, sqlite3.Error, OSError):
             await interaction.followup.send("This setting could not be changed. Check your permissions and Discord Message Content access.", ephemeral=True)
             return
         if mode == "auto":
@@ -155,7 +158,7 @@ class RecoveryStatusView(OwnedView):
         problem = self.service.recording_block(guild, channel, days)
         try:
             passed = await asyncio.to_thread(test_roundtrip, days or 3)
-        except (sqlite3.Error, OSError):
+        except (at_rest.Unavailable, sqlite3.Error, OSError):
             passed = False
         detail = "Capture, storage and author-only retrieval passed in an isolated test." if passed else "The recovery storage test failed."
         if problem:

@@ -42,7 +42,7 @@ class RecoveryTests(unittest.IsolatedAsyncioTestCase):
                 id=self.guild.id, type=discord.Role
             ): discord.PermissionOverwrite(view_channel=False)
         }
-        self.guild.create_text_channel = AsyncMock(return_value=NS(id=999))
+        self.guild.create_text_channel = AsyncMock(return_value=NS(id=999, mention="<#999>"))
         self.entry = NS(
             action=discord.AuditLogAction.channel_delete,
             target=self.channel,
@@ -245,7 +245,7 @@ class RecoveryTests(unittest.IsolatedAsyncioTestCase):
         role.position = 4
         role.colour = discord.Colour(123)
         role.permissions = discord.Permissions(administrator=True)
-        replacement = NS(id=700, edit=AsyncMock())
+        replacement = NS(id=700, mention="<@&700>", edit=AsyncMock())
         self.guild.create_role = AsyncMock(return_value=replacement)
         await self.recovery.deleted(role)
         await self.recovery.restore(self.guild, 8, reviewer=self.actor)

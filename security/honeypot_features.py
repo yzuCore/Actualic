@@ -263,7 +263,7 @@ class Honeypot:
         await self.bot.protection.alert(
             guild,
             "Honeypot needs review",
-            f"Check the ban list and Actualic's permissions for user {user_id}. "
+            f"Check the ban list and Actualic's permissions for <@{user_id}>. "
             "Pending softbans are checked again every minute.",
             key=("honeypot", user_id),
         )
@@ -335,7 +335,7 @@ class Honeypot:
                 )
                 caught = outcome in CAUGHT
                 await self.bot.protection.alert(
-                    guild, "Honeypot triggered", f"{outcome} · user {user_id}.",
+                    guild, "Honeypot triggered", f"{outcome} · <@{user_id}> in {message.channel.mention}.",
                     key=("honeypot-success", user_id),
                 )
                 return True
@@ -350,7 +350,7 @@ class Honeypot:
             await self.bot.protection.alert(
                 guild,
                 "Honeypot triggered",
-                f"Processed softban for user {user_id}.",
+                f"Softbanned <@{user_id}> for posting in {message.channel.mention}.",
                 key=("honeypot-success", user_id),
             )
         except discord.NotFound:

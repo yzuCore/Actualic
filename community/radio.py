@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from collections import deque
+from collections import Counter, deque
 
 import aiohttp
 import discord
@@ -43,6 +43,27 @@ def picked(track):
 
 def before_radio(queue):
     return next((index for index, track in enumerate(queue) if picked(track)), None)
+
+
+def in_turns(queue, playing):
+    had = Counter() if playing is None or picked(playing) else Counter([playing.requester])
+    turns = []
+    for track in queue[:before_radio(queue)]:
+        turns.append((track, had[track.requester]))
+        had[track.requester] += 1
+    return turns, had
+
+
+def queue_place(player, user, fair):
+    if fair is not True:
+        return before_radio(player.queue)
+    turns, had = in_turns(player.queue, player._next or player.current)
+    return next((index for index, (_, turn) in enumerate(turns) if turn > had[user]), len(turns))
+
+
+def take_turns(player):
+    turns, _ = in_turns(player.queue, player._next or player.current)
+    player.queue[:len(turns)] = [track for track, _ in sorted(turns, key=lambda row: row[1])]
 
 
 def never_play(path, user, song):

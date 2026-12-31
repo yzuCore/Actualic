@@ -4,11 +4,14 @@ from collections import Counter
 import discord
 from discord import app_commands
 from datetime import datetime, timedelta, timezone
+import re
 from urllib.parse import quote
 
 from core.application_emojis import prefix
+from community.slurs import has_slur
 from core.command_input import matching_choices
-from core.command_ui import artwork_card, card, field, safe
+from core.command_ui import BriefUsageError, artwork_card, avatar_url, card, field, safe
+from database.storage import get_record, update_record
 from lastfm.listening import name_key
 from lastfm.lastfm_client import LastFmError
 from lastfm.profile_cards import (
@@ -21,6 +24,8 @@ from lastfm.profile_cards import (
     clean_summary,
     choose_art,
     glyph,
+    link_text,
+    track_cover,
     time_label,
     collage_cover,
     chart_image,
@@ -31,6 +36,7 @@ from lastfm.profile_cards import (
     optional_period,
 )
 from lastfm.history_commands import register_history
+from lastfm.wrapped_card import cover_strip, receipt
 
 
 async def own_names(service, user_id):
@@ -542,7 +548,205 @@ def register_collage(register, service):
         await ctx.send(embed=embed, file=discord.File(output, filename="collage.png"))
 
 
+BIO_LIMIT = 190
+A_LINK = re.compile(r"https?:|www\.|discord(?:app)?\s*\.\s*(?:gg|com)|\b[\w-]+\.(?:com|net|org|gg|io|me|tv|xyz|link)\b", re.I)
+
+
+def clean_bio(text):
+    text = " ".join(text.split())
+    if len(text) > BIO_LIMIT:
+        raise BriefUsageError(f"Keep your bio to {BIO_LIMIT} characters. That one has {len(text)}.")
+    if A_LINK.search(text):
+        raise BriefUsageError("A bio can't have links in it.")
+    if has_slur(text):
+        raise BriefUsageError("I can't use that as a bio.")
+    return text
+
+
+async def set_bio(ctx, service, text):
+    text = "" if text.casefold() in {"off", "remove", "clear"} else clean_bio(text)
+
+    def change(current):
+        current = dict(current or {})
+        current.pop("fm_bio", None)
+        return {**current, **({"fm_bio": text} if text else {})} or None
+    await asyncio.to_thread(update_record, service.root / "passport.json", ctx.author.id, change)
+    await ctx.send(f"✅ Your bio is saved. See it with `{ctx.clean_prefix}fmprofile`." if text else "✅ Your bio is gone.")
+
+
+def top_lines(entries, *, artist=False):
+    from lastfm.account_views import text_value
+
+    lines = []
+    for place, item in enumerate(entries[:5], 1):
+        line = f"`{place}` **{safe(text_value(item.get('name'), 'Unknown'), 32)}** · {readable_count(item.get('playcount'))}"
+        lines.append(line + (f"\n-# {safe(text_value(item.get('artist'), 'Unknown'), 36)}" if artist else ""))
+    return "\n".join(lines)
+
+
+def listening_summary(user, now):
+    total, registered = number(user.get("playcount")) or 0, user.get("registered")
+    joined = number(registered.get("unixtime")) if isinstance(registered, dict) else None
+    lines = [f"**{total:,}** scrobbles"]
+    if joined and joined <= now:
+        lines[0] += f" since <t:{joined}:D>"
+        lines.append(f"**{total / max(1, (now - joined) / 86400):,.1f}** a day")
+    found = [(number(user.get(f"{kind}_count")), kind) for kind in ("artist", "album", "track")]
+    lines.append(" · ".join(f"**{count:,}** {kind}{'s' * (count != 1)}" for count, kind in found if count))
+    return "\n".join(line for line in lines if line)
+
+
+def register_profile(register, service):
+    @register("fmprofile", "See your Last.fm profile: totals, top artists and songs, and loved songs.",
+              aliases=("fmp", "lastfmprofile"))
+    async def fmprofile(ctx, *, bio: str = None):
+        from lastfm.account_views import objects, text_value
+
+        if bio:
+            words = re.sub(r"^bio\b\s*", "", bio.strip(), flags=re.I)
+            if getattr(ctx, "interaction", None) is None and words == bio.strip() or not words:
+                raise BriefUsageError(f"This shows your own profile. To add a bio, use `{ctx.clean_prefix}fmprofile bio [text]`.")
+            await set_bio(ctx, service, words)
+            return
+        username, generation = service.account(ctx.author.id), service.generation(ctx.author.id)
+        body, artists, tracks, albums, loved, saved = await asyncio.gather(
+            service.request("user.getInfo", user=username),
+            *(optional_data(service, f"user.getTop{kind}", user=username, period="overall", limit=5)
+              for kind in ("Artists", "Tracks", "Albums")),
+            optional_data(service, "user.getLovedTracks", user=username, limit=5),
+            asyncio.to_thread(get_record, service.root / "passport.json", ctx.author.id))
+        user = body.get("user") or {}
+        records = objects((albums.get("topalbums") or {}).get("album"))[:5]
+        (picture, colour), covers = await asyncio.gather(
+            choose_art(service, user.get("image")),
+            asyncio.gather(*(collage_cover(service.artwork_colours, item.get("image")) for item in records)))
+        if colour is None and records:
+            _, colour = await choose_art(service, records[0].get("image"))
+        bio = (saved or {}).get("fm_bio")
+        summary = listening_summary(user, int(datetime.now(timezone.utc).timestamp()))
+        embed = artwork_card(glyph("lastfm_brand") + safe(username, 60), (f"*{safe(bio, 400)}*\n\n" if bio else "") + summary,
+                             service.embed_colour(service.settings(ctx.author.id), colour))
+        embed.url = "https://www.last.fm/user/" + quote(username, safe="")
+        embed.set_author(name=safe(ctx.author.display_name, 80), icon_url=avatar_url(ctx.author))
+        embed.set_thumbnail(url=picture or avatar_url(ctx.author))
+        if lines := top_lines(objects((artists.get("topartists") or {}).get("artist"))):
+            field(embed, glyph("lastfm_top") + "Top artists", lines)
+        if lines := top_lines(objects((tracks.get("toptracks") or {}).get("track")), artist=True):
+            field(embed, glyph("lastfm_scrobble") + "Most played songs", lines)
+        section = loved.get("lovedtracks") or {}
+        if hearts := objects(section.get("track"))[:5]:
+            count = number((section.get("@attr") or {}).get("total"))
+            names = [(text_value(item.get("name"), "Unknown"), text_value(item.get("artist"), "Unknown")) for item in hearts]
+            field(embed, glyph("lastfm_loved") + "Loved songs" + (f" · {count:,}" if count else ""),
+                  "\n".join(f"**{safe(song, 60)}** by {safe(artist, 50)}" for song, artist in names), inline=False)
+        strip = await asyncio.to_thread(cover_strip, [data for data in covers if data])
+        files = [discord.File(strip, "albums.png")] if strip else []
+        if strip:
+            embed.set_image(url="attachment://albums.png")
+        service.require_generation(ctx.author.id, generation)
+        await ctx.send(embed=embed, files=files)
+
+
+YEARS_BACK = 10
+
+
+def days_like(now, first):
+    for year in range(now.year - 1, max(first, now.year - YEARS_BACK) - 1, -1):
+        try:
+            start = now.replace(year=year, hour=0, minute=0, second=0, microsecond=0)
+        except ValueError:
+            continue
+        yield start, (start + timedelta(days=1)).astimezone(timezone.utc) - timedelta(seconds=1)
+
+
+def day_text(rows, total):
+    songs, artists = Counter((artist, song) for _, artist, _, song in rows), Counter(row[1] for row in rows)
+    (artist, song), plays = songs.most_common(1)[0]
+    count = max(total or 0, len(rows))
+    text = f"**{count:,}** play{'s' * (count != 1)} · **{len(artists):,}** artist{'s' * (len(artists) != 1)}\n"
+    if plays == 1:
+        latest = rows[0]
+        return text + f"You ended the day with **{safe(latest[3], 80)}** by {safe(latest[1], 60)}"
+    text += f"Most played: **{safe(song, 80)}** by {safe(artist, 60)}, {plays:,} times"
+    name, most = artists.most_common(1)[0]
+    return text + (f"\nTop artist: **{safe(name, 60)}**, {most:,} plays" if name != artist and most > plays else "")
+
+
+def register_memories(register, service):
+    @register("onthisday", "See what you were listening to on this date in earlier years.",
+              aliases=("fmonthisday", "otd"))
+    async def onthisday(ctx):
+        from community.listening_card import local
+
+        username, generation = service.account(ctx.author.id), service.generation(ctx.author.id)
+        stats = getattr(getattr(service, "bot", None), "stats_fm", None)
+        zone = await stats.zone(ctx.author.id) if stats is not None else None
+        now = datetime.now(local(zone))
+        registered = ((await service.request("user.getInfo", user=username)).get("user") or {}).get("registered")
+        joined = number(registered.get("unixtime")) if isinstance(registered, dict) else None
+        first = datetime.fromtimestamp(joined, timezone.utc).year if joined else now.year - YEARS_BACK
+        days = list(days_like(now, first))
+        found = await asyncio.gather(*(optional_period(service, username, start, end, pages=1) for start, end in days))
+        played = [(start, rows, total) for (start, _), (rows, total) in zip(days, found) if rows]
+        date = f"{now.day} {now:%B}"
+        if not played:
+            failed = days and all(total is None for _, total in found)
+            raise LastFmError("Last.fm didn't answer. Try again in a moment." if failed else
+                              f"Nothing from {date} in earlier years. Come back tomorrow.")
+        _, rows, _ = played[0]
+        (artist, album, song), _ = Counter(row[1:] for row in rows).most_common(1)[0]
+        cover, colour = await track_cover(service, artist, song, album, [])
+        embed = artwork_card(f"📅 {date}, over the years", None, service.embed_colour(service.settings(ctx.author.id), colour))
+        for start, rows, total in played:
+            ago = now.year - start.year
+            field(embed, f"{start.year} · {ago} year{'s' * (ago != 1)} ago", day_text(rows, total), inline=False)
+        if cover:
+            embed.set_thumbnail(url=cover)
+        service.require_generation(ctx.author.id, generation)
+        await ctx.send(embed=embed)
+
+
+def register_receipt(register, service):
+    @register("receipt", "Print your top songs as a receipt.", aliases=("fmreceipt",))
+    async def receipt_command(ctx, period: str = "month"):
+        from lastfm.account_views import objects, text_value
+        from lastfm.lastfm_features import PERIOD_LABELS
+
+        window = chart_period(period)
+        if window not in PERIOD_LABELS:
+            raise LastFmError("Choose week, month, quarter, 6months, year or lifetime.")
+        username, generation = service.account(ctx.author.id), service.generation(ctx.author.id)
+        body = await service.request("user.getTopTracks", user=username, period=window, limit=10)
+        entries = objects((body.get("toptracks") or {}).get("track"))[:10]
+        items = [(text_value(item.get("name"), "Unknown"), text_value(item.get("artist"), "Unknown"),
+                  number(item.get("playcount")) or 0) for item in entries]
+        if not items:
+            raise LastFmError("Nothing played in that time. Try a longer period.")
+        now = datetime.now(timezone.utc)
+        days = {"7day": 7, "1month": 30, "3month": 90, "6month": 180, "12month": 365}.get(window)
+        if days:
+            recent = await optional_data(service, "user.getRecentTracks", user=username, limit=1,
+                                         **{"from": int((now - timedelta(days=days)).timestamp())})
+            total = number(((recent.get("recenttracks") or {}).get("@attr") or {}).get("total"))
+        else:
+            total = number(((await optional_data(service, "user.getInfo", user=username)).get("user") or {}).get("playcount"))
+        if total is not None and total < sum(item[2] for item in items):
+            total = None
+        picture, unprinted = await asyncio.to_thread(receipt, items, PERIOD_LABELS[window], username, total, now)
+        cover = objects(entries[0].get("image"))
+        _, colour = await track_cover(service, items[0][1], items[0][0], None, cover)
+        embed = artwork_card(None, "\n".join(f"-# Song {place:02}: **{link_text(items[place - 1][0], 80)}** by "
+                                             f"{link_text(items[place - 1][1], 60)}" for place in unprinted) or None,
+                             service.embed_colour(service.settings(ctx.author.id), colour))
+        embed.set_image(url="attachment://receipt.png")
+        service.require_generation(ctx.author.id, generation)
+        await ctx.send(embed=embed, file=discord.File(picture, "receipt.png"))
+
+
 def register_profiles(register, service):
+    register_profile(register, service)
+    register_memories(register, service)
+    register_receipt(register, service)
     register_history(register, service)
     register_artist(register, service)
     register_album(register, service)

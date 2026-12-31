@@ -11,7 +11,7 @@ from pathlib import Path
 import discord
 from core import theme
 from community.equalizer import PRESETS, QUICK
-from community.lyrics import LEAD
+from community import lyrics as timing
 from community.music_library import playable_track
 from community.player_controls import LOOPS
 from community import youtube_music as youtube
@@ -138,7 +138,9 @@ def music_card(player, action, *, track=None, status=None, lyrics=None):
         live = track is not None and track is player.current and player._next is None and status != "Playback ended"
         singing = live and lyrics is not None and lyrics.timed
         if singing:
-            description += "\n\n" + lyrics.excerpt(lyrics.at(player.position + LEAD))
+            from community.lyrics_sync import lead
+
+            description += "\n\n" + lyrics.excerpt(lyrics.at(player.position + lead()))
         elif live and player.fetch("lyrics") is True:
             description += "\n-# This song has no timed lyrics."
         embed = card(title, f"Looking on {youtube.places()}…" if finding else description, colour=theme.MUSIC)
@@ -198,12 +200,15 @@ async def refresh_playback_card(
     deadline = loop.time() + refresh_for
     starting_until = loop.time() + 15
     words = None
+    channel = getattr(getattr(message, "channel", None), "id", None) or id(message)
+    from community.lyrics_sync import lead
+
     try:
         while loop.time() < deadline:
             waiting = player._next is shown and loop.time() < starting_until
             pause = 1 if waiting else 30 if player.paused else 10
             if words is not None and words.timed and not waiting and not player.paused:
-                pause = words.wait(player.position + LEAD)
+                pause = words.wait(player.position + lead(), max(timing.PACE, timing.room(channel)))
             if wake is None:
                 await asyncio.sleep(pause)
             else:
@@ -253,6 +258,7 @@ async def refresh_playback_card(
             if current != previous or changed:
                 embed = discord.Embed.from_dict(current)
                 try:
+                    timing.edited(channel)
                     await message.edit(embed=embed, **changed)
                 except discord.HTTPException as error:
                     if error.status not in {408, 429} and error.status < 500:

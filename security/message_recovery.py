@@ -11,7 +11,7 @@ import discord
 from discord.ext import commands, tasks
 from discord import app_commands
 
-from core import metrics, theme
+from core import at_rest, metrics, theme
 from core.command_input import CategoryReference, TextChannelReference
 from core.command_ui import UsageError, card, safe
 from core.permissions import confirm_permission, has_permission, no_waiting
@@ -33,6 +33,9 @@ from security.recovery_store import (
     expire,
     recording_details,
     seal_saved,
+    has_key,
+    need_key,
+    NO_KEY,
 )
 from security.recovery_views import RecoveryStatusView
 
@@ -61,6 +64,8 @@ class MessageRecovery(commands.Cog):
 
     async def cog_load(self):
         self.bot.tree.add_command(self.save_menu)
+        if not has_key():
+            log.warning("Saved messages are paused: no encryption key is configured.")
         try:
             if changed := await asyncio.to_thread(seal_saved, self.root):
                 log.info("Encrypted %s message-recovery copies from an earlier release.", changed)
@@ -77,6 +82,8 @@ class MessageRecovery(commands.Cog):
             await asyncio.to_thread(forget, self.root, guild_id, author=author_id)
 
     async def set_auto(self, guild_id, author_id, on):
+        if on:
+            need_key()
         async with self.guild_guard(guild_id):
             await asyncio.to_thread(consent, self.root, guild_id, author_id, on, int(time()))
         if not on:
@@ -146,6 +153,8 @@ class MessageRecovery(commands.Cog):
     async def change_availability(self, guild, actor, enabled):
         if not has_permission(actor, "administrator"):
             raise UsageError("You need Administrator to do that.")
+        if enabled:
+            need_key()
         async with self.guild_guard(guild.id):
             await asyncio.to_thread(scope_policy, self.root, guild.id, -1, int(enabled))
 
@@ -260,6 +269,8 @@ class MessageRecovery(commands.Cog):
                     )
                 if interrupted:
                     raise asyncio.CancelledError
+        except at_rest.Unavailable:
+            pass
         except (sqlite3.Error, OSError):
             log.warning("Automatic recovery capture failed.")
         finally:
@@ -339,6 +350,7 @@ class MessageRecovery(commands.Cog):
             )
 
     async def save_personal(self, channel, guild, author_id, message_id):
+        need_key()
         async with self.guild_guard(guild.id):
             epoch = self.epoch
             try:
@@ -382,6 +394,8 @@ class MessageRecovery(commands.Cog):
     def recording_block(self, guild, channel, days):
         if self.bot.protection.recovery.mode(guild) == "off":
             return "Channel recovery is off. Turn on reviewed recovery from the Protection panel."
+        if not has_key():
+            return NO_KEY
         if not self.bot.intents.message_content:
             return "Discord Message Content access is off. Members can still try saving their own messages manually."
         if not isinstance(channel, discord.TextChannel) or channel.is_nsfw():

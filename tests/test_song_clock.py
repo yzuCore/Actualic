@@ -255,6 +255,47 @@ class CardTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((view.words.line, view.words.paused), (4, False))
             await view.closed()
 
+    async def test_a_pause_seen_late_puts_the_words_back_where_the_song_stopped(self):
+        lines = Lyrics(tuple("abcdefghij"), tuple(range(0, 100_000, 10_000)))
+        now, song = time.time(), Playing("Song", "Artist", None)
+        watch = AsyncMock(return_value=Sight(song, None, reading(now - 65)))
+        with patch.object(sync, "WATCH", 0.01):
+            view = LyricsView(NS(author=NS(id=7), clean_prefix="."), ("Song", "Artist"), lines, seconds=100, linked=True, watch=watch)
+            view.message = NS(edit=AsyncMock())
+            await asyncio.sleep(0.1)
+            self.assertEqual(view.words.line, 6)
+            stopped = reading(None, playing=False, taken=now + 1)._replace(between=(now - 45, now - 44))
+            watch.return_value = Sight(song, None, stopped)
+            await asyncio.sleep(0.1)
+            self.assertEqual((view.words.line, view.words.paused, round(view.words.held)), (4, True, 45_000))
+            await view.closed()
+
+    async def test_a_card_changes_over_to_a_discord_profile_that_shows_the_song(self):
+        lines = Lyrics(tuple("abcdefghij"), tuple(range(0, 100_000, 10_000)))
+        now, song, shown = time.time(), Playing("Song", "Artist", None), []
+        watch = AsyncMock(return_value=Sight(song, None, reading(now - 25)))
+        with patch.object(sync, "WATCH", 0.01), patch.object(sync, "CHECK", 0.01):
+            view = LyricsView(NS(author=NS(id=7), clean_prefix="."), ("Song", "Artist"), lines, seconds=100, linked=True,
+                              watch=watch, spotted=lambda: shown[0] if shown else None)
+            view.message = NS(edit=AsyncMock())
+            await asyncio.sleep(0.1)
+            shown.append(Playing("Another", "Artist", now - 5, 100))
+            await asyncio.sleep(0.05)
+            self.assertIsNone(view.words.profile)
+            shown[0] = Playing("Song", "Artist", now - 45, 100)
+            await asyncio.sleep(0.1)
+            self.assertEqual((view.words.line, view.words.watch), (4, None))
+            looks = watch.await_count
+            shown.clear()
+            await asyncio.wait_for(self.until(lambda: view.words.paused), 12)
+            self.assertIn("Paused", view.embed().description)
+            self.assertEqual(watch.await_count, looks)
+            await view.closed()
+
+    async def until(self, ready):
+        while not ready():
+            await asyncio.sleep(0.02)
+
     async def test_a_second_of_pause_moves_the_words_back(self):
         lines = Lyrics(tuple("abcdefghij"), tuple(range(0, 100_000, 10_000)))
         now, song = time.time(), Playing("Song", "Artist", None)

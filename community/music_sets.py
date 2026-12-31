@@ -7,7 +7,7 @@ from discord.ext import commands
 
 from community import youtube_music as youtube
 from community.player_controls import PlaybackStartError, signal_player
-from community.radio import before_radio
+from community.radio import before_radio, queue_place
 from community.radio_picks import songs_in
 from community.track_matching import split_request
 from core.command_input import ServiceError
@@ -151,7 +151,8 @@ class MusicSets:
                 if (self.bot.audio.player_manager.get(guild.id) is not player or len(player.queue) >= 100
                         or not self.bot.community.enabled(guild.id, "music")):
                     return
-                place = place_after(player.queue, songs)
+                fair = self.bot.community.config(guild.id).get("music_fair_queue") is True
+                place = queue_place(player, songs.user, fair) if fair else place_after(player.queue, songs)
                 player.add(track, requester=songs.user, **({} if place is None else {"index": place}))
                 if not player.is_playing and player._next is None:
                     try:

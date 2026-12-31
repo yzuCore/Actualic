@@ -1,14 +1,12 @@
 import re
 import unicodedata
-from functools import lru_cache
 
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageDraw, ImageFilter
 
-from lastfm.wrapped_card import BACKGROUND, BORDER, MUTED, SURFACE, TEXT, font, mark
+from lastfm.wrapped_card import BACKGROUND, BORDER, MUTED, SURFACE, TEXT, font, mark, mono
 from utilities.fun_images import NO_GLYPH, finish
 
 WIDTH, EDGE, TALLEST = 1000, 44, 1900
-MONO = ("C:/Windows/Fonts/consola.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf")
 PURPLE = (157, 63, 253)
 CODE = (22, 19, 31)
 FENCE = re.compile(r"```([\w+#.-]*)[ \t]*\n(.*?)(?:```|\Z)", re.S)
@@ -19,16 +17,6 @@ WORDS = ("and as async await break case catch class const continue def do elif e
 TOKENS = re.compile(r"""(?P<note>(?:\#|//|--\s)[^\n]*)|(?P<text>"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`[^`\n]*`)"""
                     r"|(?P<number>\b\d[\w.]*)|(?P<word>[A-Za-z_]\w*)")
 INKS = {"note": MUTED, "text": (126, 214, 165), "number": (255, 178, 107), "word": (197, 148, 255)}
-
-
-@lru_cache(maxsize=4)
-def mono(size):
-    for path in MONO:
-        try:
-            return ImageFont.truetype(path, size)
-        except OSError:
-            continue
-    return font(size)
 
 
 def pieces(reply):

@@ -116,6 +116,9 @@ def export_profile(root, uid):
     from database.storage import get_record
 
     from lastfm.lastfm_features import DEFAULT_SETTINGS
+    from lastfm.music_games import saved_scores
+    from moderation.member_roles import saved_roles
+    from utilities.polls import member_plans
 
     def selected(collection, keys):
         record = get_record(root / collection, uid) or {}
@@ -163,6 +166,7 @@ def export_profile(root, uid):
         away = db.execute(
             "SELECT guild,reason,since,expires FROM afk WHERE member=? ORDER BY guild", (uid,),
         ).fetchall() if "afk" in tables else []
+        plans = {**member_plans(db, uid), "sticky_roles": saved_roles(db, uid), "music_games": saved_scores(db, int(uid))}
         scam_reports = db.execute(
             """SELECT id,guild,url,created,status FROM scam_reports
                WHERE reporter=? ORDER BY created,id""", (uid,),
@@ -203,7 +207,7 @@ def export_profile(root, uid):
         "stats_fm_profile": stats_fm,
         "stats_fm_time_zone": stats_fm_zone,
         "quote_settings": quote_style,
-        "passport": selected("passport.json", ("bio", "colour", "banner", "private", "lastfm", "favourites")),
+        "passport": selected("passport.json", ("bio", "fm_bio", "colour", "banner", "private", "lastfm", "favourites")),
         "birthday": selected("birthdays.json", ("day", "month")) or None,
         "applications": [
             {"id": ref, "guild_id": guild, "created": created, "expires": expires,
@@ -214,6 +218,7 @@ def export_profile(root, uid):
             {"id": ref, "guild_id": guild, "url": url, "created": created, "status": status}
             for ref, guild, url, created, status in scam_reports
         ],
+        **plans,
         "away_statuses": [{"guild_id": guild, "message": reason, "since": since, "expires": expires}
                           for guild, reason, since, expires in away],
         "playlists": {
@@ -221,6 +226,7 @@ def export_profile(root, uid):
             for name, tracks in library.get("queues", {}).items()
         },
         "favourites": [entry[1] for entry in library.get("favourites", [])],
+        "voice_intro": library["intro"][1] if library.get("intro") else None,
         "keep_playback_history": bool(library.get("keep_history")),
         "playback_history": library.get("history", []),
     }
@@ -566,7 +572,7 @@ class Privacy(commands.Cog):
     async def forgetprofile(self, ctx, confirmation: str = ""):
         if confirmation != "DELETE":
             await ctx.send(
-                "Use forgetprofile DELETE to erase your Last.fm account link, preferences, music library, saved message copies, chat backup copies, server backups you saved, suggestion votes and XP from Actualic. Suggestions you posted stay, without your name, and chat backup opt-outs stay so nothing new is kept. Moderation records and rotating backups have separate retention."
+                "Use forgetprofile DELETE to erase your Last.fm account link, preferences, music library, saved message copies, chat backup copies, server backups you saved, suggestion votes, roles saved for when you rejoin and XP from Actualic. Suggestions you posted stay, without your name, and chat backup opt-outs stay so nothing new is kept. Moderation records and rotating backups have separate retention."
             )
             return
         await self.delete_profile(ctx.author.id)

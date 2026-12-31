@@ -284,7 +284,7 @@ class StaffCommands(commands.Cog):
                 for key, value in after.items()
             )
             lines.append(
-                f"**#{row['id']} · {data['setting']}** · <t:{row['created']}:R>\n<@{row['actor']}> · `{row['actor']}` · {changes}"
+                f"**#{row['id']} · {data['setting']}** · <t:{row['created']}:R>\n<@{row['actor']}> · {changes}"
             )
         message = card(
             "Configuration history",

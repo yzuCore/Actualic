@@ -32,7 +32,7 @@ from community.music_voice import Voice, search_player_type
 from community.track_search import SearchSuggestions, source_problem, select_track
 from community import equalizer, youtube_music as youtube
 from community.music_sets import install_sets
-from community.radio import before_radio, install_radio
+from community.radio import install_radio, queue_place
 from community.player_controls import (
     change_loop,
     change_shuffle,
@@ -46,7 +46,9 @@ from community.player_controls import (
 )
 from community.music_controls import (
     add_dashboard_controls,
+    add_intros,
     add_mixtape,
+    add_queue_extras,
     add_shortcuts,
     add_vote_skip,
     player_controls,
@@ -332,9 +334,11 @@ def install(bot):
                     raise UsageError(
                         "There’s not enough room in the queue for that playlist."
                     )
-                place = before_radio(player.queue)
+                fair = bot.community.config(guild.id).get("music_fair_queue") is True
+                place = queue_place(player, user, False)
                 for offset, track in enumerate(tracks):
-                    player.add(track, requester=user, **({} if place is None else {"index": place + offset}))
+                    index = queue_place(player, user, True) if fair else None if place is None else place + offset
+                    player.add(track, requester=user, **({} if index is None else {"index": index}))
                 if not player.is_playing and player._next is None:
                     await player.play()
                 reply = f"Added {len(tracks)} saved tracks to the queue."
@@ -519,6 +523,7 @@ def install(bot):
                     raise ServiceError("Discord didn't let Actualic into that voice channel in time. Try again.") from None
                 if not sweep.is_running():
                     sweep.start()
+            vc.visiting = False
             if action == "play":
                 validate_voice(guild, member, voice)
                 if not playable_track(track):
@@ -526,7 +531,7 @@ def install(bot):
                 player.store("offer_recording_retry", offer_recording_retry)
                 if len(player.queue) >= 100:
                     raise UsageError("The queue is full.")
-                place = before_radio(player.queue)
+                place = queue_place(player, ctx.author.id, bot.community.config(guild.id).get("music_fair_queue"))
                 player.add(track, requester=ctx.author.id, **({} if place is None else {"index": place}))
                 if not player.is_playing and player._next is None:
                     from lavalink.errors import LavalinkError, RequestError
@@ -710,3 +715,5 @@ def install(bot):
     add_shortcuts(bot, music)
     install_lyrics(bot)
     add_vote_skip(bot, locks, validate_voice)
+    add_queue_extras(bot, locks, validate_voice, require_dj, stop_adding=sets.stop)
+    add_intros(bot, locks, backend, sweep, library_path)

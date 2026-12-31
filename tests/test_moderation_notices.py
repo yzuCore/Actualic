@@ -52,7 +52,7 @@ class ModerationNoticeTests(unittest.IsolatedAsyncioTestCase):
             context(), NS(send=send), "Banned", "Spam", action, removal=True
         )
         self.assertEqual(
-            events, ["Banned • Requested", "API action", "Banned"]
+            events, ["Banned • Requested", "API action", "You were banned"]
         )
         self.assertEqual(result, "Delivered")
 
@@ -111,7 +111,7 @@ class ModerationNoticeTests(unittest.IsolatedAsyncioTestCase):
         case.assert_called_once()
         target.send.assert_awaited_once()
         self.assertEqual(
-            target.send.call_args.kwargs["embed"].title, "Warned"
+            target.send.call_args.kwargs["embed"].title, "You were warned"
         )
         self.assertEqual(
             target.send.call_args.kwargs["allowed_mentions"].to_dict()["parse"], []
@@ -160,8 +160,20 @@ class ModerationNoticeTests(unittest.IsolatedAsyncioTestCase):
         await botmod.unban.callback(ctx, target.id)
         self.assertEqual(target.send.await_count, 2)
         self.assertEqual(
-            target.send.call_args.kwargs["embed"].title, "Unbanned"
+            target.send.call_args.kwargs["embed"].title, "You were unbanned"
         )
+
+    def test_a_dm_shows_its_server_and_matches_what_happened(self):
+        from core import application_emojis, theme
+
+        ctx = NS(guild=NS(id=1, name="backup 2", icon=NS(url="https://cdn.example/icon.png")), author=NS(display_name="Mod"))
+        with patch.object(application_emojis, "icon", lambda name: discord.PartialEmoji(name=name, id=1)):
+            warned, banned = (notices.dm_embed(ctx, action, "noob") for action in ("Warned", "Banned"))
+        self.assertEqual((warned.author.name, warned.author.icon_url), ("backup 2", "https://cdn.example/icon.png"))
+        self.assertTrue(warned.title.endswith("You were warned"))
+        self.assertEqual(warned.fields[0].value, "noob")
+        self.assertEqual((warned.colour.value, banned.colour.value), (theme.WARNING, theme.ERROR))
+        self.assertNotIn("Mod", str(warned.to_dict()))
 
     def test_long_reason_stays_within_embed_limits(self):
         embed = notices.dm_embed(context(), "Warned", "*long* " * 1000)

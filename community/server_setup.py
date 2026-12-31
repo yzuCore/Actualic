@@ -2,11 +2,14 @@ import asyncio
 import logging
 import re
 import sqlite3
+from types import SimpleNamespace
 
 import discord
+from discord.ext import commands
 
 from community.events import LOG_EVENTS
 from community.panels import publish_ticket_panel
+from community.settings import MODULES, TITLES
 from community.suggestions import channel_for as suggestion_channel, set_channel as set_suggestion_channel
 from community.voice_rooms import controls_channel
 from core import theme
@@ -29,6 +32,20 @@ EXTRAS = {
     "tickets": ("Support tickets", "Private channels between a member and your staff", ("manage_channels",)),
     "logging": ("Server log", "Edits, deletions and staff actions, in a new staff-only channel",
                 ("manage_channels",)),
+}
+
+MORE = {
+    "goodbye": ("Goodbye messages", "Says when someone leaves", ()),
+    "birthdays": ("Birthday messages", "Wishes members a happy birthday", ()),
+    "clownboard": ("Clownboard", "Collects messages with 3 🤡 in a new channel", ("manage_channels",)),
+    "confessions": ("Confessions", "Anonymous posts in a new channel", ("manage_channels",)),
+    "honeypot": ("Honeypot", "A new trap channel. **Anyone who posts in it is softbanned**", ("ban_members", "manage_channels")),
+    "images": ("Image checks", "Flags NSFW and graphic images across the server for staff", ()),
+    "filters": ("Your saved filters", "On, with the punishments you saved", ()),
+    "stickyroles": ("Sticky roles", "People who leave and come back get their ordinary roles back", ("manage_roles",)),
+    "switches": ("Everything else", "", ()),
+    "fullprotection": ("Full protection", "**Quarantines people and bots by itself**: anti-nuke, new bots, webhooks, "
+                       "invites that give roles and raids. Deleted channels come back and spam is deleted", ("administrator",)),
 }
 
 
@@ -279,6 +296,84 @@ async def extra_steps(bot, guild, keys, staff=None):
     return steps
 
 
+def switches_off(bot, guild):
+    placed = {"music", "goodbye", "clownboard", *EXTRAS}
+    return [name for name in MODULES if name not in placed and not bot.community.enabled(guild.id, name)]
+
+
+def saved_filters(bot, guild):
+    found = []
+    words = bot.protection.config(guild.id).get("badwords", {})
+    if not words.get("enabled") and word_filter_outcome(words) is None:
+        found.append("badwords")
+    staff = getattr(bot, "staff_ops", None)
+    scam = staff.config(guild).get("scam", {}) if staff is not None else {}
+    if staff is not None and not scam.get("enabled") and scam_outcome(scam) is None:
+        found.append("scam")
+    return found
+
+
+def more_ready(bot, guild, key):
+    from security.security_setup import full_protection
+
+    cfg = bot.community.config(guild.id)
+    if key in ("goodbye", "clownboard"):
+        return bot.community.enabled(guild.id, key) and saved_place(guild, cfg, key) is not None
+    if key in ("birthdays", "confessions"):
+        cog = bot.get_cog(key.capitalize())
+        return cog is not None and guild.get_channel(cog.settings(guild.id).get("channel") or 0) is not None
+    if key == "honeypot":
+        trap = getattr(bot, "honeypot", None)
+        saved = trap.settings.data.get(str(guild.id), {}) if trap is not None else {}
+        return bool(saved.get("armed") and guild.get_channel(saved.get("channel", 0)))
+    if key == "images":
+        cog = bot.get_cog("Image moderation")
+        return cog is not None and bool(cog.config(guild.id).get("enabled"))
+    if key == "filters":
+        return not saved_filters(bot, guild)
+    if key == "stickyroles":
+        return bool(cfg.get("sticky_roles"))
+    if key == "switches":
+        return not switches_off(bot, guild)
+    return not full_protection(bot.protection.config(guild.id))
+
+
+def more_problem(bot, guild, key):
+    needs = MORE[key][2]
+    missing = [name.replace("_", " ").title() for name in needs if not getattr(guild.me.guild_permissions, name)]
+    if missing:
+        return "Actualic needs " + ", ".join(missing)
+    if key in ("goodbye", "birthdays") and welcome_channel(guild) is None:
+        return "There's no public channel Actualic can post in"
+    if key == "images":
+        cog = bot.get_cog("Image moderation")
+        if cog is None or not cog.classifier.available():
+            return "Image checks aren't available on this copy of Actualic"
+    return None
+
+
+def more_steps(bot, guild):
+    steps = []
+    for key, (label, about, _) in MORE.items():
+        if more_ready(bot, guild, key):
+            if key != "filters":
+                steps.append(Step(key, label, "Already on"))
+            continue
+        if key == "switches":
+            about = "On: " + ", ".join(TITLES.get(name, name.capitalize()) for name in switches_off(bot, guild))
+        problem = more_problem(bot, guild, key)
+        steps.append(Step(key, label, "Off", None if problem else about, problem))
+    return steps
+
+
+async def everything_steps(bot, guild, staff=None):
+    replaced = {"antinuke", "raid", "automod", "recovery", "quarantine", *saved_filters(bot, guild)}
+    more = more_steps(bot, guild)
+    if any(step.key == "fullprotection" and step.note for step in more):
+        replaced = set(saved_filters(bot, guild))
+    return [step for step in plan(bot, guild) if step.key not in replaced] + await extra_steps(bot, guild, EXTRAS, staff) + more
+
+
 async def still_owner(guild, actor):
     owner_check(guild, await guild.fetch_member(actor.id))
 
@@ -333,6 +428,134 @@ async def build_extra(bot, guild, actor, key, staff, made):
     return "Members earn XP by chatting"
 
 
+async def arm_honeypot(bot, guild, actor, prefix):
+    trap, said = bot.honeypot, []
+
+    async def send(text=None, **_):
+        said.append(text)
+
+    if guild.id in trap.setup_busy:
+        raise UsageError("Someone is already setting up the honeypot.")
+    trap.setup_busy.add(guild.id)
+    try:
+        await trap.configure(SimpleNamespace(guild=guild, author=actor, clean_prefix=prefix, send=send), "setup")
+    finally:
+        trap.setup_busy.discard(guild.id)
+    if not more_ready(bot, guild, "honeypot"):
+        raise UsageError(said[-1] if said and said[-1] else "The honeypot couldn't be set up.")
+    return f"Armed in {guild.get_channel(trap.settings.data[str(guild.id)]['channel']).mention}. Don't post in it"
+
+
+async def build_more(bot, guild, actor, key, prefix, made):
+    community = bot.community
+    if key == "goodbye":
+        place = saved_place(guild, community.config(guild.id), key)
+        if place is None:
+            place = welcome_channel(guild)
+            await asyncio.to_thread(community.change, guild.id,
+                                    goodbye=dict(channel=place.id, style="embed", text="Goodbye {user}."))
+        await asyncio.to_thread(community.set_module, guild.id, key, True)
+        return f"Leavers are mentioned in {place.mention}"
+    if key == "birthdays":
+        from community.birthdays import guild_key
+
+        place = welcome_channel(guild)
+        await asyncio.to_thread(bot.get_cog("Birthdays").store.patch, guild_key(guild.id), {"channel": place.id})
+        return f"Announced in {place.mention}"
+    if key == "clownboard":
+        place = saved_place(guild, community.config(guild.id), key)
+        if place is None:
+            made.append(place := await read_only_channel(guild, "clownboard", "This server's worst messages."))
+            await still_owner(guild, actor)
+            await asyncio.to_thread(community.change, guild.id, clownboard=dict(channel=place.id, emoji="🤡", count=3))
+        await asyncio.to_thread(community.set_module, guild.id, key, True)
+        return f"3 🤡 puts a message in {place.mention}"
+    if key == "confessions":
+        made.append(place := await read_only_channel(guild, "confessions", "Anonymous posts from members."))
+        await still_owner(guild, actor)
+        await bot.get_cog("Confessions").open_in(place)
+        return f"Open in {place.mention}"
+    if key == "honeypot":
+        return await arm_honeypot(bot, guild, actor, prefix)
+    if key == "images":
+        cog, review = bot.get_cog("Image moderation"), private_alert_channel(guild, bot.protection)
+        cfg = cog.config(guild.id)
+        if guild.get_channel(cfg.get("review") or 0) is None:
+            if review is None:
+                raise UsageError("Image checks need a private staff channel first.")
+            await cog.set_review(guild, actor.id, review)
+        if not cfg.get("channels"):
+            await cog.set_scope(guild, actor.id, True)
+        await cog.set_enabled(guild, actor.id, True)
+        return "Flagged images go to staff to check"
+    if key == "filters":
+        names = saved_filters(bot, guild)
+        if "badwords" in names:
+            await bot.get_cog("BadWords").change(guild.id, None, lambda cfg: cfg.update(enabled=True))
+        if "scam" in names:
+            changes = {"enabled": True}
+            if not bot.staff_ops.config(guild).get("scam", {}).get("channel"):
+                changes["channel"] = str(bot.protection.config(guild.id)["alert_channel"])
+            await bot.staff_ops.configure(guild, actor, "scam", changes)
+        return "On, with the punishments you saved"
+    if key == "stickyroles":
+        await asyncio.to_thread(community.change, guild.id, sticky_roles=True)
+        return "Roles come back when people do, except staff roles"
+    if key == "switches":
+        names = switches_off(bot, guild)
+        for name in names:
+            await asyncio.to_thread(community.set_module, guild.id, name, True)
+        return "Turned on " + ", ".join(TITLES.get(name, name.capitalize()) for name in names)
+    from security.security_setup import turn_on_full_protection
+
+    channel = await turn_on_full_protection(bot.protection, guild, actor)
+    return f"On. Alerts go to {channel.mention}"
+
+
+async def undo(made):
+    inside = [room for place in made for room in getattr(place, "channels", ())]
+    for channel in dict.fromkeys([*inside, *reversed(made)]):
+        try:
+            await channel.delete(reason="Actualic setup couldn't finish")
+        except discord.HTTPException:
+            pass
+
+
+async def apply_more(bot, guild, actor, keys, prefix="."):
+    done, failed = {}, {}
+    for key in (key for key in MORE if key in keys):
+        if more_ready(bot, guild, key) or more_problem(bot, guild, key):
+            continue
+        made = []
+        try:
+            await still_owner(guild, actor)
+            done[key] = await build_more(bot, guild, actor, key, prefix, made)
+        except (discord.HTTPException, OSError, sqlite3.Error, commands.CommandError) as error:
+            await undo(made)
+            if not is_server_owner(guild, actor):
+                raise
+            log.info("Setup couldn't turn on %s in one server.", key)
+            failed[key] = (str(error) if isinstance(error, UsageError) else
+                           "Couldn't be set up. Check Actualic's permissions, then run setup again")
+    return done, failed
+
+
+def everything_guide(bot, guild, prefix, tickets):
+    from security.security_setup import protection_next_steps
+
+    rows = protection_next_steps(guild, prefix) if more_ready(bot, guild, "fullprotection") else []
+    if not tickets:
+        rows.append(f"**Choose who answers tickets**: run `{prefix}autosetup` again and pick your staff role.")
+    rows += [
+        f"**Add words to block**: `{prefix}badwords`",
+        f"**Give out roles**: `{prefix}autorole` when people join, `{prefix}levelreward 5 @Role` for levels, "
+        f"`{prefix}rolepanel button @Role` to pick their own",
+        f"**Make it yours**: `{prefix}persona` for its name and look, `{prefix}greeting` for the welcome message",
+        f"**Don't want something?** `{prefix}modules` turns features off, and `{prefix}honeypot off` turns off the trap",
+    ]
+    return [f"{number}. {row}" for number, row in enumerate(rows, 1)]
+
+
 async def apply_extras(bot, guild, actor, keys, staff=None):
     done, failed = {}, {}
     for key in keys:
@@ -350,12 +573,7 @@ async def apply_extras(bot, guild, actor, keys, staff=None):
                 await asyncio.to_thread(bot.community.set_module, guild.id, key, True)
             done[key] = text
         except (discord.HTTPException, OSError, sqlite3.Error, UsageError) as error:
-            inside = [room for place in made for room in getattr(place, "channels", ())]
-            for channel in dict.fromkeys([*inside, *reversed(made)]):
-                try:
-                    await channel.delete(reason="Actualic setup couldn't finish")
-                except discord.HTTPException:
-                    pass
+            await undo(made)
             if isinstance(error, UsageError) and not is_server_owner(guild, actor):
                 raise
             log.info("Setup couldn't turn on %s in one server.", key)

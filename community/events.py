@@ -14,6 +14,7 @@ from core.paths import RUNTIME
 from database.cases import find_operation
 from moderation.reconciliation import read_intent
 
+ADDED_WAIT = 0.25
 JOURNAL = re.compile(r" \[Actualic:([0-9a-f]{32})\]$")
 
 
@@ -145,9 +146,19 @@ def install(bot):
         if member.id != bot.user.id:
             await came_or_went(member, False)
 
+    added = OrderedDict()
+
+    async def who_added(member):
+        for _ in range(12):
+            if (member.guild.id, member.id) in added:
+                break
+            await asyncio.sleep(ADDED_WAIT)
+        return added.pop((member.guild.id, member.id), None)
+
     async def came_or_went(member, joining):
         if destination(member.guild, "join" if joining else "leave"):
-            await desk.add(member.guild, ("join" if joining else "leave",), member_card(member, joining),
+            adder = await who_added(member) if joining and member.bot else None
+            await desk.add(member.guild, ("join" if joining else "leave",), member_card(member, joining, adder),
                            title=f"Lots of people {'joined' if joining else 'left'}", limit=MESSAGE_LIMIT)
 
     recent_edits = OrderedDict()
@@ -195,6 +206,11 @@ def install(bot):
 
     async def audit(entry):
         if svc.enabled(entry.guild.id, "logging"):
+            if entry.action.name == "bot_add":
+                added[entry.guild.id, getattr(entry.target, "id", None)] = entry.user_id
+                if len(added) > 256:
+                    added.popitem(last=False)
+                return
             origin, reason = None, entry.reason
             match = JOURNAL.search(reason or "")
             if match and entry.user_id == getattr(bot.user, "id", None):

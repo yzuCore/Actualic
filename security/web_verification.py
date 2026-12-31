@@ -234,7 +234,7 @@ class WebVerification(commands.Cog):
             channel = self.ops_cog.ops.private(guild, guild.get_channel(int(cfg["channel"])))
         except UsageError:
             return
-        embed = card("Verification review", f"{member.mention} (`{member.id}`) needs a moderator's decision.",
+        embed = card("Verification review", f"{member.mention} needs a moderator's decision.",
                      colour=theme.WARNING)
         field(embed, "Why", "\n".join("• " + RULES[r] for r in reasons), inline=False)
         field(embed, "Account created", f"<t:{int(member.created_at.timestamp())}:R>")

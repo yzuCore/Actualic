@@ -22,6 +22,7 @@ def restricted_roles(guild, svc):
         verification = settings.get("verification", {})
         restricted.update(int(verification[key]) for key in ("role", "unverified") if verification.get(key))
     restricted.update(svc.config(guild.id).get("music_dj_roles", []))
+    restricted.add(svc.config(guild.id).get("imute_role"))
     return restricted
 
 

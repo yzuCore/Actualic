@@ -17,7 +17,11 @@ from security.recovery_store import (
     scope_policy,
     transfer_policy,
 )
-from tests.fixtures import TempFolderCase
+from tests.fixtures import TempFolderCase, use_private_key
+
+
+def setUpModule():
+    use_private_key()
 
 
 class RecoveryPolicyTests(TempFolderCase):

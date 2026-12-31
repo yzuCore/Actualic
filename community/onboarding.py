@@ -12,12 +12,16 @@ from core.command_input import is_server_owner
 from core.command_ui import OwnedView, UsageError, card, field
 from community.server_setup import (
     apply_extras,
+    apply_more,
     apply_plan,
+    everything_guide,
+    everything_steps,
     extra_steps,
     EXTRAS,
     glyph,
     GUIDE,
     guide_embed,
+    MORE,
     owner_check,
     plan,
     start_protection,
@@ -44,6 +48,7 @@ PRESETS = {
                 ("welcome", "suggestions", "tickets", "logging")),
     "protection": ("Protection only", "Alerts and filters, without community features", ()),
 }
+LITERALLY = "literally"
 
 FEATURES = (
     ("mod_ban", "Moderation", "warnings, timeouts, bans, cases and appeals"),
@@ -112,7 +117,7 @@ def info_view(bot):
     return view
 
 
-def setup_embed(guild, steps, *, prefix, done=None):
+def setup_embed(guild, steps, *, prefix, done=None, everything=False):
     title = "Automatic setup complete" if done is not None else "Automatic setup"
     changes, kept = [], []
     for step in steps:
@@ -126,7 +131,10 @@ def setup_embed(guild, steps, *, prefix, done=None):
             text += f"\n-# {step.note}"
         changed = step.key in done if done is not None else bool(step.change)
         (changes if changed else kept).append(mark + text)
-    intro = ("Your starter settings are ready." if done is not None else
+    intro = ("Everything that could be turned on is on." if done is not None and everything else
+             "Your starter settings are ready." if done is not None else
+             "**This one acts on people by itself**, including staff and other bots. "
+             "Check the changes, then press **Apply setup**." if changes and everything else
              "Choose what kind of server this is, check the changes, then press **Apply setup**." if changes else
              "Protection is already set up. Choose what kind of server this is to add more.")
     embed = card(glyph("reply_success" if done is not None else "reply_info") + title, intro,
@@ -189,14 +197,15 @@ class AutoSetupView(OwnedView):
         super().__init__(ctx)
         self.steps = steps
         self.busy = False
-        self.extras, self.staff = (), None
+        self.extras, self.staff, self.everything = (), None, False
         self.quarantine.disabled = True
         self.arrange()
 
     def arrange(self):
         self.apply.disabled = not any(step.change for step in self.steps)
         for option in self.kind.options:
-            option.default = bool(self.extras) and set(PRESETS[option.value][2]) == set(self.extras)
+            option.default = (option.value == LITERALLY if self.everything else
+                              bool(self.extras) and option.value in PRESETS and set(PRESETS[option.value][2]) == set(self.extras))
         for option in self.features.options:
             option.default = option.value in self.extras
         self.remove_item(self.staff_role)
@@ -207,25 +216,34 @@ class AutoSetupView(OwnedView):
                     id=self.staff.id, type=discord.SelectDefaultValueType.role)]
             self.add_item(self.staff_role)
 
-    async def choose(self, interaction, extras, staff):
+    async def preview(self, extras, staff, everything):
+        bot, guild = self.ctx.bot, self.ctx.guild
+        if everything:
+            return await everything_steps(bot, guild, staff)
+        return plan(bot, guild) + await extra_steps(bot, guild, extras, staff)
+
+    async def choose(self, interaction, extras, staff, everything=False):
         if self.busy:
             await interaction.response.send_message("Setup is already being saved.", ephemeral=True)
             return
         await interaction.response.defer()
-        self.extras, self.staff = tuple(key for key in EXTRAS if key in extras), staff
-        bot, guild = self.ctx.bot, interaction.guild
-        steps = plan(bot, guild) + await extra_steps(bot, guild, self.extras, staff)
+        self.extras, self.staff, self.everything = tuple(key for key in EXTRAS if key in extras), staff, everything
+        guild = interaction.guild
+        steps = await self.preview(self.extras, staff, everything)
         if self.busy:
             return
         self.steps = steps
         self.arrange()
         await interaction.edit_original_response(
-            embed=setup_embed(guild, steps, prefix=self.ctx.clean_prefix), view=self)
+            embed=setup_embed(guild, steps, prefix=self.ctx.clean_prefix, everything=everything), view=self)
 
     @discord.ui.select(placeholder="What kind of server is this?", row=0, options=[
-        discord.SelectOption(label=label, description=about, value=key) for key, (label, about, _) in PRESETS.items()])
+        discord.SelectOption(label=label, description=about, value=key) for key, (label, about, _) in PRESETS.items()] + [
+        discord.SelectOption(label="Literally Everything", value=LITERALLY,
+                             description="Every single feature, and protection that acts on people by itself")])
     async def kind(self, interaction, menu):
-        await self.choose(interaction, PRESETS[menu.values[0]][2], self.staff)
+        everything = menu.values[0] == LITERALLY
+        await self.choose(interaction, tuple(EXTRAS) if everything else PRESETS[menu.values[0]][2], self.staff, everything)
 
     @discord.ui.select(placeholder="Or pick features yourself", row=1, min_values=0, max_values=len(EXTRAS), options=[
         discord.SelectOption(label=label, description=about, value=key) for key, (label, about, _) in EXTRAS.items()])
@@ -234,7 +252,7 @@ class AutoSetupView(OwnedView):
 
     @discord.ui.select(cls=discord.ui.RoleSelect, placeholder="Which role answers tickets?", row=2)
     async def staff_role(self, interaction, menu):
-        await self.choose(interaction, self.extras, menu.values[0])
+        await self.choose(interaction, self.extras, menu.values[0], self.everything)
 
     @discord.ui.button(label="Apply setup", style=discord.ButtonStyle.success, row=3)
     async def apply(self, interaction, button):
@@ -247,7 +265,8 @@ class AutoSetupView(OwnedView):
             return
         self.busy = True
         APPLYING.add(guild.id)
-        steps, staff = self.steps, self.staff
+        steps, staff, everything = self.steps, self.staff, self.everything
+        p = self.ctx.clean_prefix
         try:
             await interaction.response.defer()
             actor = await guild.fetch_member(interaction.user.id)
@@ -257,6 +276,10 @@ class AutoSetupView(OwnedView):
             agreed = [step.key for step in steps if step.key in EXTRAS and step.change]
             added, failed = await apply_extras(bot, guild, actor, agreed, staff)
             done.update(added)
+            if everything:
+                added, more_failed = await apply_more(bot, guild, actor, [s.key for s in steps if s.key in MORE and s.change], p)
+                done.update(added)
+                failed.update(more_failed)
         except (UsageError, commands.CommandError) as error:
             await interaction.followup.send(str(error), ephemeral=True)
             self.busy = False
@@ -272,11 +295,17 @@ class AutoSetupView(OwnedView):
         for item in (self.kind, self.features, self.staff_role, self.apply, self.cancel):
             self.remove_item(item)
         self.quarantine.disabled = bot.protection.config(guild.id)["antinuke"] == "quarantine"
-        after = plan(bot, guild) + await extra_steps(bot, guild, self.extras, staff)
+        after = await self.preview(self.extras, staff, everything)
+        if everything and self.quarantine.disabled:
+            self.remove_item(self.quarantine)
         for step in after:
             step.note = failed.get(step.key, step.note)
-        embed = setup_embed(guild, after, prefix=self.ctx.clean_prefix, done=done)
-        p = self.ctx.clean_prefix
+        embed = setup_embed(guild, after, prefix=p, done=done, everything=everything)
+        if everything:
+            tickets = any(step.key == "tickets" and step.status == "Already on" for step in after)
+            guide = card(f"{glyph('reply_help')}What to do next", "\n".join(everything_guide(bot, guild, p, tickets)))
+            await interaction.edit_original_response(embeds=[embed, guide], view=self)
+            return
         field(embed, "Worth doing next",
               f"`{p}levelreward 5 @Role` · roles for levels\n`{p}rolepanel button @Role` · let members pick roles\n"
               f"`{p}autorole` · a role for everyone who joins", inline=False)
@@ -407,7 +436,8 @@ class Onboarding(commands.Cog):
     @commands.hybrid_command(name="autosetup", aliases=["quicksetup"],
                              description="Server owner: set up the whole server in a few clicks.",
                              help="Server owner: set up protection, music and community features in a few clicks. "
-                                  "You see every change first, and existing settings are kept.")
+                                  "You see every change first, and existing settings are kept. "
+                                  "Literally Everything turns on every feature, including protection that punishes people.")
     @commands.guild_only()
     @app_commands.default_permissions(administrator=True)
     async def autosetup(self, ctx):

@@ -149,7 +149,7 @@ class Recovery:
             await self.notice(
                 guild,
                 obj.id,
-                f"Deleted a quarantine resource (`{obj.id}`). Review active cases with `.q status` before changing private room access.",
+                f"**{safe(obj.name, 100)}**, which quarantine uses, was deleted. Review active cases with `.q status` before changing private room access.",
             )
             return
         data = snapshot(obj)
@@ -212,7 +212,9 @@ class Recovery:
                               f"{', '.join(names[:15])}{more}\n\n`.protection recovery status` shows them all, with how to bring each one back.")
             return
         for key, (kind, name, _) in ready.items():
-            await self.notice(guild, key, f"The {kind} **{name}** was deleted.\n\n`.protection restore {key}` brings it back\n"
+            by = self.evidence.get((guild.id, key))
+            who = f" by <@{by[0]}>" if by else ""
+            await self.notice(guild, key, f"The {kind} **{name}** was deleted{who}.\n\n`.protection restore {key}` brings it back\n"
                                           f"`.protection dismiss {key}` leaves it deleted")
 
     async def own_deletion(self, guild, target):
@@ -289,7 +291,7 @@ class Recovery:
         ):
             return False
         result = await self.restore(guild, old_id, automatic=True)
-        await self.notice(guild, old_id, f"Recovery case `{old_id}` • {result}")
+        await self.notice(guild, old_id, f"{result}\nDeleted by <@{actor_id}>")
         return True
 
     def replacement(self, guild, old_id):
@@ -505,7 +507,7 @@ class Recovery:
                             category=obj, sync_permissions=False, reason=reason
                         )
         except BLOCKED:
-            return f"Created {kind} `{obj.id}`. Finishing its settings failed. Review that object before dismissing case `{old_id}`."
+            return f"Created {obj.mention}. Finishing its settings failed. Check it before dismissing case `{old_id}`."
         record["state"] = "restored"
         await asyncio.to_thread(self.save, guild, old_id, record)
         if isinstance(obj, discord.TextChannel) and hasattr(self.service.bot, "dispatch"):
@@ -527,7 +529,7 @@ class Recovery:
         ops = getattr(self.service.bot, "staff_ops", None)
         if ops:
             await ops.incident(guild, "Discord resource restored", subject=obj.id)
-        result = f"Restored **{safe(data['name'],100)}** ({kind}). New ID `{obj.id}`."
+        result = f"Brought back {obj.mention} ({kind}{'' if kind in ('role', 'category') else ' channel'})."
         if kind == "role":
             result += " Review channel overrides and member assignments before assigning the role."
             if data["permissions"] & discord.Permissions.elevated().value:

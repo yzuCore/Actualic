@@ -471,7 +471,7 @@ class StaffOperations(commands.Cog):
                 )
                 await channel.send(
                     embed=card(
-                        "Member verification", f"{member.mention} · `{member.id}` · {outcome}"
+                        "Member verification", f"{member.mention} · {outcome}"
                     ),
                     allowed_mentions=discord.AllowedMentions.none(),
                 )

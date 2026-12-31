@@ -158,6 +158,113 @@ class PurgeAndNukeTests(unittest.IsolatedAsyncioTestCase):
         ctx.channel.purge.assert_awaited_once_with(limit=2, before=ctx.message)
         self.assertIn("Deleted 2", ctx.send.await_args.kwargs["embed"].description)
 
+    async def purged(self, amount, options="", *, reply=None):
+        ctx, bot, person = context(), NS(id=7, bot=True), NS(id=123456789012345678, bot=False)
+        posts = [NS(id=1000 - n, author=bot if n % 3 == 0 else person, attachments=[], embeds=[],
+                    content="https://example.com" if n % 4 == 0 else "hi") for n in range(60)]
+        gone = []
+        ctx.message, ctx.clean_prefix = NS(id=2000, reference=reply and NS(message_id=reply, channel_id=200)), "."
+
+        async def purge(*, limit, before, check=lambda _: True):
+            gone.extend(post for post in [post for post in posts if post.id < before.id][:limit] if check(post))
+            return gone
+
+        ctx.channel.purge = purge
+        with patch.object(mod_commands, "SEARCH", 50):
+            await botmod.purge.callback(ctx, amount, options=options)
+        return [1000 - post.id for post in gone], ctx.send.await_args.kwargs["embed"].description
+
+    async def test_purge_can_keep_the_newest_messages(self):
+        gone, text = await self.purged(40, "skip 20")
+        self.assertEqual(gone, list(range(20, 60)))
+        self.assertEqual(text, "Deleted 40 messages. Kept the newest 20.")
+
+    async def test_purge_starts_above_the_message_replied_to(self):
+        gone, text = await self.purged(5, reply=990)
+        self.assertEqual(gone, [11, 12, 13, 14, 15])
+        self.assertIn("Kept the one you replied to.", text)
+        gone, _ = await self.purged(2, "keep 3", reply=990)
+        self.assertEqual(gone, [14, 15])
+
+    async def test_purge_can_delete_only_one_kind_of_message(self):
+        self.assertEqual((await self.purged(3, "bots"))[0], [0, 3, 6])
+        self.assertEqual((await self.purged(2, "link skip 1"))[0], [4, 8])
+        gone, text = await self.purged(100, "<@123456789012345678> links")
+        self.assertEqual(gone, [4, 8, 16, 20, 28, 32, 40, 44])
+        self.assertIn("from <@123456789012345678> with links", text)
+        self.assertIn("all I found in 50 messages", text)
+        for wrong in ("skip", "skip -1", "everything", "bots links extra", "skip 5000"):
+            with self.assertRaises(UsageError, msg=wrong):
+                await self.purged(5, wrong)
+
+    async def test_slowmode_is_set_cleared_and_checked_in_the_other_channel(self):
+        ctx, allowed = context(), NS(view_channel=True, manage_channels=True)
+        ctx.clean_prefix, rights = ".", {}
+        place = NS(mention="<#5>", guild=ctx.guild, slowmode_delay=0, edit=AsyncMock(),
+                   permissions_for=lambda who: rights.get(who.id, allowed))
+        for typed, seconds in (("10s", 10), ("30", 30), ("6h", 21600), ("off", 0), ("0", 0)):
+            await botmod.slowmode.callback(ctx, typed, place)
+            self.assertEqual(place.edit.await_args.kwargs["slowmode_delay"], seconds)
+        place.edit.reset_mock()
+        for typed in ("7h", "soon", "-5"):
+            with self.assertRaises(UsageError):
+                await botmod.slowmode.callback(ctx, typed, place)
+        rights[1] = NS(view_channel=True, manage_channels=False)
+        with self.assertRaises(commands.MissingPermissions):
+            await botmod.slowmode.callback(ctx, "10s", place)
+        place.edit.assert_not_awaited()
+
+    async def deletion(self, press=0, *, change=None, **channel):
+        ctx, rights = context(), {}
+        can = NS(view_channel=True, manage_channels=True)
+        place = NS(**{"id": 300, "name": "old", "delete": AsyncMock(),
+                      "permissions_for": lambda who: rights.get(who.id, can), **channel})
+        ctx.guild.get_channel = lambda number: place if number == 300 else ctx.channel
+        ctx.guild.get_member = lambda number: ctx.author
+        ctx.guild.owner_id = 999
+        ctx.clean_prefix = "."
+        guard = NS(config=lambda _: {"antinuke": "quarantine"}, exempt=lambda *_: False,
+                   attribute=AsyncMock(), recovery=NS(always_restore=lambda *_: False))
+        click = NS(user=ctx.author, response=NS(defer=AsyncMock(), edit_message=AsyncMock()), edit_original_response=AsyncMock())
+
+        async def answer(**kwargs):
+            self.assertIn("Anti-nuke counts this", kwargs["embed"].description)
+            if change:
+                change(rights, guard, ctx)
+            await kwargs["view"].children[press].callback(click)
+            return NS(edit=AsyncMock())
+
+        ctx.send = AsyncMock(side_effect=answer)
+        with patch.object(ctx.bot, "protection", guard):
+            await botmod.delete.callback(ctx, channel=place)
+        edits = click.edit_original_response.await_args or click.response.edit_message.await_args
+        return place, guard, edits.kwargs["embed"].description
+
+    async def test_delete_counts_as_the_members_own_deletion(self):
+        place, guard, said = await self.deletion()
+        place.delete.assert_awaited_once()
+        self.assertEqual(guard.attribute.await_args.args[1:], (1, "channel/category deletion", 300, "old", "delete-300"))
+        self.assertIn("Deleted **old**", said)
+
+    async def test_delete_does_nothing_when_cancelled_or_refused(self):
+        refusal = AsyncMock(side_effect=discord.HTTPException(NS(status=400, reason="no"), "Community channel"))
+        for options in ({"press": 1}, {"delete": refusal}):
+            place, guard, said = await self.deletion(**options)
+            guard.attribute.assert_not_awaited()
+            self.assertIn("othing", said)
+
+    async def test_delete_checks_permission_again_after_the_button(self):
+        def demoted(rights, guard, ctx):
+            rights[ctx.author.id] = NS(view_channel=True, manage_channels=False)
+
+        def protected(rights, guard, ctx):
+            guard.recovery.always_restore = lambda *_: True
+
+        for change in (demoted, protected):
+            place, guard, _ = await self.deletion(change=change)
+            place.delete.assert_not_awaited()
+            guard.attribute.assert_not_awaited()
+
     async def refused_nuke(self, **copy):
         ctx, told = context(), AsyncMock()
         ctx.author.display_name = "Owner"

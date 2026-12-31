@@ -75,18 +75,33 @@ ALERT_ICONS = {
 }
 
 
-def alert_embed(title, description, details=None):
+def mention(guild, target):
+    if guild is None or not target:
+        return None
+    for mark, find in (("@&", guild.get_role), ("#", guild.get_channel), ("@", guild.get_member)):
+        if find(target) is not None:
+            return f"<{mark}{target}>"
+    return None
+
+
+def webhook_line(entry, actor):
+    changed = [getattr(entry, "after", None), getattr(entry, "before", None)]
+    name = next((value for state in changed if isinstance(value := getattr(state, "name", None), str)), None)
+    channel = next((value.id for state in changed if (value := getattr(state, "channel", None)) is not None), None)
+    return (f"By <@{actor}>" + (f" · **{discord.utils.escape_markdown(name[:80])}**" if name else "")
+            + (f" in <#{channel}>" if channel else ""))
+
+
+def alert_embed(title, description, details=None, guild=None):
     details, description = details or {}, description or ""
     embed = card(prefix(ALERT_ICONS.get(title, "security_panic"), title, limit=256), description, colour=theme.SECURITY)
     actor, target, action = (details.get(key) for key in ("actor", "target", "action"))
     if actor and str(actor) not in description:
-        field(embed, prefix("log_by", "Done by"), f"<@{actor}>\n-# `{actor}`")
-    if target and str(target) not in description:
-        field(embed, "Affected", f"ID `{target}`")
+        field(embed, prefix("log_by", "Done by"), f"<@{actor}>")
+    if target and str(target) not in description and (shown := mention(guild, target)):
+        field(embed, "Affected", shown)
     if action:
         field(embed, "What happened", str(action).replace("_", " ").capitalize())
-    if details.get("audit_entry"):
-        embed.set_footer(text=f"Audit log entry {details['audit_entry']}")
     embed.timestamp = discord.utils.utcnow()
     return embed
 

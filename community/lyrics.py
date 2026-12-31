@@ -1,6 +1,6 @@
 import asyncio
 from bisect import bisect_right
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from dataclasses import dataclass, replace
 import json
 import logging
@@ -21,8 +21,24 @@ BRACKETS = re.compile(r"\s*[\[(](?:official|lyrics?|audio|video|visuali[sz]er)[^
 MAX_BYTES = 2 * 1024 * 1024
 MAX_LINES = 600
 LENGTH_GAP = 3
-PACE = 2.0
+PACE = 0.5
+EDITS, WINDOW = 4, 5.5
 LEAD = 500
+
+recent = {}
+
+
+def edited(channel):
+    now = time.monotonic()
+    if channel not in recent and len(recent) >= 256:
+        for key in [key for key, times in recent.items() if now - times[-1] >= WINDOW]:
+            del recent[key]
+    recent.setdefault(channel, deque(maxlen=EDITS)).append(now)
+
+
+def room(channel):
+    times = recent.get(channel, ())
+    return max(0, times[0] + WINDOW - time.monotonic()) if len(times) == EDITS else 0
 
 
 @dataclass(frozen=True)

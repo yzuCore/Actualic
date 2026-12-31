@@ -74,11 +74,12 @@ def busy(text):
 
 
 class Follower:
-    def __init__(self, card, lyrics, *, profile=None, watch=None, song=None, seconds=None, line=None, controls=True, linked=False):
+    def __init__(self, card, lyrics, *, profile=None, watch=None, spotted=None, song=None, seconds=None, line=None,
+                 controls=True, linked=False):
         self.card, self.lyrics, self.profile, self.song = card, lyrics, profile, song
         self.controls, self.linked = controls, linked
         self.exact = profile is not None
-        self.seconds, self.watch = seconds, None if profile else watch
+        self.seconds, self.watch, self.spotted = seconds, None if profile else watch, spotted
         self.placed = time.time() if line is not None else 0
         self.hurry, self.synced, self.watching = False, -AGAIN, None
         self.start_watching()
@@ -207,6 +208,10 @@ class Follower:
             await self.next_look()
             if settling and not (self.settling or self.exact or self.paused) and not await self.redraw():
                 break
+            if self.use_profile():
+                if not await self.redraw():
+                    break
+                return
             finding = 0 if self.started is not None or self.paused else finding + WATCH
             try:
                 sight = await self.watch()
@@ -253,6 +258,15 @@ class Follower:
                 break
         await self.card.closed()
 
+    def use_profile(self):
+        playing = self.spotted() if self.spotted is not None and self.lyrics.timed else None
+        if playing is None or not same_song(playing, *self.song):
+            return False
+        self.profile, self.watch, self.watching, self.placed = self.spotted, None, None, 0
+        self.seconds = playing.seconds or self.seconds
+        self.begin(playing.began)
+        return True
+
     async def notice_skip(self, reading, exact):
         if self.started is None or self.placed or not self.lyrics.timed:
             return True
@@ -276,6 +290,8 @@ class Follower:
             self.paused = True
             if sight.reading and sight.reading.between:
                 self.held = (sight.reading.taken - sight.reading.between[1]) * 1000
+                if self.lyrics.timed:
+                    self.line = self.lyrics.at(self.held)
             return await self.redraw()
         if self.started is None:
             return True
@@ -292,8 +308,14 @@ class Follower:
             return False
         return True
 
+    @property
+    def channel(self):
+        channel = getattr(getattr(self.card, "message", None), "channel", None)
+        return getattr(channel, "id", None) or id(self.card)
+
     async def draw(self):
         sent = time.monotonic()
+        timing.edited(self.channel)
         await self.card.draw()
         delays.append((time.monotonic() - sent) * 1000)
 
@@ -331,15 +353,18 @@ class Follower:
                 self.started = playing.began
             line, since = self.lyrics.at(self.position() + lead()), time.monotonic() - drawn
             moving = self.seconds and self.position() < self.seconds * 1000
-            if jumped or (line != self.line and since >= timing.PACE) or (moving and since >= MOVE):
+            due = (line != self.line and since >= timing.PACE) or (moving and since >= MOVE)
+            if jumped or (due and not timing.room(self.channel)):
                 self.line, drawn, jumped = line, time.monotonic(), False
                 await self.draw()
             over = line >= len(self.lyrics.lines) - 1
             if self.profile is None and over and not (moving and self.watch):
                 await asyncio.sleep(AFTER)
                 return None
-            soonest = max(0.05, timing.PACE - (time.monotonic() - drawn))
-            wait = MOVE if over else self.lyrics.wait(self.position() + lead(), soonest)
+            soonest = max(0.05, timing.PACE - (time.monotonic() - drawn), timing.room(self.channel))
+            ahead = self.position() + lead()
+            late = self.lyrics.at(ahead) != self.line
+            wait = soonest if late else MOVE if over else self.lyrics.wait(ahead, soonest)
             if moving:
                 wait = min(wait, MOVE)
             await asyncio.sleep(wait if self.profile is None else min(wait, CHECK))

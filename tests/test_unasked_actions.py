@@ -23,7 +23,8 @@ MAKERS = {
     "community/voice_rooms.py VoiceRooms.publish": "staff set up voice rooms",
     "community/voice_rooms.py VoiceRooms.set_up_new": "the owner runs voice setup without a channel",
     "community/voice_rooms.py controls_channel": "the owner sets up voice rooms, or confirms automatic setup",
-    "security/honeypot_features.py Honeypot.configure": "staff run honeypot",
+    "moderation/member_roles.py TimedRoles.ensure_role": "staff run imute, or the owner chooses it for flagged images",
+    "security/honeypot_features.py Honeypot.configure": "staff run honeypot, or the owner confirms Literally Everything",
     "security/panic.py PanicService.announce_lockdown": "staff confirm panic",
     "security/quarantine_features.py QuarantineManager._apply": "someone is quarantined",
     "security/quarantine_features.py QuarantineManager.archive_room": "staff release or archive",
@@ -57,7 +58,9 @@ class NothingStartsByItselfTests(CommunityCase):
 
     def test_protection_only_starts_from_the_owners_own_button(self):
         self.assertEqual(callers({"start_protection"}), {"community/onboarding.py StarterButton.callback"})
-        self.assertEqual(callers({"apply_plan", "apply_extras"}), {"community/onboarding.py AutoSetupView.apply"})
+        self.assertEqual(callers({"apply_plan", "apply_extras", "apply_more"}), {"community/onboarding.py AutoSetupView.apply"})
+        self.assertEqual(callers({"turn_on_full_protection"}), {
+            "community/server_setup.py build_more", "security/security_setup.py FullProtectionView.confirm"})
 
 
 class QuietImageChecksTests(CommunityCase):

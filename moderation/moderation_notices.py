@@ -6,21 +6,40 @@ from core.command_ui import card, field, safe, SUCCESS, WARNING
 
 DM_TIMEOUT = 5
 NO_DM = "Turned off in this server"
+ICONS = {
+    "Banned": "mod_ban",
+    "Kicked": "mod_kick",
+    "Timed out": "mod_timeout",
+    "Image muted": "mod_timeout",
+    "Warned": "mod_warn",
+    "Warned and banned": "mod_ban",
+    "Warned and timed out": "mod_timeout",
+}
+UNDONE = {"Timeout removed": ("Your timeout was removed", "You can talk again."),
+          "Unbanned": ("You were unbanned", "You can join again with an invite.")}
+MEANS = {
+    "Warned": "It's on your record there.",
+    "Kicked": "You can come back with an invite.",
+    "Timed out": "You can't talk there until it ends.",
+    "Warned and timed out": "It's on your record, and you can't talk there until it ends.",
+}
 
 
-def dm_embed(ctx, action, reason, *, duration=None, state="completed"):
-    server = getattr(ctx.guild, "name", str(ctx.guild.id))
+def dm_embed(ctx, action, reason, *, duration=None, state="completed", hint=True):
+    title, means = UNDONE.get(action, (f"You were {action[:1].lower()}{action[1:]}", MEANS.get(action)))
     descriptions = {
         "requested": "A moderator requested this action. It’s still pending.",
-        "completed": None,
+        "completed": means if hint else None,
         "unconfirmed": "Actualic couldn’t confirm the result. Ask server staff for an update.",
     }
     embed = card(
-        action if state == "completed" else f"{action} • {state.title()}",
+        icons.prefix(ICONS.get(action, "reply_success"), title, limit=256) if state == "completed"
+        else f"{action} • {state.title()}",
         descriptions[state],
-        colour=SUCCESS if state == "completed" else WARNING,
+        colour=None if state == "completed" else WARNING,
     )
-    field(embed, "Server", safe(server), inline=False)
+    embed.set_author(name=(getattr(ctx.guild, "name", None) or str(ctx.guild.id))[:256],
+                     icon_url=getattr(getattr(ctx.guild, "icon", None), "url", None))
     field(embed, "Reason", safe(reason or "No reason provided."), inline=False)
     if duration:
         field(embed, "Duration", duration, inline=False)
@@ -53,7 +72,9 @@ def own_words(ctx):
 def message_for(ctx, target, action, reason, *, duration=None, state="completed"):
     from community.responses import direct_message
 
-    return direct_message(own_words(ctx), dm_embed(ctx, action, reason, duration=duration, state=state), target, ctx.guild,
+    words = own_words(ctx)
+    embed = dm_embed(ctx, action, reason, duration=duration, state=state, hint=not words.get("dm"))
+    return direct_message(words, embed, target, ctx.guild,
                           action=action, reason=reason, duration=duration, moderator=ctx.author)
 
 
@@ -113,14 +134,7 @@ def receipt(
     embed = card(
         action,
         icons.prefix(
-            {
-                "Banned": "mod_ban",
-                "Kicked": "mod_kick",
-                "Timed out": "mod_timeout",
-                "Warned": "mod_warn",
-                "Warned and banned": "mod_ban",
-                "Warned and timed out": "mod_timeout",
-            }.get(action, "reply_success"),
+            ICONS.get(action, "reply_success"),
             f"{action} {getattr(target,'mention', str(target))}.",
         ),
         ctx=ctx,

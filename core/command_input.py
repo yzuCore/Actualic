@@ -289,6 +289,18 @@ class TextChannelReference(commands.TextChannelConverter, app_commands.Transform
         return channel
 
 
+class ChannelReference(commands.GuildChannelConverter):
+    async def convert(self, ctx, argument):
+        argument = reference_text(argument)
+        if not ctx.guild or re.fullmatch(r"(?:[0-9]{15,20}|<#[0-9]{15,20}>)", argument):
+            return await super().convert(ctx, argument)
+        channel = unique_named(argument.removeprefix("#"), (c for c in ctx.guild.channels if c.permissions_for(ctx.author).view_channel),
+                               lambda channel: (channel.name,))
+        if channel is None:
+            raise commands.ChannelNotFound(argument)
+        return channel
+
+
 def duration_seconds(value, *, maximum):
     value = value.casefold().strip()
     unit = r"seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h|days?|d|weeks?|wks?|w"

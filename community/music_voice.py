@@ -19,6 +19,7 @@ class Voice(discord.VoiceProtocol):
         self.state = False
         self.failed = asyncio.Event()
         self.inactive = None
+        self.visiting = False
 
     async def connect(self, *, timeout, reconnect, self_deaf=False, self_mute=False):
         guild = self.channel.guild
@@ -141,6 +142,8 @@ def search_player_type(lavalink):
             if track is not None and not playable_track(track):
                 raise UsageError(f"Actualic can only play songs from {youtube.places()}.")
             self.queue[:] = [entry for entry in self.queue if playable_track(entry)]
+            if (getattr(self.current, "extra", None) or {}).get("intro"):
+                self.current = None
             if self.current is not None and not playable_track(self.current):
                 self.current = None
             return await super().play(track, *args, **kwargs)

@@ -1,4 +1,5 @@
 import asyncio
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event
@@ -8,8 +9,89 @@ from unittest.mock import AsyncMock, Mock, patch
 import discord
 
 from community.music_library import packed
+from core import at_rest
 from core.command_ui import UsageError
+from database.storage import _connection
 from security import message_recovery as recovery, recovery_store
+from tests.fixtures import TempFolderCase, use_private_key
+
+
+def setUpModule():
+    use_private_key()
+
+
+class MissingKeyTests(TempFolderCase):
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.now = discord.utils.utcnow()
+        recovery.consent(self.root, 1, 4, True, 1)
+        self.channel = Mock(spec=discord.TextChannel, id=2, category_id=None)
+        self.channel.is_nsfw.return_value = False
+        self.channel.permissions_for.return_value = discord.Permissions(view_channel=True, read_message_history=True)
+        self.guild = SimpleNamespace(id=1, me=object())
+        self.message = SimpleNamespace(id=9, guild=self.guild, channel=self.channel, webhook_id=None, content="Synthetic secret",
+                                       author=SimpleNamespace(id=4, bot=False), created_at=self.now)
+        self.channel.fetch_message = AsyncMock(return_value=self.message)
+        review = SimpleNamespace(recovery=SimpleNamespace(mode=lambda _: "approval"))
+        self.cog = recovery.MessageRecovery(SimpleNamespace(
+            intents=discord.Intents.all(), get_prefix=AsyncMock(return_value=["."]), protection=review), self.root)
+
+    def lose_key(self):
+        patcher = patch.dict(os.environ, ACTUALIC_SESSION_KEY_FILE=str(self.root / "missing.key"))
+        patcher.start()
+        at_rest.cipher.cache_clear()
+        self.addCleanup(at_rest.cipher.cache_clear)
+        self.addCleanup(patcher.stop)
+
+    def stored(self):
+        with _connection(self.root) as db:
+            return [text for (text,) in db.execute("SELECT content FROM recovery_messages")]
+
+    async def test_a_missing_key_never_writes_a_message(self):
+        await self.cog.on_message(self.message)
+        self.assertEqual(len(self.stored()), 1)
+        recovery.forget(self.root, 1, 2, (9,))
+        self.lose_key()
+        await self.cog.on_message(self.message)
+        with self.assertRaisesRegex(UsageError, "encryption key"):
+            await self.cog.save_personal(self.channel, self.guild, 4, 9)
+        with self.assertRaises(at_rest.Unavailable):
+            recovery.remember(self.root, 1, 2, 9, 4, "Synthetic secret", 5, "live")
+        self.assertEqual(self.stored(), [])
+        self.assertFalse(self.cog.automatic_pending)
+        self.assertNotIn(b"Synthetic secret", b"".join(p.read_bytes() for p in self.root.iterdir() if p.is_file()))
+
+    async def test_turning_saving_on_without_a_key_explains_why(self):
+        self.lose_key()
+        admin = SimpleNamespace(id=4, guild_permissions=discord.Permissions(administrator=True))
+        with patch.object(recovery, "has_permission", return_value=True):
+            for turn_on in (self.cog.set_auto(1, 5, True), self.cog.change_availability(self.guild, admin, True)):
+                with self.assertRaisesRegex(UsageError, "encryption key"):
+                    await turn_on
+            await self.cog.change_availability(self.guild, admin, False)
+        self.assertFalse(recovery.scope_status(self.root, 1, 5)[1])
+        self.assertIn("encryption key", self.cog.recording_block(self.guild, self.channel, 3))
+
+    async def test_starting_without_a_key_warns_once(self):
+        self.lose_key()
+        self.cog.bot.tree = Mock()
+        with patch.object(self.cog.prune, "start"), self.assertLogs(recovery.log, "WARNING") as logs:
+            await self.cog.cog_load()
+            await self.cog.on_message(self.message)
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn("no encryption key", logs.output[0])
+
+    def test_older_plain_copies_stay_readable_until_a_key_seals_them(self):
+        with patch.object(recovery_store, "seal", lambda text: text):
+            recovery.remember(self.root, 1, 2, 3, 4, "older words", 10, "live")
+        recovery.confirm_channel_loss(self.root, 1, 2, "live", 11)
+        with patch.object(recovery_store, "has_key", return_value=False):
+            self.assertEqual(recovery_store.seal_saved(self.root), 0)
+        self.assertEqual(self.stored(), ["older words"])
+        self.assertEqual(recovery.read_saved(self.root, 1, 2, 4, 12), [("older words",)])
+        self.assertEqual(recovery_store.seal_saved(self.root), 1)
+        self.assertNotIn("older words", str(self.stored()))
+        self.assertEqual(recovery.read_saved(self.root, 1, 2, 4, 12), [("older words",)])
 
 
 class MessageRecoveryTests(IsolatedAsyncioTestCase):
@@ -112,7 +194,8 @@ class MessageRecoveryTests(IsolatedAsyncioTestCase):
         self.assertEqual(recovery.read_saved(self.root, 1, 2, 4, int(now.timestamp())), [])
 
     def test_forever_capture_rotates_oldest_and_leaves_other_guild_alone(self):
-        with patch.object(recovery_store, "GUILD_MESSAGE_LIMIT", 2), patch.object(recovery_store, "GUILD_BYTE_LIMIT", 10):
+        room = 2 * len(recovery_store.seal("older"))
+        with patch.object(recovery_store, "GUILD_MESSAGE_LIMIT", 2), patch.object(recovery_store, "GUILD_BYTE_LIMIT", room):
             for guild in (1, 7):
                 recovery.scope_policy(self.root, guild, 0, recovery_store.FOREVER)
                 self.assertTrue(recovery.remember(self.root, guild, 2, 1, 4, "older", 1, "live"))

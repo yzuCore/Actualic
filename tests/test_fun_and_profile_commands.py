@@ -46,6 +46,42 @@ class FunCommandTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(link, "https://en.wikipedia.org/" + suffix.lstrip("/"))
 
 
+class FullPictureTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.ctx, self.cog = context(), CommunityCommands()
+        self.ctx.guild.name = "Server"
+        self.art = NS(with_size=lambda size: NS(url=f"https://cdn.discordapp.com/{size}.png"))
+
+    def shown(self):
+        sent = self.ctx.send.await_args.kwargs
+        self.assertEqual(sent["embed"].image.url, sent["view"].children[0].url)
+        return sent["embed"].image.url
+
+    async def test_server_pictures_are_full_size_or_say_there_is_none(self):
+        for command, part in ((self.cog.serverbanner, "banner"), (self.cog.servericon, "icon")):
+            setattr(self.ctx.guild, part, self.art)
+            await command.callback(self.cog, self.ctx)
+            self.assertTrue(self.shown().endswith("4096.png"))
+            setattr(self.ctx.guild, part, None)
+            await command.callback(self.cog, self.ctx)
+            self.assertIn("doesn't have", self.ctx.send.await_args.args[0])
+
+    async def test_a_banner_is_looked_up_unless_it_is_the_servers_own(self):
+        member = NS(id=4, display_name="Alex", mention="<@4>", guild_banner=None)
+        patcher = patch.object(self.ctx.bot, "fetch_user", AsyncMock(return_value=NS(banner=self.art)))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        await self.cog.banner.callback(self.cog, self.ctx, member)
+        self.assertTrue(self.shown())
+        self.ctx.bot.fetch_user.return_value = NS(banner=None)
+        await self.cog.banner.callback(self.cog, self.ctx, member)
+        self.assertIn("doesn't have a profile banner", self.ctx.send.await_args.args[0])
+        self.ctx.bot.fetch_user.reset_mock()
+        member.guild_banner = self.art
+        await self.cog.banner.callback(self.cog, self.ctx, member)
+        self.ctx.bot.fetch_user.assert_not_awaited()
+
+
 class ProfileTests(unittest.IsolatedAsyncioTestCase):
     async def test_profile_tabs_show_roles_avatar_and_active_selection(self):
         ctx = context()

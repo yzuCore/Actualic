@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, Mock
 import discord
 from discord.ext import commands
 
+from security.quarantine_features import ManualQuarantineView
 from tests.fixtures import ProtectionCase
 
 
@@ -71,6 +72,19 @@ class NukeBotTests(ProtectionCase):
         self.guild.create_category = AsyncMock(side_effect=turned_off)
         await self.nuke()
         self.assertEqual(self.service.quarantine.active(100, 7)["managed_permissions"], {"70": self.original})
+
+    async def test_staff_can_quarantine_and_release_a_bot(self):
+        self.ctx.author = owner = self.guild.members[99]
+        view = ManualQuarantineView(self.ctx, self.service.quarantine, self.nuker, "Spamming")
+        self.assertEqual(view.confirm.label, "Quarantine bot")
+        click = NS(user=owner, response=NS(edit_message=AsyncMock(), send_message=AsyncMock()), followup=NS(send=AsyncMock()))
+        await view.confirm.callback(click)
+        self.assertIn("own role's permissions were cleared", click.followup.send.await_args.args[0])
+        self.assertEqual(self.own.permissions.value, 0)
+        record = self.service.quarantine.active(100, 7)
+        self.assertEqual((record["status"], record["requested_by"]), ("active", 99))
+        await self.service.quarantine.release(self.ctx, 7)
+        self.assertEqual(self.own.permissions.value, self.original)
 
     async def test_exempt_bots_and_alerts_only_change_nothing(self):
         self.service.update(100, exempt_users=[7])

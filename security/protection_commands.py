@@ -79,7 +79,7 @@ def add_listeners(bot, service):
             await service.alert(
                 channel.guild,
                 "Quarantine access review needed",
-                f"Could not restrict {channel.mention} (`{channel.id}`) for active quarantines.",
+                f"Could not restrict {channel.mention} for active quarantines.",
                 key="access-failed",
             )
 
@@ -530,17 +530,21 @@ def add_quarantine(bot, service):
             raise BriefUsageError("Keep the reason to 400 characters or fewer.")
         try:
             service.quarantine.check_requester(ctx.guild, ctx.author, member)
-            service.quarantine.validate(ctx.guild, member)
+            service.quarantine.validate(ctx.guild, member, {role.id for role in member.roles if role.managed} if member.bot else ())
         except commands.CheckFailure as error:
             raise UsageError(str(error)) from None
+        if member.bot and service.exempt(ctx.guild, member.id, member):
+            raise UsageError(f"This bot is trusted here. The server owner can change that with `{ctx.clean_prefix}trustbots`.")
         if service.exempt(ctx.guild, member.id, member):
             raise UsageError(
                 "This member is exempt from quarantine. Review the exemptions in `.protection`."
             )
         view = ManualQuarantineView(ctx, service.quarantine, member, reason.strip())
         embed = card(
-            "Quarantine this member?",
-            f"{member.mention} will lose assignable roles and get a quarantine channel.\n\n**Reason** · {safe(reason,400)}",
+            "Quarantine this bot?" if member.bot else "Quarantine this member?",
+            f"{member.mention} will "
+            + ("lose its roles, and its own role's permissions are cleared. A release gives them back." if member.bot
+               else "lose assignable roles and get a quarantine channel.") + f"\n\n**Reason** · {safe(reason,400)}",
             colour=theme.SECURITY,
             ctx=ctx,
         )

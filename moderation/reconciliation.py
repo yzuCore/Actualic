@@ -21,6 +21,8 @@ ACTIONS = {
     "nickname": discord.AuditLogAction.member_update,
     "role_add": discord.AuditLogAction.member_role_update,
     "role_remove": discord.AuditLogAction.member_role_update,
+    "imute": discord.AuditLogAction.member_role_update,
+    "iunmute": discord.AuditLogAction.member_role_update,
 }
 
 

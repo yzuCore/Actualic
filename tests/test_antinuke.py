@@ -32,7 +32,7 @@ class AntiNukeTests(ProtectionCase):
             self.entry(5, action=discord.AuditLogAction.role_delete)
         )
         self.channel.send.assert_awaited_once()
-        self.assertIn("`4`", self.channel.send.call_args.kwargs["embed"].description)
+        self.assertIn("<@4>", self.channel.send.call_args.kwargs["embed"].description)
         self.guild.members[4].edit.assert_not_awaited()
 
     async def test_owner_bot_exempt_role_and_unknown_actor_never_trigger(self):

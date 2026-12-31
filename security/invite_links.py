@@ -125,7 +125,7 @@ class InviteLinks(commands.Cog, name="InviteLinks"):
         if self.bot.protection.staff_channel(guild) is not None:
             await self.bot.protection.alert(
                 guild, "Invite link removed",
-                f"{member.mention} · `{member.id}` in {channel.mention}.{' Warning recorded.' if recorded else ''}",
+                f"{member.mention} in {channel.mention}.{' Warning recorded.' if recorded else ''}",
                 key=("invite-link", member.id), incident_context={"target": member.id})
 
     @commands.Cog.listener()

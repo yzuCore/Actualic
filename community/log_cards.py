@@ -11,6 +11,7 @@ from core import theme
 from core.application_emojis import prefix, replace_leading
 from core.command_ui import card, field, safe
 from security.protection_rules import gained_permissions
+from security.security_reports import SENSITIVE
 
 log = logging.getLogger(__name__)
 BOT_LIMIT, PERSON_LIMIT, MESSAGE_LIMIT = 3, 10, 5
@@ -56,12 +57,19 @@ class Happening:
     strong: list = made(default_factory=list)
 
 
-def person(obj, fallback=None):
+def person(obj, fallback=None, *, gone=False):
     identifier = getattr(obj, "id", None) or fallback
     name = getattr(obj, "name", None)
     if not identifier:
         return "Unknown"
-    return f"<@{identifier}>" + (f" · **{safe(name, 100)}**" if name else "")
+    return f"<@{identifier}>" + (f" · **{safe(name, 100)}**" if gone and name else "")
+
+
+def role_list(guild, roles, limit=30):
+    roles = list(roles)
+    shown = [f"<@&{role.id}>" if guild.get_role(role.id) else f"**{safe(getattr(role, 'name', None) or 'A deleted role', 60)}**"
+             for role in roles[:limit]]
+    return " ".join(shown) + (f" and {len(roles) - limit} more" if len(roles) > limit else "")
 
 
 def by(text):
@@ -105,6 +113,15 @@ def changes(before, after, *, whole):
             yield f"**{label}** {shown(attribute, old)} → {shown(attribute, new)}"
 
 
+def channel_kind(channel, changed):
+    kind = getattr(changed, "type", None) or getattr(channel, "type", None)
+    kind = kind if isinstance(kind, discord.ChannelType) else None
+    name = {"text": "Text channel", "voice": "Voice channel", "category": "Category", "news": "Announcement channel",
+            "stage_voice": "Stage", "forum": "Forum", "media": "Media channel"}.get(kind.name if kind else "")
+    category = getattr(channel, "category_id", None)
+    return name and name + (f" in <#{category}>" if type(category) is int else "")
+
+
 def audit_card(entry, origin=None, reason=None):
     action, before, after, target = entry.action.name, entry.before, entry.after, entry.target
     timeout = action == "member_update" and hasattr(after, "timed_out_until")
@@ -126,21 +143,30 @@ def audit_card(entry, origin=None, reason=None):
     actor_id = (origin or {}).get("moderator_id") or entry.user_id
     actor = guild.get_member(actor_id) if actor_id != entry.user_id or not entry.user else entry.user
     count = 1
+    about = None
     if kind in ("role", "channel"):
-        mark = "#" if kind == "channel" else ""
-        name = mark + name
-        subject = f"**{safe(name, 160)}**" if gone or not target_id else f"<{'@&' if kind == 'role' else '#'}{target_id}>"
+        name = ("#" if kind == "channel" else "") + name
+        subject = f"**{safe(name, 160)}**"
+        if target_id and not gone:
+            subject = name = f"<{'@&' if kind == 'role' else '#'}{target_id}>"
+        if kind == "channel" and not action.endswith("_update"):
+            about = channel_kind(target, before if gone else after)
     elif kind == "message":
         count = getattr(getattr(entry, "extra", None), "count", 1)
-        subject, name = f"**{count}** message{'' if count == 1 else 's'} in <#{target_id}>", f"#{name}"
+        name = f"<#{target_id}>"
+        subject = f"**{count}** message{'' if count == 1 else 's'} in {name}"
     else:
-        subject = person(target, target_id)
+        removed = event in ("ban", "kick")
+        subject = person(target, target_id, gone=removed)
+        if not removed and target_id:
+            name = f"<@{target_id}>"
+        elif isinstance(joined := getattr(target, "joined_at", None), datetime):
+            about = f"Joined {discord.utils.format_dt(joined, 'R')}"
     who = person(actor, actor_id)
     if actor_id != entry.user_id:
         who += " using Actualic"
-    footer = (f"{name[:100]} · " if kind in ("role", "channel", "message") else "") + f"ID {target_id}" if target_id else None
     embed = log_card(
-        emoji, title, (subject, by(who)), when=entry.created_at, footer=footer,
+        emoji, title, (subject, about, by(who)), when=entry.created_at,
         colour=theme.ERROR if event in ("ban", "kick") or gone else theme.SUCCESS if action.endswith("_create") else theme.LOG,
         avatar=picture(target) if kind not in ("role", "channel", "message") else None)
     if timeout:
@@ -154,8 +180,7 @@ def audit_card(entry, origin=None, reason=None):
     for heading, mark, diff in (("Roles added", "log_plus", after), ("Roles removed", "log_minus", before)):
         roles = getattr(diff, "roles", ())
         if roles:
-            field(embed, prefix(mark, heading),
-                  ", ".join(safe(getattr(role, "name", None) or f"Role ID {role.id}", 100) for role in roles), inline=False)
+            field(embed, prefix(mark, heading), role_list(guild, roles), inline=False)
     whole = kind in ("role", "channel") and not action.endswith("_update")
     different = list(changes(before, after, whole=whole))
     if different:
@@ -180,24 +205,28 @@ def audit_card(entry, origin=None, reason=None):
 
 def message_card(guild, payload, event, author, author_id=None):
     edited = event == "edit"
-    channel = guild.get_channel(payload.channel_id)
-    name = f"#{getattr(channel, 'name', None) or payload.channel_id}"
+    name = f"<#{payload.channel_id}>"
     emoji = "log_message_edit" if edited else "log_message_remove"
     known = author is not None or author_id
     lines = [f"In <#{payload.channel_id}>",
              prefix("log_by", f"Written by {person(author, author_id)}") if known else "-# Too old for Actualic to know who wrote it",
              f"Sent {discord.utils.format_dt(discord.utils.snowflake_time(payload.message_id), 'R')}"]
+    files = getattr(getattr(payload, "cached_message", None), "attachments", None)
+    if isinstance(files, (list, tuple)) and files:
+        lines.append(f"Had {len(files)} file{'' if len(files) == 1 else 's'} attached")
     if edited:
         lines.append(f"[Go to the message](https://discord.com/channels/{guild.id}/{payload.channel_id}/{payload.message_id})")
     embed = log_card(emoji, "Message edited" if edited else "Message deleted", lines, avatar=picture(author),
-                     footer=f"{name[:100]} · Message ID {payload.message_id}", colour=theme.WARNING if edited else theme.ERROR)
+                     colour=theme.WARNING if edited else theme.ERROR)
     return Happening(event, "Messages edited" if edited else "Messages deleted", emoji, name, embed)
 
 
-def member_card(member, joined):
+def member_card(member, joined, added_by=None):
     kind = "Bot" if member.bot else "Member"
-    lines = [person(member)]
+    lines = [person(member, gone=not joined)]
     if joined:
+        if added_by:
+            lines.append(prefix("log_by", f"Added by <@{added_by}>"))
         lines.append(f"Account made {discord.utils.format_dt(member.created_at, 'R')}")
         if discord.utils.utcnow() - member.created_at < NEW_ACCOUNT:
             lines.append(replace_leading("⚠️ **This account is new**"))
@@ -207,12 +236,16 @@ def member_card(member, joined):
         lines.append(f"-# {member.guild.member_count:,} members now")
     emoji = "log_member_join" if joined else "log_member_leave"
     embed = log_card(emoji, f"{kind} {'joined' if joined else 'left'}", lines, avatar=picture(member),
-                     footer=f"ID {member.id}", colour=theme.SUCCESS if joined else theme.ERROR)
-    roles = [role.name for role in reversed(member.roles) if not role.is_default()]
+                     colour=theme.SUCCESS if joined else theme.ERROR)
+    roles = [role for role in reversed(member.roles) if not role.is_default()]
     if roles and not joined:
-        more = f" and {len(roles) - 15} more" if len(roles) > 15 else ""
-        field(embed, "Roles they had", ", ".join(safe(name, 60) for name in roles[:15]) + more, inline=False)
-    return Happening("join" if joined else "leave", "Members joined" if joined else "Members left", emoji, member.name, embed)
+        field(embed, "Roles they had", role_list(member.guild, roles, 15), inline=False)
+    if joined and member.bot:
+        powers = [flag.replace("_", " ") for flag in SENSITIVE if getattr(member.guild_permissions, flag, False)]
+        if powers:
+            field(embed, replace_leading("⚠️ Strong permissions"), ", ".join(powers), inline=False)
+    return Happening("join" if joined else "leave", "Members joined" if joined else "Members left", emoji,
+                     f"<@{member.id}>" if joined else member.name, embed)
 
 
 @dataclass

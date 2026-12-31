@@ -245,14 +245,17 @@ class Confessions(commands.Cog, name="Confessions"):
             await ctx.send("✅ Confessions are off.")
             return
         target = await TextChannelReference().convert(ctx, channel)
-        perms = target.permissions_for(ctx.guild.me)
+        await self.open_in(target)
+        await ctx.send(f"✅ Confessions are on in {target.mention}.")
+
+    async def open_in(self, target):
+        perms = target.permissions_for(target.guild.me)
         if not (perms.send_messages and perms.embed_links):
             raise UsageError(f"Actualic needs Send Messages and Embed Links in {target.mention}.")
-        await asyncio.to_thread(self.store.patch, settings_key(ctx.guild.id), {"channel": target.id})
+        await asyncio.to_thread(self.store.patch, settings_key(target.guild.id), {"channel": target.id})
         embed = card("Confessions", "Post anonymously. The server's rules still apply.",
                      colour=COMMUNITY)
         await target.send(embed=embed, view=ConfessionView(self))
-        await ctx.send(f"✅ Confessions are on in {target.mention}.")
 
     @confessions.command(name="reports", help="Manage Server: where reported confessions go, or off.")
     @commands.guild_only()

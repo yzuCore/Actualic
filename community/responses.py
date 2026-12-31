@@ -78,7 +78,7 @@ def direct_message(cfg, embed, member, guild, *, action, reason, duration, moder
     message = no_pings(render(text, known, reason=reason or "No reason provided.", duration=duration or "",
                               member=known.mention, moderator=getattr(moderator, "display_name", "A moderator"), command=action.lower()))
     embed.description = clipped("\n\n".join(part for part in (embed.description, message) if part), 4000)
-    unused = {"Server"} | {label for label in ("Reason", "Duration") if "{" + label.lower() + "}" not in text}
+    unused = {label for label in ("Reason", "Duration") if "{" + label.lower() + "}" not in text}
     kept = [item for item in embed.fields if item.name in unused]
     embed.clear_fields()
     for item in kept:
@@ -116,7 +116,7 @@ def preview_dm(service, name, member, channel):
         return {"content": "Members don't get a DM for this in your server.", "embed": None}
     duration = "1 hour" if name in {"mute", "mw"} else None
     ctx = SimpleNamespace(guild=member.guild, author=member)
-    embed = direct_message(cfg, dm_embed(ctx, LABELS[name], "An example reason.", duration=duration), member, member.guild,
+    embed = direct_message(cfg, dm_embed(ctx, LABELS[name], "An example reason.", duration=duration, hint=not cfg.get("dm")), member, member.guild,
                            action=LABELS[name], reason="An example reason.", duration=duration, moderator=member)
     return {"content": None, "embed": embed}
 

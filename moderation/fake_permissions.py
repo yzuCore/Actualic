@@ -20,18 +20,19 @@ Limit = namedtuple("Limit", "count seconds hour")
 ACTIONS = {
     "ban": Action("Ban and unban", "ban, unban", Limit(5, 15, 20)),
     "kick": Action("Kick", "kick", Limit(5, 15, 20)),
-    "timeout": Action("Time out", "mute, unmute, timeoutlist", Limit(8, 30, 40)),
+    "timeout": Action("Time out", "mute, unmute, imute, iunmute, timeoutlist", Limit(8, 30, 40)),
     "warn": Action("Warn and see cases", "warn, mw, cases, casefind", Limit(10, 30, 60)),
     "purge": Action("Purge messages", "purge", Limit(5, 60, 20)),
     "nickname": Action("Change nicknames", "nickname", Limit(10, 60, 60)),
-    "role": Action("Give and remove roles", "role", Limit(5, 60, 40)),
+    "role": Action("Give and remove roles", "role, temprole", Limit(5, 60, 40)),
 }
 SHARED = {"persona": Action("Change Actualic's look here", "persona", None)}
 GRANTS = {**ACTIONS, **SHARED}
 COMMANDS = {
-    "ban": "ban", "unban": "ban", "kick": "kick", "mute": "timeout", "unmute": "timeout", "timeoutlist": "timeout",
+    "ban": "ban", "unban": "ban", "kick": "kick", "mute": "timeout", "unmute": "timeout", "imute": "timeout",
+    "iunmute": "timeout", "timeoutlist": "timeout",
     "warn": "warn", "mw": "warn", "cases": "warn", "casefind": "warn", "purge": "purge", "nickname": "nickname",
-    "role": "role",
+    "role": "role", "temprole": "role",
 }
 PERMISSIONS = {
     "ban": "ban_members", "kick": "kick_members", "timeout": "moderate_members", "warn": "manage_messages",
@@ -39,7 +40,7 @@ PERMISSIONS = {
 }
 STOPPED = ("You've reached the server's limit, so that wasn't done and your staff access has been stopped. "
            "Only the server owner can give it back.")
-UNCOUNTED = {"unban", "unmute", "timeoutlist", "cases", "casefind"}
+UNCOUNTED = {"unban", "unmute", "iunmute", "timeoutlist", "cases", "casefind"}
 MAX_GRANTS = 50
 HOUR = 3600
 

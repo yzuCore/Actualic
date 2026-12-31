@@ -26,6 +26,7 @@ They run exactly like the typed ones, with the same permissions, limits and word
 Staff commands below need Manage Server.
 
 - `.giveaway start 1d 2 Nitro` posts a giveaway with an Enter button. Clicking it again asks before you leave. `.giveaway require <message> role @Role` adds a rule; `level 5`, `age 30` (account days), `stay 7` (days in the server) and `clear` also work. Use `end`, `reroll` and `cancel` with the giveaway's message ID or link, and `.giveaway` to list running ones.
+- `.event create 2d Movie night | 10` posts an event with Going, Maybe and Can't buttons. The number after `|` limits the places, and later people join a waiting list. Everyone going is pinged when it starts. This needs Manage Events. `.event` lists what's coming up, and `.event cancel <message>` cancels one.
 - `.birthday set 14 March` saves a day and month (no year); `.birthday remove` deletes it. Staff set `.birthday channel #channel` and `.birthday role @Role`, or `off`. Dates are UTC.
 - `.confessions channel #channel` turns confessions on and posts a Confess button. Staff can add `reports #channel`, `threads on`, `block <number> 1|7|30|forever`, `unblock <number>` and `delete <number>`. Nobody can see who wrote a confession.
 - `.social add bluesky name.bsky.social #news @Role` posts new activity. YouTube takes the channel ID (starting `UC`), Twitch the username. `.social remove <platform> <account>` and `.social` to list feeds.
@@ -39,6 +40,7 @@ Many commands have shorter names. `.help <command>` lists them under **Also work
 | `.play` · `.join` · `.disconnect` | `.p` · `.connect` · `.leave`, `.dc` |
 | `.volume` · `.skip` · `.clearqueue` | `.vol` · `.next` · `.cq` |
 | `.avatar` · `.userinfo` · `.serverinfo` | `.av`, `.pfp` · `.whois` · `.si` |
+| `.serverbanner` · `.servericon` | `.sbanner` · `.sicon` |
 | `.channelinfo` · `.roleinfo` · `.timeoutlist` | `.ci` · `.ri` · `.mutelist` |
 | `.purge` · `.help` | `.clear` · `.cmds`, `.commands` |
 | `.quarantine` · `.quarantine release` | `.jail` · `.unjail` |
@@ -66,6 +68,7 @@ Administrators can add up to 40 more for their own server:
 - On the VPS-managed Windows development installation, **Export** uses the configured VPS Console and reads the running development service’s source. The ZIP filename includes the deployed release version. A failed VPS export reports an error. Standalone installations export their own local source.
 - Use `.discoverydate Artist` (`.dd`), `.lastlistened Artist`, `.discoveries`, `.milestone`, and `.artistmilestone Artist` with the free, opt-in listening index. These show indexed history, which can be incomplete.
 - Use `.q @Member reason` or `.jail @Member reason` to quarantine. It works as a switch: **using either again on a member who is already quarantined lets them out**, even if you add a reason. To let someone out on purpose, `.unjail @Member` or `.q release @Member` never quarantines anyone, so it's the safer habit. `.q status` shows who is in quarantine.
+- `.q @Bot reason` works on bots too. A bot's own role can't be taken off it, so that role's permissions are cleared, and a release gives them back. Bots trusted with `.trustbots`, and bots above Actualic, can't be quarantined.
 - `.nick @YourName New name` uses your Change Nickname permission. Actualic still needs Manage Nicknames and must be above you. Discord does not support member timeouts on bots.
 - Only the server owner can assign Administrator roles through `.role @Member @Role`. Review the confirmation before granting. Actualic still checks both role hierarchies.
 
@@ -73,13 +76,19 @@ Run `.help` for categories and search, or `.help verification setup` for a comma
 
 ## Saved messages, chat backup and member roles
 
-Three features sound alike. **Channel recovery** puts a deleted channel back. **Chat backup** (`.chatbackup`) reposts its recent messages. **Saved messages** (`.recovermessages`) are copies only you can get back, by direct message.
+Three features sound alike. **Channel recovery** puts a deleted channel back. **Chat backup** (`.chatbackup`) reposts its recent messages. **Saved messages** (`.recovermessages`) are copies only you can get back, by direct message. All message copies are encrypted, so a copy of Actualic without an encryption key saves none.
 
 - Open `.recovermessages` to check availability, recording readiness, recent captures and your private retrieval options. In **My saved messages**, enable auto-save for your future text or turn it off and erase your saved copies. **Test recovery** uses an isolated synthetic copy and makes no Discord changes.
 - Use `.recovermessages server forever` or **Default retention** → `forever` to keep new eligible copies without a time limit. The default covers new channels too. Channel and category overrides, server and channel quotas, individual consent, and deletion safeguards still apply. Existing expiry dates stay in force. After a bot disconnect, unconfirmed no-expiry copies are removed after seven days because Discord may have missed a deletion. Confirmed copies remain subject to the existing restoration history and access checks.
 - Chat backup is off until the server owner turns it on with `.chatbackup server on`. Nothing is posted when it starts, but `.chatbackup` shows anyone whether it's on. `.chatbackup server off` stops it and deletes the copies, and members can use `.chatbackup optout`. Age-restricted channels, tickets and quarantine rooms are never included.
 - `.chatbackup on #channel` (server owner) keeps the channel's newest 500 text messages for up to 30 days. When deletion recovery restores the channel, automatically or with `.protection restore`, Actualic reposts the history there through a webhook, with each author's name, avatar and original time and no pings, and says so in the alert channel. If the channel was recreated another way, an administrator runs `.chatbackup restore OLD_CHANNEL_ID`; Actualic finds a recreated channel with the same name, or you can name one. Members can use `.chatbackup optout`. `.chatbackup` shows what's backed up.
 - `.chatbackup preview OLD_CHANNEL_ID [#destination]` sends administrators a private restore plan with the destination, remaining message count and next command. It checks access without reposting or opening a webhook.
+- `.imute @Member 2h Spamming GIFs` stops a member posting images and GIFs for a while, or until `.iunmute @Member` if you leave the time out. Actualic makes a role called `imute` and blocks attachments and link previews for it in every channel, so giving someone the role by hand works too. Where another role still lets them post images, Actualic deletes them. `.imagescan action imute 1h` does this to people whose images are flagged.
+- `.temprole @Member @Events 7d` gives a role and takes it away when the time is up. Running it again changes the time.
+- `.stickyroles on` gives people their roles back when they leave and rejoin within 90 days. It needs Manage Server and Manage Roles, and is off until you turn it on. Roles with powerful permissions, roles above Actualic's and roles that carry fake permissions aren't given back. With verification on, people get their roles back after they verify. A `.temprole` that hasn't ended comes back with its time. `.stickyroles off` deletes what was saved.
+- `.purge 40` deletes the 40 messages before yours. `.purge 40 skip 20` keeps the newest 20 and deletes the 40 before those. Reply to a message with `.purge 40` to keep it and everything after it. Add a member, `bots`, `links` or `images` to delete only those, from the last 1,000 messages: `.purge 40 bots`, `.purge 10 @Member images`.
+- `.slowmode 10s` makes people wait between messages, up to 6 hours. Add a channel to change another one, and use `.slowmode off` to stop it. It needs Manage Channels.
+- `.delete #channel` deletes a channel or category for good, after asking. Leave the channel out to delete the one you're in. It needs Manage Channels, and anti-nuke counts it as a deletion by you. Only the server owner can use it on a channel set to always come back.
 - `.role @Member "Game Nights"` adds the role or shows a **Remove** confirmation if they already have it. The older add/remove subcommands still work. Powerful or integration-managed roles must be handled directly in Discord.
 
 ## User Install and protection presets
@@ -88,7 +97,8 @@ Three features sound alike. **Channel recovery** puts a deleted channel back. **
 - FM artwork uses the largest validated image for the same album that fits the download and pixel limits. Thumbnail, large image and off still control where it appears. Discord controls the exact rendered thumbnail size.
 - Send `.security` and use its menu to turn each protection on or off, or to turn everything off. Only the server owner can.
 - For a guided start, use `.security setup`. Pick a private alert channel and use **Test alert** to try a local preview. For a sample event log and channel permission check, use **Logging** in `.setup`.
-- Try `.antinuke alerts light` for five qualifying actions in 30 seconds or `.antinuke alerts medium` for three in 20 seconds. `harsh` triggers on the first action. Use `.antinuke quarantine medium` to review and confirm automatic containment. Legitimate changes can also trigger containment, especially on Harsh. If a bot does it, Actualic first clears the permissions of that bot's own role, and releasing the bot gives them back. Exempt moderation bots you trust with `.wl add @bot`.
+- Try `.antinuke alerts light` for five qualifying actions in 30 seconds or `.antinuke alerts medium` for three in 20 seconds. `harsh` triggers on the first action. Use `.antinuke quarantine medium` to review and confirm automatic containment. Legitimate changes can also trigger containment, especially on Harsh. If a bot does it, Actualic first clears the permissions of that bot's own role, and releasing the bot gives them back. Pick the bots you trust with `.trustbots`, or use `.wl add @bot`.
+- **Set up everything** on `.antinuke` turns on every protection at once: quarantine, new bots and webhooks, invites that give roles, raids, spam and automatic restores. You see what it does first, and it finishes with what to do next. It keeps a preset or threshold you chose.
 - Presets count verified kicks and bans, role and channel deletions or renames, significant server identity edits, webhook changes, non-exempt bot additions, privileged role grants and significant channel permission overwrites. Voice activity and other server settings can be watched separately. Use `.protection threshold` to return to custom thresholds and legacy event coverage.
 - Containment ignores the server owner, Actualic and configured exemptions. `.nuke` counts as a channel deletion by the member who ran it, and its confirmation says so when anti-nuke is on. Changing the enforcement policy starts a fresh burst. An alert is updated with related audit entries and watcher findings. The Incidents module controls whether a matching staff record is stored. Updates keep the original retention deadline. A failed Discord delivery can still be recorded in staff history.
 - The local management console exports the local checkout. Use **Export** in the VPS console for a fresh, versioned source archive of either deployed bot.
@@ -106,7 +116,7 @@ Three features sound alike. **Channel recovery** puts a deleted channel back. **
 
 | Area | Entry point and example |
 |---|---|
-| Quick setup | `.autosetup` (server owner; pick a kind of server, check the changes, then apply. It fills in only what's missing: a private alerts channel, anti-nuke and raid alerts, word filter, scam-link alerts and music, plus welcomes, levels, starboard, suggestions, voice rooms, tickets and a server log if you choose them. Afterwards it can post a guide for members. Automatic quarantine is a separate confirmation). Mention Actualic or run `.about` for its prefix and links |
+| Quick setup | `.autosetup` (server owner; pick a kind of server, check the changes, then apply. It fills in only what's missing: a private alerts channel, anti-nuke and raid alerts, word filter, scam-link alerts and music, plus welcomes, levels, starboard, suggestions, voice rooms, tickets and a server log if you choose them. Afterwards it can post a guide for members. Automatic quarantine is a separate confirmation. **Literally Everything** turns on every feature, a honeypot, image checks and protection that acts on people by itself, then lists what's left for you to do). Mention Actualic or run `.about` for its prefix and links |
 | Community modules and prefix | `.modules`, `.prefix !` |
 | Command responses | `.response warn fields case,reason`, `.response ban title {member} is gone`, `.response ban dm You were banned from {server}: {reason}`. It shows a preview with a button. `{user}`, `{server}`, `{channel}`, `{member_count}` and `{date}` fill themselves in |
 | Who can use what | `.access command play @DJ #music`, `.access module Games #bots`, `.access list`, `.access reset play` (administrators). Someone without access is told which roles or channels they need |
@@ -150,6 +160,8 @@ Open `.help` for categories, or run `.help moderation` to search. Command name m
 
 - **Album and artist cards** use your profile colour or trusted artwork. Use Tracks, Albums, Cover, or Listeners where available. Server charts count published plays from opted-in members.
 - **Listening reports** use UTC and label any sample-based statistics or duration estimates. Release dates, labels, and durations appear only when Last.fm provides usable values.
+- **Your profile:** `.fmprofile` puts your totals, top artists, most played songs and loved songs on one card. `.fmprofile bio [text]` adds a line about you, and `.fmprofile bio off` removes it.
+- **Looking back:** `.onthisday` shows what you played on this date in each of the last ten years. `.receipt week|month|quarter|6months|year|lifetime` prints your top ten songs as a receipt.
 - **Collages** accept art or labelled after the size, for example `.fmcollage album month 3 art`.
 - **Listening index** requires authorisation on the bot instance you are using. Run `.fmlogin`, approve Actualic on Last.fm, click Finish linking, then use `.fmindex on`.
 - **Quarantine** accepts a mention or exact name. Use `.q status` for the private release controls, `.q release @Member` to release by mention, or `.q retention 90` to retain dated completed releases for 90 days. Retention starts off; undated legacy snapshots are kept.
@@ -219,6 +231,10 @@ Recovery uses the channel override first, then category, then server default. Se
 
 Games include `wouldyourather`, `riddle`, `quiz`, `musicguess`, `scramble`, `higherlower`, `hangman`, `rps @member`, `tictactoe @member` and `connectfour @member`. Multiplayer requires the invited member to accept. Eight Ball and trivia keep their existing commands.
 
+The music games use your own Last.fm. `.jumble` mixes up the letters of an artist you've played: type the name in chat within 25 seconds. `.pixel` hides one of your album covers, and each hint makes it sharper. Both start with three hints and have up to eight more. Anyone in the channel can answer, small typing mistakes are fine, and whoever started it can give up or play again. `.fmhigherlower` asks whether you've played an artist more or less than the last one. `.gamestats` shows wins, streaks and fastest answers, and who leads the server.
+
+`.gameboy` opens a handheld console with Snake, Blocks, 2048, Star Raid and Mines. Each press is one turn, so nothing moves until you do. `.calculator` opens a calculator with buttons, and `.calculator (12 + 8) * 3` starts with a sum. Both belong to whoever opened them and stop after 10 minutes without a press.
+
 Ordinary guild message text, including custom-prefix commands and opt-in automatic recovery, requires Discord Message Content access. Keep the intent enabled in the Developer Portal and obtain review when Discord requires it. Slash commands and text from the selected message in a message context menu are exceptions. Manual recovery still revalidates eligibility and message existence. See https://docs.discord.com/developers/events/gateway#message-content-intent.
 
 ### Recovery panel and word filter
@@ -257,12 +273,16 @@ In word-list files, use `\/` for a literal slash and `\` for a literal backslash
 
 ### Development preview
 
+- `.remind 2h take the pizza out` reminds you in the same channel, or in your DMs if you can't see it any more. `.remind` lists yours and `.remind remove 1` removes one. The words are deleted once the reminder is sent.
 - `.poll 30m | Lunch? | Pasta | Pizza` creates a persistent poll. Duration is optional and ranges from 1 minute to 7 days. The creator can close it early.
 - `.permissions [member] [channel]` explains effective text-channel permissions. Use it with no arguments to inspect yourself in the current channel.
 - `.stats` draws the server's activity over 7 or 30 days, against the time before. `.stats member @Alex`, `.stats channel #general`, `.stats compare @Alex @Sam` and `.stats leaderboard` do the same for people and channels. XP needs Levels; message, join and voice counts need `.insights on`. Channels you can't see aren't shown.
 - `.serverwrapped` shows monthly Levels statistics. The owner can opt in to aggregate public-channel and approximate voice statistics with `.insights on`. `.insights off` clears them.
 - `.passport [member]` shows the userinfo profile. `.passportmusic Artist | Album` opts in to showing favourites, and `.passportmusic off` hides them. Operators can manage custom badges in the VPS console.
 - A server manager opens a server mixtape using `.mixtape open`. Members in Actualic’s voice channel can use `.mixtape add` to save the current SoundCloud track. View the list with `.mixtape` and queue it with `.mixtape play`, subject to the usual DJ permissions.
+- `.fairqueue on` makes people take turns in the queue, so one person can't fill it. Everyone's own songs keep their order. It needs Manage Server.
+- `.sleeptimer 30m` fades the music out and leaves. `.sleeptimer` shows when, and `.sleeptimer off` stops it. It follows the DJ role.
+- `.intro Song by Artist at 1:05` plays 8 seconds of that song when you join voice. Staff turn intros on with `.intro server on`. An intro never interrupts music, plays at most once every 5 minutes for each person, and Actualic leaves afterwards. `.intro off` removes yours.
 - The dashboard includes a read-only player, Studio previews and test delivery, Timeline, Insights, Passport and Sandbox. Studio welcome and goodbye messages use the existing module toggles. Timeline shows only records the signed-in member may read.
 - Use `.fmshare on` to accept `.fmcompare @member` requests. Use `.mixtape suggest` for artists shared by at least two current voice members who published a favourite on Passport. `.mixtape recap` shares the saved track list.
 

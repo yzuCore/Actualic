@@ -186,7 +186,7 @@ class QuarantineManager:
         done = 0
         try:
             for role in own_roles:
-                await role.edit(permissions=discord.Permissions.none(), reason="Actualic anti-nuke: " + reason[:400])
+                await role.edit(permissions=discord.Permissions.none(), reason="Actualic quarantine: " + reason[:400])
                 done += 1
         except discord.HTTPException:
             if not done:
@@ -194,8 +194,47 @@ class QuarantineManager:
             raise
         if record["roles"]:
             await member.edit(roles=[r for r in member.roles if r.managed and r != guild.default_role],
-                              reason="Actualic anti-nuke: " + reason[:400])
+                              reason="Actualic quarantine: " + reason[:400])
         return record
+
+    def loose_roles(self, member, record):
+        return [r for r in member.roles if r != member.guild.default_role and not r.managed and r.id != record.get("role_id")]
+
+    async def loose(self, guild, member_id):
+        record, member = self.active(guild.id, member_id), guild.get_member(member_id)
+        if not record or (guild.id, member_id) in self.running or member is None or not self.loose_roles(member, record):
+            return False
+        try:
+            return bool(self.loose_roles(await guild.fetch_member(member_id), record))
+        except discord.NotFound:
+            return False
+
+    async def hold(self, guild, member_id, reason, *, still_authorized):
+        key = (guild.id, member_id)
+        if key in self.running:
+            return "Quarantine is already being processed for this member."
+        self.running.add(key)
+        try:
+            async with self.guard:
+                record = copy.deepcopy(self.active(guild.id, member_id))
+                member = await guild.fetch_member(member_id)
+                if record is None or self.settings.exempt(guild, member_id, member):
+                    return "This member is exempt or was released; no quarantine applied."
+                self.validate(guild, member, {int(i) for i in record.get("managed_permissions", {})})
+                extra = self.loose_roles(member, record)
+                record["roles"] = list(dict.fromkeys([*record["roles"], *(r.id for r in extra)]))
+                if record["status"] != "active":
+                    record["status"] = "partial"
+                if not still_authorized():
+                    return "Protection settings changed; no member roles were changed."
+                await self.save_member(guild.id, member_id, record)
+                marker = guild.get_role(record.get("role_id") or 0)
+                await member.edit(
+                    roles=[r for r in member.roles if r.managed and r != guild.default_role] + ([marker] if marker else []),
+                    reason="Actualic quarantine: " + reason[:400])
+            return f"{member.mention} was already in quarantine but had roles again, so they were removed."
+        finally:
+            self.running.discard(key)
 
     async def _apply(self, guild, member_id, reason, requester_id, still_authorized, automatic=None, owner_rule=False,
                      clear_bot_role=False, cleared=()):
@@ -236,13 +275,12 @@ class QuarantineManager:
             category_acl = private_overwrites(guild, staff)
             category = guild.get_channel(data.get("category_id", 0))
             if category:
-                category = await guild.fetch_channel(category.id)
-                if not isinstance(
-                    category, discord.CategoryChannel
-                ) or not compatible_private_overwrites(category, category_acl):
-                    raise commands.CheckFailure(
-                        "Quarantine category permissions changed. Review them before automatic containment can proceed."
-                    )
+                try:
+                    category = await guild.fetch_channel(category.id)
+                except discord.NotFound:
+                    category = None
+                if not isinstance(category, discord.CategoryChannel):
+                    category = None
             if category is None or len(category.channels) >= 50:
                 category = await guild.create_category(
                     "Quarantine",
@@ -412,6 +450,10 @@ class QuarantineManager:
                 f"while staff take a look. Talk to them in {room.mention}.",
                 colour=theme.SECURITY,
             )
+            if member.bot:
+                embed.title = prefix("security_panic", "This bot is in quarantine", limit=256)
+                embed.description = (f"**{member_reason(reason)}**\n\n{member.mention} can't use its roles or its own role's "
+                                     "permissions while staff take a look.")
             embed.remove_footer()
             from security.action_notices import notice_view
 
@@ -426,12 +468,13 @@ class QuarantineManager:
             finally:
                 view.stop()
             try:
-                await asyncio.wait_for(
-                    member.send(
-                        embed=embed, allowed_mentions=discord.AllowedMentions.none()
-                    ),
-                    5,
-                )
+                if not member.bot:
+                    await asyncio.wait_for(
+                        member.send(
+                            embed=embed, allowed_mentions=discord.AllowedMentions.none()
+                        ),
+                        5,
+                    )
             except discord.HTTPException, OSError, asyncio.TimeoutError:
                 pass
             ops = getattr(self.bot, "staff_ops", None)
@@ -869,6 +912,8 @@ class ManualQuarantineView(OwnedView):
         super().__init__(ctx)
         self.manager, self.member_id, self.reason = manager, member.id, reason
         self.used = False
+        if member.bot:
+            self.confirm.label = "Quarantine bot"
 
     async def consume(self, interaction):
         if not await self.interaction_check(interaction):
@@ -892,12 +937,12 @@ class ManualQuarantineView(OwnedView):
         try:
             reason = f"Administrator {interaction.user.id}: {self.reason}"
             result = await self.manager.apply(
-                self.ctx.guild, self.member_id, reason, requester_id=interaction.user.id
+                self.ctx.guild, self.member_id, reason, requester_id=interaction.user.id, clear_bot_role=True
             )
         except commands.CheckFailure as error:
             result = str(error)
         except discord.HTTPException, OSError, RuntimeError:
-            result = f"Could not finish quarantine. Review `.q status` and <@{self.member_id}> (`{self.member_id}`) before retrying."
+            result = f"Could not finish quarantine. Review `.q status` and <@{self.member_id}> before retrying."
         await interaction.followup.send(
             result, allowed_mentions=discord.AllowedMentions.none()
         )

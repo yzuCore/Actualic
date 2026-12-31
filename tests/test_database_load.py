@@ -13,9 +13,13 @@ from database import cases
 from database.storage import DATABASE, _connection, add_column, get_record, update_record
 from lastfm import listening, milestones, music_games
 from security import chat_backup, recovery_store
-from tests.fixtures import TempFolderCase
+from tests.fixtures import TempFolderCase, use_private_key
 
 WORKERS = 12
+
+
+def setUpModule():
+    use_private_key()
 
 
 def together(work, count=WORKERS):

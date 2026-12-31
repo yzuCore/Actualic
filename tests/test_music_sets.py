@@ -30,7 +30,8 @@ class SetTests(unittest.IsolatedAsyncioTestCase):
         self.guild = NS(id=10)
         self.service = NS(request=AsyncMock(return_value=ALBUM))
         self.bot = NS(audio=NS(player_manager=NS(get=lambda _: self.player)), lastfm_service=self.service,
-                      community=NS(enabled=lambda *_: True))
+                      community=NS(enabled=lambda *_: True, config=lambda _: self.settings))
+        self.settings = {}
         self.gone = set()
 
         async def find(client, song, catalogue):
@@ -69,6 +70,15 @@ class SetTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("**Album** · Artist · 1 of 5", note)
         self.assertIn("1 couldn't be found", note)
         self.assertEqual(self.sets.tasks, {})
+
+    async def test_an_album_takes_turns_in_a_fair_queue(self):
+        self.settings["music_fair_queue"] = True
+        self.player.queue = [upload("Theirs 1", "B"), upload("Theirs 2", "B")]
+        self.player.current = upload("Now", "B")
+        for track in (self.player.current, *self.player.queue):
+            track.requester = 2
+        await self.play()
+        self.assertEqual([track.requester for track in self.player.queue], [2, 1, 2, 1, 1, 1, 1])
 
     async def test_shuffle_mixes_the_order_before_the_first_song(self):
         with patch.object(ms.random, "shuffle", side_effect=lambda rows: rows.reverse()):

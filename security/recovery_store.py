@@ -5,6 +5,7 @@ from time import time
 
 from core import at_rest
 from core.command_input import duration_label, retention_days
+from core.command_ui import UsageError
 from database.storage import _connection, add_column
 
 
@@ -17,13 +18,24 @@ FOREVER = -2
 NO_EXPIRY = 2**63 - 1
 PURPOSE = "message-recovery"
 SEALED = "\x01sealed:"
+NO_KEY = "Saving messages is paused on this copy of Actualic. The person who runs it needs to add its encryption key."
 
 
 def seal(content):
+    return SEALED + at_rest.cipher(PURPOSE).encrypt(content.encode()).decode("ascii")
+
+
+def has_key():
     try:
-        return SEALED + at_rest.cipher(PURPOSE).encrypt(content.encode()).decode("ascii")
+        at_rest.cipher(PURPOSE)
     except at_rest.Unavailable:
-        return content
+        return False
+    return True
+
+
+def need_key():
+    if not has_key():
+        raise UsageError(NO_KEY)
 
 
 def unseal(content):
@@ -38,13 +50,14 @@ def unseal(content):
 
 
 def seal_saved(root):
+    if not has_key():
+        return 0
     with _connection(root) as db:
         db.execute("BEGIN IMMEDIATE")
         prepare(db)
         rows = db.execute("SELECT content,guild,channel,message FROM recovery_messages WHERE substr(content,1,?)<>?",
                           (len(SEALED), SEALED)).fetchall()
         sealed = [(seal(content), *key) for content, *key in rows]
-        sealed = [row for row in sealed if row[0].startswith(SEALED)]
         db.executemany("UPDATE recovery_messages SET content=? WHERE guild=? AND channel=? AND message=?", sealed)
         return len(sealed)
 

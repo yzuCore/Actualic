@@ -42,6 +42,8 @@ from moderation.commands import (
     mw,
     nuke,
     purge,
+    slowmode,
+    delete,
     timeoutlist,
     unban,
     unban_error,
@@ -434,6 +436,8 @@ async def on_message(message):
 
 
 bot.add_command(purge)
+bot.add_command(slowmode)
+bot.add_command(delete)
 bot.add_command(warn)
 bot.add_command(unmute)
 bot.add_command(unban)

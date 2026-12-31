@@ -12,7 +12,7 @@ from discord.ext.commands.view import StringView
 
 from core.clear_errors import problem_embed
 from core.command_examples import SIGNATURES
-from core.command_input import (CategoryReference, MemberIDReference, MemberOrRoleReference, MemberReference, RoleReference,
+from core.command_input import (CategoryReference, ChannelReference, MemberIDReference, MemberOrRoleReference, MemberReference, RoleReference,
                                 TextChannelReference, matching_choices)
 from core.command_ui import BriefUsageError, command_description, public_command
 from core.help_catalogue import CATEGORIES, TOPICS
@@ -22,6 +22,7 @@ MOST, INSIDE = 100, 25
 
 GROUPS = {
     "music": ("Play music in a voice channel.", ("Playing", "Queue & sound")),
+    "player": ("Fair turns, a sleep timer and join intros.", ("Extras",)),
     "lastfm": ("Your Last.fm: recent songs, loved tracks and settings.", ("Your music", "Settings", "Your listening")),
     "charts": ("Your top artists, albums and tracks.", ("Charts",)),
     "whoknows": ("Who listens to an artist, and look music up.", ("Who knows", "Look up")),
@@ -44,13 +45,13 @@ STAFF = frozenset({
     "invitelinks", "panic", "persona", "protection", "quarantine", "reasons", "role", "security", "serverbackup", "social",
     "staff", "stickymessage", "suggestions", "uwulock", "verification",
 })
-IN_DMS = frozenset({"lastfm", "charts", "whoknows", "pictures", "words", "random", "tools", "citrus", "fortnite", "virustotal",
+IN_DMS = frozenset({"remind", "lastfm", "charts", "whoknows", "pictures", "words", "random", "tools", "citrus", "fortnite", "virustotal",
                     "wordle"})
 SKIPPED = frozenset({"s"})
 LEAF_NAMES = {"music": "control", "cases": "list"}
 OWN_NAMES = {
     "birthday": "upcoming", "crowns": "list", "library": "open", "panic": "start", "persona": "use", "quarantine": "member",
-    "role": "toggle", "russianroulette": "play", "stats": "overview", "uwulock": "start", "virustotal": "check",
+    "role": "toggle", "russianroulette": "play", "stats": "overview", "remind": "me", "uwulock": "start", "virustotal": "check",
     "wordle": "play",
 }
 FILES = frozenset({"virustotal", "emoji add", "emoji bulk", "shazam"})
@@ -96,32 +97,35 @@ ABOUT = {
     "size": "How many covers across", "source": "A link to the picture", "sources": "Links to the pictures",
     "staff": "The role that answers tickets", "state": "On or off", "style": "How it should look",
     "target": "A member or a role", "text": "Your words", "thing": "What it's for", "time": "How long, such as 10m or 2h",
-    "types": "The kinds of ticket", "user": "Which person", "user_id": "Which person. Paste their ID if they aren't listed",
+    "sum": "A sum to start with, such as 12 * 4", "types": "The kinds of ticket", "user": "Which person", "user_id": "Which person. Paste their ID if they aren't listed",
     "username": "A Last.fm username", "value": "The new value", "what": "Members or channels",
     "when": "A date or time, such as tomorrow 6pm", "who": "Who it's for", "winners": "How many people win",
 }
 ABOUT_HERE = {
-    "loop query": "The song, the whole queue, or off", "movequeue query": "Which song, then its new place, such as 3 1",
+    "fmprofile bio": "A line to show on your profile, or off to remove it",
+    "delete channel": "Which channel. Leave it empty for this one", "intro song": "A song and its artist, then at 1:05. Or off",
+    "sleeptimer length": "Such as 30m or 1h, or off", "loop query": "The song, the whole queue, or off", "movequeue query": "Which song, then its new place, such as 3 1",
     "musicfilter query": "A preset, such as bass or rock", "eq query": "A preset, or a part and its level, such as bass 4", "play query": "A song and its artist, or a link", "playartist artist": "The artist's name",
     "queue query": "A title to look for. Leave it empty for the whole queue", "remove query": "The song's place in the queue",
     "search query": "What to search Google for", "seek query": "A time in the song, such as 1:30",
     "volume query": "From 0 to 100", "protection staff role": "The role that can see quarantine rooms",
+    "purge options": "Such as skip 20, a member, bots, links or images", "slowmode time": "Such as 10s or 5m, or off",
     "shazam link": "A link to audio or video", "fmcompare username": "A Last.fm username, or @mention someone",
 }
 SOUND = ("flat", "bass", "treble", "vocals", "loudness", "rock", "pop", "hip-hop", "electronic", "dance", "jazz", "classical")
 SWITCH, LISTENS = ("on", "off"), ("7day", "1month", "3month", "6month", "12month", "overall")
 WORDS = {
     "discover period": ("week", "month", "year", "all"),
-    "fmcollage period": LISTENS, "fmcompare period": LISTENS, "fmreport period": ("day", "week", "month", "year", "lifetime"),
+    "fmcollage period": LISTENS, "fmcompare period": LISTENS, "receipt period": LISTENS, "fmreport period": ("day", "week", "month", "year", "lifetime"),
     "topalbums period": LISTENS, "topartists period": LISTENS, "toptracks period": LISTENS,
     "wrapped period": ("week", "month", "year", "all"), "antinuke mode": ("status", "off", "alerts", "quarantine"),
     "confessions block days": ("1", "7", "30", "forever"), "giveaway require kind": ("role", "level", "age", "stay", "clear"),
     "greeting event": ("welcome", "goodbye"), "greeting style": ("text", "embed"),
     "honeypot action": ("setup", "status", "off", "action"),
     "honeypot choice": ("softban", "ban", "kick", "timeout", "quarantine", "alert"),
-    "imagescan action action": ("alert", "mute", "mutewarn", "quarantine"),
+    "imagescan action action": ("alert", "mute", "mutewarn", "imute", "quarantine"),
     "invitelinks action choice": ("warn", "delete"), "mixtape action": ("show", "open", "add", "play", "close", "remove", "reset"),
-    "modules mode": SWITCH, "loop query": ("track", "queue", "off"), "musicfilter query": SOUND, "eq query": ("presets", *SOUND),
+    "modules mode": SWITCH, "stickyroles mode": SWITCH, "fairqueue mode": SWITCH, "loop query": ("track", "queue", "off"), "musicfilter query": SOUND, "eq query": ("presets", *SOUND),
     "antinuke preset": ("light", "medium", "harsh"), "protection protected mode": ("status", "add", "remove"),
     "protection integrations kind": ("status", "bots", "webhooks", "contain", "guard"), "protection integrations mode": SWITCH,
     "protection watch mode": SWITCH, "protection inviteroles action": ("status", "off", "alert", "timeout", "quarantine"),
@@ -182,6 +186,8 @@ def option_type(param):
         return Union[discord.User, discord.Role]
     if is_a(kind, TextChannelReference, discord.TextChannel):
         return discord.TextChannel
+    if is_a(kind, ChannelReference):
+        return discord.abc.GuildChannel
     if is_a(kind, CategoryReference):
         return discord.CategoryChannel
     if kind is bool:

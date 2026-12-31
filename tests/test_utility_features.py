@@ -343,6 +343,9 @@ class FeatureTests(unittest.IsolatedAsyncioTestCase):
             "eightball",
             "cat",
             "avatar",
+            "banner",
+            "serverbanner",
+            "servericon",
         ):
             self.assertEqual(botmod.bot.get_command(name).cog_name, "Community")
         self.assertGreaterEqual(len(botmod.bot.commands), 83)

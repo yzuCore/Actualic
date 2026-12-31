@@ -58,7 +58,7 @@ class BusyLogTests(CommunityCase):
         shown = self.last()
         self.assertEqual(shown.title, "Lots of changes at once")
         for text in ("**Roles created** × 25", "**Channels created** × 42", "and 15 more", "<@3>",
-                     "Loading a server backup for the owner", "**Strong permissions** went to thing-2"):
+                     "Loading a server backup for the owner", "**Strong permissions** went to <@&1002>"):
             self.assertIn(text, shown.description)
 
     async def test_a_few_changes_by_a_bot_keep_their_own_cards(self):
@@ -115,6 +115,20 @@ class BusyLogTests(CommunityCase):
         self.assertEqual(self.dest.send.await_count, log_cards.MESSAGE_LIMIT + 1)
         self.assertEqual(self.dest.send.await_args.kwargs["embed"].title, "Lots of messages deleted")
 
+    async def test_a_new_bots_card_waits_for_who_added_it(self):
+        join = self.bot.extra_events["on_member_join"][0]
+        self.guild.member_count, robot = 12, self.guild.members[3]
+        robot.bot, robot.created_at = True, discord.utils.utcnow() - timedelta(days=400)
+        added = entry(self.guild, "bot_add", 1, user=1, reason=None)
+        added.target = robot
+        with patch.object(events, "ADDED_WAIT", 0.01):
+            joining = asyncio.create_task(join(robot))
+            await asyncio.sleep(0.02)
+            await self.audit(added)
+            await joining
+        await asyncio.sleep(0.1)
+        self.assertIn("Added by <@1>", self.last().description)
+
     async def test_clearing_messages_says_how_many_and_where(self):
         cleared = entry(self.guild, "message_bulk_delete", 1, user=1, reason=None)
         cleared.target, cleared.extra = self.dest, NS(count=37)
@@ -131,7 +145,7 @@ class LogCardTests(unittest.TestCase):
         shown = audit_card(made).embed
         self.assertNotIn("Details", [field.name for field in shown.fields])
         self.assertIn("<#1001>", shown.description)
-        self.assertEqual(shown.footer.text, "#general · ID 1001")
+        self.assertIsNone(shown.footer.text)
         made.after = NS(name="general", slowmode_delay=5, nsfw=True)
         details = next(field.value for field in audit_card(made).embed.fields if field.name == "Details")
         self.assertEqual(details, "**Slowmode** 5 seconds\n**Age restricted** Yes")
@@ -146,7 +160,7 @@ class LogCardTests(unittest.TestCase):
     def test_a_moderator_is_named_behind_actualics_action(self):
         kicked = entry(Guild(), "kick", 1)
         shown = audit_card(kicked, {"moderator_id": 1}, "Spam").embed
-        self.assertIn("By <@1> · **Member 1** using Actualic", shown.description)
+        self.assertIn("By <@1> using Actualic", shown.description)
 
     def test_new_accounts_stand_out_when_they_join(self):
         guild = Guild()
@@ -158,14 +172,37 @@ class LogCardTests(unittest.TestCase):
         self.assertNotIn("This account is new", member_card(member, True).embed.description)
         member.joined_at = None
         left = member_card(member, False).embed
-        self.assertEqual((left.title, left.fields[0].value), ("Member left", "Role 10"))
+        self.assertEqual((left.title, left.fields[0].value), ("Member left", "<@&10>"))
+
+    def test_new_channels_say_what_and_where_they_are(self):
+        made = entry(Guild(), "channel_create", 1)
+        made.after = NS(name="general", type=discord.ChannelType.voice)
+        made.target = NS(id=1001, category_id=50)
+        self.assertIn("Voice channel in <#50>", audit_card(made).embed.description)
+
+    def test_people_who_were_removed_keep_a_readable_name(self):
+        guild = Guild()
+        kicked = entry(guild, "kick", 1)
+        kicked.target = guild.members[5]
+        self.assertIn(f"<@5> · **{guild.members[5].name}**", audit_card(kicked).embed.description)
+
+    def test_a_new_bot_shows_who_added_it_and_its_strong_permissions(self):
+        guild = Guild()
+        guild.member_count = 12
+        robot = guild.members[3]
+        robot.bot, robot.created_at = True, discord.utils.utcnow() - timedelta(days=400)
+        robot.roles = [guild.default_role, guild.admin]
+        shown = member_card(robot, True, 1).embed
+        self.assertIn("Added by <@1>", shown.description)
+        self.assertIn("administrator", str(shown.to_dict()["fields"]))
+        self.assertIsNone(shown.footer.text)
 
     def test_alerts_name_each_person_once(self):
-        shown = alert_embed("Unapproved webhook removed", "Added by <@5> · ID `77`", {"actor": 5, "target": 77})
+        shown = alert_embed("Unapproved webhook removed", "<@5> added a webhook.", {"actor": 5, "target": 77})
         self.assertEqual(len(shown.fields), 0)
         shown = alert_embed("Channel permissions granted", "Text", {"actor": 5, "action": "overwrite_update", "audit_entry": "9"})
-        self.assertEqual([field.value for field in shown.fields], ["<@5>\n-# `5`", "Overwrite update"])
-        self.assertEqual(shown.footer.text, "Audit log entry 9")
+        self.assertEqual([field.value for field in shown.fields], ["<@5>", "Overwrite update"])
+        self.assertIsNone(shown.footer.text)
 
 
 class LogDeskTests(unittest.IsolatedAsyncioTestCase):

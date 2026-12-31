@@ -12,7 +12,7 @@
     "Fun",
     "Utilities"
   ],
-  "total": 542,
+  "total": 571,
   "commands": [
     {
       "name": "about",
@@ -231,7 +231,7 @@
     },
     {
       "name": "antinuke",
-      "description": "Stop someone wrecking the server. Choose off, alerts, quarantine, light, medium or harsh.",
+      "description": "Stop someone wrecking the server. Press Set up everything to turn on every protection, or choose off, alerts, quarantine, light, medium or harsh.",
       "usage": ".antinuke [status|off|alerts|quarantine]",
       "example": ".antinuke quarantine",
       "aliases": [],
@@ -623,7 +623,7 @@
     },
     {
       "name": "autosetup",
-      "description": "Set up protection, music and community features in a few clicks. You see every change first, and existing settings are kept.",
+      "description": "Set up protection, music and community features in a few clicks. You see every change first, and existing settings are kept. Literally Everything turns on every feature, including protection that punishes people.",
       "usage": ".autosetup",
       "example": null,
       "aliases": [
@@ -721,6 +721,18 @@
       "context": "any",
       "slash": "/mod ban",
       "category": "Moderation"
+    },
+    {
+      "name": "banner",
+      "description": "See someone's profile banner at full size.",
+      "usage": ".banner [user]",
+      "example": ".banner @Member",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": "/tools banner",
+      "category": "Utilities"
     },
     {
       "name": "bible",
@@ -871,6 +883,20 @@
       "context": "any",
       "slash": "/money buy",
       "category": "Economy"
+    },
+    {
+      "name": "calculator",
+      "description": "A calculator with buttons to press. You can also give it a sum, such as 12 * 4.",
+      "usage": ".calculator [sum]",
+      "example": ".calculator (12 + 8) * 3",
+      "aliases": [
+        "calc"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": "/tools calculator",
+      "category": "Utilities"
     },
     {
       "name": "caption",
@@ -1412,6 +1438,22 @@
       "category": "Fun"
     },
     {
+      "name": "delete",
+      "description": "Delete a channel or category for good: .delete #channel, or this one if you leave it out. Asks first, and counts towards anti-nuke.",
+      "usage": ".delete [channel]",
+      "example": ".delete #old-channel",
+      "aliases": [
+        "deletechannel"
+      ],
+      "permissions": [
+        "Manage Channels"
+      ],
+      "owner_only": false,
+      "context": "server",
+      "slash": "/mod delete",
+      "category": "Moderation"
+    },
+    {
       "name": "deposit",
       "description": "Put money in the bank, where nobody can rob it.",
       "usage": ".deposit <amount|half|all>",
@@ -1850,6 +1892,65 @@
       "category": "Music"
     },
     {
+      "name": "event",
+      "description": "Plan something with your server, with Going, Maybe and Can't buttons.",
+      "usage": ".event",
+      "example": null,
+      "aliases": [
+        "events"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": "/event show",
+      "subcommands": [
+        {
+          "name": "event cancel",
+          "description": "Cancel an event, using its message link or ID.",
+          "usage": ".event cancel <event>",
+          "example": ".event cancel 123456789012345678",
+          "aliases": [
+            "event delete",
+            "event remove"
+          ],
+          "permissions": [
+            "Manage Events"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": "/event cancel"
+        },
+        {
+          "name": "event create",
+          "description": "Post an event. A number after | limits the places. Example: .event create 2d Movie night | 10",
+          "usage": ".event create <when> <name> [| places]",
+          "example": ".event create 2d Movie night | 10",
+          "aliases": [
+            "event new",
+            "event start"
+          ],
+          "permissions": [
+            "Manage Events"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": "/event create"
+        },
+        {
+          "name": "event list",
+          "description": "Show what's coming up.",
+          "usage": ".event list",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": "/event list"
+        }
+      ],
+      "category": "Community"
+    },
+    {
       "name": "eventlog",
       "description": "Choose a private channel to log server events in, and which ones.",
       "usage": ".eventlog <#private-channel> <events>",
@@ -1874,6 +1975,18 @@
       "context": "any",
       "slash": "/random fact",
       "category": "Fun"
+    },
+    {
+      "name": "fairqueue",
+      "description": "Take turns in the queue, so one person can't fill it. Staff turn it on or off.",
+      "usage": ".fairqueue [on|off]",
+      "example": ".fairqueue on",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": "/player fairqueue",
+      "category": "Music"
     },
     {
       "name": "fakepermissions",
@@ -2041,6 +2154,20 @@
       "category": "Last.fm"
     },
     {
+      "name": "fmhigherlower",
+      "description": "Guess whether you've played an artist more or less than the last one.",
+      "usage": ".fmhigherlower",
+      "example": null,
+      "aliases": [
+        "fmhl"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": "/games fmhigherlower",
+      "category": "Fun"
+    },
+    {
       "name": "fmindex",
       "description": "Let Actualic save your listening history for charts and milestones: .fmindex on|off|sync|status",
       "usage": ".fmindex <on|off|sync|status>",
@@ -2074,6 +2201,21 @@
       "owner_only": false,
       "context": "any",
       "slash": "/lastfm fmlogout",
+      "category": "Last.fm"
+    },
+    {
+      "name": "fmprofile",
+      "description": "See your Last.fm profile: totals, top artists and songs, and loved songs. Add a bio with .fmprofile bio [text]",
+      "usage": ".fmprofile [bio text]",
+      "example": ".fmprofile bio Mostly sad songs",
+      "aliases": [
+        "fmp",
+        "lastfmprofile"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": "/lastfm fmprofile",
       "category": "Last.fm"
     },
     {
@@ -2231,6 +2373,32 @@
       "context": "any",
       "slash": "/risk gamble",
       "category": "Economy"
+    },
+    {
+      "name": "gameboy",
+      "description": "Play Snake, Blocks, 2048, Star Raid or Mines on a little handheld console.",
+      "usage": ".gameboy",
+      "example": null,
+      "aliases": [
+        "gb"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": "/games gameboy",
+      "category": "Fun"
+    },
+    {
+      "name": "gamestats",
+      "description": "See someone's wins, streaks and fastest answers in the music games, and who leads the server.",
+      "usage": ".gamestats [member]",
+      "example": ".gamestats @Sam",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": "/games gamestats",
+      "category": "Fun"
     },
     {
       "name": "gif",
@@ -2524,7 +2692,7 @@
       "subcommands": [
         {
           "name": "imagescan action",
-          "description": "What happens to a flagged image: alert, or delete it and mute, mutewarn or quarantine.",
+          "description": "What happens to a flagged image: alert, or delete it and mute, mutewarn, imute or quarantine.",
           "usage": ".imagescan action <action> [duration]",
           "example": ".imagescan action mutewarn 1h",
           "aliases": [],
@@ -2625,6 +2793,22 @@
       "category": "Moderation"
     },
     {
+      "name": "imute",
+      "description": "Stop a member posting images and GIFs. They can still talk.",
+      "usage": ".imute <member> [duration] [reason]",
+      "example": ".imute @Member 2h Spamming GIFs",
+      "aliases": [
+        "imagemute"
+      ],
+      "permissions": [
+        "Timeout Members"
+      ],
+      "owner_only": false,
+      "context": "server",
+      "slash": "/mod imute",
+      "category": "Moderation"
+    },
+    {
       "name": "incidentreview",
       "description": "Read one security incident by DM. Add notes and close it in a private staff channel.",
       "usage": ".incidentreview <incident_id> [decision=view] [text]",
@@ -2677,6 +2861,18 @@
       "context": "any",
       "slash": "/inspirations",
       "category": "Utilities"
+    },
+    {
+      "name": "intro",
+      "description": "Choose a song that plays for 8 seconds when you join voice: .intro Song by Artist at 1:05. Staff turn it on with .intro server on.",
+      "usage": ".intro [song at 1:05|off]",
+      "example": ".intro Song by Artist at 1:05",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": "/player intro",
+      "category": "Music"
     },
     {
       "name": "inventory",
@@ -2765,6 +2961,23 @@
       "category": "Staff & safety"
     },
     {
+      "name": "iunmute",
+      "description": "Let a member post images and GIFs again.",
+      "usage": ".iunmute <member> [reason=No reason provided.]",
+      "example": ".iunmute @Member",
+      "aliases": [
+        "imageunmute",
+        "unimute"
+      ],
+      "permissions": [
+        "Timeout Members"
+      ],
+      "owner_only": false,
+      "context": "server",
+      "slash": "/mod iunmute",
+      "category": "Moderation"
+    },
+    {
       "name": "job",
       "description": "See the jobs, or take one. Better ones open up as you work.",
       "usage": ".job [name]",
@@ -2803,6 +3016,18 @@
       "owner_only": false,
       "context": "any",
       "slash": "/random joke",
+      "category": "Fun"
+    },
+    {
+      "name": "jumble",
+      "description": "Work out one of your Last.fm artists from mixed-up letters. You get 25 seconds and some hints.",
+      "usage": ".jumble",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": "/games jumble",
       "category": "Fun"
     },
     {
@@ -3486,6 +3711,21 @@
       "category": "Moderation"
     },
     {
+      "name": "onthisday",
+      "description": "See what you were listening to on this date in earlier years.",
+      "usage": ".onthisday",
+      "example": null,
+      "aliases": [
+        "fmonthisday",
+        "otd"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": "/lastfm onthisday",
+      "category": "Last.fm"
+    },
+    {
       "name": "ops",
       "description": "Staff tools. Run it on its own to see how to set them up.",
       "usage": ".ops [action] [args]",
@@ -3720,6 +3960,20 @@
       "context": "any",
       "slash": "/tools ping",
       "category": "Utilities"
+    },
+    {
+      "name": "pixel",
+      "description": "Name one of your albums from its pixelated cover. Each hint makes it sharper.",
+      "usage": ".pixel",
+      "example": null,
+      "aliases": [
+        "pixelcover"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": "/games pixel",
+      "category": "Fun"
     },
     {
       "name": "pixelate",
@@ -4012,8 +4266,8 @@
     },
     {
       "name": "purge",
-      "description": "Delete the last 1–1,000 messages in this channel.",
-      "usage": ".purge <count>",
+      "description": "Delete the last 1–1,000 messages. Add skip 20 to keep the newest 20, or a member, bots, links or images.",
+      "usage": ".purge <count> [skip 20] [@member|bots|links|images]",
       "example": ".purge 20",
       "aliases": [
         "clear"
@@ -4029,7 +4283,7 @@
     },
     {
       "name": "quarantine",
-      "description": "Cut a member off from the server while you look into it: .q @member [reason]. Careful: using it again on the same member lets them out.",
+      "description": "Cut a member or bot off from the server while you look into it: .q @member [reason]. Careful: using it again on the same member lets them out.",
       "usage": ".quarantine <@member> <reason>",
       "example": ".q @member repeated role deletions",
       "aliases": [
@@ -4277,6 +4531,20 @@
       "category": "Moderation"
     },
     {
+      "name": "receipt",
+      "description": "Print your top songs as a receipt: week, month, quarter, 6months, year or lifetime.",
+      "usage": ".receipt [period]",
+      "example": ".receipt year",
+      "aliases": [
+        "fmreceipt"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": "/lastfm receipt",
+      "category": "Last.fm"
+    },
+    {
       "name": "recent",
       "description": "See the last 10 tracks you played: .recent [Last.fm username]",
       "usage": ".recent [username]",
@@ -4408,6 +4676,49 @@
         }
       ],
       "category": "Server tools"
+    },
+    {
+      "name": "remind",
+      "description": "Get a reminder later, such as in 2h.",
+      "usage": ".remind [when] [text]",
+      "example": ".remind 2h take the pizza out",
+      "aliases": [
+        "reminder",
+        "reminders",
+        "remindme"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": "/remind me",
+      "subcommands": [
+        {
+          "name": "remind list",
+          "description": "Show the reminders you set here.",
+          "usage": ".remind list",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": "/remind list"
+        },
+        {
+          "name": "remind remove",
+          "description": "Remove a reminder by its number in the list.",
+          "usage": ".remind remove <number>",
+          "example": ".remind remove 1",
+          "aliases": [
+            "remind cancel",
+            "remind delete"
+          ],
+          "permissions": [],
+          "owner_only": false,
+          "context": "any",
+          "slash": "/remind remove"
+        }
+      ],
+      "category": "Utilities"
     },
     {
       "name": "remove",
@@ -5073,6 +5384,34 @@
       "category": "Server tools"
     },
     {
+      "name": "serverbanner",
+      "description": "See this server's banner at full size.",
+      "usage": ".serverbanner",
+      "example": null,
+      "aliases": [
+        "sbanner"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": "/server serverbanner",
+      "category": "Server tools"
+    },
+    {
+      "name": "servericon",
+      "description": "See this server's icon at full size.",
+      "usage": ".servericon",
+      "example": null,
+      "aliases": [
+        "sicon"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": "/server servericon",
+      "category": "Server tools"
+    },
+    {
       "name": "serverinfo",
       "description": "See when this server was made, and its member and channel counts.",
       "usage": ".serverinfo",
@@ -5227,6 +5566,18 @@
       "category": "Fun"
     },
     {
+      "name": "sleeptimer",
+      "description": "Fade the music out and leave after a while: .sleeptimer 30m. Use off to stop it.",
+      "usage": ".sleeptimer [time|off]",
+      "example": ".sleeptimer 30m",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": "/player sleeptimer",
+      "category": "Music"
+    },
+    {
       "name": "slots",
       "description": "Three reels. A pair gives your bet back, three of a kind pays.",
       "usage": ".slots <amount|half|all>",
@@ -5237,6 +5588,22 @@
       "context": "any",
       "slash": "/risk slots",
       "category": "Economy"
+    },
+    {
+      "name": "slowmode",
+      "description": "Make people wait between messages in a channel, such as 10s. Use off to stop it.",
+      "usage": ".slowmode [time|off] [channel]",
+      "example": ".slowmode 10s #general",
+      "aliases": [
+        "slow"
+      ],
+      "permissions": [
+        "Manage Channels"
+      ],
+      "owner_only": false,
+      "context": "server",
+      "slash": "/mod slowmode",
+      "category": "Moderation"
     },
     {
       "name": "snipe",
@@ -5749,6 +6116,21 @@
       "category": "Server tools"
     },
     {
+      "name": "stickyroles",
+      "description": "Give people their ordinary roles back when they leave and rejoin. Use on or off.",
+      "usage": ".stickyroles [on|off]",
+      "example": ".stickyroles on",
+      "aliases": [],
+      "permissions": [
+        "Manage Roles",
+        "Manage Server"
+      ],
+      "owner_only": false,
+      "context": "server",
+      "slash": "/mod stickyroles",
+      "category": "Moderation"
+    },
+    {
       "name": "suggest",
       "description": "Post an idea to the server's suggestions channel: .suggest your idea",
       "usage": ".suggest <idea>",
@@ -5835,6 +6217,20 @@
       "context": "any",
       "slash": "/whoknows tastebattle",
       "category": "Last.fm"
+    },
+    {
+      "name": "temprole",
+      "description": "Give a member a role that comes off by itself, such as after 7d.",
+      "usage": ".temprole <member> <role> <duration>",
+      "example": ".temprole @Member @Events 7d",
+      "aliases": [],
+      "permissions": [
+        "Manage Roles"
+      ],
+      "owner_only": false,
+      "context": "server",
+      "slash": "/mod temprole",
+      "category": "Moderation"
     },
     {
       "name": "ticket",
@@ -5977,6 +6373,20 @@
       "context": "any",
       "slash": "/games trivia",
       "category": "Fun"
+    },
+    {
+      "name": "trustbots",
+      "description": "Pick which bots anti-nuke leaves alone, from a list of every bot here.",
+      "usage": ".trustbots",
+      "example": null,
+      "aliases": [
+        "trustedbots"
+      ],
+      "permissions": [],
+      "owner_only": true,
+      "context": "server",
+      "slash": "/server trustbots",
+      "category": "Server tools"
     },
     {
       "name": "ui",
@@ -7011,6 +7421,11 @@
       "description": "Enable the snipe command"
     },
     {
+      "name": "event",
+      "type": "slash",
+      "description": "Plan something with your server, with Going, Maybe and Can't buttons."
+    },
+    {
       "name": "fakepermissions",
       "type": "slash",
       "description": "Let a role or member moderate through Actualic, with limits."
@@ -7136,6 +7551,11 @@
       "description": "Edit a picture, or make one."
     },
     {
+      "name": "player",
+      "type": "slash",
+      "description": "Fair turns, a sleep timer and join intros."
+    },
+    {
       "name": "protection",
       "type": "slash",
       "description": "Settings for anti-nuke, spam, alerts and who they skip."
@@ -7143,7 +7563,7 @@
     {
       "name": "quarantine",
       "type": "slash",
-      "description": "Cut a member off from the server while you look into it"
+      "description": "Cut a member or bot off from the server while you look into it"
     },
     {
       "name": "random",
@@ -7159,6 +7579,11 @@
       "name": "recovermessages",
       "type": "slash",
       "description": "Keep a private copy of your own messages, in case a channel is deleted."
+    },
+    {
+      "name": "remind",
+      "type": "slash",
+      "description": "Get a reminder later, such as in 2h."
     },
     {
       "name": "risk",

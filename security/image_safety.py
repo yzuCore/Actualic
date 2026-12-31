@@ -4,6 +4,7 @@ import logging
 import sqlite3
 import sys
 import time
+from types import SimpleNamespace
 from collections import Counter
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
@@ -47,8 +48,11 @@ REACTIONS = {
     "alert": "Alert reviewers only",
     "mute": "Delete it and time out",
     "mutewarn": "Delete it, time out and warn",
+    "imute": "Delete it and stop them posting images",
     "quarantine": "Delete it and quarantine",
 }
+TIMED = {"mute", "mutewarn", "imute"}
+PUNISHMENTS = {"mute": "timeout", "mutewarn": "timeout", "imute": "imute", "quarantine": "quarantine"}
 DEFAULT_MUTE = 3600
 WARN_ACTION = "imagescan_warn"
 REACT_WINDOW = 300
@@ -384,7 +388,7 @@ class ImageSafety(commands.Cog, name="Image moderation"):
 
         action = self.reaction(cfg)
         label = REACTIONS[action]
-        if action in {"mute", "mutewarn"}:
+        if action in TIMED:
             label += f" for {duration_label(cfg.get('seconds', DEFAULT_MUTE))}"
         return label
 
@@ -426,18 +430,19 @@ class ImageSafety(commands.Cog, name="Image moderation"):
         if still is None:
             still = lambda: self.reaction(self.config(guild.id)) == action  # noqa: E731
         outcome = await punish(
-            self.bot, guild, message.author.id, "quarantine" if action == "quarantine" else "timeout",
+            self.bot, guild, message.author.id, PUNISHMENTS[action],
             reason, seconds=cfg.get("seconds", DEFAULT_MUTE), source="imagescan", still_authorized=still,
             channel=message.channel, label=f"{category.upper()} image")
         applied = not outcome.startswith(("Not applied", "Needs review"))
         if action == "mutewarn" and applied:
             outcome += " · " + await self.warn(guild, message.author, reason)
         until = (int(time.time()) + cfg.get("seconds", DEFAULT_MUTE)
-                 if outcome.startswith("Timed out") and action in {"mute", "mutewarn"} else None)
+                 if outcome.startswith(("Timed out", "Image muted")) and action in TIMED else None)
         return outcome, until
 
     async def warn(self, guild, member, reason):
         from database.data_manager import add_case
+        from moderation.moderation_notices import dm_embed
 
         try:
             await asyncio.to_thread(add_case, member.id, "low", reason, guild.me.id,
@@ -447,7 +452,7 @@ class ImageSafety(commands.Cog, name="Image moderation"):
             return "warning couldn't be recorded"
         try:
             await asyncio.wait_for(member.send(
-                f"You received a warning in {guild.name}: an image you posted was flagged for review.",
+                embed=dm_embed(SimpleNamespace(guild=guild), "Warned", "An image you posted was flagged for review."),
                 allowed_mentions=discord.AllowedMentions.none()), 4)
         except (discord.HTTPException, TimeoutError, AttributeError):
             pass
@@ -457,17 +462,24 @@ class ImageSafety(commands.Cog, name="Image moderation"):
         from security.auto_actions import journaled
 
         if not has_permission(reviewer, "moderate_members"):
-            return " · ask a moderator to lift the timeout"
+            return " · ask a moderator to unmute them"
         try:
             target = await guild.fetch_member(user_id)
         except discord.HTTPException:
             return ""
+        reason = f"Image scan flag dismissed by reviewer {reviewer.id}"
+        timers = self.bot.get_cog("TimedRoles") if hasattr(self.bot, "get_cog") else None
+        try:
+            if timers is not None and await timers.lift_flagged(guild, target, until, reason):
+                return " · image mute lifted"
+        except discord.HTTPException:
+            return " · couldn't lift the image mute"
         ends = getattr(target, "timed_out_until", None)
         if (not target.is_timed_out() or ends is None or abs(ends.timestamp() - until) > 120
                 or not guild.me.guild_permissions.moderate_members):
             return ""
         try:
-            await journaled(guild, target, "unmute", f"Image scan flag dismissed by reviewer {reviewer.id}", (),
+            await journaled(guild, target, "unmute", reason, (),
                             lambda audit: target.timeout(None, reason=audit))
         except discord.HTTPException:
             return " · couldn't lift the timeout"
@@ -479,14 +491,19 @@ class ImageSafety(commands.Cog, name="Image moderation"):
         if action not in REACTIONS:
             raise BriefUsageError("Choose " + ", ".join(f"`{a}`" for a in REACTIONS) + ".")
         if seconds is not None and not 60 <= seconds <= 28 * 86400:
-            raise BriefUsageError("Choose a timeout from 1 minute to 28 days.")
+            raise BriefUsageError("Choose a time from 1 minute to 28 days.")
 
         async def change(cfg):
+            if action == "imute":
+                timers = self.bot.get_cog("TimedRoles")
+                if timers is None:
+                    raise BriefUsageError("Image mutes aren't working right now. Try again in a minute.")
+                await timers.set_up(guild)
             cfg["action"] = action
             if seconds is not None:
                 cfg["seconds"] = seconds
             needed = [name for name in (
-                missing_permission(guild, "quarantine" if action == "quarantine" else "timeout"),
+                missing_permission(guild, PUNISHMENTS.get(action)),
                 None if getattr(guild.me.guild_permissions, "manage_messages", False) else "Manage Messages") if name]
             return (f"Flagged images now: **{self.reaction_label(cfg)}**."
                     + (f" Actualic needs **{' and '.join(needed)}** to do this." if action != "alert" and needed else ""))
@@ -785,7 +802,7 @@ class ImageSafety(commands.Cog, name="Image moderation"):
     @imagescan.command(name="action")
     @commands.guild_only()
     async def set_action(self, ctx, action: str, duration: str = None):
-        """Server owner: what happens to a flagged image: alert, or delete it and mute, mutewarn or quarantine."""
+        """Server owner: what happens to a flagged image: alert, or delete it and mute, mutewarn, imute or quarantine."""
         from core.command_input import duration_seconds
 
         require_server_owner(ctx.guild, ctx.author)
@@ -883,7 +900,8 @@ class ImageScanPanel(OwnedView):
         *(discord.SelectOption(label=f"{name} for {text}", value=f"{key}:{seconds}",
                                description=hint)
           for key, name, hint in (("mute", "Delete and time out", "Lifted if a reviewer picks Not a problem"),
-                                  ("mutewarn", "Delete, time out and warn", "Also adds an Image scan warn case"))
+                                  ("mutewarn", "Delete, time out and warn", "Also adds an Image scan warn case"),
+                                  ("imute", "Delete and image mute", "They can still talk, but not post images"))
           for seconds, text in ((600, "10 minutes"), (3600, "1 hour"), (86400, "1 day"))),
         discord.SelectOption(label="Delete and quarantine", value="quarantine", description="Staff release them with .q release"),
     ])

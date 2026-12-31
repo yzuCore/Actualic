@@ -1,11 +1,11 @@
 from functools import partial
 from copy import deepcopy
-from time import monotonic
+from time import monotonic, time
 
 import discord
 from discord.ext import commands
 
-from core import theme
+from core import application_emojis as icons, theme
 from core.command_input import OwnerSettingsRequired, duration_label, is_server_owner, require_server_owner
 from security.protection_common import administrator
 from core.command_ui import card, field, OwnedView, PagesView, record_pages, usage_text, UsageError
@@ -439,6 +439,124 @@ async def show_security(ctx, service, page="home"):
     panel.message = await ctx.send(embed=panel.embed(), view=panel)
 
 
+FULL_SWITCHES = ("alert_webhooks", "alert_bots", "contain_integrations", "guard_integrations",
+                 "alert_escalation", "alert_overwrites", "alert_longwindow", "alert_server_changes")
+
+
+def full_protection(cfg):
+    from security.protection_rules import DEFAULTS, preset_changes
+
+    wanted = {"antinuke": "quarantine", "raid_mode": "contain", "recovery": "auto", "automod": "delete",
+              **dict.fromkeys(FULL_SWITCHES, True)}
+    untouched = all(cfg.get(key) == DEFAULTS[key] for key in ("preset", "threshold", "window"))
+    if cfg.get("antinuke") != "quarantine" and untouched:
+        wanted.update(preset_changes("medium"))
+    if cfg.get("invite_roles", "off") in ("off", "alert"):
+        wanted.update(invite_roles="quarantine", invite_roles_since=int(time()))
+    return {key: value for key, value in wanted.items() if cfg.get(key) != value}
+
+
+def full_protection_lines(cfg):
+    after = dict(cfg, **full_protection(cfg))
+    trigger = ("the first time they do it" if after["preset"] == "harsh" else
+               f"after {after['threshold']} times in {after['window']} seconds")
+    return (
+        f"**Anti-nuke** · Quarantines anyone deleting channels or roles, or kicking and banning, {trigger}",
+        "**New bots** · Quarantined, with whoever added them",
+        "**New webhooks** · Deleted, and whoever made them is quarantined",
+        "**Invites that give roles** · Deleted, and whoever made one is quarantined",
+        "**Raids** · Accounts under a day old are quarantined during a wave of joins",
+        "**Deleted channels and roles** · Brought back on their own",
+        "**Spam** · Deleted",
+        "**Risky permission and server changes** · Reported to staff",
+    )
+
+
+def roles_above(guild):
+    top = guild.me.top_role
+    return [role for role in guild.roles if role.position >= top.position and role.id != top.id and not role.is_default()]
+
+
+def protection_next_steps(guild, prefix):
+    steps = []
+    if above := roles_above(guild):
+        shown = " ".join(f"<@&{role.id}>" for role in above[:5]) + (f" and {len(above) - 5} more" if len(above) > 5 else "")
+        steps.append("**Move Actualic's role to the top** in Server Settings > Roles. "
+                     f"It can't stop anyone with {shown}.")
+    steps.append(f"**Trust the bots you rely on**, or they can be quarantined too: `{prefix}trustbots`. "
+                 f"Before you add a new one, turn the guard off with `{prefix}protection integrations guard off`.")
+    steps.append("**Test it** with an account that isn't yours. You and anyone exempt are never stopped, "
+                 f"so check the Exemptions page in `{prefix}antinuke` first.")
+    steps.append(f"**If it catches the wrong person**, use `{prefix}quarantine release @Member`.")
+    return steps
+
+
+async def turn_on_full_protection(service, guild, actor):
+    from community.server_setup import create_alert_channel, private_alert_channel
+
+    require_server_owner(guild, await guild.fetch_member(actor.id))
+    if not administrator(guild.me):
+        raise UsageError("Actualic needs Administrator to quarantine people and bring channels back.")
+    channel = private_alert_channel(guild, service)
+    if channel is None:
+        channel = await create_alert_channel(guild, actor)
+        require_server_owner(guild, await guild.fetch_member(actor.id))
+        await service.change(guild.id, {"alert_channel": channel.id})
+    service.validate_antinuke(guild, "quarantine")
+    await service.change(guild.id, full_protection)
+    return channel
+
+
+class FullProtectionView(StaffView):
+    def __init__(self, ctx, service):
+        super().__init__(ctx)
+        self.service, self.busy = service, False
+
+    def embed(self):
+        cfg = self.service.config(self.ctx.guild.id)
+        embed = card(icons.prefix("security_panic", "Set up everything"),
+                     "This acts on people by itself, including your staff and other bots. "
+                     "You and anyone exempt are skipped.\n\n" + "\n".join(full_protection_lines(cfg)),
+                     colour=theme.SECURITY)
+        if not administrator(self.ctx.guild.me):
+            self.confirm.disabled = True
+            field(embed, "Before you can", "Actualic needs Administrator.", inline=False)
+        elif self.service.staff_channel(self.ctx.guild) is None:
+            field(embed, "Alerts", "Actualic makes a private #actualic-alerts channel.", inline=False)
+        return embed
+
+    @discord.ui.button(label="Turn it all on", style=discord.ButtonStyle.danger)
+    async def confirm(self, interaction, button):
+        if self.busy:
+            await interaction.response.send_message("Already being set up.", ephemeral=True)
+            return
+        self.busy = True
+        guild = self.ctx.guild
+        await interaction.response.defer()
+        try:
+            channel = await turn_on_full_protection(self.service, guild, interaction.user)
+        except (UsageError, commands.CommandError) as error:
+            await interaction.followup.send(usage_text(self.ctx, str(error)), ephemeral=True)
+            self.busy = False
+            return
+        except discord.HTTPException, OSError:
+            await interaction.followup.send("Couldn't finish that. Check Actualic's permissions and try again.", ephemeral=True)
+            self.busy = False
+            return
+        self.stop()
+        embed = card(icons.prefix("reply_success", "Everything is on"), f"Alerts go to {channel.mention}.", colour=theme.SUCCESS)
+        field(embed, "What to do next", "\n".join(
+            f"{number}. {step}" for number, step in enumerate(protection_next_steps(guild, self.ctx.clean_prefix), 1)), inline=False)
+        await interaction.edit_original_response(embed=embed, view=None)
+
+    @discord.ui.button(label="Back", style=discord.ButtonStyle.secondary)
+    async def back(self, interaction, button):
+        panel = SecurityPanel(self.ctx, self.service, "antinuke")
+        panel.message = interaction.message
+        self.stop()
+        await interaction.response.edit_message(embed=panel.embed(), view=panel)
+
+
 class SecurityPanel(StaffView):
     def __init__(self, ctx, service, page):
         super().__init__(ctx)
@@ -478,6 +596,8 @@ class SecurityPanel(StaffView):
             self.add_action("Run audit", self.audit)
             self.add_item(ProtectionSwitch(self, cfg))
         elif self.page == "antinuke":
+            if full_protection(cfg):
+                self.add_action("Set up everything", self.everything, style=discord.ButtonStyle.success)
             self.add_action("Guided setup", self.setup, style=discord.ButtonStyle.primary)
             self.add_action("Edit threshold", self.threshold)
             if cfg["antinuke"] == "off":
@@ -584,6 +704,12 @@ class SecurityPanel(StaffView):
 
     async def setup(self, interaction):
         view = SetupView(self.ctx, self.service)
+        view.message = interaction.message
+        await interaction.response.edit_message(embed=view.embed(), view=view)
+        self.stop()
+
+    async def everything(self, interaction):
+        view = FullProtectionView(self.ctx, self.service)
         view.message = interaction.message
         await interaction.response.edit_message(embed=view.embed(), view=view)
         self.stop()

@@ -10,8 +10,10 @@ from discord.ui import Button
 
 from core import application_emojis as icons, theme
 from core.command_input import (
+    ChannelReference,
     MemberIDReference,
     MemberReference,
+    TextChannelReference,
     duration_label,
     duration_seconds,
     send_command_error,
@@ -287,23 +289,121 @@ async def mute_error(ctx, error):
     await send_command_error(ctx, error)
 
 
-@commands.command(name="purge", aliases=["clear"], help="Delete 1–1,000 messages posted before this command.")
+IMAGE_NAME = re.compile(r"\.(?:gif|png|jpe?g|webp|avif|bmp|heic)$", re.I)
+IMAGE_LINK = re.compile(r"https?://(?:[\w-]+\.)*(?:tenor\.com|giphy\.com|klipy\.com)/"
+                        r"|https?://\S+\.(?:gif|png|jpe?g|webp|avif)(?:[?#]\S*)?(?=$|[\s>)])", re.I)
+SEARCH = 1000
+PURGE_HELP = ("Say how many, then any of `skip 20`, a member, `bots`, `links` or `images`. "
+              "Example: `{0}purge 40 skip 20` keeps the newest 20 and deletes the 40 before them.")
+
+
+def has_image(message, *, links):
+    files = [*message.attachments, *(file for copy in getattr(message, "message_snapshots", ()) for file in copy.attachments)]
+    if any((file.content_type or "").startswith("image/") or IMAGE_NAME.search(file.filename or "") for file in files):
+        return True
+    return links and (any(embed.type in ("image", "gifv") for embed in message.embeds)
+                      or bool(IMAGE_LINK.search(message.content or "")))
+
+
+def purge_rules(ctx, words):
+    kinds = {
+        "bots": lambda message: message.author.bot,
+        "links": lambda message: bool(re.search(r"https?://\S", message.content or "")),
+        "images": lambda message: has_image(message, links=True),
+    }
+    skip, member, kind, words = 0, None, None, words.split()
+    while words:
+        word = words.pop(0).casefold()
+        if word in ("skip", "keep") and words and re.fullmatch(r"[0-9]{1,4}", words[0]) and not skip:
+            skip = int(words.pop(0))
+            if skip > SEARCH:
+                raise BriefUsageError(f"You can skip up to {SEARCH:,} messages.")
+        elif (found := kinds.get(word) or kinds.get(f"{word}s")) and kind is None:
+            kind = (word if word in kinds else f"{word}s", found)
+        elif (person := re.fullmatch(r"<@!?([0-9]{15,20})>|([0-9]{15,20})", word)) and member is None:
+            member = int(person[1] or person[2])
+        else:
+            raise BriefUsageError(PURGE_HELP.format(ctx.clean_prefix))
+    if not member and not kind:
+        return skip, None, ""
+
+    def wanted(message):
+        return (not member or message.author.id == member) and (not kind or kind[1](message))
+    about = {"bots": " from bots", "links": " with links", "images": " with images"}[kind[0]] if kind else ""
+    return skip, wanted, (f" from <@{member}>" if member else "") + about
+
+
+@commands.command(name="purge", aliases=["clear"], help="Delete 1–1,000 messages. Add skip 20 to keep the newest 20.")
 @commands.guild_only()
 @staff_permissions("purge", manage_messages=True, read_message_history=True)
 @commands.bot_has_permissions(manage_messages=True, read_message_history=True)
-async def purge(ctx, amount: int):
+async def purge(ctx, amount: int, *, options: str = ""):
     if not 1 <= amount <= 1000:
         raise UsageError("Choose a message count from 1 to 1,000.")
-    deleted = await ctx.channel.purge(limit=amount, before=ctx.message)
+    skip, wanted, about = purge_rules(ctx, options)
+    reply = getattr(ctx.message, "reference", None)
+    replied = bool(reply and reply.message_id and reply.channel_id == ctx.channel.id)
+    before = discord.Object(reply.message_id) if replied else ctx.message
+    if not skip and wanted is None:
+        deleted = await ctx.channel.purge(limit=amount, before=before)
+    else:
+        passed = taken = 0
+
+        def check(message):
+            nonlocal passed, taken
+            passed += 1
+            if passed <= skip or taken >= amount or wanted is not None and not wanted(message):
+                return False
+            taken += 1
+            return True
+
+        deleted = await ctx.channel.purge(limit=skip + (SEARCH if wanted else amount), before=before, check=check)
     count = len(deleted)
+    said = f"Deleted {count:,} {'message' if count == 1 else 'messages'}{about}."
+    kept = (["the one you replied to"] if replied else []) + ([f"the {skip:,} before it" if replied else f"the newest {skip:,}"] if skip else [])
+    if kept:
+        said += f" Kept {' and '.join(kept)}."
+    if wanted and count < amount:
+        said += f"\n-# That's all I found in {SEARCH:,} messages."
     await ctx.send(
         embed=card(
             None,
-            f"Deleted {count:,} {'message' if count == 1 else 'messages'}." if count else "There was nothing to delete.",
+            said if count else f"There was nothing to delete{about}.",
             colour=theme.SUCCESS if count else theme.PRIMARY,
         ),
         finished=bool(count),
     )
+
+
+@commands.command(name="slowmode", aliases=["slow"], help="Make people wait between messages, such as 10s. off stops it.")
+@commands.guild_only()
+@commands.has_permissions(manage_channels=True)
+@commands.bot_has_permissions(manage_channels=True)
+async def slowmode(ctx, time: str = None, channel: TextChannelReference = None):
+    place = channel or ctx.channel
+    if place.guild.id != ctx.guild.id or not hasattr(place, "slowmode_delay"):
+        raise BriefUsageError("Choose a text channel in this server.")
+    if time is None:
+        now = place.slowmode_delay
+        await ctx.send(f"{place.mention} " + (f"has a slowmode of **{duration_label(now)}**." if now else "has no slowmode.")
+                       + f"\nChange it with `{ctx.clean_prefix}slowmode 10s`" + (f" or `{ctx.clean_prefix}slowmode off`." if now else "."))
+        return
+    if time.casefold() in ("off", "0", "0s", "none"):
+        seconds = 0
+    else:
+        seconds = duration_seconds(f"{time}s" if time.isdecimal() else time, maximum=21600)
+        if not seconds:
+            raise BriefUsageError("Choose a time up to 6 hours, such as `10s`, `5m` or `1h`, or use `off`.")
+    for person, problem in ((ctx.author, commands.MissingPermissions), (ctx.guild.me, commands.BotMissingPermissions)):
+        rights = place.permissions_for(person)
+        if not (rights.view_channel and rights.manage_channels):
+            raise problem(["manage_channels"])
+    try:
+        await place.edit(slowmode_delay=seconds, reason=f"Slowmode set by {ctx.author.id}")
+    except discord.Forbidden:
+        raise BriefUsageError(f"Discord refused. Actualic needs Manage Channels in {place.mention}.") from None
+    await ctx.send(f"✅ People can post in {place.mention} once every **{duration_label(seconds)}**. Staff who can manage "
+                   "messages or channels aren't slowed." if seconds else f"✅ Slowmode is off in {place.mention}.")
 
 
 @commands.command()
@@ -570,6 +670,81 @@ async def nuke(ctx):
     prompt = await ctx.send(embed=warning_embed, view=view, allowed_mentions=discord.AllowedMentions.none())
     if await view.wait():
         await prompt.edit(view=None)
+
+
+@commands.command(name="delete", aliases=["deletechannel"],
+                  help="Delete a channel for good, after asking. It counts towards anti-nuke like deleting it yourself.")
+@commands.guild_only()
+@commands.has_permissions(manage_channels=True)
+@commands.bot_has_permissions(manage_channels=True)
+async def delete(ctx, *, channel: ChannelReference = None):
+    target_id, protection = (channel or ctx.channel).id, ctx.bot.protection
+
+    def checked():
+        place, actor = ctx.guild.get_channel(target_id), ctx.guild.get_member(ctx.author.id)
+        if place is None:
+            raise UsageError("Choose a channel in this server. Threads can't be deleted with this.")
+        for person, problem in ((actor, commands.MissingPermissions), (ctx.guild.me, commands.BotMissingPermissions)):
+            rights = place.permissions_for(person) if person else discord.Permissions.none()
+            if not (rights.view_channel and rights.manage_channels):
+                raise problem(["manage_channels"])
+        if ctx.author.id != ctx.guild.owner_id and protection.recovery.always_restore(ctx.guild, target_id):
+            raise UsageError("The server owner set this channel to always come back, so only they can delete it here.")
+        return place
+
+    place = checked()
+    category = isinstance(place, discord.CategoryChannel)
+    text = f"**{safe(place.name, 100)}** will be gone for good" + (
+        ". The channels inside it stay." if category else ", with everything in it.")
+    if protection.config(ctx.guild.id)["antinuke"] != "off" and not protection.exempt(ctx.guild, ctx.author.id, ctx.author):
+        text += "\n-# Anti-nuke counts this as a deletion by you."
+    view = RestrictedView(ctx, timeout=30)
+    confirm = Button(label="Delete category" if category else "Delete channel", style=discord.ButtonStyle.danger)
+    cancel = Button(label="Cancel", style=discord.ButtonStyle.secondary)
+
+    async def finish(interaction, text, colour):
+        if ctx.channel.id != target_id or ctx.guild.get_channel(target_id) is not None:
+            try:
+                await interaction.edit_original_response(embed=card(None, text, colour=colour), view=None)
+            except discord.HTTPException:
+                pass
+
+    async def confirmed(interaction):
+        if view.is_finished():
+            await interaction.response.defer()
+            return
+        view.stop()
+        await interaction.response.defer()
+        try:
+            place = checked()
+            name = place.name
+            await place.delete(reason=f"Deleted by {ctx.author} ({ctx.author.id})")
+        except (UsageError, commands.CheckFailure) as error:
+            words = str(error) if isinstance(error, UsageError) else "You or Actualic can't manage that channel any more."
+            await finish(interaction, words, theme.WARNING)
+            return
+        except discord.HTTPException:
+            await finish(interaction, "Discord wouldn't let Actualic delete that channel, so nothing changed.", theme.WARNING)
+            return
+        await protection.attribute(ctx.guild, ctx.author.id, PROTECTED_ACTIONS[discord.AuditLogAction.channel_delete],
+                                   target_id, name, f"delete-{target_id}")
+        if ctx.channel.id != target_id:
+            await finish(interaction, icons.prefix("reply_success", f"Deleted **{safe(name, 100)}**."), theme.SUCCESS)
+
+    async def cancelled(interaction):
+        view.stop()
+        await interaction.response.edit_message(embed=card(None, "Nothing was deleted.", colour=theme.PRIMARY), view=None)
+
+    confirm.callback, cancel.callback = confirmed, cancelled
+    view.add_item(confirm)
+    view.add_item(cancel)
+    prompt = await ctx.send(embed=card(icons.prefix("mod_warn", f"Delete this {'category' if category else 'channel'}?", limit=256),
+                                       text, colour=theme.WARNING), view=view, allowed_mentions=discord.AllowedMentions.none())
+    if await view.wait():
+        try:
+            await prompt.edit(view=None)
+        except discord.HTTPException:
+            pass
 
 
 @commands.command()
