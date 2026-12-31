@@ -12,7 +12,7 @@
     "Fun",
     "Utilities"
   ],
-  "total": 571,
+  "total": 572,
   "commands": [
     {
       "name": "about",
@@ -3285,7 +3285,7 @@
     },
     {
       "name": "lyrics",
-      "description": "Follow the words of what you're playing. Connect stats.fm to keep time. Add a few words to find that line, or name a song.",
+      "description": "Follow the words of what you're playing. Connect stats.fm or Web Scrobbler to keep time. Add a few words to find that line, or name a song.",
       "usage": ".lyrics [text]",
       "example": ".lyrics popstar by OsamaSon",
       "aliases": [],
@@ -7097,6 +7097,18 @@
       "context": "any",
       "slash": "/money wealth",
       "category": "Economy"
+    },
+    {
+      "name": "webscrobbler",
+      "description": "Connect Web Scrobbler, so lyrics pause as soon as music in your browser does.",
+      "usage": ".webscrobbler",
+      "example": ".webscrobbler",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "any",
+      "slash": "/lastfm webscrobbler",
+      "category": "Music"
     },
     {
       "name": "weekly",

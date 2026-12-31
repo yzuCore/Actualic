@@ -2,6 +2,11 @@
   "source": "Production release notes (config/release_notes.json) for each production release. Add the new entry at the top when a production release ships.",
   "releases": [
     {
+      "version": "2026.12.31.16",
+      "title": "Lyrics that pause when you do",
+      "description": "Connect the Web Scrobbler browser extension with .webscrobbler, and .lyrics and .fm pause and resume with the music in your browser. Your listening isn't saved."
+    },
+    {
       "version": "2026.12.31.15",
       "title": "Saved messages are always encrypted",
       "description": "A copy of Actualic without an encryption key now saves no messages and says why. Before, it kept their text unencrypted."

@@ -1,11 +1,11 @@
 {
-  "version": "2026.12.31.15",
-  "title": "Saved messages are always encrypted",
-  "description": "A privacy fix for saved messages.",
+  "version": "2026.12.31.16",
+  "title": "Lyrics that pause when you do",
+  "description": "Connect your browser, and lyrics stop as soon as the music does.",
   "sections": [
     {
-      "name": "Fixed",
-      "value": "- If a copy of Actualic has no encryption key, `recovermessages` now saves nothing and says why. Before, it kept the text unencrypted.\n- Messages already saved on this bot were encrypted, and still work."
+      "name": "New",
+      "value": "- `webscrobbler` connects the Web Scrobbler browser extension. When you pause or resume music in your browser, `lyrics` and `fm` do the same.\n- It works with music played in a browser, such as YouTube or Spotify's web player. It can't see phones or desktop apps.\n- Your listening isn't saved. Only the current song is remembered, until it's over."
     }
   ]
 }

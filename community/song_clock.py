@@ -1,4 +1,6 @@
 import asyncio
+from collections import OrderedDict
+import math
 import time
 from typing import NamedTuple
 
@@ -16,6 +18,9 @@ UNSURE = 20
 REFRESH = 32
 LAG = 0.3
 AHEAD = 0.4
+BROWSER_LAG = 0.8
+CATCH_UP = 15
+PAUSE_KEPT = 900
 CLOSE = 3
 FAILED = (aiohttp.ClientError, TimeoutError, ValueError, LookupError, TypeError, AttributeError)
 
@@ -48,12 +53,109 @@ class Sight(NamedTuple):
     silent: bool = False
 
 
+class Heard(NamedTuple):
+    title: str
+    artist: str
+    seconds: float | None
+    playing: bool
+    began: float | None
+    held: float | None
+    at: float
+    sent: float | None
+
+
+def number(value, most=86400):
+    return value if type(value) in (int, float) and math.isfinite(value) and 0 <= value <= most else None
+
+
+class BrowserSongs:
+    EVENTS = {"nowplaying": True, "resumedplaying": True, "paused": False}
+
+    def __init__(self):
+        self.latest = OrderedDict()
+
+    def forget(self, member):
+        self.latest.pop(member, None)
+
+    def get(self, member):
+        heard, now = self.latest.get(member), time.time()
+        if heard is None:
+            return None
+        until = heard.at + PAUSE_KEPT
+        if heard.playing and heard.began is not None and heard.seconds:
+            until = heard.began + heard.seconds + 2 * SLACK
+        if now <= until:
+            return heard
+        self.forget(member)
+        return None
+
+    def hear(self, member, message):
+        playing = self.EVENTS.get(message["eventName"])
+        if playing is None:
+            return
+        song = message["data"]["song"]
+        parsed, better = song["parsed"], song.get("processed") or {}
+        title, artist = better.get("track") or parsed.get("track"), better.get("artist") or parsed.get("artist")
+        if not isinstance(title, str) or not isinstance(artist, str):
+            raise ValueError("no song")
+        title, artist = title[:200], artist[:200]
+        now, sent = time.time(), number(message.get("time"), 1e14)
+        last = self.get(member)
+        if last and last.sent and sent and sent < last.sent and now - last.at < 60:
+            return
+        same = last is not None and same_song(last, title, artist)
+        position = number(parsed.get("currentTime")) or None
+        seconds = number(parsed.get("duration")) or number(better.get("duration")) or (last.seconds if same else None)
+        began = held = None
+        if not playing:
+            held = position if position is not None else now - last.began if same and last.began else last.held if same else None
+        elif position is not None:
+            began = now - position - BROWSER_LAG
+        elif same:
+            began = last.began or (now - last.held if last.held is not None else None)
+        elif last is not None and last.playing and message["eventName"] == "nowplaying" and sent:
+            started = number((song.get("metadata") or {}).get("startTimestamp"), 1e11)
+            waited = number(sent / 1000 - started, 60) if started else None
+            began = now - waited if waited is not None else None
+        self.latest[member] = Heard(title, artist, seconds, playing, began, held, now, sent)
+        self.latest.move_to_end(member)
+        while len(self.latest) > 5000:
+            self.latest.popitem(last=False)
+
+
+def in_browser(bot, user_id):
+    songs = getattr(bot, "browser_songs", None)
+    return songs.get(user_id) if isinstance(songs, BrowserSongs) else None
+
+
 def same_song(playing, title, artist):
     return (name_key(clean_title(playing.title, playing.artist)) == name_key(clean_title(title, artist))
             and bool(words(playing.artist) & words(artist)))
 
 
 def on_profile(bot, user_id, guild=None):
+    return newest(on_discord(bot, user_id, guild), in_browser(bot, user_id))
+
+
+def newest(shown, heard):
+    if heard is None:
+        return shown
+    fresh = time.time() - heard.at < CATCH_UP
+    same = shown is not None and same_song(shown, heard.title, heard.artist)
+    if not heard.playing:
+        paused = same and (fresh if heard.held is None else shown.began <= heard.at - heard.held + CLOSE)
+        return None if paused else shown
+    if heard.began is None:
+        return shown
+    song = Playing(heard.title, heard.artist, heard.began, heard.seconds)
+    if shown is None:
+        return song
+    if same:
+        return song if fresh and heard.began > shown.began + CLOSE else shown
+    return song if heard.began > shown.began else shown
+
+
+def on_discord(bot, user_id, guild=None):
     member = guild.get_member(user_id) if guild is not None else None
     if member is None:
         user = bot.get_user(user_id)
@@ -141,6 +243,13 @@ async def look(bot, user_id):
     for answer in (found, reading):
         if isinstance(answer, BaseException) and not isinstance(answer, FAILED):
             raise answer
+    heard = in_browser(bot, user_id)
+    if heard is not None and not heard.playing and (
+            not isinstance(reading, Reading) or (same_song(reading, heard.title, heard.artist)
+                                                 and (not reading.playing or time.time() - heard.at < REFRESH))):
+        now = time.time()
+        reading = Reading(heard.title, heard.artist, None, heard.seconds, None, False, now,
+                          between=(now - heard.held, now - heard.held) if heard.held is not None else None)
     silent = reading is None
     if isinstance(reading, BaseException):
         reading = None
