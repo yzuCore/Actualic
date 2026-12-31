@@ -1,4 +1,5 @@
 import asyncio
+from importlib.util import find_spec
 import json
 import os
 from pathlib import Path
@@ -8,6 +9,9 @@ import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
+
+if find_spec("textual") is None:
+    raise unittest.SkipTest("the console packages are optional")
 
 from textual.app import App
 from textual.screen import ModalScreen
