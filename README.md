@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Lines_of_code-136%2C836-9d3ffd?style=flat-square&logo=python&logoColor=white&labelColor=1b1626" alt="Lines of code">
+  <img src="https://img.shields.io/badge/Lines_of_code-136%2C883-9d3ffd?style=flat-square&logo=python&logoColor=white&labelColor=1b1626" alt="Lines of code">
   <img src="https://img.shields.io/badge/Commands-571-9d3ffd?style=flat-square&logo=gnometerminal&logoColor=white&labelColor=1b1626" alt="Commands">
   <img src="https://img.shields.io/badge/Servers-7-9d3ffd?style=flat-square&logo=discord&logoColor=white&labelColor=1b1626" alt="Servers">
 </p>
@@ -47,7 +47,7 @@ Actualic is a free Discord bot that runs a server with you: it moderates, stops 
 | **Economy** | Pretend money with jobs, crimes, heists, a shop and milestones |
 | **Games** | Quizzes, riddles, word games and multiplayer games such as Connect Four |
 
-There are more than 500 commands and subcommands. Type them, or use their slash versions, such as `/music play`. [Browse them on the website](https://actualic.net/commands) or read the [command guide](COMMAND_GUIDE.md).
+There are more than 500 commands and subcommands. Type them, or use their slash versions, such as `/music play`. See [every command](COMMANDS.md), [search them on the website](https://actualic.net/commands) or read the [command guide](COMMAND_GUIDE.md).
 
 ## Dashboard
 
@@ -118,7 +118,7 @@ The full [privacy policy](https://actualic.net/privacy) is on the website.
 
 | I want to… | Read |
 | --- | --- |
-| use the bot | [Command guide](COMMAND_GUIDE.md) |
+| use the bot | [Command guide](COMMAND_GUIDE.md) and [every command](COMMANDS.md) |
 | run my own copy | [Self-hosting](SELF_HOSTING.md) |
 | set up music | [Audio setup](audio/README.md) |
 | set up the dashboard | [Dashboard setup](dashboard/README.md) |

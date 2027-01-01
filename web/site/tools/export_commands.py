@@ -2,12 +2,14 @@ import asyncio
 import contextlib
 import io
 import json
+import re
 import sys
 import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 OUTPUT = ROOT / "web" / "site" / "data" / "commands.json"
+READABLE = ROOT / "COMMANDS.md"
 
 PERMISSION_NAMES = {
     "read_messages": "View Channels",
@@ -147,10 +149,54 @@ def render(data):
     return json.dumps(data, indent=2, ensure_ascii=False) + "\n"
 
 
+def _cell(text):
+    return " ".join((text or "").split()).replace("|", "\\|").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def _code(text):
+    return "`" + text.replace("|", "\\|") + "`" if text else ""
+
+
+def _rows(entry):
+    who = "Server owner" if entry["owner_only"] else ", ".join(entry["permissions"])
+    others = ", ".join(_code(f".{name}") for name in entry["aliases"])
+    yield (f"| {_code(entry['usage'] or '.' + entry['name'])} | {_cell(entry['description'])}"
+           f"{'<br>Also ' + others if others else ''} | {_cell(who)} |")
+    for child in entry.get("subcommands", ()):
+        yield from _rows(child)
+
+
+def markdown(data):
+    groups = {name: [entry for entry in data["commands"] if entry["category"] == name] for name in data["categories"]}
+    groups = {name: entries for name, entries in groups.items() if entries}
+    lines = [
+        "# Every command", "",
+        f"All {data['total']} commands and subcommands. The prefix is `.` until a server changes it, and most also work with `/`.", "",
+        "`<this>` is needed and `[this]` is optional. The last column is the Discord permission you need. Blank means anyone can use it, "
+        "unless a server has limited it with `.access`.", "",
+        "You can also search them [on the website](https://actualic.net/commands), or read the [command guide](COMMAND_GUIDE.md) "
+        "for how things work together.", "",
+    ]
+    for name in groups:
+        lines.append(f"- [{name}](#{re.sub(r'[^a-z0-9 -]', '', name.casefold()).replace(' ', '-')})")
+    lines.append("- [Right-click menus](#right-click-menus)")
+    for name, entries in groups.items():
+        lines += ["", f"## {name}", "", "| Command | What it does | Needs |", "| --- | --- | --- |"]
+        for entry in entries:
+            lines += _rows(entry)
+    lines += ["", "## Right-click menus", "", "Right-click a message or a member, then choose **Apps**.", "",
+              "| Name | On a |", "| --- | --- |"]
+    lines += [f"| {_cell(item['name'])} | {'Member' if item['type'] == 'user' else 'Message'} |"
+              for item in data["app_commands"] if item["type"] != "slash"]
+    lines += ["", "<sub>Made from the bot itself by `web/site/tools/export_commands.py`. Don't edit it by hand.</sub>"]
+    return "\n".join(lines) + "\n"
+
+
 def main():
     data = asyncio.run(collect())
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT.write_text(render(data), encoding="utf-8", newline="\n")
+    READABLE.write_text(markdown(data), encoding="utf-8", newline="\n")
     print(f"{data['total']} public commands, {len(data['app_commands'])} app commands -> {OUTPUT.relative_to(ROOT)}")
 
 

@@ -326,6 +326,16 @@ class CommandDirectoryTests(unittest.TestCase):
             "commands.json is out of date: run py -3.14 web/site/tools/export_commands.py",
         )
 
+    def test_the_readable_list_matches_the_directory(self):
+        spec = importlib.util.spec_from_file_location("export_commands", SITE / "tools" / "export_commands.py")
+        exporter = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(exporter)
+        page = (ROOT / "COMMANDS.md").read_text(encoding="utf-8")
+        self.assertEqual(page, exporter.markdown(self.data), "Run py -3.14 web/site/tools/export_commands.py")
+        rows = [line for line in page.split("\n") if line.startswith("| `.")]
+        self.assertEqual(len(rows), self.data["total"])
+        self.assertTrue(all(len(re.split(r"(?<!\\)\|", row)) == 5 for row in rows))
+
     def test_directory_covers_background_cogs_and_their_context_menus(self):
         directory = json.loads((SITE / "data" / "commands.json").read_text(encoding="utf8"))
         names = {entry["name"] for entry in directory["commands"]}
