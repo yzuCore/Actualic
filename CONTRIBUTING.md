@@ -44,3 +44,5 @@ Use Node.js to syntax-check changed dashboard scripts. For audio source changes,
 5. Stage the sanitised public export against the public branch before pushing it. Preserve the public README and visual assets, the self-hosting launchers and any public-only fixes. Review removals as well as additions and run the affected tests against the final public tree.
 
 GitHub Actions validates source only. VPS deployments and Cloudflare changes use their own release procedures.
+
+Website changes are tried on [beta.actualic.net](https://beta.actualic.net) first, so things there may change or break.
