@@ -23,6 +23,8 @@ MAKERS = {
     "community/voice_rooms.py VoiceRooms.publish": "staff set up voice rooms",
     "community/voice_rooms.py VoiceRooms.set_up_new": "the owner runs voice setup without a channel",
     "community/voice_rooms.py controls_channel": "the owner sets up voice rooms, or confirms automatic setup",
+    "moderation/server_commands.py install.create_category": "staff run category create",
+    "moderation/server_commands.py install_roles.create_role": "staff run role create",
     "moderation/member_roles.py TimedRoles.ensure_role": "staff run imute, or the owner chooses it for flagged images",
     "security/honeypot_features.py Honeypot.configure": "staff run honeypot, or the owner confirms Literally Everything",
     "security/panic.py PanicService.announce_lockdown": "staff confirm panic",
@@ -37,7 +39,7 @@ MAKING = {"create_text_channel", "create_voice_channel", "create_category", "cre
 
 def callers(names):
     found = set()
-    for folder in ("community", "core", "lastfm", "moderation", "security", "utilities"):
+    for folder in ("community", "core", "dashboard", "lastfm", "moderation", "security", "utilities"):
         for path in (PROJECT / folder).rglob("*.py"):
             def walk(node, inside, place=path.relative_to(PROJECT).as_posix()):
                 for child in ast.iter_child_nodes(node):
@@ -58,7 +60,8 @@ class NothingStartsByItselfTests(CommunityCase):
 
     def test_protection_only_starts_from_the_owners_own_button(self):
         self.assertEqual(callers({"start_protection"}), {"community/onboarding.py StarterButton.callback"})
-        self.assertEqual(callers({"apply_plan", "apply_extras", "apply_more"}), {"community/onboarding.py AutoSetupView.apply"})
+        self.assertEqual(callers({"apply_plan", "apply_extras", "apply_more"}), {"community/server_setup.py run_setup"})
+        self.assertEqual(callers({"run_setup"}), {"community/onboarding.py AutoSetupView.apply", "dashboard/setup_web.py SetupWeb.work"})
         self.assertEqual(callers({"turn_on_full_protection"}), {
             "community/server_setup.py build_more", "security/security_setup.py FullProtectionView.confirm"})
 

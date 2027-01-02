@@ -316,8 +316,8 @@ class MemoryTests(EngineCase):
         self.bot.application_id = s.DEVELOPMENT_APP
         self.settings[10][s.CONFIG]["test_channel"] = 7
         self.channels[7] = test = basics.Channel(7)
-        calm = [striped((0, 0, 100 + at), (0, 60, 200)) for at in range(6)]
-        self.assertIn("1 of 6 frames checked. The others look the same",
+        calm = [striped((0, 0, 100 + at % 2 * 9), (0, 60, 200)) for at in range(6)]
+        self.assertIn("2 of 6 frames checked. The others look the same",
                       self.value(await self.post(saved(*calm), "image/gif", test), "Scores"))
         card = await self.post(saved(RED, BLUE), "image/gif", test)
         self.assertTrue(self.value(card, "Scores").endswith("1 of 2 frames checked"))

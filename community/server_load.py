@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 import aiohttp
 import discord
 
-from community import server_backup_store as store
+from community import server_backup_store as store, server_settings
 from core import theme
 from core.application_emojis import icon, replace_leading
 from core.command_ui import card, field, safe
@@ -22,7 +22,7 @@ SLOW_AFTER = 45
 ANSWER_WAIT = 3
 REFUSED = (discord.HTTPException, aiohttp.ClientError, TimeoutError)
 REASON = "Loading a server backup for the owner"
-STAGES = ("Server", "Roles", "Categories", "Channels", "Emojis and stickers")
+STAGES = ("Server", "Roles", "Categories", "Channels", "Emojis and stickers", "Actualic's setup")
 BAR = 10
 MARKS = {"done": ("step_done", "✅"), "now": ("step_now", "⏳"), "waiting": ("step_wait", "▫️"), "stopped": ("step_stop", "⏸️")}
 SIMPLER = {"news": "text", "forum": "text", "media": "text", "stage_voice": "voice"}
@@ -119,6 +119,8 @@ class ServerLoad:
         for kind, number in left.items():
             if number:
                 job["notes"].setdefault(f"{counted(number, kind)} didn't fit in this server.", [])
+        self.restore = server_settings.Restore(self) if manifest.get("actualic") else None
+        self.mine = self.owner_roles()
         self.steps = self.make_steps()
 
     def make_steps(self):
@@ -129,7 +131,11 @@ class ServerLoad:
                 steps[kind] = Step(stage, counted(number, kind), number, counts=True)
             if kind == "roles":
                 steps["order"] = Step(1, "Role order")
+                if self.mine:
+                    steps["mine"] = Step(1, "Giving you your roles")
         steps["settings"] = Step(3, "Welcome and AFK channels")
+        if self.restore:
+            steps["actualic"] = Step(5, "Actualic's setup", len(self.restore.pieces), counts=True)
         return dict(sorted(steps.items(), key=lambda pair: pair[1].stage))
 
     def embed(self):
@@ -268,11 +274,30 @@ class ServerLoad:
         await self.once("everyone", self.copy_everyone)
         await self.each("roles", self.make_role)
         await self.once("order", self.check_order)
+        if self.mine:
+            await self.once("mine", self.give_owner_roles)
         await self.each("categories", self.make_category)
         await self.each("channels", self.make_channel)
         await self.once("settings", self.copy_settings)
         await self.each("emojis", self.make_emoji, delay=UPLOAD_DELAY)
         await self.each("stickers", self.make_sticker, delay=UPLOAD_DELAY)
+        if self.restore:
+            await self.put_back()
+
+    async def put_back(self):
+        step = self.steps["actualic"]
+        step.state = "now"
+        for key, title, work in self.restore.pieces:
+            self.current = title
+            if f"actualic {key}" not in self.job["done"]:
+                await self.check()
+                await self.restore.piece(title, work)
+                self.job["done"].append(f"actualic {key}")
+                await self.save()
+            step.done += 1
+            self.moved = time.monotonic()
+            await self.paint()
+        self.finish(step)
 
     async def once(self, key, work):
         step = self.steps[key]
@@ -416,16 +441,40 @@ class ServerLoad:
         except StopIteration:
             self.note("Some roles are above Actualic's, so check the role order in Server Settings.")
 
+    def owner_roles(self):
+        if "owner_roles" in self.manifest:
+            return self.manifest["owner_roles"]
+        source = self.bot.get_guild(self.manifest["guild"])
+        if source is None or source.owner_id != self.job["owner"]:
+            return []
+        owner = source.get_member(source.owner_id)
+        return [role.id for role in owner.roles if not role.is_default()] if owner else []
+
+    async def give_owner_roles(self):
+        roles = [role for old in self.mine if (role := self.have("roles", old))]
+        if not roles:
+            return
+        try:
+            owner = await self.guild.fetch_member(self.job["owner"])
+            await owner.edit(roles=list(dict.fromkeys([*(role for role in owner.roles if not role.is_default()), *roles])),
+                             reason=REASON)
+        except REFUSED:
+            self.note("Your own roles couldn't be given back. You can add them in Server Settings.")
+
     def overwrites(self, item):
         result = {}
         for saved in item["overwrites"]:
             if saved["id"] == self.manifest["guild"]:
                 target = self.guild.default_role
+            elif saved["id"] == self.manifest.get("bot_role"):
+                target = getattr(self.guild, "self_role", None)
             else:
                 target = self.have("roles", saved["id"])
             if target:
                 result[target] = discord.PermissionOverwrite.from_pair(
                     discord.Permissions(saved["allow"]), discord.Permissions(saved["deny"]))
+        if own := item.get("own"):
+            result[self.guild.me] = discord.PermissionOverwrite.from_pair(*map(discord.Permissions, own))
         return result
 
     async def make_category(self, item):

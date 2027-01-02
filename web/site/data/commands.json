@@ -12,7 +12,7 @@
     "Fun",
     "Utilities"
   ],
-  "total": 571,
+  "total": 588,
   "commands": [
     {
       "name": "about",
@@ -979,6 +979,125 @@
       "context": "any",
       "slash": "/pictures cat",
       "category": "Fun"
+    },
+    {
+      "name": "category",
+      "description": "Make, rename or delete a category, or change who can use it. Everything counts towards anti-nuke.",
+      "usage": ".category",
+      "example": null,
+      "aliases": [],
+      "permissions": [
+        "Manage Channels"
+      ],
+      "owner_only": false,
+      "context": "server",
+      "slash": "/category show",
+      "subcommands": [
+        {
+          "name": "category create",
+          "description": "Make a category.",
+          "usage": ".category create <name>",
+          "example": ".category create Events",
+          "aliases": [
+            "category make",
+            "category new"
+          ],
+          "permissions": [
+            "Manage Channels"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": "/category create"
+        },
+        {
+          "name": "category delete",
+          "description": "Delete a category and every channel in it. Asks first.",
+          "usage": ".category delete <category>",
+          "example": ".category delete Events",
+          "aliases": [
+            "category remove"
+          ],
+          "permissions": [
+            "Manage Channels"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": "/category delete"
+        },
+        {
+          "name": "category perms",
+          "description": "Allow, deny or reset permissions for a role or member in a category, and in channels that follow it.",
+          "usage": ".category perms <category> <role or member> <allow|deny|reset> <permissions>",
+          "example": ".category perms Events @Members deny view channel",
+          "aliases": [
+            "category permissions"
+          ],
+          "permissions": [
+            "Manage Roles"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": "/category perms"
+        },
+        {
+          "name": "category rename",
+          "description": "Rename a category. Put its name in quotes if it has spaces.",
+          "usage": ".category rename <category> <new name>",
+          "example": ".category rename Events Parties",
+          "aliases": [],
+          "permissions": [
+            "Manage Channels"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": "/category rename"
+        }
+      ],
+      "category": "Server tools"
+    },
+    {
+      "name": "channel",
+      "description": "Rename a channel, or change who can use it. Everything counts towards anti-nuke.",
+      "usage": ".channel",
+      "example": null,
+      "aliases": [],
+      "permissions": [
+        "Manage Channels"
+      ],
+      "owner_only": false,
+      "context": "server",
+      "slash": "/channel show",
+      "subcommands": [
+        {
+          "name": "channel perms",
+          "description": "Allow, deny or reset permissions for a role or member in a channel.",
+          "usage": ".channel perms <channel> <role or member> <allow|deny|reset> <permissions>",
+          "example": ".channel perms #general @Members allow send messages, attach files",
+          "aliases": [
+            "channel permissions"
+          ],
+          "permissions": [
+            "Manage Roles"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": "/channel perms"
+        },
+        {
+          "name": "channel rename",
+          "description": "Rename a channel.",
+          "usage": ".channel rename <channel> <new name>",
+          "example": ".channel rename #general the-lounge",
+          "aliases": [],
+          "permissions": [
+            "Manage Channels"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": "/channel rename"
+        }
+      ],
+      "category": "Server tools"
     },
     {
       "name": "channelinfo",
@@ -3081,6 +3200,18 @@
       "category": "Community"
     },
     {
+      "name": "levelchannel",
+      "description": "Choose where level-up messages go, or `off` for wherever the member is chatting.",
+      "usage": ".levelchannel <channel>",
+      "example": ".levelchannel #level-ups",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": true,
+      "context": "any",
+      "slash": "/community levelchannel",
+      "category": "Community"
+    },
+    {
       "name": "levelcooldown",
       "description": "Set how long members wait between earning XP (15–3600 seconds).",
       "usage": ".levelcooldown <seconds>",
@@ -3332,6 +3463,22 @@
       "context": "server",
       "slash": "/friends marry",
       "category": "Fun"
+    },
+    {
+      "name": "massdelete",
+      "description": "Delete several channels for good: .massdelete #one #two #three. Asks first. Each one counts towards anti-nuke.",
+      "usage": ".massdelete <channels>",
+      "example": ".massdelete #one #two #three",
+      "aliases": [
+        "massdeletechannels"
+      ],
+      "permissions": [
+        "Manage Channels"
+      ],
+      "owner_only": false,
+      "context": "server",
+      "slash": "/mod massdelete",
+      "category": "Moderation"
     },
     {
       "name": "memory",
@@ -4878,6 +5025,50 @@
           "slash": "/role add"
         },
         {
+          "name": "role create",
+          "description": "Make a role with no permissions. Start with a colour such as #9d3ffd if you like.",
+          "usage": ".role create [#colour] <name>",
+          "example": ".role create #9d3ffd Event team",
+          "aliases": [
+            "role make",
+            "role new"
+          ],
+          "permissions": [
+            "Manage Roles"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": "/role create"
+        },
+        {
+          "name": "role delete",
+          "description": "Delete one or more roles for good. Asks first.",
+          "usage": ".role delete <roles>",
+          "example": ".role delete @Old @Older",
+          "aliases": [],
+          "permissions": [
+            "Manage Roles"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": "/role delete"
+        },
+        {
+          "name": "role perms",
+          "description": "Allow or remove permissions on a role. You can only change ones you have yourself.",
+          "usage": ".role perms <role> <allow|remove> <permissions>",
+          "example": ".role perms @Helper allow manage messages",
+          "aliases": [
+            "role permissions"
+          ],
+          "permissions": [
+            "Manage Roles"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": "/role perms"
+        },
+        {
           "name": "role remove",
           "description": "Remove a role from a member by mention, exact name or ID.",
           "usage": ".role remove <member> <role>",
@@ -4887,6 +5078,32 @@
           "owner_only": false,
           "context": "server",
           "slash": "/role remove"
+        },
+        {
+          "name": "role rename",
+          "description": "Rename a role. Put its name in quotes if it has spaces.",
+          "usage": ".role rename <role> <new name>",
+          "example": ".role rename @Events Event team",
+          "aliases": [],
+          "permissions": [
+            "Manage Roles"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": "/role rename"
+        },
+        {
+          "name": "role strip",
+          "description": "Take every permission away from one or more roles. Asks first.",
+          "usage": ".role strip <roles>",
+          "example": ".role strip @Helper",
+          "aliases": [],
+          "permissions": [
+            "Manage Roles"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": "/role strip"
         }
       ],
       "category": "Moderation"
@@ -5334,7 +5551,7 @@
       "subcommands": [
         {
           "name": "serverbackup create",
-          "description": "Save this server's roles, channels, emojis and look.",
+          "description": "Save this server's roles, channels, emojis, look and Actualic settings.",
           "usage": ".serverbackup create",
           "example": null,
           "aliases": [
@@ -5426,6 +5643,23 @@
       "category": "Server tools"
     },
     {
+      "name": "servername",
+      "description": "Rename the server. Counts towards anti-nuke.",
+      "usage": ".servername <new name>",
+      "example": ".servername Lantern Bay",
+      "aliases": [
+        "renameserver",
+        "setservername"
+      ],
+      "permissions": [
+        "Manage Server"
+      ],
+      "owner_only": false,
+      "context": "server",
+      "slash": "/server servername",
+      "category": "Server tools"
+    },
+    {
       "name": "serverwrapped",
       "description": "See how active the server has been this month. Uses XP from Levels.",
       "usage": ".serverwrapped",
@@ -5461,6 +5695,23 @@
       "owner_only": true,
       "context": "any",
       "slash": "/server setguild-antinuke",
+      "category": "Server tools"
+    },
+    {
+      "name": "setservericon",
+      "description": "Change the server's picture to one you attach or reply to, or type off to remove it. Counts towards anti-nuke.",
+      "usage": ".setservericon [off] with a picture",
+      "example": ".setservericon",
+      "aliases": [
+        "serverpfp",
+        "setserverpfp"
+      ],
+      "permissions": [
+        "Manage Server"
+      ],
+      "owner_only": false,
+      "context": "server",
+      "slash": "/server setservericon",
       "category": "Server tools"
     },
     {
@@ -7364,6 +7615,16 @@
       "name": "cases",
       "type": "slash",
       "description": "Moderation history and incidents."
+    },
+    {
+      "name": "category",
+      "type": "slash",
+      "description": "Make, rename or delete a category, or change who can use it. Everything counts towards anti-nuke."
+    },
+    {
+      "name": "channel",
+      "type": "slash",
+      "description": "Rename a channel, or change who can use it. Everything counts towards anti-nuke."
     },
     {
       "name": "charts",

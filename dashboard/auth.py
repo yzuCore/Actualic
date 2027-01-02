@@ -37,7 +37,8 @@ async def discord_user_id(bot, code, redirect_uri, *, revoke=False):
             credentials = dict(client_id=str(bot.application_id), client_secret=os.environ["ACTUALIC_DASHBOARD_SECRET"])
             async with http.post(
                 "https://discord.com/api/v10/oauth2/token",
-                data=dict(grant_type="authorization_code", code=code, redirect_uri=redirect_uri, **credentials),
+                data=dict(grant_type="authorization_code", code=code, **({"redirect_uri": redirect_uri} if redirect_uri else {}),
+                          **credentials),
             ) as token:
                 access = await oauth_field(token, "access_token")
             try:

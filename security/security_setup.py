@@ -366,7 +366,7 @@ class SetupView(StaffView):
         discord.SelectOption(label="Keep current sensitivity", value="current", default=True),
         discord.SelectOption(label="Light · 5 actions in 30s", value="light"),
         discord.SelectOption(label="Medium · 3 actions in 20s", value="medium"),
-        discord.SelectOption(label="Harsh · first qualifying action", value="harsh"),
+        discord.SelectOption(label="Harsh · first qualifying action", value="harsh", description="Recommended"),
     ])
     async def sensitivity_menu(self, interaction, select):
         self.sensitivity = select.values[0]
@@ -443,14 +443,13 @@ FULL_SWITCHES = ("alert_webhooks", "alert_bots", "contain_integrations", "guard_
                  "alert_escalation", "alert_overwrites", "alert_longwindow", "alert_server_changes")
 
 
-def full_protection(cfg):
-    from security.protection_rules import DEFAULTS, preset_changes
+def full_protection(cfg, level=None):
+    from security.protection_rules import RECOMMENDED, preset_changes, untouched
 
     wanted = {"antinuke": "quarantine", "raid_mode": "contain", "recovery": "auto", "automod": "delete",
               **dict.fromkeys(FULL_SWITCHES, True)}
-    untouched = all(cfg.get(key) == DEFAULTS[key] for key in ("preset", "threshold", "window"))
-    if cfg.get("antinuke") != "quarantine" and untouched:
-        wanted.update(preset_changes("medium"))
+    if cfg.get("antinuke") != "quarantine" and (level or untouched(cfg)):
+        wanted.update(preset_changes(level or RECOMMENDED))
     if cfg.get("invite_roles", "off") in ("off", "alert"):
         wanted.update(invite_roles="quarantine", invite_roles_since=int(time()))
     return {key: value for key, value in wanted.items() if cfg.get(key) != value}
@@ -491,7 +490,7 @@ def protection_next_steps(guild, prefix):
     return steps
 
 
-async def turn_on_full_protection(service, guild, actor):
+async def turn_on_full_protection(service, guild, actor, level=None):
     from community.server_setup import create_alert_channel, private_alert_channel
 
     require_server_owner(guild, await guild.fetch_member(actor.id))
@@ -503,7 +502,7 @@ async def turn_on_full_protection(service, guild, actor):
         require_server_owner(guild, await guild.fetch_member(actor.id))
         await service.change(guild.id, {"alert_channel": channel.id})
     service.validate_antinuke(guild, "quarantine")
-    await service.change(guild.id, full_protection)
+    await service.change(guild.id, partial(full_protection, level=level))
     return channel
 
 

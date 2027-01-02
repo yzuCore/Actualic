@@ -361,7 +361,7 @@ async def publish_ticket_panel(svc, guild_id, send, category, staff, text):
     embed.timestamp = None
     msg = await send(embed=embed, view=Panel(svc, "ticket"))
     await svc.change_entries(guild_id, "panels", set_values={
-        str(msg.id): dict(kind="ticket", category=category.id, staff=staff.id)})
+        str(msg.id): dict(kind="ticket", category=category.id, staff=staff.id, channel=msg.channel.id)})
 
 
 def add_tickets(bot, svc, persist):
@@ -697,7 +697,7 @@ def add_role_panels(bot, svc, persist):
         await persist(
             ctx.guild.id,
             msg.id,
-            dict(kind=kind, emoji=emoji, roles=[r.id for r in roles]),
+            dict(kind=kind, emoji=emoji, roles=[r.id for r in roles], channel=ctx.channel.id),
         )
 
     async def reaction(payload, add):

@@ -34,13 +34,23 @@ AUDIT = {
     "channel_create": ("channel", "Channel created", "Channels created", "log_channel_add"),
     "channel_delete": ("channel", "Channel deleted", "Channels deleted", "log_channel_remove"),
     "channel_update": ("channel", "Channel updated", "Channels updated", "log_channel_edit"),
+    "guild_update": ("server", "Server updated", "Server updates", "diag_server"),
+    "emoji_create": ("server", "Emoji added", "Emojis added", "log_plus"),
+    "emoji_update": ("server", "Emoji renamed", "Emojis renamed", "diag_server"),
+    "emoji_delete": ("server", "Emoji deleted", "Emojis deleted", "log_minus"),
+    "webhook_create": ("server", "Webhook created", "Webhooks created", "log_plus"),
+    "webhook_update": ("server", "Webhook updated", "Webhooks updated", "diag_server"),
+    "webhook_delete": ("server", "Webhook deleted", "Webhooks deleted", "log_minus"),
     "message_bulk_delete": ("delete", "Messages cleared", "Messages cleared", "log_message_clear"),
 }
 CHANGES = (
     ("name", "Name"), ("colour", "Colour"), ("position", "Position"), ("hoist", "Displayed separately"),
     ("mentionable", "Mentionable"), ("slowmode_delay", "Slowmode"), ("nsfw", "Age restricted"),
-    ("bitrate", "Bitrate"), ("user_limit", "User limit"),
+    ("bitrate", "Bitrate"), ("user_limit", "User limit"), ("verification_level", "Verification level"),
+    ("explicit_content_filter", "Media filter"), ("vanity_url_code", "Custom invite"),
 )
+PICTURES = (("icon", "Icon"), ("banner", "Banner"), ("splash", "Invite background"))
+WHOLE = ("role", "channel", "emoji", "webhook")
 UNITS = {"slowmode_delay": " seconds", "bitrate": " bps"}
 
 
@@ -70,10 +80,6 @@ def role_list(guild, roles, limit=30):
     shown = [f"<@&{role.id}>" if guild.get_role(role.id) else f"**{safe(getattr(role, 'name', None) or 'A deleted role', 60)}**"
              for role in roles[:limit]]
     return " ".join(shown) + (f" and {len(roles) - limit} more" if len(roles) > limit else "")
-
-
-def by(text):
-    return prefix("log_by", f"By {text}")
 
 
 def picture(obj):
@@ -111,6 +117,9 @@ def changes(before, after, *, whole):
                 yield f"**{label}** {shown(attribute, value)}"
         elif old != new:
             yield f"**{label}** {shown(attribute, old)} → {shown(attribute, new)}"
+    for attribute, label in () if whole else PICTURES:
+        if getattr(before, attribute, None) != getattr(after, attribute, None):
+            yield f"**{label}** {'changed' if getattr(after, attribute, None) else 'removed'}"
 
 
 def channel_kind(channel, changed):
@@ -135,7 +144,8 @@ def audit_card(entry, origin=None, reason=None):
         return None
     guild, kind = entry.guild, action.split("_")[0]
     target_id = getattr(target, "id", None)
-    find = {"role": guild.get_role, "channel": guild.get_channel, "message": guild.get_channel}.get(kind, guild.get_member)
+    find = {"role": guild.get_role, "channel": guild.get_channel, "message": guild.get_channel,
+            **dict.fromkeys(("guild", "emoji", "webhook"), lambda _: None)}.get(kind, guild.get_member)
     if target_id and not getattr(target, "name", None):
         target = find(target_id) or target
     gone = action.endswith("_delete") and kind != "message"
@@ -151,6 +161,10 @@ def audit_card(entry, origin=None, reason=None):
             subject = name = f"<{'@&' if kind == 'role' else '#'}{target_id}>"
         if kind == "channel" and not action.endswith("_update"):
             about = channel_kind(target, before if gone else after)
+    elif event == "server":
+        subject = f"**{safe(name, 160)}**"
+        place = getattr(getattr(after, "channel", None) or getattr(before, "channel", None), "id", None)
+        about = f"In <#{place}>" if kind == "webhook" and place else None
     elif kind == "message":
         count = getattr(getattr(entry, "extra", None), "count", 1)
         name = f"<#{target_id}>"
@@ -166,9 +180,10 @@ def audit_card(entry, origin=None, reason=None):
     if actor_id != entry.user_id:
         who += " using Actualic"
     embed = log_card(
-        emoji, title, (subject, about, by(who)), when=entry.created_at,
+        emoji, title, (subject, about), when=entry.created_at,
         colour=theme.ERROR if event in ("ban", "kick") or gone else theme.SUCCESS if action.endswith("_create") else theme.LOG,
-        avatar=picture(target) if kind not in ("role", "channel", "message") else None)
+        avatar=picture(target) if kind not in (*WHOLE, "guild", "message") else None)
+    field(embed, prefix("log_by", "Done by"), who)
     if timeout:
         old = getattr(before, "timed_out_until", None)
         if isinstance(old, datetime):
@@ -181,7 +196,7 @@ def audit_card(entry, origin=None, reason=None):
         roles = getattr(diff, "roles", ())
         if roles:
             field(embed, prefix(mark, heading), role_list(guild, roles), inline=False)
-    whole = kind in ("role", "channel") and not action.endswith("_update")
+    whole = kind in WHOLE and not action.endswith("_update")
     different = list(changes(before, after, whole=whole))
     if different:
         field(embed, "Details" if whole else "Changes", "\n".join(different), inline=False)
@@ -208,9 +223,7 @@ def message_card(guild, payload, event, author, author_id=None):
     name = f"<#{payload.channel_id}>"
     emoji = "log_message_edit" if edited else "log_message_remove"
     known = author is not None or author_id
-    lines = [f"In <#{payload.channel_id}>",
-             prefix("log_by", f"Written by {person(author, author_id)}") if known else "-# Too old for Actualic to know who wrote it",
-             f"Sent {discord.utils.format_dt(discord.utils.snowflake_time(payload.message_id), 'R')}"]
+    lines = [f"In <#{payload.channel_id}>"]
     files = getattr(getattr(payload, "cached_message", None), "attachments", None)
     if isinstance(files, (list, tuple)) and files:
         lines.append(f"Had {len(files)} file{'' if len(files) == 1 else 's'} attached")
@@ -218,6 +231,8 @@ def message_card(guild, payload, event, author, author_id=None):
         lines.append(f"[Go to the message](https://discord.com/channels/{guild.id}/{payload.channel_id}/{payload.message_id})")
     embed = log_card(emoji, "Message edited" if edited else "Message deleted", lines, avatar=picture(author),
                      colour=theme.WARNING if edited else theme.ERROR)
+    field(embed, prefix("log_by", "Written by"), person(author, author_id) if known else "Too old for Actualic to know")
+    field(embed, "Sent", discord.utils.format_dt(discord.utils.snowflake_time(payload.message_id), "R"))
     return Happening(event, "Messages edited" if edited else "Messages deleted", emoji, name, embed)
 
 
@@ -225,8 +240,6 @@ def member_card(member, joined, added_by=None):
     kind = "Bot" if member.bot else "Member"
     lines = [person(member, gone=not joined)]
     if joined:
-        if added_by:
-            lines.append(prefix("log_by", f"Added by <@{added_by}>"))
         lines.append(f"Account made {discord.utils.format_dt(member.created_at, 'R')}")
         if discord.utils.utcnow() - member.created_at < NEW_ACCOUNT:
             lines.append(replace_leading("⚠️ **This account is new**"))
@@ -237,6 +250,8 @@ def member_card(member, joined, added_by=None):
     emoji = "log_member_join" if joined else "log_member_leave"
     embed = log_card(emoji, f"{kind} {'joined' if joined else 'left'}", lines, avatar=picture(member),
                      colour=theme.SUCCESS if joined else theme.ERROR)
+    if joined and added_by:
+        field(embed, prefix("log_by", "Added by"), f"<@{added_by}>")
     roles = [role for role in reversed(member.roles) if not role.is_default()]
     if roles and not joined:
         field(embed, "Roles they had", role_list(member.guild, roles, 15), inline=False)
@@ -270,7 +285,7 @@ class Run:
         self.tallies = {}
         self.strong = {}
         self.reasons = set()
-        self.who = ""
+        self.who = self.event = ""
         self.changed = False
         self.began = self.last = 0.0
         self.first = self.latest = 0
@@ -295,20 +310,19 @@ class Run:
         self.changed, self.last, self.latest = True, monotonic(), int(time())
 
     def embed(self):
-        lines = [by(self.who)] if self.who else []
-        if len(self.reasons) == 1 and (reason := next(iter(self.reasons))):
-            lines.append(prefix("log_note", safe(reason, 300)))
-        lines.append("\u200b" if lines else "")
-        for label, tally in self.tallies.items():
-            lines.append(prefix(tally.emoji, f"**{label}** × {tally.count:,}"))
-            total = max(len(tally.names), tally.count) if len(tally.names) >= NAMES else len(tally.names)
-            lines.append(f"-# {some(tally.names, total)}")
-        if self.strong:
-            lines.append(replace_leading(f"⚠️ **Strong permissions** went to {some(self.strong, len(self.strong))}"))
         span = f"<t:{self.first}:T>" + (f" to <t:{self.latest}:T>" if self.latest > self.first else "")
-        lines.append(f"\u200b\n-# {span}")
         bad = any(word in label for label in self.tallies for word in ("deleted", "banned", "kicked"))
-        return log_card("log_busy", self.title, lines, colour=theme.ERROR if bad else theme.LOG)
+        embed = log_card("log_busy", self.title, [span], colour=theme.ERROR if bad else theme.LOG)
+        if self.who:
+            field(embed, prefix("log_by", "Done by"), self.who)
+        for label, tally in self.tallies.items():
+            total = max(len(tally.names), tally.count) if len(tally.names) >= NAMES else len(tally.names)
+            field(embed, prefix(tally.emoji, f"{label} × {tally.count:,}"), some(tally.names, total))
+        if self.strong:
+            field(embed, replace_leading("⚠️ Strong permissions went to"), some(self.strong, len(self.strong)))
+        if len(self.reasons) == 1 and (reason := next(iter(self.reasons))):
+            field(embed, prefix("log_note", "Reason"), safe(reason, 300))
+        return embed
 
 
 class LogDesk:
@@ -322,10 +336,10 @@ class LogDesk:
         if run is None:
             self.tidy()
             if len(self.runs) >= RUNS:
-                await self.send(guild, item.embed)
+                await self.send(guild, item.embed, item.event)
                 return
             run = self.runs[key] = Run(guild, title, limit)
-        run.guild = guild
+        run.guild, run.event = guild, item.event
         if run.tallies:
             run.count(item)
             return
@@ -361,26 +375,26 @@ class LogDesk:
         ready, run.held = run.held, []
         run.sent.extend([monotonic()] * len(ready))
         for item in ready:
-            await self.send(run.guild, item.embed)
+            await self.send(run.guild, item.embed, item.event)
 
     async def follow(self, key, run):
         while True:
             if run.changed:
                 run.changed = False
-                run.message = await self.send(run.guild, run.embed(), run.message) or run.message
+                run.message = await self.send(run.guild, run.embed(), run.event, run.message) or run.message
             await asyncio.sleep(UPDATE_EVERY)
             now = monotonic()
             if not run.changed and (now - run.last > QUIET or now - run.began > LONGEST):
                 break
             if now - run.began > LONGEST:
-                await self.send(run.guild, run.embed(), run.message)
+                await self.send(run.guild, run.embed(), run.event, run.message)
                 break
         if self.runs.get(key) is run:
             del self.runs[key]
 
-    async def send(self, guild, embed, earlier=None):
+    async def send(self, guild, embed, event, earlier=None):
         try:
-            return await self.post(guild, embed, earlier)
+            return await self.post(guild, embed, earlier, event)
         except discord.HTTPException:
             log.warning("A server log message couldn't be sent.")
             return None

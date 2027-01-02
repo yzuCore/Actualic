@@ -1,13 +1,11 @@
-import os
 import unittest
 from collections import OrderedDict
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, patch
 
 from lastfm.profile_cards import chart_period, report_start
 from security.ops_cog import StaffOperations
-from security.threat_feed import ThreatFeed
 
 
 class ScamAlertTests(unittest.IsolatedAsyncioTestCase):
@@ -23,7 +21,7 @@ class ScamAlertTests(unittest.IsolatedAsyncioTestCase):
         cog.cooldowns = OrderedDict((i, 500) for i in range(4096))
         cog.scam_recent = OrderedDict()
         cog.ops = ops
-        cog.feed = NS(match=lambda *args: "example.invalid")
+        cog.traced = AsyncMock(return_value=(True, "example.invalid", "https://example.invalid/", "PhishTank confirmed it."))
         message = NS(
             guild=guild,
             author=NS(id=7, bot=False),
@@ -32,9 +30,7 @@ class ScamAlertTests(unittest.IsolatedAsyncioTestCase):
             id=11,
             content="fixture",
         )
-        with patch.dict(os.environ, ACTUALIC_OPENPHISH="1"), patch(
-            "security.ops_cog.monotonic", return_value=100
-        ):
+        with patch("security.ops_cog.monotonic", return_value=100):
             await cog.scan(message)
             await cog.scan(message)
             message.id = 12
@@ -74,7 +70,7 @@ class ScamAlertTests(unittest.IsolatedAsyncioTestCase):
         cog.cooldowns = OrderedDict()
         cog.scam_recent = OrderedDict()
         cog.ops = ops
-        cog.feed = NS(match=lambda *args: "example.invalid")
+        cog.traced = AsyncMock(return_value=(True, "example.invalid", "https://example.invalid/", "PhishTank confirmed it."))
         message = NS(
             guild=guild,
             author=NS(id=7, bot=False),
@@ -83,32 +79,18 @@ class ScamAlertTests(unittest.IsolatedAsyncioTestCase):
             id=11,
             content="fixture",
         )
-        with patch.dict(os.environ, ACTUALIC_OPENPHISH="1"):
-            await cog.scan(message)
-            message.id = 12
-            await cog.scan(message)
-            await cog.scan(message)
+        await cog.scan(message)
+        message.id = 12
+        await cog.scan(message)
+        await cog.scan(message)
         self.assertEqual(ops.incident.await_count, 2)
         self.assertEqual(ops.optional_record.await_count, 2)
         destination.send.assert_awaited_once()
 
 
-class ThreatFeedTests(unittest.IsolatedAsyncioTestCase):
-    def test_openphish_explains_host_and_guild_configuration(self):
-        feed = ThreatFeed()
+class PeriodTests(unittest.TestCase):
+    def test_periods_are_read_from_ordinary_words(self):
         now = datetime.now(timezone.utc)
-        self.assertIn("host", feed.health(now, False)["reason"])
-        self.assertIn("this server", feed.health(now, True, guild_enabled=False)["reason"])
-        self.assertEqual(feed.health(now, True, guild_enabled=False)["status"], "disabled")
-
-    def test_feed_refresh_intervals_and_periods(self):
-        now = datetime.now(timezone.utc)
-        feed = ThreatFeed()
-        self.assertTrue(feed.refresh_due(now))
-        feed.attempted = now - timedelta(minutes=31)
-        self.assertFalse(feed.refresh_due(now))
-        feed.failed = True
-        self.assertTrue(feed.refresh_due(now))
         self.assertEqual(chart_period("6 months"), "6month")
         self.assertEqual(report_start(now, "month").day, 1)
         self.assertIsNone(report_start(now, "lifetime"))

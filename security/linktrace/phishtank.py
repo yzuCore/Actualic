@@ -7,6 +7,7 @@ import os
 import re
 import urllib.error
 import urllib.request
+from datetime import UTC, datetime
 
 from .links import SHARED, BadLink, read, shared
 from .lookalikes import well_known
@@ -17,6 +18,8 @@ RETRY = 3_600
 MAX_DOWNLOAD = 32 * 1024 * 1024
 MAX_LIST = 256 * 1024 * 1024
 FEWEST = 1_000
+SHRUNK = 0.5
+UNREADABLE = 0.05
 
 
 class FeedProblem(RuntimeError):
@@ -58,29 +61,42 @@ def download(etag=None):
         raise FeedProblem("PhishTank couldn't be reached.") from None
 
 
+def moment(text):
+    try:
+        when = datetime.fromisoformat(text or "")
+    except ValueError:
+        return None
+    return (when if when.tzinfo else when.replace(tzinfo=UTC)).timestamp()
+
+
 def understand(data):
-    pages = {}
+    pages, newest, rows, unreadable = {}, None, 0, 0
     try:
         with gzip.GzipFile(fileobj=io.BytesIO(data)) as packed:
             text = packed.read(MAX_LIST + 1)
         if len(text) > MAX_LIST:
             raise FeedProblem("PhishTank's list was larger than expected.")
         for row in csv.DictReader(io.StringIO(text.decode("utf-8", "replace"), newline="")):
+            rows += 1
             if row["verified"] != "yes" or row["online"] != "yes":
                 continue
             try:
-                link = read(row["url"])
-            except BadLink:
+                number, link = int(row["phish_id"]), read(row["url"])
+            except (BadLink, TypeError, ValueError, AttributeError):
+                unreadable += 1
                 continue
+            newest = max(filter(None, (newest, moment(row.get("verification_time") or row.get("submission_time")))), default=None)
             if link.path == "/" and well_known(link.host) and (not shared(link.host) or link.host in SHARED):
                 continue
             if link.key not in pages:
-                pages[link.key] = int(row["phish_id"]), html.unescape(row["target"] or "").strip()[:80]
+                pages[link.key] = number, html.unescape(row["target"] or "").strip()[:80]
     except (OSError, EOFError, KeyError, TypeError, ValueError, csv.Error):
         raise FeedProblem("PhishTank's list couldn't be read.") from None
     if len(pages) < FEWEST:
         raise FeedProblem("PhishTank's list looks cut short, so it wasn't used.")
-    return pages
+    if unreadable > rows * UNREADABLE:
+        raise FeedProblem("Too much of PhishTank's list couldn't be read, so it wasn't used.")
+    return pages, newest, unreadable
 
 
 def update(store, *, force=False, fetch=download, wait=WAIT, retry=RETRY):
@@ -94,10 +110,12 @@ def update(store, *, force=False, fetch=download, wait=WAIT, retry=RETRY):
             store.note(fetched=now, tried=now, problem=None)
             return False
         data, etag = answer
-        pages = understand(data)
+        pages, newest, unreadable = understand(data)
+        if store.fresh() and len(pages) < state["entries"] * SHRUNK:
+            raise FeedProblem("PhishTank's list is much shorter than last time, so the one from before was kept.")
     except FeedProblem as problem:
         store.note(tried=now, problem=str(problem))
         raise
     store.replace_phish(((key, *rest) for key, rest in pages.items()))
-    store.note(etag=etag, fetched=now, tried=now, problem=None, entries=len(pages))
+    store.note(etag=etag, fetched=now, tried=now, problem=None, entries=len(pages), newest=newest, unreadable=unreadable)
     return True

@@ -304,6 +304,20 @@ def add_reward_commands(bot, svc, rewards_service):
         await asyncio.to_thread(svc.change, ctx.guild.id, xp_cooldown=seconds)
         await ctx.send(f"✅ Members can earn XP once every {seconds} seconds.")
 
+    @bot.command(help="Choose where level-up messages go, or `off` to post them where the member is chatting.")
+    @commands.check(owner)
+    async def levelchannel(ctx, *, channel: str):
+        if channel.strip().casefold() == "off":
+            await asyncio.to_thread(svc.change, ctx.guild.id, level_channel=None)
+            await ctx.send("✅ Level-up messages go where the member is chatting.")
+            return
+        target = await commands.TextChannelConverter().convert(ctx, channel)
+        allowed = target.permissions_for(ctx.guild.me)
+        if target.guild != ctx.guild or not (allowed.view_channel and allowed.send_messages):
+            raise UsageError(f"Actualic needs View Channel and Send Messages in {target.mention}.")
+        await asyncio.to_thread(svc.change, ctx.guild.id, level_channel=target.id)
+        await ctx.send(f"✅ Level-up messages go in {target.mention}.")
+
     @bot.command(help="Set the level-up message; supports {user} and {level}.")
     @commands.check(owner)
     async def levelmessage(ctx, *, message: str):
@@ -454,15 +468,15 @@ def install(bot, root):
         level = xp // 100
         if xp % 100:
             return
-        await message.channel.send(
-            render_mention(
-                cfg.get("level_message", "{user} reached level {level}!"),
-                user,
-                level=level,
-                channel=getattr(message.channel, "mention", ""),
-            ),
-            allowed_mentions=discord.AllowedMentions.none(),
-        )
+        words = render_mention(cfg.get("level_message", "{user} reached level {level}!"), user, level=level,
+                               channel=getattr(message.channel, "mention", ""))
+        chosen = guild.get_channel(cfg["level_channel"]) if cfg.get("level_channel") else None
+        try:
+            await (chosen or message.channel).send(words, allowed_mentions=discord.AllowedMentions.none())
+        except discord.HTTPException:
+            if chosen is None:
+                raise
+            await message.channel.send(words, allowed_mentions=discord.AllowedMentions.none())
         if economy := bot.get_cog("Economy"):
             await economy.level_reached(guild, user, level)
 

@@ -42,7 +42,7 @@ GROUPS = {
 }
 STAFF = frozenset({
     "mod", "cases", "access", "appeals", "automation", "autorole", "badwords", "emoji", "fakepermissions", "imagescan",
-    "invitelinks", "panic", "persona", "protection", "quarantine", "reasons", "role", "security", "serverbackup", "social",
+    "invitelinks", "panic", "persona", "protection", "quarantine", "reasons", "role", "category", "channel", "security", "serverbackup", "social",
     "staff", "stickymessage", "suggestions", "uwulock", "verification",
 })
 IN_DMS = frozenset({"remind", "lastfm", "charts", "whoknows", "pictures", "words", "random", "tools", "citrus", "fortnite", "virustotal",
@@ -54,7 +54,7 @@ OWN_NAMES = {
     "role": "toggle", "russianroulette": "play", "stats": "overview", "remind": "me", "uwulock": "start", "virustotal": "check",
     "wordle": "play",
 }
-FILES = frozenset({"virustotal", "emoji add", "emoji bulk", "shazam"})
+FILES = frozenset({"setservericon", "virustotal", "emoji add", "emoji bulk", "shazam"})
 NO_FILES = frozenset({"cat", "dog"})
 
 OPTION_NAMES = {"eventlog selected": "events", "selected": "role", "lastfm_username": "username", "args": "details", "old_id": "entry"}
@@ -91,7 +91,7 @@ ABOUT = {
     "query": "What to look for. Leave it empty for what's playing", "question": "Your question",
     "reason": "The reason why", "record_id": "The record's number", "reference": "Its reference",
     "repeats": "How many repeated messages is too many", "report": "The report's number", "review": "Where staff check images",
-    "role": "Which role", "roles": "The roles, with spaces between", "rules": "Which rules", "scope": "How much it covers",
+    "rights": "Such as view channel, send messages", "role": "Which role", "roles": "The roles, with spaces between", "rules": "Which rules", "scope": "How much it covers",
     "scopes": "What the role may do. Leave it empty to remove it", "search": "What to look for", "second": "The second person",
     "seconds": "How many seconds", "setting": "The setting to change", "severity": "How serious it is",
     "size": "How many covers across", "source": "A link to the picture", "sources": "Links to the pictures",
@@ -103,6 +103,10 @@ ABOUT = {
 }
 ABOUT_HERE = {
     "fmprofile bio": "A line to show on your profile, or off to remove it",
+    "massdelete channels": "The channels, with spaces between", "category delete category": "This one, and every channel in it",
+    "setservericon source": "Type off to remove the picture", "role perms mode": "Give these permissions, or take them away",
+    "role create name": "Its name. Start with a colour such as #9d3ffd if you like",
+    **dict.fromkeys(("role rename name", "category rename name", "channel rename name", "servername name"), "The new name"),
     "delete channel": "Which channel. Leave it empty for this one", "intro song": "A song and its artist, then at 1:05. Or off",
     "sleeptimer length": "Such as 30m or 1h, or off", "loop query": "The song, the whole queue, or off", "movequeue query": "Which song, then its new place, such as 3 1",
     "musicfilter query": "A preset, such as bass or rock", "eq query": "A preset, or a part and its level, such as bass 4", "play query": "A song and its artist, or a link", "playartist artist": "The artist's name",
@@ -133,6 +137,8 @@ WORDS = {
     "mw severity": ("low", "med", "high", "severe"), "protection recovery mode": ("status", "off", "approval", "auto"),
     "radio choice": ("favourites", "new", "group", "lyrics", "off"), "response style": (
         "text", "embed", "title", "footer", "image", "colour", "reaction", "emoji", "dm", "fields", "reset"),
+    "role perms mode": ("allow", "remove"),
+    **dict.fromkeys(("category perms mode", "channel perms mode"), ("allow", "deny", "reset")),
     "rolepanel kind": ("button", "dropdown", "reaction"), "scam punish action": ("alert", "timeout", "kick", "ban", "quarantine"),
     "security raid mode": ("status", "alerts", "off"), "snipeaccess who": ("everyone", "mods"),
     "social add platform": ("youtube", "bluesky", "twitch"), "social remove platform": ("youtube", "bluesky", "twitch"),
@@ -248,6 +254,23 @@ def typed(command, params, given):
         else:
             raise BriefUsageError(f"Fill in `{option_name(command, param)}` as well, so I know what the rest is for.")
     return " ".join(parts)
+
+
+ENTRY_POINT = 4
+LAUNCH_MISSING = 50240
+
+
+async def sync(bot):
+    try:
+        return {command.name for command in await bot.tree.sync()}
+    except discord.HTTPException as error:
+        if error.code != LAUNCH_MISSING:
+            raise
+    saved = await bot.http.get_global_commands(bot.application_id)
+    launch = [command for command in saved if command.get("type") == ENTRY_POINT]
+    ours = [command.to_dict(bot.tree) for command in bot.tree._get_all_commands(guild=None)]
+    sent = await bot.http.bulk_upsert_global_commands(bot.application_id, payload=ours + launch)
+    return {command["name"] for command in sent if command.get("type") != ENTRY_POINT}
 
 
 async def filtered(bot, message):

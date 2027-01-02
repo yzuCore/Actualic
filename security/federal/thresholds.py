@@ -20,7 +20,7 @@ class Level:
 @dataclass(frozen=True)
 class Thresholds:
     nsfw: Level = field(default=Level(0.50, 0.85, 0.97))
-    gore: Level = field(default=Level(0.70, 0.90, 0.98))
+    gore: Level = field(default=Level(0.50, 0.90, 0.98))
 
     @classmethod
     def read(cls, values):

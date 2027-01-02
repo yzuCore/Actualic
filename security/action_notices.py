@@ -1,12 +1,14 @@
 import logging
+import re
 from types import SimpleNamespace
 
 import discord
 from discord.ext import commands
 
+from community.slurs import has_slur
 from core import theme
 from core.application_emojis import icon, prefix
-from core.command_ui import OwnedView, UsageError, card
+from core.command_ui import OwnedView, UsageError, card, safe
 from core.permissions import confirm_permission, has_permission
 
 log = logging.getLogger(__name__)
@@ -15,6 +17,11 @@ WORDS = {
     "quarantine": ("quarantined", "Release", "released from quarantine"),
     "timeout": ("muted", "Unmute", "unmuted"),
 }
+
+DONE = {"quarantine": "quarantined", "timeout": "muted", "imute": "image muted", "kick": "kicked", "ban": "banned", "softban": "softbanned",
+        "delete": "deleted a message from"}
+NOTE_SECONDS = 10
+LINKED = re.compile(r"://|\bwww\.|\.gg/|\w\.(?:com|net|org|gg|io|co|me|xyz|ru|link|app|tv|uk)\b", re.IGNORECASE)
 
 
 def notice_embed(member_id, action, label):
@@ -129,6 +136,55 @@ class UndoButton(discord.ui.DynamicItem[discord.ui.Button],
         return None
 
 
+class RoomButton(discord.ui.DynamicItem[discord.ui.Button],
+                 template=r"actualic:qroom:(?P<action>archive|delete):(?P<room>\d+)"):
+    def __init__(self, action, room_id):
+        self.action, self.room_id = action, room_id
+        super().__init__(discord.ui.Button(
+            label="Move to archive" if action == "archive" else "Delete",
+            style=discord.ButtonStyle.secondary if action == "archive" else discord.ButtonStyle.danger,
+            custom_id=f"actualic:qroom:{action}:{room_id}",
+        ))
+
+    @classmethod
+    async def from_custom_id(cls, interaction, item, match):
+        return cls(match["action"], int(match["room"]))
+
+    async def callback(self, interaction):
+        guild, room = interaction.guild, interaction.channel
+        if guild is None or not can_undo(interaction.user, "quarantine"):
+            await interaction.response.send_message("Only an administrator can do this.", ephemeral=True)
+            return
+        await interaction.response.defer()
+        quarantine = interaction.client.protection.quarantine
+        problem = None
+        try:
+            actor = await guild.fetch_member(interaction.user.id)
+            if not has_permission(actor, "administrator"):
+                problem = "Only an administrator can do this."
+            elif room is None or room.id != self.room_id:
+                problem = "This button belongs to another channel."
+            elif not await (quarantine.archive_room if self.action == "archive" else quarantine.delete_room)(guild, room, actor):
+                problem = "Someone is being held here, so the channel was left alone."
+            elif self.action == "archive":
+                await interaction.message.edit(
+                    embed=card("Archived", f"Moved here by {actor.mention}. Only staff can see it.", colour=theme.SECURITY),
+                    view=room_view(self.room_id, archived=True), allowed_mentions=discord.AllowedMentions.none())
+        except discord.NotFound:
+            return
+        except (discord.HTTPException, OSError):
+            problem = "That didn't work. Check Actualic can manage this channel, then try again."
+        if problem:
+            await interaction.followup.send(problem, ephemeral=True)
+
+
+def room_view(room_id, *, archived=False):
+    view = discord.ui.View(timeout=None)
+    for action in ("delete",) if archived else ("archive", "delete"):
+        view.add_item(RoomButton(action, room_id))
+    return view
+
+
 class ConfirmQuarantineBan(OwnedView):
     def __init__(self, interaction, user_id, room_id):
         super().__init__(SimpleNamespace(author=interaction.user))
@@ -217,6 +273,10 @@ class ConfirmQuarantineBan(OwnedView):
             )
         except discord.HTTPException:
             pass
+        try:
+            await quarantine.banned(guild, self.user_id, ctx.author.id)
+        except OSError:
+            log.warning("A banned member's quarantine channel couldn't be marked as finished.")
 
     @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary)
     async def cancel(self, interaction, button):
@@ -232,17 +292,48 @@ def notice_view(action, member_id, room_id=None):
     return view
 
 
-async def post(channel, member_id, action, label, *, room_id=None):
-    if channel is None or action not in WORDS:
+def shown_name(name, member_id):
+    if not name:
+        return f"<@{member_id}>"
+    if LINKED.search(name) or has_slur(name):
+        return "a member"
+    return safe(name, 64)
+
+
+async def note(channel, member_id, action, label, *, name=None):
+    if channel is None or not channel.permissions_for(channel.guild.me).send_messages:
         return
-    guild = channel.guild
-    if not channel.permissions_for(guild.me).send_messages:
-        return
-    view = notice_view(action, member_id, room_id)
+    text = f"Automod: **{safe(label, 100)}** · {DONE[action]} {shown_name(name, member_id)}"
     try:
-        await channel.send(embed=notice_embed(member_id, action, label), view=view,
+        await channel.send(prefix("security_panic", text), delete_after=NOTE_SECONDS, suppress_embeds=True,
                            allowed_mentions=discord.AllowedMentions.none())
     except discord.HTTPException:
         log.warning("Automatic action note couldn't be posted.")
+
+
+async def post_buttons(channel, member_id, action, label, *, room_id=None, caught_in=None):
+    if channel is None or not channel.permissions_for(channel.guild.me).send_messages:
+        return False
+    embed = notice_embed(member_id, action, label)
+    if caught_in is not None:
+        embed.description += f"\n**Channel** · <#{caught_in.id}>"
+    view = notice_view(action, member_id, room_id)
+    try:
+        await channel.send(embed=embed, view=view, allowed_mentions=discord.AllowedMentions.none())
+        return True
+    except discord.HTTPException:
+        log.warning("Automatic action buttons couldn't be posted.")
+        return False
     finally:
         view.stop()
+
+
+async def post(channel, member_id, action, label, *, room_id=None, name=None, staff=None):
+    if action in WORDS:
+        if staff is None or staff == channel:
+            await post_buttons(channel, member_id, action, label, room_id=room_id)
+            return
+        if not await post_buttons(staff, member_id, action, label, room_id=room_id, caught_in=channel):
+            await post_buttons(channel, member_id, action, label, room_id=room_id)
+            return
+    await note(channel, member_id, action, label, name=name)

@@ -104,6 +104,8 @@ class Operations:
         return channel
 
     def protected_channels(self, guild):
+        from community.events import log_channels
+
         protection = self.bot.protection
         cfg = self.bot.community.config(guild.id)
         resources = protection.quarantine.state.data.get(str(guild.id), {})
@@ -111,7 +113,7 @@ class Operations:
             resources.get("room_ids", [])
         )
         protected.add(protection.config(guild.id).get("alert_channel"))
-        protected.add(cfg.get("eventlog", {}).get("channel"))
+        protected |= log_channels(cfg.get("eventlog", {}))
         protected.update(int(key) for key in cfg.get("tickets", {}))
         protected.update(
             panel.get("category")

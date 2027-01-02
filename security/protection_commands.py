@@ -7,6 +7,7 @@ from discord.ext import commands
 from core import theme
 from core.application_emojis import prefix
 from core.command_input import (
+    is_server_owner,
     MemberOrRoleReference,
     MemberReference,
     MemberIDReference,
@@ -36,6 +37,35 @@ from security.security_setup import show_security
 
 
 def add_listeners(bot, service):
+    async def still_held(member):
+        try:
+            await service.quarantine.keep(member)
+        except discord.HTTPException, OSError, RuntimeError:
+            await service.alert(
+                member.guild,
+                "Quarantine access review needed",
+                f"{member.mention} is in quarantine, but their access couldn't be closed again after their roles changed.",
+                key="access-failed",
+            )
+
+    async def changed_member(before, after):
+        if before.roles != after.roles:
+            await still_held(after)
+
+    async def deleted_role(role):
+        manager = service.quarantine
+        if any(record.get("role_id") == role.id for record in manager.records(role.guild.id).values()):
+            try:
+                await manager.restrict_all(role.guild)
+            except discord.HTTPException, OSError, RuntimeError:
+                await service.alert(role.guild, "Quarantine access review needed",
+                                    "The Quarantined role was deleted and some channels couldn't be closed again.",
+                                    key="access-failed")
+
+    bot.add_listener(still_held, "on_member_join")
+    bot.add_listener(changed_member, "on_member_update")
+    bot.add_listener(deleted_role, "on_guild_role_delete")
+
     async def resume_quarantines():
         for guild in bot.guilds:
             try:
@@ -45,17 +75,18 @@ def add_listeners(bot, service):
             records = service.quarantine.records(guild.id)
             if not records:
                 continue
-            for channel in list(guild.channels):
-                try:
-                    await service.quarantine.restrict_channel(channel)
-                except discord.HTTPException, OSError, RuntimeError:
-                    await service.alert(
-                        guild,
-                        "Quarantine recovery needs review",
-                        "Could not verify all channel restrictions after reconnecting.",
-                        key="recovery",
-                    )
-                    break
+            try:
+                await service.quarantine.restrict_all(guild)
+                for member_id in list(records):
+                    if member := guild.get_member(int(member_id)):
+                        await still_held(member)
+            except discord.HTTPException, OSError, RuntimeError:
+                await service.alert(
+                    guild,
+                    "Quarantine recovery needs review",
+                    "Could not verify all channel restrictions after reconnecting.",
+                    key="recovery",
+                )
             if any(r["status"] != "active" for r in records.values()):
                 await service.alert(
                     guild,
@@ -326,7 +357,7 @@ def add_quarantine_check(service, protection):
 def add_settings(service, protection):
     @protection.command(name="protected", help="Allow only the owner to moderate protected members with Actualic.")
     async def protected(ctx, mode: str = "status", member: MemberIDReference = None):
-        if ctx.author.id != ctx.guild.owner_id:
+        if not is_server_owner(ctx.guild, ctx.author):
             raise UsageError("Only the server owner can change this.")
         mode = mode.casefold()
         saved = service.config(ctx.guild.id).get("protected_members", [])
@@ -337,7 +368,7 @@ def add_settings(service, protection):
             raise UsageError(f"Use `{ctx.clean_prefix}protection protected add|remove @member`.")
         if mode == "add":
             await ctx.guild.fetch_member(member)
-        if ctx.author.id != ctx.guild.owner_id:
+        if not is_server_owner(ctx.guild, ctx.author):
             raise UsageError("Only the server owner can change this.")
 
         def change(data):
@@ -359,7 +390,7 @@ def add_settings(service, protection):
     @commands.has_guild_permissions(administrator=True)
     async def approval(ctx, mode: str = "status"):
         mode = mode.casefold()
-        if ctx.author.id != ctx.guild.owner_id:
+        if not is_server_owner(ctx.guild, ctx.author):
             raise UsageError("Only the server owner can change the approval policy.")
         if mode == "status":
             active = service.config(ctx.guild.id).get("independent_removal")
@@ -617,8 +648,8 @@ def install_protection(bot, root, legacy=None):
     service = Protection(bot, root, legacy)
     bot.protection = service
     bot.add_listener(service.audit, "on_audit_log_entry_create")
-    from security.action_notices import UndoButton
-    bot.add_dynamic_items(UndoButton)
+    from security.action_notices import RoomButton, UndoButton
+    bot.add_dynamic_items(UndoButton, RoomButton)
 
     add_listeners(bot, service)
 

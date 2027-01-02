@@ -245,7 +245,8 @@ class RealQuarantineTests(ProtectionCase):
             {"guild_id": "100", "channel_id": str(self.channel.id), "code": "abc", "inviter": {"id": "1"}, "role_ids": ["80"]})
         self.assertFalse(admin.guild_permissions.administrator)
         self.assertEqual(self.service.quarantine.active(100, 1)["status"], "active")
-        sent = [call.kwargs["embed"] for call in self.channel.send.await_args_list if "embed" in call.kwargs]
+        sent = [call.kwargs["view"].embed for call in self.channel.send.await_args_list
+                if hasattr(call.kwargs.get("view"), "embed")]
         self.assertTrue(any("The invite was deleted" in str(embed.to_dict()) for embed in sent))
 
 

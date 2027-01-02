@@ -10,22 +10,26 @@ import sys
 import threading
 from contextlib import contextmanager
 
-from .engine import UNAVAILABLE, Engine
+from .engine import UNAVAILABLE, Engine, Result
 from .models import ModelUnavailable, trail
 from .pictures import Frame, Picture, UnreadablePicture
 from .thresholds import Thresholds
 
 SECONDS = 40
 MEMORY = 4 * 1024 ** 3
+ENVIRONMENT = frozenset("""
+FEDERAL_MODELS HOME HOMEDRIVE HOMEPATH LANG LANGUAGE LD_LIBRARY_PATH NUMBER_OF_PROCESSORS OMP_NUM_THREADS PATH SYSTEMDRIVE
+SYSTEMROOT TEMP TMP TMPDIR TZ USERPROFILE WINDIR
+""".split())
 log = logging.getLogger("federal")
 
 
 class ScanFailed(RuntimeError):
-    pass
+    counted_as = "failed"
 
 
 class ScanTimedOut(ScanFailed):
-    pass
+    counted_as = "timed_out"
 
 
 class WorkerGone(Exception):
@@ -35,10 +39,29 @@ class WorkerGone(Exception):
 def limit_memory(most):
     try:
         import resource
+    except ImportError:
+        return
+    for what, wanted in ((resource.RLIMIT_AS, most), (resource.RLIMIT_CORE, 0)):
+        highest = resource.getrlimit(what)[1]
+        try:
+            resource.setrlimit(what, (wanted if highest == resource.RLIM_INFINITY else min(wanted, highest), highest))
+        except (ValueError, OSError) as problem:
+            print(f"Federal couldn't limit a worker: {type(problem).__name__}", file=sys.stderr, flush=True)
 
-        resource.setrlimit(resource.RLIMIT_AS, (most, resource.getrlimit(resource.RLIMIT_AS)[1]))
-    except (ImportError, ValueError, OSError):
-        pass
+
+def environment(keep=()):
+    return {name: value for name, value in os.environ.items()
+            if name.upper() in ENVIRONMENT or name.upper().startswith(("LC_", "PYTHON")) or name in keep}
+
+
+class Answers(pickle.Unpickler):
+    ALLOWED = {(kind.__module__, kind.__qualname__): kind for kind in (Frame, Picture, Result)}
+
+    def find_class(self, module, name):
+        try:
+            return self.ALLOWED[module, name]
+        except KeyError:
+            raise pickle.UnpicklingError("That isn't an answer.") from None
 
 
 def main():
@@ -58,7 +81,7 @@ def main():
         try:
             if task == "read":
                 picture = engine.read(value)
-                answer = Picture([Frame(frame.index, None, frame.print, {}) for frame in picture.frames],
+                answer = Picture([Frame(frame.index, None, frame.print, {}, frame.extra) for frame in picture.frames],
                                  picture.total, picture.complete)
             elif task == "judge":
                 answer, picture = engine.judge(picture, value), None
@@ -81,10 +104,11 @@ def main():
 class Worker:
     START = "import importlib, json, sys; sys.path[:] = json.loads(sys.argv[1]); importlib.import_module(sys.argv[2]).main()"
 
-    def __init__(self, *options):
+    def __init__(self, *options, keep=()):
         self.process = subprocess.Popen(  # noqa: S603
             [sys.executable, *["-B"] * sys.dont_write_bytecode, "-c", self.START, json.dumps(sys.path), __name__],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=environment(keep),
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         try:
             self.send(options)
         except OSError:
@@ -98,8 +122,11 @@ class Worker:
     def ask(self, task, value=None):
         try:
             self.send((task, value))
-            kind, answer, detail = pickle.load(self.process.stdout)  # noqa: S301
-        except (EOFError, OSError, pickle.UnpicklingError):
+            kind, answer, detail = Answers(self.process.stdout).load()
+        except (EOFError, OSError):
+            raise WorkerGone from None
+        except Exception as problem:
+            log.error("A worker's answer couldn't be read: %s", trail(problem))
             raise WorkerGone from None
         if kind == "done":
             return answer
@@ -131,9 +158,9 @@ class Worker:
 
 
 class IsolatedEngine(Engine):
-    def __init__(self, store=None, thresholds=None, *, make=Engine.installed, workers=2, seconds=SECONDS, memory=MEMORY):
+    def __init__(self, store=None, thresholds=None, *, make=Engine.installed, workers=2, seconds=SECONDS, memory=MEMORY, keep=()):
         self.store, self.thresholds = store, thresholds or Thresholds()
-        self.make, self.seconds, self.memory, self.known = make, seconds, memory, None
+        self.make, self.seconds, self.memory, self.keep, self.known = make, seconds, memory, keep, None
         self.idle = queue.LifoQueue()
         for _ in range(workers):
             self.idle.put(None)
@@ -153,7 +180,7 @@ class IsolatedEngine(Engine):
                 with self.worker() as worker:
                     self.known = worker.ask("status")
             except ScanFailed as problem:
-                self.known = {"state": UNAVAILABLE, "second_models": 0, "problems": [str(problem)]}
+                self.known = {"state": UNAVAILABLE, "second_models": 0, "problems": [str(problem)], "missing": [], "models": {}}
         return self.known
 
     @contextmanager
@@ -173,7 +200,7 @@ class IsolatedEngine(Engine):
                 if worker is not None:
                     worker.stop()
                 worker = None
-                worker = Worker(self.make, self.seconds, self.memory)
+                worker = Worker(self.make, self.seconds, self.memory, keep=self.keep)
 
             def give_up():
                 late.set()

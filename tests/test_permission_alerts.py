@@ -56,7 +56,7 @@ class OverwriteAlertTests(unittest.IsolatedAsyncioTestCase):
     async def test_alert_names_who_where_and_what(self):
         self.service.update(self.guild.id, alert_overwrites=True)
         await self.service.audit(overwrite(1, self.guild, **self.grant))
-        embed = self.channel.send.await_args.kwargs["embed"]
+        embed = self.channel.send.await_args.kwargs["view"].embed
         self.assertIn("Channel permissions granted", embed.title)
         self.assertIn("<@4242>", embed.description)
         self.assertIn("**manage webhooks**", embed.description)

@@ -68,6 +68,7 @@ Administrators can add up to 40 more for their own server:
 - On the VPS-managed Windows development installation, **Export** uses the configured VPS Console and reads the running development service’s source. The ZIP filename includes the deployed release version. A failed VPS export reports an error. Standalone installations export their own local source.
 - Use `.discoverydate Artist` (`.dd`), `.lastlistened Artist`, `.discoveries`, `.milestone`, and `.artistmilestone Artist` with the free, opt-in listening index. These show indexed history, which can be incomplete.
 - Use `.q @Member reason` or `.jail @Member reason` to quarantine. It works as a switch: **using either again on a member who is already quarantined lets them out**, even if you add a reason. To let someone out on purpose, `.unjail @Member` or `.q release @Member` never quarantines anyone, so it's the safer habit. `.q status` shows who is in quarantine.
+- After a release, or a ban from the quarantine notice, Actualic asks in the quarantine channel whether to **Move to archive** or **Delete** it. Administrators can press either, and nothing happens until someone does. `.q cleanup` does the same for older channels.
 - `.q @Bot reason` works on bots too. A bot's own role can't be taken off it, so that role's permissions are cleared, and a release gives them back. Bots trusted with `.trustbots`, and bots above Actualic, can't be quarantined.
 - `.nick @YourName New name` uses your Change Nickname permission. Actualic still needs Manage Nicknames and must be above you. Discord does not support member timeouts on bots.
 - Only the server owner can assign Administrator roles through `.role @Member @Role`. Review the confirmation before granting. Actualic still checks both role hierarchies.
@@ -89,6 +90,11 @@ Three features sound alike. **Channel recovery** puts a deleted channel back. **
 - `.purge 40` deletes the 40 messages before yours. `.purge 40 skip 20` keeps the newest 20 and deletes the 40 before those. Reply to a message with `.purge 40` to keep it and everything after it. Add a member, `bots`, `links` or `images` to delete only those, from the last 1,000 messages: `.purge 40 bots`, `.purge 10 @Member images`.
 - `.slowmode 10s` makes people wait between messages, up to 6 hours. Add a channel to change another one, and use `.slowmode off` to stop it. It needs Manage Channels.
 - `.delete #channel` deletes a channel or category for good, after asking. Leave the channel out to delete the one you're in. It needs Manage Channels, and anti-nuke counts it as a deletion by you. Only the server owner can use it on a channel set to always come back.
+- `.massdelete #one #two #three` deletes up to 50 channels, after asking. `.category delete Events` deletes a category and everything in it, while `.delete Events` keeps the channels.
+- `.category create`, `.category rename` and `.channel rename` do what they say. `.servername Lantern Bay` renames the server, and `.setservericon` with a picture attached changes its picture.
+- `.category perms` and `.channel perms` change what a role or member can do there: `.channel perms #general @Members deny send messages`. `reset` goes back to the usual. Separate several permissions with commas.
+- `.role create #9d3ffd Event team` makes a role with no permissions. `.role rename`, `.role delete` and `.role perms @Helper allow manage messages` change one, and `.role strip @Helper` takes every permission away.
+- All of these need the matching Discord permission, such as Manage Channels, Manage Roles or Manage Server. You can't change a role above yours, or hand out a permission you don't have. **Anti-nuke counts every single change as yours**, so five deleted channels are five deletions. Actualic warns you first if it would quarantine you, and stops partway if it does. The server owner and people on the exempt list aren't counted.
 - `.role @Member "Game Nights"` adds the role or shows a **Remove** confirmation if they already have it. The older add/remove subcommands still work. Powerful or integration-managed roles must be handled directly in Discord.
 
 ## User Install and protection presets
@@ -97,7 +103,7 @@ Three features sound alike. **Channel recovery** puts a deleted channel back. **
 - FM artwork uses the largest validated image for the same album that fits the download and pixel limits. Thumbnail, large image and off still control where it appears. Discord controls the exact rendered thumbnail size.
 - Send `.security` and use its menu to turn each protection on or off, or to turn everything off. Only the server owner can.
 - For a guided start, use `.security setup`. Pick a private alert channel and use **Test alert** to try a local preview. For a sample event log and channel permission check, use **Logging** in `.setup`.
-- Try `.antinuke alerts light` for five qualifying actions in 30 seconds or `.antinuke alerts medium` for three in 20 seconds. `harsh` triggers on the first action. Use `.antinuke quarantine medium` to review and confirm automatic containment. Legitimate changes can also trigger containment, especially on Harsh. If a bot does it, Actualic first clears the permissions of that bot's own role, and releasing the bot gives them back. Pick the bots you trust with `.trustbots`, or use `.wl add @bot`.
+- Try `.antinuke alerts light` for five qualifying actions in 30 seconds or `.antinuke alerts medium` for three in 20 seconds. `harsh` triggers on the first action, and it's the recommended one. Use `.antinuke quarantine medium` to review and confirm automatic containment. Legitimate changes can also trigger containment, especially on Harsh. If a bot does it, Actualic first clears the permissions of that bot's own role, and releasing the bot gives them back. Pick the bots you trust with `.trustbots`, or use `.wl add @bot`.
 - **Set up everything** on `.antinuke` turns on every protection at once: quarantine, new bots and webhooks, invites that give roles, raids, spam and automatic restores. You see what it does first, and it finishes with what to do next. It keeps a preset or threshold you chose.
 - Presets count verified kicks and bans, role and channel deletions or renames, significant server identity edits, webhook changes, non-exempt bot additions, privileged role grants and significant channel permission overwrites. Voice activity and other server settings can be watched separately. Use `.protection threshold` to return to custom thresholds and legacy event coverage.
 - Containment ignores the server owner, Actualic and configured exemptions. `.nuke` counts as a channel deletion by the member who ran it, and its confirmation says so when anti-nuke is on. Changing the enforcement policy starts a fresh burst. An alert is updated with related audit entries and watcher findings. The Incidents module controls whether a matching staff record is stored. Updates keep the original retention deadline. A failed Discord delivery can still be recorded in staff history.
@@ -116,12 +122,12 @@ Three features sound alike. **Channel recovery** puts a deleted channel back. **
 
 | Area | Entry point and example |
 |---|---|
-| Quick setup | `.autosetup` (server owner; pick a kind of server, check the changes, then apply. It fills in only what's missing: a private alerts channel, anti-nuke and raid alerts, word filter, scam-link alerts and music, plus welcomes, levels, starboard, suggestions, voice rooms, tickets and a server log if you choose them. Afterwards it can post a guide for members. Automatic quarantine is a separate confirmation. **Literally Everything** turns on every feature, a honeypot, image checks and protection that acts on people by itself, then lists what's left for you to do). Mention Actualic or run `.about` for its prefix and links |
+| Quick setup | `.autosetup` (server owner; pick a kind of server, check the changes, then apply. It fills in only what's missing: a private alerts channel, anti-nuke and raid alerts, word filter, scam-link alerts and music, plus welcomes, levels, starboard, suggestions, voice rooms, tickets and a server log if you choose them. The log can have a channel for each kind, two, one, or only the ones you pick. Anti-nuke starts on Harsh unless you've set your own limits. Afterwards it can post a guide for members. Automatic quarantine is a separate confirmation. **Literally Everything** turns on every feature, a honeypot, image checks and protection that acts on people by itself, then lists what's left for you to do). Mention Actualic or run `.about` for its prefix and links |
 | Community modules and prefix | `.modules`, `.prefix` (press **Change prefix** and type the new one, which changes only that bot), `.prefix !` |
 | Command responses | `.response warn fields case,reason`, `.response ban title {member} is gone`, `.response ban dm You were banned from {server}: {reason}`. It shows a preview with a button. `{user}`, `{server}`, `{channel}`, `{member_count}` and `{date}` fill themselves in |
 | Who can use what | `.access command play @DJ #music`, `.access module Games #bots`, `.access list`, `.access reset play` (administrators). Someone without access is told which roles or channels they need |
 | Welcome and goodbye | `.greeting welcome #arrivals embed Welcome {user}!` (`{user}` mentions the member in a welcome, and is their name in a goodbye) |
-| Levels | `.levelmessage {user} reached level {level}!`, `.levelreward 5 @Regular`, `.levelrewards` (XP roles and what to fix), `.levelbackfill 5` (preview, then confirm) |
+| Levels | `.levelmessage {user} reached level {level}!`, `.levelchannel #level-ups` (or `off`), `.levelreward 5 @Regular`, `.levelrewards` (XP roles and what to fix), `.levelbackfill 5` (preview, then confirm) |
 | Personas | `.persona` (pick a look), `.persona custom` (your own name, name font and colours, picture, banner and bio), `.persona cute`, `.persona preview y2k`, `.persona default`, `.persona seasonal on` (Christmas, Halloween, New Year and April Fools on their dates, then back) (server owner; changes Actualic's name, avatar, banner and bio in this server only) |
 | Reaction roles and tickets | `.rolepanel button @Events`, `.ticketpanel "Support Tickets" @Support Open a ticket below.` |
 | Starboard and logging | `.starboard #highlights ⭐ 3`, `.eventlog #staff-log edit delete` |
@@ -179,7 +185,7 @@ recap by DM, with artwork, charts and a page selector. See FINAL_MAJOR_RELEASE.m
 
 | Command | Input and behaviour |
 |---|---|
-| `.panel` | Bot owner only, in DMs: servers with icons and invite links, health, updates, announcements, new server notes, read-only questions and Citrus scripts. |
+| `.panel` | Bot owner only. Opens in your DMs, and deletes your message if you asked in a server: servers with icons and invite links, health, updates, announcements, new server notes, read-only questions and Citrus scripts. |
 | `.maintenance` | Bot owner's maintenance switch. Security scanning continues during maintenance. |
 | `.lock` / `.unlock` | Recheck live permissions and reuse saved recovery information after a failed request. |
 | `.unban Someone` | Accepts an exact banned username, mention or ID. Name lookup is bounded to 500 bans. |
@@ -360,10 +366,28 @@ If something breaks, the reply ends with a reference, such as `ACT-MUSIC-02`, an
 | -03 | Actualic couldn't finish the command. |
 | -04 | Actualic couldn't save the change. |
 
+The middle says which part of Actualic it came from:
+
+| Middle | Part | Commands |
+| --- | --- | --- |
+| MUSIC | Music | `play`, `music`, `disconnect`, `queue`, `library`, `join`, `skip`, `pause`, `resume`, `volume`, `filter` |
+| LISTEN | Last.fm | `fm`, `wk`, `wkt`, `wka`, `gwk`, `gwkt`, `gwka`, `artist`, `album`, `milestone` |
+| STAFF | Staff tools | `staff`, `applications`, `modmail` |
+| SEC | Protection | `security`, `protection`, `antinuke`, `automod`, `badwords`, `scam`, `wl`, `modules`, `permissiondoctor`, `permscan` |
+| REC | Recovery and chat backup | `recovermessages`, `recoverchannel`, `chatbackup` |
+| SETUP | Automatic setup | `autosetup`, `setup` |
+| MOD | Moderation | `ban`, `unban`, `kick`, `mute`, `unmute`, `warn`, `quarantine`, `case`, `cases`, `role`, `nickname`, `purge` |
+| TICKET | Tickets | `ticket`, `ticketpanel`, `tickets` |
+| VOICE | Voice rooms | `voice`, `voiceroom` |
+| OPS | The bot owner's tools | `panel`, `doctor`, `maintenance` |
+| CMD | Anything else | Every other command, and most buttons |
+
+The longer number belongs to that one failure. It isn't anyone's ID, so it's safe to share. To find it, open the control centre, press `L`, then `2`, then `/`, and paste the number.
+
 ## Protection, roles and Fortnite
 
 - Open `.security setup` or select **Guided setup** on `.antinuke`. Choose a private staff channel and preview alerts, reviewed deletion recovery, and role exemptions. Existing enforcement stays enabled.
-- Administrators can use `.modules` and `.eventlog`. The prefix and response modules remain server-owner controls. Run `.eventlog #staff-log` for all supported events, or list the events to replace that selection.
+- Administrators can use `.modules` and `.eventlog`. The prefix and response modules remain server-owner controls. Run `.eventlog #staff-log` for all supported events, or list the events to replace that selection. Logs that `.autosetup` put in channels of their own stay there while you choose the same main channel. Choosing a different one brings them all together in it.
 - `.role add @Member @Events` and `.role remove @Member "Game Nights"` accept mentions, quoted exact names and IDs. Delegated staff need Manage Roles and the `mod_roles` grant when moderation delegation is enabled. Use Discord for powerful roles.
 - `.staff strike`, `.staff suspension` and `.staff termination` record the outcome in private staff history. Staff carry out any Discord role changes separately.
 - `.fortnite map`, `.fortnite drop`, `.fortnite shop`, `.fortnite skin Peely` and `.fortnite news` use community Fortnite-API data. `.fortnite stats Epic Name` queries public lifetime Battle Royale stats when the operator provides `ACTUALIC_FORTNITE_API_KEY`.

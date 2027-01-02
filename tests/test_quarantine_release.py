@@ -13,12 +13,17 @@ from tests.fixtures import ProtectionCase
 
 
 class QuarantineReleaseTests(ProtectionCase):
+    def allow(self, *channels):
+        for channel in channels:
+            channel.overwrites[self.guild.members[4]] = discord.PermissionOverwrite(view_channel=True)
+
     async def test_release_http_failure_is_persisted_and_retried_after_restart(self):
         from core.command_ui import UsageError
         from security.quarantine_features import QuarantineManager
 
         self.service.update(100, antinuke="quarantine")
         second = self.guild.channel("second")
+        self.allow(second, self.channel)
         await self.service.quarantine.apply(self.guild, 4, "test")
         room_id = self.service.quarantine.active(100, 4)["room_id"]
         original = second.set_permissions.side_effect
@@ -82,6 +87,7 @@ class QuarantineReleaseTests(ProtectionCase):
         self.service.update(100, antinuke="quarantine")
         failed = self.guild.channel("fails")
         completed = self.guild.channel("works")
+        self.allow(failed, completed)
         await self.service.quarantine.apply(self.guild, 4, "test")
         original = failed.set_permissions.side_effect
         failed.set_permissions.side_effect = discord.Forbidden(NS(status=403, reason="denied"), "denied")
@@ -100,6 +106,7 @@ class QuarantineReleaseTests(ProtectionCase):
     async def test_release_stops_before_roles_when_bot_loses_admin_midflight(self):
         self.service.update(100, antinuke="quarantine")
         channel = self.guild.channel("changes-permissions")
+        self.allow(channel)
         await self.service.quarantine.apply(self.guild, 4, "test")
         original = channel.set_permissions.side_effect
 
@@ -149,13 +156,10 @@ class QuarantineReleaseTests(ProtectionCase):
         await self.service.quarantine.apply(self.guild, member.id, "test")
         elapsed = time.perf_counter() - start
         calls = sum(channel.set_permissions.await_count for channel in channels)
-        self.assertEqual(calls, 2)
-        self.assertTrue(
-            all(
-                channel.overwrites_for(member).view_channel is False
-                for channel in channels
-            )
-        )
+        self.assertEqual(calls, 3)
+        marker = self.guild.get_role(self.service.quarantine.active(100, member.id)["role_id"])
+        self.assertTrue(all(channel.overwrites_for(marker).view_channel is False for channel in channels))
+        self.assertIs(loose.overwrites_for(member).view_channel, False)
         await self.service.quarantine.release(self.ctx, member.id)
         self.assertTrue(loose.overwrites_for(member).view_channel)
         self.assertTrue(

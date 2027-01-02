@@ -17,6 +17,7 @@ from database.storage import _connection, load_json
 
 log = logging.getLogger(__name__)
 MINUTES = 3
+STATUSES = ("online", "idle", "dnd", "invisible")
 AWAY = 3
 
 
@@ -62,11 +63,20 @@ LINES = (
 
 
 class Presence(commands.Cog):
-    def __init__(self, bot):
-        self.bot = bot
+    def __init__(self, bot, root=None):
+        self.bot, self.root = bot, root
         self.turn = 0
+        self.chosen = None
 
-    async def show(self):
+    async def choose(self, status, text=""):
+        if status not in STATUSES or not isinstance(text, str):
+            return
+        self.chosen = {"status": status, "text": text.strip()[:128]}
+        if self.root is not None:
+            await asyncio.to_thread(remembered, self.root, self.chosen, "chosen_status")
+        await self.show()
+
+    async def line(self):
         for _ in LINES:
             text = LINES[self.turn % len(LINES)](self.bot)
             if inspect.isawaitable(text):
@@ -74,14 +84,23 @@ class Presence(commands.Cog):
             if text:
                 break
             self.turn += 1
+        return text
+
+    async def show(self):
+        chosen = self.chosen or {"status": "idle", "text": ""}
+        text = chosen["text"] or await self.line()
         try:
-            await self.bot.change_presence(status=discord.Status.idle,
-                                           activity=discord.CustomActivity(text))
+            await self.bot.change_presence(status=discord.Status(chosen["status"]), activity=discord.CustomActivity(text))
         except (discord.DiscordException, OSError, AttributeError):
             log.info("The status line couldn't be changed just now.")
 
     @commands.Cog.listener()
     async def on_ready(self):
+        if self.chosen is None and self.root is not None:
+            try:
+                self.chosen = await asyncio.to_thread(remembered, self.root, None, "chosen_status")
+            except (sqlite3.Error, OSError):
+                log.warning("The status the owner picked couldn't be read.")
         await self.show()
         if not self.rotate.is_running():
             self.rotate.start()
@@ -103,12 +122,12 @@ def about(seconds):
     return f"{round(minutes / 60)} hours"
 
 
-def remembered(root, value=None):
+def remembered(root, value=None, table="status_notes"):
     with _connection(root) as db:
-        db.execute("CREATE TABLE IF NOT EXISTS status_notes(id INTEGER PRIMARY KEY CHECK(id=1), value TEXT NOT NULL)")
+        db.execute(f"CREATE TABLE IF NOT EXISTS {table}(id INTEGER PRIMARY KEY CHECK(id=1), value TEXT NOT NULL)")
         if value:
-            db.execute("INSERT OR REPLACE INTO status_notes VALUES(1,?)", (json.dumps(value),))
-        row = db.execute("SELECT value FROM status_notes").fetchone()
+            db.execute(f"INSERT OR REPLACE INTO {table} VALUES(1,?)", (json.dumps(value),))
+        row = db.execute(f"SELECT value FROM {table}").fetchone()
     return json.loads(row[0]) if row else None
 
 
@@ -147,7 +166,8 @@ class StatusNotes(commands.Cog):
     def news(self, last, now):
         saved = {"seen": now, "version": self.version}
         if not last:
-            return [("reply_success", "Online", "I'll post here after updates, when something stops working, and when it's fixed.")], saved
+            return [("reply_success", "Online", "I'll post here after updates, "
+                     "when something stops working, and when it's fixed.")], saved
         notes, gone = [], now - last["seen"]
         offline = f"I was offline for about {about(gone)}." if gone >= AWAY * 60 else ""
         if last.get("version") != self.version:

@@ -221,8 +221,8 @@ class NukePresetTests(unittest.IsolatedAsyncioTestCase):
         self.service.update(self.guild.id, exempt_users=[4])
         finish.set()
         await task
-        self.assertIn("Containment in progress", self.channel.send.call_args.kwargs["embed"].description)
-        self.assertIn("settings changed", self.message.edit.call_args.kwargs["embed"].description)
+        self.assertIn("Containment in progress", self.channel.send.call_args.kwargs["view"].embed.description)
+        self.assertIn("settings changed", self.message.edit.call_args.kwargs["view"].embed.description)
 
     async def test_retry_database_and_discord_independently(self):
         self.service.update(self.guild.id, antinuke="alerts", **preset_changes("harsh"))
@@ -245,18 +245,18 @@ class NukePresetTests(unittest.IsolatedAsyncioTestCase):
                             alert_server_changes=True, alert_escalation=True, alert_longwindow=True)
         guild_event = self.entry(1, "guild_update", after=[("name", "Changed")])
         await self.service.audit(guild_event)
-        self.assertIn("Server settings changed", str(self.channel.send.call_args.kwargs["embed"].to_dict()))
+        self.assertIn("Server settings changed", str(self.channel.send.call_args.kwargs["view"].embed.to_dict()))
         escalation = self.entry(2, "role_update", after=NS(permissions=discord.Permissions(manage_roles=True)))
         await self.service.audit(escalation)
-        self.assertIn("Privileged permissions granted", str(self.message.edit.call_args.kwargs["embed"].to_dict()))
+        self.assertIn("Privileged permissions granted", str(self.message.edit.call_args.kwargs["view"].embed.to_dict()))
         for n in range(3, 15):
             await self.service.audit(self.entry(n, "kick"))
         self.assertEqual(len(self.service.long_windows[(self.guild.id, 4)]), 12)
-        self.assertIn("Sustained moderation activity", str(self.message.edit.call_args.kwargs["embed"].to_dict()))
+        self.assertIn("Sustained moderation activity", str(self.message.edit.call_args.kwargs["view"].embed.to_dict()))
         voice = self.entry(15, "member_move")
         voice.target, voice.extra = None, NS(count=9)
         await self.service.audit(voice)
-        self.assertIn("voice moderation", self.channel.send.call_args.kwargs["embed"].title)
+        self.assertIn("voice moderation", self.channel.send.call_args.kwargs["view"].embed.title)
 
     async def test_incident_module_switch_and_retention(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -310,7 +310,7 @@ class NukePresetTests(unittest.IsolatedAsyncioTestCase):
         sending, finish_send, contained = asyncio.Event(), asyncio.Event(), asyncio.Event()
 
         async def send(**kwargs):
-            self.assertIn("Containment in progress", kwargs["embed"].description)
+            self.assertIn("Containment in progress", kwargs["view"].embed.description)
             sending.set()
             await finish_send.wait()
             return self.message
@@ -329,7 +329,7 @@ class NukePresetTests(unittest.IsolatedAsyncioTestCase):
         finally:
             finish_send.set()
         await task
-        self.assertIn("Quarantine finished.", self.message.edit.call_args.kwargs["embed"].description)
+        self.assertIn("Quarantine finished.", self.message.edit.call_args.kwargs["view"].embed.description)
 
 
 class DeletedChannelTests(ProtectionCase):
@@ -359,8 +359,8 @@ class DeletedChannelTests(ProtectionCase):
     async def test_the_incident_card_mentions_people_and_never_shows_raw_ids(self):
         await self.delete(1)
         await asyncio.sleep(0.1)
-        shown = next(call.kwargs["embed"] for call in reversed(self.channel.send.await_args_list)
-                     if "Anti-nuke incident" in (call.kwargs["embed"].title or ""))
+        shown = next(call.kwargs["view"].embed for call in reversed(self.channel.send.await_args_list)
+                     if "Anti-nuke incident" in (call.kwargs["view"].embed.title or ""))
         self.assertIn("<@1>", shown.description)
         self.assertNotIn("`1`", shown.description)
         fields = {field.name: field.value for field in shown.fields}

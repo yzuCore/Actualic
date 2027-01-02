@@ -918,7 +918,7 @@ function addTools() {
       for (const kind of ["avatar", "banner"]) {
         const file = el("persona-form-" + kind).files[0];
         if (!file || !current(gid, version)) continue;
-        if (file.size > 8 * 1024 * 1024) throw Error("That " + (kind === "avatar" ? "picture" : "banner") + " is over 8 MB. Choose a smaller one.");
+        if (file.size > 25 * 1024 * 1024) throw Error("That " + (kind === "avatar" ? "picture" : "banner") + " is over 25 MB. Choose a smaller one.");
         await api(base() + "personaimage&kind=" + kind, file);
         el("persona-form-" + kind).value = "";
       }

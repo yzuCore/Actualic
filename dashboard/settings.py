@@ -9,7 +9,7 @@ from community.responses import EDITABLE
 from core.command_input import duration_label, duration_seconds
 from core.command_ui import UsageError, with_names
 from security.honeypot_features import HONEYPOT_ACTIONS
-from security.protection_rules import PRESETS
+from security.protection_rules import PRESETS, RECOMMENDED
 
 ID = re.compile(r"\d{17,20}")
 KINDS = {"switch", "choice", "channel", "category", "role", "roles", "channels", "checks", "number", "text", "long"}
@@ -238,7 +238,7 @@ def voice_read(now):
 
 
 ADD_REMOVE = (("add", "Add"), ("remove", "Remove"))
-LEVELS = tuple((name, f"{name.title()}: {count} action{'s' * (count != 1)} in {seconds} seconds")
+LEVELS = tuple((name, f"{name.title()}: {count} action{'s' * (count != 1)} in {seconds} seconds{' (recommended)' * (name == RECOMMENDED)}")
                for name, (count, seconds) in PRESETS.items())
 
 CARDS = (
@@ -405,7 +405,7 @@ CARDS = (
           Field("events", "Record", "checks", when=WHILE_ON, options=tuple((name, {"delete": "Deleted messages", "edit": "Edited messages", "ban": "Bans", "kick": "Kicks",
                                                             "mute": "Timeouts", "role": "Role changes", "channel": "Channel changes",
                                                             "protection": "Protection alerts",
-                                                            "join": "Members joining", "leave": "Members leaving"}.get(name, name)) for name in sorted(LOG_EVENTS)))),
+                                                            "join": "Members joining", "leave": "Members leaving", "server": "Server settings, emojis and webhooks"}.get(name, name)) for name in sorted(LOG_EVENTS)))),
          logging_read),
     Card("insights", "Insights", "Collect activity", "Counts messages in public channels and members joining. Turning this off deletes the counts.", "insights",
          lambda v, _: [("insights", switch(v["on"]))], (Field("on", "Turned on", "switch"),), lambda now: {"on": now.community.get("insights") is True},

@@ -19,7 +19,7 @@ MAX_FRAMES = 300
 MAX_TOTAL_PIXELS = 90_000_000
 MAX_KEPT_PIXELS = 24_000_000
 MAX_GIF_SIDE = 480
-MAX_OUTPUT = 8 * 1024 * 1024
+MAX_OUTPUT = 10 * 1024 * 1024 - 65536
 OTHER_NAMES = {"removebackground": ("removebg", "nobg", "cutout"), "gif": ("togif",), "motherboard": ("circuitboard",), "speechbubble": ("bubble",), "grayscale": ("greyscale",), "motivate": ("poster",)}
 PLAIN = ("uwuify", "reverse", "clap", "zalgo")
 

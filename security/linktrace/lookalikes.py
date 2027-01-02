@@ -1,7 +1,7 @@
 import re
 import unicodedata
 
-from .links import SECOND_LEVEL, SHORTENERS, WELL_KNOWN, shared, site
+from .links import REGISTRIES, SECOND_LEVEL, SHORTENERS, WELL_KNOWN, shared, site
 
 BRANDS = {
     "Discord": ("discord", "discord.com discord.gg discord.gift discord.gifts discord.media discord.new discord.dev discord.co "
@@ -52,6 +52,7 @@ ONE_HOME = frozenset("discord steamcommunity steampowered roblox epicgames metam
 CHEAP = frozenset("""
 bond buzz cam cfd click cyou icu lat lol monster online quest rest sbs shop site store support top vip xyz
 """.split())
+OPEN = frozenset("cc cf ga gq ml pw su tk ws".split())
 EVERYDAY = frozenset("amazon apple icloud ledger outlook steam".split())
 ORDINARY = frozenset("discards finance goggle goggles papal paypay switch telegraf twitchy".split())
 UNRELATED = frozenset("discord.bio discord.id discord.me steamgifts.com".split())
@@ -75,6 +76,10 @@ def shown(host):
     def letters(label):
         try:
             return label.encode("ascii").decode("idna") if label.startswith("xn--") else label
+        except UnicodeError:
+            pass
+        try:
+            return label[4:].encode("ascii").decode("punycode")
         except UnicodeError:
             return label
     return ".".join(map(letters, host.split(".")))
@@ -102,7 +107,9 @@ def owner(host):
             return brand
     name, *ending = site(host).split(".")
     national = len(ending[-1]) == 2 and (len(ending) == 1 or ending[0] in SECOND_LEVEL) if ending else False
-    return WORDS.get(name) if national and name not in ONE_HOME else None
+    if name in ONE_HOME or ".".join(ending) in REGISTRIES or (ending[-1:] and ending[-1] in OPEN and name != "google"):
+        return None
+    return WORDS.get(name) if national else None
 
 
 def well_known(host):
@@ -120,7 +127,8 @@ def lookalike(host):
     for word, brand in WORDS.items():
         look = plain(word)
         if name == word:
-            if not shared(host) and (word in ONE_HOME or ending in CHEAP):
+            cheap = ending in CHEAP or ending in REGISTRIES or (ending in OPEN and word not in EVERYDAY)
+            if not shared(host) and (word in ONE_HOME or cheap):
                 return brand, f"the real site doesn't end in .{ending}"
         elif simple == look:
             return brand, "the name uses characters that look alike"

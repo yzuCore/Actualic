@@ -100,6 +100,32 @@ class PunishTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("setting changed", await punish(self.bot, g, 11, "kick", "r", still_authorized=lambda: False))
         g.kick.assert_not_awaited()
 
+    async def test_a_setting_changed_while_the_case_is_written_stops_the_action(self):
+        prepare = auto_actions.prepare_intent
+        for action, sent in (("timeout", "timeout"), ("kick", "kick"), ("ban", "ban")):
+            with self.subTest(action=action):
+                target, on = member(), [True]
+                g = guild(target)
+
+                def write(*args, **fields):
+                    intent = prepare(*args, **fields)
+                    self.assertTrue(intent.exists())
+                    on[0] = False
+                    return intent
+
+                with patch.object(auto_actions, "prepare_intent", write):
+                    outcome = await punish(self.bot, g, 11, action, "r", still_authorized=lambda: on[0])
+                self.assertEqual(outcome, "Not applied: the setting changed")
+                (target.timeout if sent == "timeout" else getattr(g, sent)).assert_not_awaited()
+                self.assertEqual(list((auto_actions.RUNTIME / "pending_moderation").iterdir()), [])
+        self.confirmed.assert_not_called()
+
+    async def test_an_image_mute_is_told_how_to_check_the_setting(self):
+        mute, still = AsyncMock(return_value="Image muted"), lambda: True
+        self.bot.get_cog.return_value = NS(mute_flagged=mute)
+        await punish(self.bot, guild(member()), 11, "imute", "nsfw", still_authorized=still)
+        self.assertIs(mute.await_args.kwargs["still_authorized"], still)
+
     async def test_departed_member_and_refusal(self):
         g = guild(member())
         g.fetch_member.side_effect = discord.NotFound(Mock(status=404), "gone")

@@ -4,6 +4,7 @@ import discord
 from discord.ext import commands
 
 from core import theme
+from core.command_input import is_server_owner
 from core.application_emojis import prefix
 from core.command_ui import UsageError, card, field, safe
 from core.modules import Module
@@ -59,7 +60,7 @@ class ReasonTemplates(commands.Cog):
     @commands.guild_only()
     async def reasons(self, ctx):
         """Saved moderation reasons for warn, kick, ban and timeout."""
-        if not (ctx.author.id == ctx.guild.owner_id or can_moderate(ctx.author)):
+        if not (is_server_owner(ctx.guild, ctx.author) or can_moderate(ctx.author)):
             raise commands.MissingPermissions(["moderate_members"])
         await ctx.send(embed=self.listing(ctx, "Saved reasons"))
 

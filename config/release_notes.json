@@ -1,11 +1,6 @@
 {
-  "version": "2026.12.31.20",
-  "title": "Change the prefix from a button",
-  "description": "For servers where two bots answer to the same prefix.",
-  "sections": [
-    {
-      "name": "Prefix",
-      "value": "`.prefix` now has a **Change prefix** button. Press it on one bot and type the new one, and the other bot keeps its own. `.prefix !` still works."
-    }
-  ]
+  "version": "2027.01.02.1",
+  "title": "Automatic punishments check again first",
+  "description": "If you turn a protection feature off or change its punishment, Actualic now notices right up to the moment it acts, so nobody is muted, kicked or banned by a setting you just changed. Scam protection also skips links you have just trusted.",
+  "sections": []
 }

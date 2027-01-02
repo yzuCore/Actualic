@@ -1,9 +1,7 @@
-import os
 import socket
 import tempfile
 import unittest
 from collections import OrderedDict
-from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, patch
@@ -17,7 +15,6 @@ from database.storage import _connection
 from security import scam_links as sl
 from security.ops_cog import StaffOperations
 from security.staff_commands import StaffCommands
-from security.threat_feed import ThreatFeed
 
 BAD = "https://login.scam.example.test/verify?id=1"
 NOW = 1_800_000_000
@@ -111,19 +108,6 @@ class StoreTests(unittest.TestCase):
             self.assertIn("SEARCH", query_plan)
             self.assertNotIn("SCAN", query_plan)
 
-    def test_feed_snapshot_survives_failures_and_restarts(self):
-        urls = frozenset(f"https://p{i}.example.invalid/" for i in range(12))
-        self.store.replace_feed("feed:openphish", urls, NOW)
-        self.store.record_failure("feed:openphish", NOW + 600)
-        state, kept = sl.ScamLinkStore(self.root).feed_snapshot("feed:openphish")
-        self.assertEqual(kept, urls)
-        self.assertEqual(state, (NOW, NOW + 600, 1, 12))
-        self.store.replace_feed("feed:openphish", frozenset(list(urls)[:10]), NOW + 900)
-        self.assertEqual(len(self.store.feed_snapshot("feed:openphish")[1]), 10)
-        self.assertIsNone(self.match(1, next(iter(urls))))
-        blocked, allowed = self.store.listing(1)
-        self.assertEqual((blocked, allowed), ([], []))
-
     def test_reports_need_a_moderator_decision(self):
         first = self.store.report(1, "https://gift.scam.example.test/claim?utm=x", reporter=7, now=NOW)
         self.assertIsNone(self.match(1, "https://gift.scam.example.test/claim?utm=x"))
@@ -142,17 +126,16 @@ class StoreTests(unittest.TestCase):
             self.store.report(1, "https://new.example.test/", reporter=7)
 
     def test_doctor_line_explains_the_scam_link_feed(self):
-        summary = dict(active=2, expired=1, pending=3, feeds={})
-        self.assertTrue(sl.doctor_row(summary, False, False, NOW).startswith("Off"))
-        row = sl.doctor_row(summary, False, True, NOW)
+        summary = dict(active=2, expired=1, pending=3)
+        health = {"status": "ready", "reason": "9 pages are being checked for.", "last_attempt_failed": False}
+        self.assertTrue(sl.doctor_row(summary, False, health).startswith("Off"))
+        row = sl.doctor_row(summary, True, health)
+        self.assertTrue(row.startswith("Healthy"))
         self.assertIn("2 reviewed links", row)
-        self.assertIn("written consent", row)
-        summary["feeds"]["feed:openphish"] = dict(fetched=NOW - 3600, attempted=NOW, failed=True, entries=500)
-        self.assertIn("refresh failed; using the snapshot", sl.doctor_row(summary, True, True, NOW))
-        summary["feeds"]["feed:openphish"].update(fetched=NOW - 25 * 3600)
-        self.assertIn("matching is paused", sl.doctor_row(summary, True, True, NOW))
-        summary["feeds"]["feed:openphish"].update(fetched=NOW - 60, failed=False)
-        self.assertTrue(sl.doctor_row(summary, True, True, NOW).startswith("Healthy"))
+        for change, state in (({"last_attempt_failed": True}, "Degraded"), ({"status": "stale"}, "Degraded"),
+                              ({"status": "disabled"}, "Healthy")):
+            with self.subTest(change):
+                self.assertTrue(sl.doctor_row(summary, True, health | change).startswith(state))
 
 
 class ScanTests(unittest.IsolatedAsyncioTestCase):
@@ -168,22 +151,22 @@ class ScanTests(unittest.IsolatedAsyncioTestCase):
         self.cog = object.__new__(StaffOperations)
         self.cog.cooldowns, self.cog.scam_recent = OrderedDict(), OrderedDict()
         self.cog.ops, self.cog.links = self.ops, self.store
-        self.cog.feed = ThreatFeed()
         self.guild = NS(id=8, me=object(), get_channel=lambda _: None)
+        self.said = AsyncMock()
         patcher = patch.object(socket.socket, "connect", offline)
         patcher.start()
         self.addCleanup(patcher.stop)
 
     def message(self, content, number=11):
         return NS(guild=self.guild, author=NS(id=7, bot=False), webhook_id=None, id=number, content=content,
-                  channel=NS(id=10, permissions_for=lambda me: discord.Permissions(manage_messages=True)),
+                  channel=NS(id=10, guild=self.guild, send=self.said,
+                             permissions_for=lambda me: discord.Permissions(manage_messages=True, send_messages=True)),
                   delete=AsyncMock())
 
     async def test_reviewed_links_alert_without_the_feed_and_never_delete(self):
         self.store.block(8, "url", BAD, actor=5)
         message = self.message(f"claim {BAD}")
-        with patch.dict(os.environ, {"ACTUALIC_OPENPHISH": ""}):
-            self.assertFalse(await self.cog.scan(message))
+        self.assertFalse(await self.cog.scan(message))
         message.delete.assert_not_awaited()
         self.assertEqual(self.ops.incident.await_args.args[1], "Reviewed scam link")
         self.assertEqual(self.ops.incident.await_args.kwargs["context"]["source"], "reviewed url")
@@ -201,14 +184,15 @@ class ScanTests(unittest.IsolatedAsyncioTestCase):
         self.ops.incident.assert_not_awaited()
 
     async def test_feed_matches_keep_their_mode_and_respect_the_allowlist(self):
-        self.cog.feed.entries = frozenset({BAD})
-        self.cog.feed.fetched = datetime.now(timezone.utc)
-        with patch.dict(os.environ, {"ACTUALIC_OPENPHISH": "1"}):
-            self.store.allow(8, "domain", "scam.example.test", actor=5)
-            self.assertFalse(await self.cog.scan(self.message(BAD)))
-            self.store.disallow(8, "domain", "scam.example.test")
-            self.assertTrue(await self.cog.scan(self.message(BAD, 12)))
+        self.cog.link_checks = NS(check=lambda content: [(True, sl.urlsplit(BAD).hostname, BAD, "PhishTank confirmed it.")])
+        self.store.allow(8, "domain", "scam.example.test", actor=5)
+        self.assertFalse(await self.cog.scan(self.message(BAD)))
+        self.store.disallow(8, "domain", "scam.example.test")
+        self.assertTrue(await self.cog.scan(self.message(BAD, 12)))
         self.assertEqual(self.ops.incident.await_args.args[1], "Phishing feed match")
+        self.said.assert_awaited_once()
+        self.assertIn("deleted a message from", self.said.await_args.args[0])
+        self.assertEqual(self.said.await_args.kwargs["delete_after"], 10)
 
 
 class CommandTests(unittest.IsolatedAsyncioTestCase):

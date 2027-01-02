@@ -9,9 +9,13 @@ from database.storage import _connection, add_column
 
 NAME_LIMIT = 32
 BIO_LIMIT = 190
-MAX_BYTES = 8 * 1024 * 1024
+MAX_BYTES = 25 * 1024 * 1024
 MAX_PIXELS = 40_000_000
 SIZES = {"avatar": (512, 512), "banner": (1360, 480)}
+GIF_SIZES = {"avatar": ((320, 320), (240, 240), (160, 160)), "banner": ((680, 240), (510, 180), (340, 120))}
+MAX_GIF_BYTES = 4_500_000
+MAX_FRAMES, KEPT_FRAMES = 600, 120
+MAX_TOTAL_PIXELS = 250_000_000
 FIELDS = ("nick", "bio", "avatar", "banner", "style")
 FONTS = {11: "gg sans", 3: "Sakura", 4: "Jellybean", 6: "Modern", 7: "Medieval", 8: "8Bit", 10: "Vampyre",
          12: "Tempo", 13: "Monkey Bars", 14: "Mainframe", 15: "Headbang", 16: "Journal"}
@@ -93,19 +97,52 @@ def style_text(style):
 
 
 def picture_type(data):
+    if data.startswith(b"GIF8"):
+        return "image/gif"
     return "image/png" if data.startswith(b"\x89PNG") else "image/jpeg"
 
 
-def fit(raw, kind):
+def moving_picture(incoming, kind, what):
+    from PIL import Image, ImageOps
+
+    count = incoming.n_frames
+    if count > MAX_FRAMES or incoming.width * incoming.height * count > MAX_TOTAL_PIXELS:
+        raise UsageError(f"That moving {what} is too long or too large. Try a shorter or smaller one.")
+    step, frames, durations = -(-count // KEPT_FRAMES), [], []
+    for index in range(count):
+        incoming.seek(index)
+        if index % step == 0:
+            frame = ImageOps.fit(incoming.convert("RGBA"), GIF_SIZES[kind][0], Image.Resampling.BILINEAR)
+            frame.putalpha(frame.getchannel("A").point(lambda alpha: 255 if alpha >= 128 else 0))
+            frames.append(frame)
+            durations.append(0)
+        durations[-1] += max(20, int(incoming.info.get("duration") or 100))
+    if all(frame.getchannel("A").getextrema()[0] for frame in frames):
+        frames = [frame.convert("RGB") for frame in frames]
+    for size in GIF_SIZES[kind]:
+        if size != frames[0].size:
+            frames = [frame.resize(size, Image.Resampling.NEAREST if frame.mode == "RGBA" else Image.Resampling.BILINEAR)
+                      for frame in frames]
+        output = BytesIO()
+        frames[0].save(output, "GIF", save_all=True, append_images=frames[1:], duration=durations, loop=0,
+                       disposal=2 if frames[0].mode == "RGBA" else 1)
+        if output.tell() <= MAX_GIF_BYTES:
+            return output.getvalue()
+    raise UsageError(f"That moving {what} is too detailed to fit. Try a shorter or simpler one.")
+
+
+def fit(raw, kind, *, moving=False):
     from PIL import Image, ImageOps, UnidentifiedImageError
 
     what = "picture" if kind == "avatar" else "banner"
     if len(raw) > MAX_BYTES:
-        raise UsageError(f"That {what} is over 8 MB. Choose a smaller one.")
+        raise UsageError(f"That {what} is over {MAX_BYTES >> 20} MB. Choose a smaller one.")
     try:
         with Image.open(BytesIO(raw), formats=("PNG", "JPEG", "WEBP", "GIF")) as incoming:
             if not 0 < incoming.width * incoming.height <= MAX_PIXELS:
                 raise UsageError(f"That {what} has too many pixels. Choose a smaller one.")
+            if moving and getattr(incoming, "n_frames", 1) > 1:
+                return moving_picture(incoming, kind, what)
             incoming.seek(0)
             image = ImageOps.exif_transpose(incoming).convert("RGBA")
     except UsageError:

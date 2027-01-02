@@ -9,7 +9,7 @@ from discord.ext import commands, tasks
 
 from community import persona_custom
 from community.slurs import has_slur
-from core.command_input import OwnerSettingsRequired
+from core.command_input import OwnerSettingsRequired, is_server_owner
 from core.command_ui import OwnedView, UsageError, card, field, safe
 from core.paths import RUNTIME
 from moderation.authorization import given_access
@@ -139,12 +139,17 @@ def available(beta):
     return [key for key, p in PERSONAS.items() if beta or not p.get("beta")]
 
 
+def moves(picture):
+    return bool(picture) and picture.startswith(b"GIF8")
+
+
 class Personas(commands.Cog, name="Personas"):
     def __init__(self, bot, root=RUNTIME):
         self.bot = bot
         self.root = root
         self.upload = asyncio.Lock()
         self.recent = {}
+        self.fitting = asyncio.Semaphore(1)
         self.album_art = {}
 
     @commands.Cog.listener()
@@ -187,7 +192,8 @@ class Personas(commands.Cog, name="Personas"):
     async def picture(self, raw, kind):
         from security.image_classifier import concerning, ImageSafetyUnavailable
 
-        fitted = await asyncio.to_thread(persona_custom.fit, raw, kind)
+        async with self.fitting:
+            fitted = await asyncio.to_thread(persona_custom.fit, raw, kind, moving=True)
         safety = getattr(self.bot, "get_cog", lambda _: None)("Image moderation")
         if safety is not None and safety.classifier.available():
             try:
@@ -200,7 +206,7 @@ class Personas(commands.Cog, name="Personas"):
         return fitted
 
     def allowed(self, guild, actor_id):
-        if guild is None or actor_id == guild.owner_id:
+        if guild is None or is_server_owner(guild, discord.Object(actor_id)):
             return guild is not None
         member = guild.get_member(actor_id)
         return member is not None and given_access(self.bot, guild, member, "persona")
@@ -351,13 +357,17 @@ class Personas(commands.Cog, name="Personas"):
             try:
                 async with asyncio.timeout(EDIT_TIMEOUT):
                     try:
-                        await me.edit(**edits, reason=f"Persona: {persona['label']}")
+                        changed = await self.edit_pictures(me, edits, persona["label"], notes)
                     except discord.HTTPException as error:
                         if error.status in (401, 403, 429) or "banner" not in edits:
                             raise
                         edits.pop("banner")
-                        await me.edit(**edits, reason=f"Persona: {persona['label']}")
+                        changed = await me.edit(**edits, reason=f"Persona: {persona['label']}")
                         notes.append("Discord didn’t accept the banner, but the rest changed.")
+                    still = [what for kind, what in (("avatar", "picture"), ("banner", "banner")) if moves(edits.get(kind))
+                             and (asset := getattr(changed, f"guild_{kind}", None)) and not asset.is_animated()]
+                    if still:
+                        notes.append(f"Discord kept the {' and '.join(still)} still, even though Actualic sent a moving one.")
             except TimeoutError:
                 raise UsageError("Discord took too long to update the profile. Try again later.") from None
             except discord.Forbidden:
@@ -376,6 +386,20 @@ class Personas(commands.Cog, name="Personas"):
         if name == "nowplaying":
             self.album_art[guild.id] = banner
         return notes, extra
+
+    @staticmethod
+    async def edit_pictures(me, edits, label, notes):
+        try:
+            return await me.edit(**edits, reason=f"Persona: {label}")
+        except discord.HTTPException as error:
+            kinds = [kind for kind in ("avatar", "banner") if moves(edits[kind])]
+            if error.status != 400 or not kinds:
+                raise
+        for kind in kinds:
+            edits[kind] = await asyncio.to_thread(persona_custom.fit, edits[kind], kind)
+        changed = await me.edit(**edits, reason=f"Persona: {label}")
+        notes.append("Discord didn’t accept moving pictures here, so Actualic used still ones.")
+        return changed
 
     async def style_name(self, guild, style, label):
         fields = dict(display_name_font_id=style and style["font"], display_name_effect_id=style and style["effect"],
@@ -529,7 +553,7 @@ class Personas(commands.Cog, name="Personas"):
                       + ("s." if len(missing) > 1 else "."), inline=False)
             for kind, show in (("avatar", embed.set_thumbnail), ("banner", embed.set_image)):
                 if look[kind]:
-                    name = f"{kind}.{'png' if persona_custom.picture_type(look[kind]) == 'image/png' else 'jpg'}"
+                    name = f"{kind}.{persona_custom.picture_type(look[kind]).removeprefix('image/').replace('jpeg', 'jpg')}"
                     files.append(discord.File(io.BytesIO(look[kind]), name))
                     show(url=f"attachment://{name}")
 
@@ -767,7 +791,7 @@ class CustomLookForm(discord.ui.Modal, title="Your look for Actualic"):
         for text, item, about in (
             ("Name", self.nick, "Leave empty for the usual name."),
             ("Bio", self.bio, "Shown on Actualic's profile in this server."),
-            ("Picture", self.avatar, kept + "PNG, JPEG, WebP or GIF, up to 8 MB."),
+            ("Picture", self.avatar, kept + "PNG, JPEG, WebP or GIF, up to 25 MB. GIFs keep moving."),
             ("Banner", self.banner, kept + "Wide pictures work best, such as 1360 × 480."),
         ):
             self.add_item(discord.ui.Label(text=text, description=about, component=item))
@@ -783,7 +807,7 @@ class CustomLookForm(discord.ui.Modal, title="Your look for Actualic"):
             for kind, upload in (("avatar", self.avatar), ("banner", self.banner)):
                 for attachment in upload.values[:1]:
                     if attachment.size > persona_custom.MAX_BYTES:
-                        raise UsageError(f"{attachment.filename} is over 8 MB. Choose a smaller one.")
+                        raise UsageError(f"{attachment.filename} is over {persona_custom.MAX_BYTES >> 20} MB. Choose a smaller one.")
                     pictures[kind] = await asyncio.wait_for(attachment.read(), 20)
             await panel.cog.update_look(guild, interaction.user.id, nick=self.nick.value, bio=self.bio.value,
                                         pictures=pictures)

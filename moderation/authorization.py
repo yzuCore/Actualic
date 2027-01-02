@@ -1,6 +1,8 @@
 import discord
 from discord.ext import commands
+from core.command_input import is_server_owner
 from core.command_ui import UsageError
+from core.own_commands import as_owner
 from core.permissions import has_permission
 
 
@@ -15,7 +17,7 @@ def owner_or_shared(bot, guild, member, command):
     if guild is None or member is None:
         return False
     name = (command.root_parent or command).name
-    return member.id == guild.owner_id or (name in SHARED and given_access(bot, guild, member, name))
+    return member.id == guild.owner_id or as_owner(member) or (name in SHARED and given_access(bot, guild, member, name))
 
 
 def has_access(bot, guild, member, permission, action):
@@ -64,7 +66,7 @@ def target_problem(guild, actor, member):
 
 def check_protected_member(ctx, target_id):
     protection = vars(ctx.bot).get("protection") if getattr(ctx, "bot", None) is not None else None
-    if protection and ctx.author.id != ctx.guild.owner_id and target_id in protection.config(ctx.guild.id).get("protected_members", ()):
+    if protection and not is_server_owner(ctx.guild, ctx.author) and target_id in protection.config(ctx.guild.id).get("protected_members", ()):
         raise UsageError("Only the server owner can moderate this protected member.")
 
 

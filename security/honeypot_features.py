@@ -6,12 +6,13 @@ import discord
 from discord.ext import commands, tasks
 
 from core.application_emojis import icon
+from security.action_notices import note
+from security.auto_actions import PUNISHED, punish
 from security.protection_common import StateFile
 from core.permissions import has_permission
 
 log = logging.getLogger(__name__)
 HONEYPOT_ACTIONS = ("softban", "ban", "kick", "timeout", "quarantine", "alert")
-CAUGHT = {"Timed out", "Kicked", "Banned", "Quarantined"}
 WARNING = (
     "DO NOT TALK IN HERE. Posting here triggers an automatic softban. "
     "You will be removed and your last five minutes of messages across this "
@@ -321,8 +322,6 @@ class Honeypot:
             reason = f"Actualic honeypot message {message.id}"
             action = config.get("action", "softban")
             if action != "softban":
-                from security.auto_actions import punish
-
                 if action != "alert" and message.channel.permissions_for(guild.me).manage_messages:
                     try:
                         await message.delete()
@@ -333,7 +332,7 @@ class Honeypot:
                     source="honeypot", channel=message.channel, label="Honeypot",
                     still_authorized=lambda: self.unchanged(guild, config),
                 )
-                caught = outcome in CAUGHT
+                caught = outcome in PUNISHED
                 await self.bot.protection.alert(
                     guild, "Honeypot triggered", f"{outcome} · <@{user_id}> in {message.channel.mention}.",
                     key=("honeypot-success", user_id),
@@ -347,6 +346,7 @@ class Honeypot:
             await guild.ban(member, reason=reason, delete_message_seconds=300)
             caught = True
             await self.finish(guild, key, record)
+            await note(message.channel, user_id, "softban", "Honeypot", name=getattr(member, "display_name", None))
             await self.bot.protection.alert(
                 guild,
                 "Honeypot triggered",

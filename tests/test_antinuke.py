@@ -32,7 +32,7 @@ class AntiNukeTests(ProtectionCase):
             self.entry(5, action=discord.AuditLogAction.role_delete)
         )
         self.channel.send.assert_awaited_once()
-        self.assertIn("<@4>", self.channel.send.call_args.kwargs["embed"].description)
+        self.assertIn("<@4>", self.channel.send.call_args.kwargs["view"].embed.description)
         self.guild.members[4].edit.assert_not_awaited()
 
     async def test_owner_bot_exempt_role_and_unknown_actor_never_trigger(self):
@@ -51,7 +51,7 @@ class AntiNukeTests(ProtectionCase):
         for uid in range(10, 20):
             self.guild.members[uid] = Member(self.guild, uid, [self.guild.default_role])
             await self.service.moderate(self.message(uid, actor=uid, mentions=8))
-        embeds = [call.kwargs["embed"] for call in self.channel.send.call_args_list]
+        embeds = [call.kwargs["view"].embed for call in self.channel.send.call_args_list]
         self.assertEqual(sum(e.title == "Automoderation" for e in embeds), 5)
         self.assertEqual(sum(e.title == "Possible coordinated spam" for e in embeds), 1)
 
@@ -96,7 +96,7 @@ class AutoModTests(ProtectionCase):
         )
         self.assertFalse(await self.service.moderate(msg))
         self.assertIn(
-            "not deleted", self.channel.send.call_args.kwargs["embed"].description
+            "not deleted", self.channel.send.call_args.kwargs["view"].embed.description
         )
 
     async def test_timeouts_apply_only_when_chosen_and_follow_a_settings_change(self):
@@ -109,7 +109,7 @@ class AutoModTests(ProtectionCase):
             self.service.alert_times.clear()
             await self.service.moderate(self.message(2, mentions=6))
             self.assertEqual(punish.await_args.kwargs["seconds"], 600)
-            self.assertIn("Timed out for 10m", self.channel.send.call_args.kwargs["embed"].description)
+            self.assertIn("Timed out for 10m", self.channel.send.call_args.kwargs["view"].embed.description)
             still_on = punish.await_args.kwargs["still_authorized"]
             self.assertTrue(still_on())
             await self.service.set_spam_response(self.guild, "alerts")

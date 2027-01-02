@@ -20,7 +20,7 @@ Open **Staff and safety** in the dashboard, under Safety, and choose what to see
 
 Links are checked by linkTrace against PhishTank's list of confirmed phishing pages, which is downloaded about every six hours while any server has scam protection on. Set `ACTUALIC_LINKTRACE=0` to stop that. Links are compared on this machine, and are never opened or sent anywhere. A confirmed page follows the server's **mode** and **punish** settings. A link that only looks suspicious, such as a misspelt brand, alerts staff and does nothing else. If the list is more than seven days old, only suspicious links are noticed.
 
-OpenPhish is a second, optional list. The operator must set `ACTUALIC_OPENPHISH=1` in the development configuration and restart development after reviewing the [OpenPhish Community Feed terms](https://openphish.com/terms.html). That feed is for permitted noncommercial use. The bot downloads only that fixed feed endpoint and compares exact URLs locally. It does not send messages, links or user details to the provider. The cache is in memory, checked for refresh every 30 minutes and disabled after 24 hours without a successful download. A refresh does not prove the publisher has added new entries. There is no redirect chasing or domain-wide inference. Exact hostname exceptions do not include subdomains.
+A server's trusted hostnames are exact, so subdomains aren't included.
 
 **Alert** is the default when enabled. **Delete** removes the matched message only when Actualic has Manage Messages in the source channel. No account punishment is applied by this module. Configure a staff-restricted channel whose View Channel overwrites restrict it to appropriate staff and the bot.
 
@@ -94,6 +94,6 @@ Select at least one gate channel. Each gate must explicitly allow View Channel f
 
 Use `.staff`, `.appeals`, `.scam`, `.verification` and `.automation` for the new Discord setup and navigation. The `.verification` panel opens a form for the role, gate channels and minimum account age. Use `.help verification setup` for the equivalent typed command. `.ops` remains compatible with older workflows. See [the command guide](../COMMAND_GUIDE.md) for additional examples.
 
-## Feed licensing and testing
+## Testing
 
-The OpenPhish Community Feed is an opt-in provider for authorised uses. Review [OpenPhish's terms](https://www.openphish.com/terms.html) before enabling it. The community feed is non-commercial, and wider use or redistribution requires the provider's permission. Actualic does not bundle the feed. Use the scam feed command to see the last refresh attempt and use scam test for a local, synthetic check with no moderation actions.
+Use the scam feed command to see the last refresh attempt and use scam test for a local, synthetic check with no moderation actions.

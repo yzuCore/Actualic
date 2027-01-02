@@ -136,7 +136,7 @@ class BotAndWebhookGuardTests(ProtectionCase):
             self.entry(11, action=discord.AuditLogAction.webhook_create)
         )
         self.channel.send.assert_awaited_once()
-        self.assertIn("bot added", self.channel.send.await_args.kwargs["embed"].title)
+        self.assertIn("bot added", self.channel.send.await_args.kwargs["view"].embed.title)
 
     async def test_optional_integration_containment_uses_existing_threshold(self):
         self.service.update(

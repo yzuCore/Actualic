@@ -8,7 +8,7 @@ from discord.ext import commands
 from community.log_cards import BOT_LIMIT, MESSAGE_LIMIT, PERSON_LIMIT, Happening, LogDesk, audit_card, log_card, member_card, message_card
 from community.starboard import CLOWNS, install as install_starboard
 from core.command_input import TextChannelReference, require_server_owner
-from core.command_ui import UsageError, card
+from core.command_ui import Report, UsageError, card
 from core import theme
 from core.paths import RUNTIME
 from database.cases import find_operation
@@ -18,7 +18,26 @@ ADDED_WAIT = 0.25
 JOURNAL = re.compile(r" \[Actualic:([0-9a-f]{32})\]$")
 
 
-LOG_EVENTS = frozenset({"delete", "edit", "ban", "kick", "mute", "role", "channel", "protection", "join", "leave"})
+LOG_EVENTS = frozenset({"delete", "edit", "ban", "kick", "mute", "role", "channel", "protection", "join", "leave", "server"})
+LOG_GROUPS = {
+    "messages": ("message-log", "Edited and deleted messages", ("edit", "delete")),
+    "members": ("member-log", "People joining and leaving", ("join", "leave")),
+    "moderation": ("mod-log", "Bans, kicks and timeouts", ("ban", "kick", "mute")),
+    "roles": ("role-log", "Role changes, and who got which role", ("role",)),
+    "channels": ("channel-log", "New, changed and deleted channels", ("channel",)),
+    "server": ("server-log", "Server settings, emojis, webhooks and protection alerts", ("server", "protection")),
+}
+
+
+def log_places(saved):
+    places, own = {}, saved.get("channels") or {}
+    for event in saved.get("events", ()):
+        places.setdefault(own.get(event) or saved.get("channel"), []).append(event)
+    return places
+
+
+def log_channels(saved):
+    return {saved.get("channel"), *(saved.get("channels") or {}).values()} - {None}
 
 
 def moderation_source(entry, root):
@@ -64,7 +83,10 @@ def install(bot):
                 return
             state = "On" if svc.enabled(ctx.guild.id, "logging") else "Off"
             logged = ", ".join(saved.get("events", [])) or "none selected"
-            await ctx.send(f"Event logging · {state}\nChannel · {destination.mention}\nEvents · {logged}")
+            where = f"Channel · {destination.mention}\nEvents · {logged}"
+            if saved.get("channels"):
+                where = "\n".join(f"<#{place}> · {', '.join(names)}" for place, names in log_places(saved).items())
+            await ctx.send(f"Event logging · {state}\n{where}")
             return
         selected = tuple(dict.fromkeys(value.casefold() for value in selected)) or sorted(events)
         actor = await ctx.guild.fetch_member(ctx.author.id)
@@ -80,10 +102,12 @@ def install(bot):
         missing = [name for name in ("view_channel", "send_messages", "embed_links") if not getattr(permissions, name)]
         if missing:
             raise commands.BotMissingPermissions(missing)
+        own = saved.get("channels") or {} if channel.id == saved.get("channel") else {}
+        own = {event: place for event, place in own.items() if event in selected}
         await asyncio.to_thread(
             svc.change,
             ctx.guild.id,
-            eventlog=dict(channel=channel.id, events=list(selected)),
+            eventlog=dict(channel=channel.id, events=list(selected), **({"channels": own} if own else {})),
         )
         await ctx.send(f"✅ Saved. Use `{ctx.clean_prefix}modules logging on` to turn on logging.")
 
@@ -93,21 +117,22 @@ def install(bot):
         cfg = svc.config(guild.id).get("eventlog", {})
         if event is not None and event not in cfg.get("events", []):
             return None
-        channel = guild.get_channel(cfg.get("channel") or 0)
+        own = (cfg.get("channels") or {}).get(event)
+        channel = guild.get_channel(own or 0) or guild.get_channel(cfg.get("channel") or 0)
         if not channel or channel.permissions_for(guild.default_role).view_channel:
             return None
         return channel
 
-    async def post(guild, embed, earlier=None):
-        channel = destination(guild)
+    async def post(guild, embed, earlier=None, event=None):
+        channel = destination(guild, event)
         if channel is None:
             return None
         if earlier is not None and earlier.channel.id == channel.id:
             try:
-                return await earlier.edit(embed=embed)
+                return await earlier.edit(view=Report(embed), allowed_mentions=discord.AllowedMentions.none())
             except discord.NotFound:
                 pass
-        return await channel.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+        return await channel.send(view=Report(embed), allowed_mentions=discord.AllowedMentions.none())
 
     desk = LogDesk(post)
 
@@ -119,7 +144,7 @@ def install(bot):
             await desk.add(guild, ("protection",), Happening(event, summary, "security_panic", "", embed),
                            title="Lots of protection alerts", limit=MESSAGE_LIMIT)
             return
-        await post(guild, card("Server log · " + event.title(), summary, colour=theme.LOG))
+        await post(guild, card("Server log · " + event.title(), summary, colour=theme.LOG), event=event)
 
     async def deleted(payload):
         await retract(
@@ -131,9 +156,7 @@ def install(bot):
         if sticky and payload.message_id in sticky.removed:
             return
         guild = bot.get_guild(payload.guild_id)
-        if guild and payload.channel_id != svc.config(guild.id).get("eventlog", {}).get(
-            "channel"
-        ):
+        if guild and payload.channel_id not in log_channels(svc.config(guild.id).get("eventlog", {})):
             if destination(guild, "delete"):
                 author = getattr(getattr(payload, "cached_message", None), "author", None)
                 await desk.add(guild, ("deleted",), message_card(guild, payload, "delete", author),
@@ -171,7 +194,7 @@ def install(bot):
         data = payload.data
         if (
             "edit" not in cfg.get("events", ())
-            or payload.channel_id == cfg.get("channel")
+            or payload.channel_id in log_channels(cfg)
             or "content" not in data
             or not data.get("edited_timestamp")
         ):
@@ -202,7 +225,7 @@ def install(bot):
         uid = author.get("id")
         member = before.author if before else guild.get_member(int(uid))
         if destination(guild, "edit"):
-            await post(guild, message_card(guild, payload, "edit", member, uid).embed)
+            await post(guild, message_card(guild, payload, "edit", member, uid).embed, event="edit")
 
     async def audit(entry):
         if svc.enabled(entry.guild.id, "logging"):
@@ -224,10 +247,11 @@ def install(bot):
                 if str(entry.user_id) in MAPPINGS:
                     reason = reason[:match.start()]
             report = audit_card(entry, origin, reason)
-            if report and destination(entry.guild, report.event):
+            place = report and destination(entry.guild, report.event)
+            if place:
                 actor = (origin or {}).get("moderator_id") or entry.user_id
                 machine = getattr(entry.user, "bot", False)
-                await desk.add(entry.guild, ("audit", actor), report, hold=machine,
+                await desk.add(entry.guild, ("audit", actor, place.id), report, hold=machine,
                                limit=BOT_LIMIT if machine else PERSON_LIMIT)
 
     bot.community_log = log

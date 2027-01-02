@@ -1,19 +1,27 @@
 import ipaddress
 import re
+import unicodedata
 from dataclasses import dataclass, field
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qsl, unquote, urlsplit
 
 MAX_LINK = 4_096
 MAX_TEXT = 20_000
-MAX_LINKS = 25
+MAX_LINKS = 100
 FOUND = re.compile(r"https?:[/\\]{2}[^\s<>`]+", re.I)
 MASKED = r"\[([^\[\]\n]{1,300})\]\(<?(https?:[/\\]{2}[^\s<>()]+(?:\([^\s<>()]*\)[^\s<>()]*)*)"
 LINKS = re.compile(f"{MASKED}|({FOUND.pattern})", re.I)
 HOST = re.compile(r"(?=.{1,253}$)(?:[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 NUMBER = re.compile(r"0x[0-9a-f]*|[0-9]+")
+ENCODED = re.compile(r"%([0-9a-f]{2})", re.I)
 PORTS = {"http": 80, "https": 443}
+GLOBAL, NAT64 = ipaddress.ip_network("2000::/3"), ipaddress.ip_network("64:ff9b::/96")
+RELAY = ipaddress.ip_network("192.88.99.0/24")
 TRACKING = re.compile(r"(?:utm_[a-z]+|fbclid|gclid|igshid|mc_[ce]id|msclkid|usp)=.*", re.I)
 SECOND_LEVEL = frozenset("ac co com edu gob gov go gv ltd me mil ne net nom or org plc sch web".split())
+REGISTRIES = frozenset("""
+ae.org br.com cn.com co.com com.de com.se de.com eu.com gb.net gr.com hu.net in.net jp.net jpn.com mex.com ru.com sa.com
+se.net uk.com uk.net us.com us.org za.com
+""".split())
 SHARED = frozenset("""
 000webhostapp.com allvaluelink.com amazonaws.com app.link appspot.com azureedge.net azurewebsites.net beacons.ai bio.link
 bio.site biz.id blogspot.com bolt.host bubbleapps.io campsite.bio canva.site carrd.co chatbot.page cloudfront.net
@@ -33,6 +41,12 @@ aka.ms bit.ly bitly.com bl.ink buff.ly cutt.ly did.li dub.sh ead.me forms.gle go
 me-qr.com ow.ly q-r.to qr-codes.io qrco.de qrs.ly rb.gy rebrand.ly reurl.cc rs6.net s.id short.io shorturl.at smarturl.it
 soo.gd surl.li t.co t.ly tiny.cc tiny.one tinyurl.com tr.ee tw1.ru urlz.fr v.gd wl.co zpr.io
 """.split())
+FORWARDERS = (
+    ("disq.us", "/", "url"), ("facebook.com", "/l.php", "u"), ("href.li", "/", None), ("instagram.com", "/", "u"),
+    ("slack-redir.net", "/link", "url"), ("steamcommunity.com", "/linkfilter", "u"),
+    ("steamcommunity.com", "/linkfilter", "url"), ("vk.com", "/away.php", "to"), ("vk.ru", "/away.php", "to"),
+    ("vkontakte.ru", "/away.php", "to"), ("wl.co", "/l", "u"), ("youtube.com", "/redirect", "q"),
+)
 WELL_KNOWN = frozenset("""
 adobe.com airtable.com archive.org atlassian.net bing.com booking.com box.com calendly.com campaign-archive.com
 canva.com change.org clickup.com constantcontact.com docusign.com docusign.net ebay.com etsy.com eventbrite.com
@@ -57,12 +71,20 @@ class Link:
     path: str
     before: str = field(default="", repr=False)
 
-    @property
-    def key(self):
+    def named(self, path, query):
         port = "" if self.port in (80, 443) else f":{self.port}"
-        path, _, query = self.path.partition("?")
         query = "&".join(part for part in query.split("&") if part and not TRACKING.fullmatch(part))
         return f"{self.host}{port}{path.rstrip('/')}" + (f"?{query}" if query else "")
+
+    @property
+    def key(self):
+        path, _, query = self.path.partition("?")
+        return self.named(direct(spelled(path)), spelled(query))
+
+    @property
+    def keys(self):
+        path, _, query = self.path.partition("?")
+        return tuple(dict.fromkeys((self.key, self.named(path, query))))
 
     @property
     def address(self):
@@ -71,17 +93,38 @@ class Link:
         return ipaddress.ip_address(self.host.strip("[]"))
 
 
+def spelled(text):
+    def plainly(found):
+        letter = chr(int(found[1], 16))
+        return letter if letter.isascii() and (letter.isalnum() or letter in "-._~") else found[0].upper()
+    return ENCODED.sub(plainly, text)
+
+
+def direct(path):
+    if "/." not in path:
+        return path
+    parts = []
+    for part in path.split("/")[1:]:
+        if part == "..":
+            del parts[-1:]
+        elif part != ".":
+            parts.append(part)
+    return "/" + "/".join(parts)
+
+
 def public(address):
     address = ipaddress.ip_address(address)
-    if address.version == 6:
-        inside = address.ipv4_mapped or address.sixtofour or (address.teredo or (None, None))[1]
-        if address in ipaddress.ip_network("64:ff9b::/96"):
-            inside = ipaddress.IPv4Address(int(address) & 0xFFFFFFFF)
-        if inside is not None and not public(inside):
-            return False
-        if address.ipv4_mapped:
-            return True
-    return address.is_global and not address.is_multicast
+    if address.version == 4:
+        return address.is_global and not address.is_multicast and address not in RELAY
+    low = ipaddress.IPv4Address(int(address) & 0xFFFFFFFF)
+    if address.ipv4_mapped or address in NAT64:
+        return public(low)
+    if address not in GLOBAL or not address.is_global:
+        return False
+    inside = address.sixtofour or (address.teredo or (None, None))[1]
+    if int(address) >> 32 & 0xFDFFFFFF == 0x5EFE:
+        inside = low
+    return inside is None or public(inside)
 
 
 def number_address(host):
@@ -101,14 +144,25 @@ def number_address(host):
     return str(ipaddress.IPv4Address(total))
 
 
+def to_ascii(host):
+    labels = []
+    for label in re.split("[.\u3002\uff0e\uff61]", host):
+        if re.search("[\u00df\u1e9e\u03c2]", label):
+            label = "xn--" + unicodedata.normalize("NFKC", label).lower().encode("punycode").decode("ascii")
+        labels.append(label)
+    return ".".join(labels).encode("idna").decode("ascii").lower().rstrip(".")
+
+
 def read_host(host):
+    if "%" in host:
+        host = unquote(host, errors="strict")
     if ":" in host:
         try:
             return f"[{ipaddress.IPv6Address(host)}]"
         except ValueError:
             raise BadLink("That address isn't valid.") from None
     try:
-        host = host.encode("idna").decode("ascii").lower().rstrip(".")
+        host = to_ascii(host)
     except UnicodeError:
         raise BadLink("That website name isn't valid.") from None
     if address := number_address(host):
@@ -134,7 +188,11 @@ def read(text):
         raise BadLink("That link isn't valid.") from None
     if parts.scheme not in PORTS or not name:
         raise BadLink("Only http and https links can be checked.")
-    host, port = read_host(name), PORTS[parts.scheme] if port is None else port
+    try:
+        host = read_host(name)
+    except UnicodeDecodeError:
+        raise BadLink("That website name isn't valid.") from None
+    port = PORTS[parts.scheme] if port is None else port
     path = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
     before = parts.netloc.rpartition("@")[0]
     shown = "" if port == PORTS[parts.scheme] else f":{port}"
@@ -147,19 +205,50 @@ def tidy(text):
     return text
 
 
+class Found(list):
+    def __init__(self, items=(), *, unread=0, cut_short=False):
+        super().__init__(items)
+        self.unread = unread
+        self.cut_short = cut_short
+
+    @property
+    def complete(self):
+        return not self.unread and not self.cut_short
+
+
 def find(text):
-    links = {}
+    links, unread, cut_short = {}, 0, len(text) > MAX_TEXT
     for match in LINKS.finditer(text[:MAX_TEXT]):
         words, target, bare = match.groups()
         try:
             link = read(tidy(target or bare.split("](", 1)[0]))
         except BadLink:
+            unread += 1
             continue
         if link.url not in links and len(links) == MAX_LINKS:
+            cut_short = True
             break
         if links.get(link.url, (None, None))[1] is None:
             links[link.url] = link, words
-    return list(links.values())
+    return Found(links.values(), unread=unread, cut_short=cut_short)
+
+
+def forwards(link):
+    path, _, query = link.path.partition("?")
+    path, home = path.rstrip("/") or "/", site(link.host)
+    if home.split(".")[0] == "google" and path == "/url":
+        names = ["q", "url"]
+    else:
+        names = [name for where, start, name in FORWARDERS if (where, start) == (home, path)]
+    given = dict(parse_qsl(query)) if names else {}
+    for name in names:
+        target = unquote(query) if name is None else given.get(name, "")
+        if re.match(r"https?:[/\\]{2}", target, re.I):
+            try:
+                return read(target)
+            except BadLink:
+                return None
+    return None
 
 
 def shared_part(labels):
@@ -174,9 +263,14 @@ def site(host):
     labels = host.split(".")
     if take := shared_part(labels):
         return ".".join(labels[-take - 1:])
-    if len(labels) > 2 and len(labels[-1]) == 2 and labels[-2] in SECOND_LEVEL:
+    if len(labels) > 2 and is_ending(".".join(labels[-2:])):
         return ".".join(labels[-3:])
     return ".".join(labels[-2:])
+
+
+def is_ending(host):
+    labels = host.split(".")
+    return host in REGISTRIES or (len(labels) == 2 and len(labels[1]) == 2 and labels[0] in SECOND_LEVEL)
 
 
 def shared(host):

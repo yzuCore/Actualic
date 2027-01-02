@@ -7,7 +7,7 @@ import aiohttp
 
 import discord
 from discord.ext import commands, tasks
-from core.command_input import RoleReference, ServiceError, send_command_error
+from core.command_input import is_server_owner, RoleReference, ServiceError, send_command_error
 from core.paths import RUNTIME
 from core import theme
 from database.storage import get_record
@@ -374,7 +374,7 @@ def install(bot):
     )
     @commands.guild_only()
     async def musicdj(ctx, role: RoleReference = None):
-        if ctx.author.id != ctx.guild.owner_id:
+        if not is_server_owner(ctx.guild, ctx.author):
             raise commands.CheckFailure()
         if role is not None:
             config = bot.community.config(ctx.guild.id)

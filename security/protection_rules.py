@@ -22,6 +22,7 @@ INTEGRATION_EVENTS = {
     discord.AuditLogAction.bot_add: ("bots", "Unapproved bot added"),
 }
 PRESETS = {"light": (5, 30), "medium": (3, 20), "harsh": (1, 30)}
+RECOMMENDED = "harsh"
 ACTION_COVERAGE = (
     "Kicks and bans, role/channel deletions and renames, server identity or security changes, "
     "privileged role grants and significant channel permission overwrites."
@@ -65,6 +66,15 @@ DEFAULTS = {
     "exempt_users": [],
     "staff_roles": [],
 }
+
+
+def untouched(cfg):
+    return all(cfg.get(key, DEFAULTS[key]) == DEFAULTS[key] for key in ("preset", "threshold", "window"))
+
+
+def reaction(preset):
+    count, seconds = PRESETS[preset]
+    return "the first time it happens" if count == 1 else f"after {count} times in {seconds} seconds"
 
 
 ALERT_ICONS = {

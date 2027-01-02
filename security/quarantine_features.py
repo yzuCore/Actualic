@@ -1,6 +1,7 @@
 import asyncio
 import copy
 import re
+from collections import defaultdict
 from uuid import uuid4
 from datetime import datetime, timedelta
 import discord
@@ -69,6 +70,17 @@ def blocks_access(channel, member):
     return overwrite.view_channel is False and overwrite.send_messages is False
 
 
+def let_in(channel, member, roles):
+    own = channel.overwrites_for(member).view_channel
+    return own is True or (own is None and any(channel.overwrites_for(role).view_channel is True for role in roles))
+
+
+def shut(channel, role, ours=()):
+    if role is not None and channel.overwrites_for(role).view_channel is False:
+        return True
+    return channel.id in ours and channel.overwrites_for(channel.guild.default_role).view_channel is False
+
+
 async def deny_access(channel, member):
     overwrite = channel.overwrites_for(member)
     if overwrite.view_channel is False and overwrite.send_messages is False:
@@ -86,12 +98,47 @@ class QuarantineManager:
         self.state = StateFile(root / "quarantine_state.json")
         self.guard = asyncio.Lock()
         self.permission_slots = asyncio.Semaphore(4)
+        self.shutting = defaultdict(asyncio.Lock)
         self.running = set()
         self.releasing = set()
 
     async def restrict_access(self, channel, member):
         async with self.permission_slots:
             await deny_access(channel, member)
+
+    async def restrict_many(self, channels, target):
+        for categories in (True, False):
+            jobs = [c for c in channels if isinstance(c, discord.CategoryChannel) == categories]
+            for offset in range(0, len(jobs), 4):
+                results = await asyncio.gather(*(self.restrict_access(c, target) for c in jobs[offset:offset + 4]),
+                                               return_exceptions=True)
+                for result in results:
+                    if isinstance(result, BaseException):
+                        raise result
+
+    def own_channels(self, guild_id):
+        data = self.state.data.get(str(guild_id), {})
+        return {*data.get("category_ids", ()), *data.get("room_ids", ())}
+
+    async def shut_channels(self, guild, role):
+        async with self.shutting[guild.id]:
+            ours = self.own_channels(guild.id)
+            await self.restrict_many(
+                [c for c in guild.channels if synced_parent(c) is None and not shut(c, role, ours)], role)
+
+    async def keep(self, member):
+        record = self.active(member.guild.id, member.id)
+        if (record is None or record["status"] in ("prepared", "releasing", "release_partial")
+                or (member.guild.id, member.id) in self.running):
+            return
+        role = member.guild.get_role(record.get("role_id") or 0)
+        if role is not None and role not in member.roles:
+            await member.add_roles(role, reason="Still in Actualic quarantine. Use quarantine release to let them out")
+        await self.restrict_all(member.guild)
+
+    async def restrict_all(self, guild):
+        for channel in sorted(guild.channels, key=lambda c: not isinstance(c, discord.CategoryChannel)):
+            await self.restrict_channel(channel)
 
     def records(self, guild_id):
         return self.state.data.get(str(guild_id), {}).get("members", {})
@@ -331,8 +378,10 @@ class QuarantineManager:
             if still_authorized is not None and not still_authorized():
                 return halted if stopped else "Protection settings changed; no member roles were changed."
             channels = list(guild.channels)
-            snapshot = {}
+            snapshot, retained = {}, [r for r in member.roles if r.managed and r != guild.default_role]
             for channel in channels:
+                if not let_in(channel, member, retained):
+                    continue
                 prior = access_snapshot(channel, member)
                 parent = synced_parent(channel)
                 if parent is not None:
@@ -360,38 +409,29 @@ class QuarantineManager:
                     return halted
                 await self.save_member(guild.id, member_id, None)
                 return "Protection settings changed; no member roles were changed."
-            retained = [
-                r for r in member.roles if r.managed and r != guild.default_role
-            ]
             await member.edit(
                 roles=retained + [role], reason="Actualic quarantine: " + reason[:400]
             )
             record["status"] = "roles_removed"
             await self.save_member(guild.id, member_id, record)
         try:
-            categories = [c for c in channels if isinstance(c, discord.CategoryChannel)]
-            independent = [
-                c
-                for c in channels
-                if "parent" not in snapshot[str(c.id)]
-                and not isinstance(c, discord.CategoryChannel)
-            ]
-            for targets in (categories, independent):
-                for offset in range(0, len(targets), 4):
-                    results = await asyncio.gather(
-                        *(
-                            self.restrict_access(c, member)
-                            for c in targets[offset : offset + 4]
-                        ),
-                        return_exceptions=True,
-                    )
-                    for result in results:
-                        if isinstance(result, BaseException):
-                            raise result
+            await self.shut_channels(guild, role)
+            await self.restrict_many(
+                [c for c in channels if str(c.id) in snapshot and "parent" not in snapshot[str(c.id)]], member)
             if hasattr(guild, "fetch_channels"):
-                repaired = False
+                repaired, ours = False, self.own_channels(guild.id)
+
+                def kept_out(channel):
+                    return blocks_access(channel, member) or (
+                        shut(channel, role, ours) and not let_in(channel, member, retained))
+
                 for channel in await guild.fetch_channels():
-                    if blocks_access(channel, member):
+                    if kept_out(channel):
+                        continue
+                    repaired = True
+                    if not shut(channel, role, ours):
+                        await self.restrict_access(channel, role)
+                    if not let_in(channel, member, retained):
                         continue
                     key = str(channel.id)
                     prior = self.active(guild.id, member_id)["overwrites"].get(key)
@@ -401,9 +441,8 @@ class QuarantineManager:
                     record["overwrites"][key].pop("parent", None)
                     await self.save_member(guild.id, member_id, record)
                     await self.restrict_access(channel, member)
-                    repaired = True
                 if repaired and any(
-                    not blocks_access(channel, member)
+                    not kept_out(channel)
                     for channel in await guild.fetch_channels()
                 ):
                     raise RuntimeError(
@@ -701,8 +740,10 @@ class QuarantineManager:
             await ops.incident(
                 guild, "Quarantine released", actor=actor.id, subject=member_id
             )
+        asked = await self.ask_about_room(room, f"<@{member_id}> was released by <@{actor.id}>.")
         return (
             "Quarantine released. Available roles and permissions were restored. The quarantine channel is now staff-only."
+            + (f" Choose whether to keep it in {room.mention}." if asked else "")
             + (
                 " Some manually changed overwrites were preserved; review them."
                 if conflicts
@@ -710,9 +751,36 @@ class QuarantineManager:
             )
         )
 
+    async def ask_about_room(self, room, happened):
+        if room is None or self.is_archived(room):
+            return False
+        from security.action_notices import room_view
+
+        view = room_view(room.id)
+        try:
+            await room.send(
+                embed=card("What should happen to this channel?",
+                           f"{happened}\n\n**Archive** keeps the messages where only staff can see them. "
+                           "**Delete** removes the channel for good.", colour=theme.SECURITY),
+                view=view, allowed_mentions=discord.AllowedMentions.none())
+            return True
+        except discord.HTTPException:
+            return False
+        finally:
+            view.stop()
+
+    async def banned(self, guild, member_id, actor_id):
+        record = self.active(guild.id, member_id)
+        if record is None:
+            return
+        await self.save_member(guild.id, member_id, {**record, "banned": True})
+        await self.ask_about_room(guild.get_channel(record.get("room_id") or 0),
+                                  f"<@{member_id}> was banned by <@{actor_id}>.")
+
     def old_rooms(self, guild):
         data = self.state.data.get(str(guild.id), {})
-        in_use = {record.get("room_id") for record in data.get("members", {}).values()}
+        in_use = {record.get("room_id") for member_id, record in data.get("members", {}).items()
+                  if not record.get("banned") or guild.get_member(int(member_id)) is not None}
         rooms = (guild.get_channel(room) for room in data.get("room_ids", ()) if room not in in_use)
         return sorted((room for room in rooms if room is not None), key=lambda room: room.id)
 
@@ -879,7 +947,7 @@ class QuarantineManager:
             return
         async with self.guard:
             data = copy.deepcopy(self.state.data.get(str(channel.guild.id), {}))
-            members = data.get("members", {})
+            members, ours, done = data.get("members", {}), self.own_channels(channel.guild.id), set()
             for member_id, record in members.items():
                 if record["status"] in (
                     "releasing",
@@ -888,6 +956,16 @@ class QuarantineManager:
                     continue
                 member = channel.guild.get_member(int(member_id))
                 if member is None:
+                    continue
+                role = channel.guild.get_role(record.get("role_id") or 0)
+                held = [r for r in member.roles if r != channel.guild.default_role and r != role]
+                beaten = let_in(channel, member, held)
+                if blocks_access(channel, member) or (shut(channel, role, ours) and not beaten):
+                    continue
+                if role is not None and role.id not in done and not shut(channel, role, ours):
+                    await self.restrict_access(channel, role)
+                    done.add(role.id)
+                if role is not None and not beaten:
                     continue
                 key = str(channel.id)
                 if record["status"] == "release_partial" and key in record.get(

@@ -323,7 +323,7 @@ class TimedRoles(commands.Cog):
         except discord.Forbidden:
             raise BriefUsageError("Discord refused. Check that Actualic has Manage Roles.") from None
 
-    async def mute_flagged(self, guild, member, reason, seconds):
+    async def mute_flagged(self, guild, member, reason, seconds, *, still_authorized=None):
         from security.auto_actions import journaled
 
         role = self.imute_role(guild)
@@ -332,7 +332,8 @@ class TimedRoles(commands.Cog):
         if role in member.roles:
             return "Already image muted"
         await self.while_kept((guild.id, member.id, role.id), int(time()) + int(seconds), journaled(
-            guild, member, "imute", reason, (), lambda audit: member.add_roles(role, reason=audit)))
+            guild, member, "imute", reason, (), lambda audit: member.add_roles(role, reason=audit),
+            still_authorized=still_authorized))
         return "Image muted"
 
     async def lift_flagged(self, guild, member, until, reason):

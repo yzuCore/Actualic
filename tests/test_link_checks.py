@@ -61,10 +61,11 @@ class LinkCheckTests(WithList, unittest.TestCase):
         self.load()
         ops = NS(link_checks=self.checks)
         with patch.dict(os.environ, {"ACTUALIC_LINKTRACE": ""}):
-            self.assertEqual(feed_health(ops, None, True)["status"], "ready")
-            self.assertEqual(feed_health(ops, None, False)["status"], "disabled")
+            self.assertEqual(feed_health(ops, True)["status"], "ready")
+            self.assertEqual(feed_health(ops, False)["status"], "disabled")
         with patch.dict(os.environ, {"ACTUALIC_LINKTRACE": "0"}):
-            self.assertIsNone(feed_health(ops, None, True))
+            self.assertIn("switched off", feed_health(ops, True)["reason"])
+        self.assertIsNone(feed_health(NS(), True))
 
     def test_two_bots_stay_within_the_download_limit(self):
         self.assertLess(2 * 3 * 86_400 / min(WAIT, RETRY), 75)
@@ -86,7 +87,7 @@ class MessageTests(WithList, unittest.IsolatedAsyncioTestCase):
         punish = patch("security.auto_actions.punish", AsyncMock(return_value="Banned"))
         self.punish = punish.start()
         self.addCleanup(punish.stop)
-        settings = patch.dict(os.environ, {"ACTUALIC_LINKTRACE": "", "ACTUALIC_OPENPHISH": ""})
+        settings = patch.dict(os.environ, {"ACTUALIC_LINKTRACE": ""})
         settings.start()
         self.addCleanup(settings.stop)
 
@@ -102,6 +103,33 @@ class MessageTests(WithList, unittest.IsolatedAsyncioTestCase):
         message.delete.assert_awaited_once()
         self.punish.assert_awaited_once()
         self.assertEqual(self.staff.send.await_args.kwargs["embed"].footer.text, CREDIT)
+
+    async def test_a_punishment_needs_the_same_settings_all_the_way_through(self):
+        await self.send(BAD)
+        still = self.punish.await_args.kwargs["still_authorized"]
+        self.assertTrue(still())
+        for change in ({"enabled": False}, {"punish": "alert"}, {"punish_seconds": 60}, {"trusted": ["bad.example"]}):
+            before = dict(self.scam)
+            self.scam.update(change)
+            with self.subTest(change=change):
+                self.assertFalse(still())
+            self.scam.clear()
+            self.scam.update(before)
+        self.assertTrue(still())
+
+    async def test_turning_it_off_while_a_link_is_checked_stops_everything(self):
+        check = self.checks.check
+
+        def slow(content):
+            self.scam["enabled"] = False
+            return check(content)
+
+        with patch.object(self.checks, "check", slow):
+            deleted, message = await self.send(BAD)
+        self.assertFalse(deleted)
+        message.delete.assert_not_awaited()
+        self.punish.assert_not_awaited()
+        self.cog.ops.incident.assert_not_awaited()
 
     async def test_a_suspicious_link_only_ever_tells_staff(self):
         deleted, message = await self.send("free https://d1scord.com/gift")

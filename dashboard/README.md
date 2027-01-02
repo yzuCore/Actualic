@@ -49,6 +49,16 @@ Windows Last.fm sessions continue to use DPAPI. On Linux, install the requiremen
 
 Set `ACTUALIC_SESSION_KEY_FILE` to the absolute path. Back it up separately. Changing the key or moving from Windows requires users to authorise Last.fm again. Managed Lavalink diagnostic files in runtime contain only timestamp, level and logger name. Three previous files are retained.
 
+## Setup inside Discord
+
+`.autosetup` can also open as a page inside Discord (an Activity). It has an address of its own: the dashboard isn't reachable from it, and only Discord may show it in a frame. Without the settings below, the button doesn't appear.
+
+1. In the Discord Developer Portal, turn on Activities for the bot's application and map `/` to the page's address. Add any HTTPS redirect address under OAuth2, as Discord asks for one.
+2. Send that address to the dashboard's port through a proxy that adds `X-Actualic-Edge-Key`, and forwards only the paths in `ASSETS` and `/setup/` from `dashboard/setup_web.py`. `web/setup-worker` does this with Cloudflare.
+3. Set `ACTUALIC_SETUP_ORIGIN` and `ACTUALIC_SETUP_EDGE_KEY`, then restart the bot.
+
+Only the server owner gets in. That's checked when the page opens, on every request and again before each change. The bot applies the preview it showed, whatever the page sends back. A visit lasts 30 minutes, is kept only in memory, and uses no cookies.
+
 ## Studio preview
 
 Use the development dashboard's **Actualic Studio** panel to save one reusable template per message type. Welcome and goodbye use the existing module toggles. Test delivery requires a non-public destination and a usable bot permission set. Announcements can only be published after confirmation. External preview images are limited to Discord's CDN. Timeline filters the newest 100 available records. Delegated staff see only the moderation, incident and configuration categories granted by their existing scopes.

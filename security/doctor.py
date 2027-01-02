@@ -7,6 +7,7 @@ from time import monotonic, time
 import discord
 from discord.ext import commands
 
+from community.events import log_channels
 from core import metrics, theme
 from core.command_ui import OwnedView, card, field, UsageError
 from core.permissions import has_permission
@@ -235,13 +236,11 @@ def install(bot, root, lastfm_client):
             ("Starboard", "starboard", "starboard", "starboard #starboard", False),
             ("Clownboard", "clownboard", "clownboard", "clownboard #clownboard", False),
         ):
+            saved = cfg.get(key, {})
+            places = log_channels(saved) if key == "eventlog" else {saved.get("channel")}
+            states = [destination(guild, place, prefix + hint, private=private) for place in places or {None}]
             rows[label] = (
-                destination(
-                    guild,
-                    cfg.get(key, {}).get("channel"),
-                    prefix + hint,
-                    private=private,
-                )
+                next((state for state in states if not state.startswith("Healthy")), states[0])
                 if bot.community.enabled(guild.id, module)
                 else f"Off · Open `{prefix}setup` to get started."
             )
@@ -308,15 +307,13 @@ def install(bot, root, lastfm_client):
         ops = vars(bot).get("staff_ops")
         links = getattr(ops, "links", None)
         if links is not None:
-            from security.link_checks import feed_health, switched_on
+            from security.link_checks import feed_health
             from security.scam_links import doctor_row
 
             enabled = bool(ops.config(guild).get("scam", {}).get("enabled"))
             try:
                 summary = await asyncio.to_thread(links.summary, guild.id, now)
-                services.append(("Scam links", doctor_row(
-                    summary, os.getenv("ACTUALIC_OPENPHISH") == "1",
-                    enabled, now, feed_health(ops, None, enabled) if switched_on() else None)))
+                services.append(("Scam links", doctor_row(summary, enabled, feed_health(ops, enabled))))
             except (OSError, sqlite3.Error):
                 services.append(("Scam links", "Degraded · The scam link store couldn't be read."))
         if detailed and recent.get("message_capture_busy"):

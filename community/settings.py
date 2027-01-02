@@ -5,7 +5,7 @@ import re
 import discord
 from discord.ext import commands
 from core.theme import COMMUNITY
-from core.command_input import OwnerSettingsRequired, TextChannelReference, require_server_owner
+from core.command_input import OwnerSettingsRequired, TextChannelReference, is_server_owner, require_server_owner
 from core.command_ui import MAIN_PREFIX, OLD_PREFIX, OwnedView, UsageError, card, field
 from security.protection_common import StateFile
 
@@ -138,7 +138,7 @@ def render_mention(text, member, clean=str, /, **values):
 
 
 def owner(ctx):
-    return ctx.guild is not None and ctx.author.id == ctx.guild.owner_id
+    return is_server_owner(ctx.guild, ctx.author)
 
 
 def require_module_access(guild, member, feature=None):

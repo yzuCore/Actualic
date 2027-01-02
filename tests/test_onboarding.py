@@ -9,6 +9,7 @@ import discord
 
 from community import onboarding, server_setup
 from community.birthdays import Birthdays
+from community.events import LOG_EVENTS, LOG_GROUPS, log_places
 from community.confessions import Confessions
 from community.onboarding import Onboarding
 from community.server_setup import apply_plan, plan, welcome_channel
@@ -16,6 +17,7 @@ from community.settings import Community
 from community.suggestions import channel_for
 from community.voice_rooms import VoiceRooms
 from core.command_ui import UsageError
+from security.chat_backup import ChatBackup
 from security.honeypot_features import Honeypot
 from security.security_setup import FullProtectionView, SecurityPanel, full_protection, turn_on_full_protection
 from tests.fixtures import ProtectionCase
@@ -82,7 +84,7 @@ def bot_with(config=None, *, words=None, scam=None, music=False, me_perms=None):
              get_cog=lambda name: badwords if name == "BadWords" else None)
     allowed = dict(manage_channels=True, manage_messages=True, view_audit_log=True, connect=True, speak=True)
     allowed.update(me_perms or {})
-    guild = NS(id=1, name="Test", owner_id=5, me=Mock(guild_permissions=NS(**allowed)))
+    guild = NS(id=1, name="Test", owner_id=5, text_channels=[], me=Mock(guild_permissions=NS(**allowed)))
     return bot, guild, cfg
 
 
@@ -192,6 +194,12 @@ class PlanTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(cfg["antinuke"], "quarantine")
 
 
+def chat_backup(bot, root):
+    cog = ChatBackup(bot, root)
+    cog.cipher = object()
+    return cog
+
+
 class FeatureCase(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -199,7 +207,7 @@ class FeatureCase(unittest.IsolatedAsyncioTestCase):
         self.root = Path(folder.name)
         self.bot, _, _ = bot_with({"antinuke": "alerts"})
         self.bot.community = Community(self.root)
-        cogs = {"Suggestions": NS(root=self.root), "VoiceRooms": VoiceRooms(self.bot)}
+        cogs = {"Suggestions": NS(root=self.root), "VoiceRooms": VoiceRooms(self.bot), "ChatBackup": chat_backup(self.bot, self.root)}
         self.bot.get_cog = cogs.get
         self.guild = Guild()
         self.guild.system_channel = self.guild.rules_channel = self.guild.public_updates_channel = None
@@ -214,12 +222,12 @@ class FeatureCase(unittest.IsolatedAsyncioTestCase):
 
         def channel(*args, **kwargs):
             made = make(*args, **kwargs)
-            made.send = AsyncMock(return_value=NS(id=9000 + made.id))
+            made.send = AsyncMock(return_value=NS(id=9000 + made.id, channel=made))
             return made
         self.guild.channel = channel
 
     async def apply(self, keys, staff=None):
-        return await onboarding.apply_extras(self.bot, self.guild, self.owner, keys, staff)
+        return await server_setup.apply_extras(self.bot, self.guild, self.owner, keys, staff)
 
 
 class FeatureTests(FeatureCase):
@@ -228,7 +236,7 @@ class FeatureTests(FeatureCase):
         done, failed = await self.apply(tuple(onboarding.EXTRAS), self.guild.mod)
         self.assertEqual((set(done), failed), (set(onboarding.EXTRAS), {}))
         cfg = self.bot.community.config(100)
-        for key in set(onboarding.EXTRAS) - {"suggestions"}:
+        for key in set(onboarding.EXTRAS) - {"suggestions", "chatbackup"}:
             self.assertTrue(self.bot.community.enabled(100, key), key)
         log = self.guild.get_channel(cfg["eventlog"]["channel"])
         self.assertIs(log.overwrites[self.guild.default_role].view_channel, False)
@@ -303,6 +311,208 @@ class FeatureTests(FeatureCase):
                 self.assertRegex(source, rf'(async def {name}\(|"{name}")', name)
 
 
+class LogChannelTests(FeatureCase):
+    def setUp(self):
+        super().setUp()
+        self.send_panels()
+
+    async def log_with(self, *choice):
+        done, failed = await server_setup.apply_extras(self.bot, self.guild, self.owner, ("logging",), None, choice or None)
+        self.assertEqual(failed, {})
+        saved = self.bot.community.config(100).get("eventlog", {})
+        return done, {self.guild.get_channel(place).name: set(names) for place, names in log_places(saved).items()}
+
+    async def test_each_kind_of_log_gets_a_private_channel_in_one_category(self):
+        _, places = await self.log_with()
+        self.assertEqual(places, {name: set(kinds) for name, _, kinds in LOG_GROUPS.values()})
+        rooms = [channel for channel in self.guild.channels if channel.name in places]
+        self.assertEqual({room.category.name for room in rooms}, {"Logs"})
+        for room in (*rooms, rooms[0].category):
+            self.assertIs(room.overwrites[self.guild.default_role].view_channel, False)
+
+    async def test_two_channels_share_every_event_between_them(self):
+        _, places = await self.log_with("two")
+        self.assertEqual(set(places), {"member-log", "server-log"})
+        self.assertEqual(places["member-log"], {"edit", "delete", "join", "leave"})
+        self.assertEqual(places["member-log"] | places["server-log"], LOG_EVENTS)
+
+    async def test_one_channel_needs_no_category(self):
+        _, places = await self.log_with("one")
+        self.assertEqual(places, {"server-log": LOG_EVENTS})
+        self.guild.create_category.assert_not_awaited()
+
+    async def test_picking_some_logs_leaves_the_others_off(self):
+        _, places = await self.log_with("roles", "messages")
+        self.assertEqual(places, {"message-log": {"edit", "delete"}, "role-log": {"role"}})
+
+    async def test_an_existing_log_only_moves_when_the_owner_chooses(self):
+        await self.log_with("one")
+        count = len(self.guild.channels)
+        self.assertEqual((await self.log_with())[0], {})
+        self.assertEqual((await self.log_with("one"))[0], {})
+        self.assertEqual(len(self.guild.channels), count)
+        done, places = await self.log_with("two")
+        self.assertIn("logging", done)
+        self.assertEqual(set(places), {"member-log", "server-log"})
+        self.assertEqual((await self.log_with("two"))[0], {})
+
+    async def test_the_menu_shows_the_channels_before_making_them(self):
+        ctx = NS(bot=self.bot, guild=self.guild, author=self.owner, clean_prefix="!")
+        view = onboarding.AutoSetupView(ctx, plan(self.bot, self.guild))
+        self.assertNotIn(view.log_menu, view.children)
+        click = NS(guild=self.guild, response=AsyncMock(), edit_original_response=AsyncMock())
+        count = len(self.guild.channels)
+        await view.choose(click, ("logging",), None, False, ("two",))
+        self.assertIn(view.log_menu, view.children)
+        shown = str(click.edit_original_response.await_args.kwargs["embed"].to_dict())
+        self.assertIn("#member-log, #server-log", shown)
+        self.assertEqual(len(self.guild.channels), count)
+
+
+class FoundChannelTests(FeatureCase):
+    def have(self, name, *, private=False, category=None):
+        hidden = {self.guild.default_role: discord.PermissionOverwrite(view_channel=not private)}
+        channel = self.guild.channel(name, parent=category, overwrites=hidden)
+        channel.is_news.return_value = False
+        self.guild.text_channels.append(channel)
+        return channel
+
+    def test_names_are_recognised_with_fonts_and_symbols(self):
+        fancy, plain_logs = self.have("📜┃𝗺𝗼𝗱-𝗹𝗼𝗴𝘀", private=True), self.have("logs", private=True)
+        stars, _, _ = self.have("⭐-starboard"), self.have("staff-suggestions"), self.have("ticket-0001")
+        for slot, expected in (("mod-log", [fancy]), ("server-log", [plain_logs]), ("starboard", [stars]),
+                               ("suggestions", []), ("tickets", []), ("role-log", [])):
+            self.assertEqual(server_setup.suitable(self.guild, slot), expected, slot)
+
+    async def test_logs_use_a_private_channel_and_never_a_public_one(self):
+        staff = self.guild.channel("Staff", overwrites={self.guild.default_role: discord.PermissionOverwrite(view_channel=False)},
+                                   category=True)
+        mine, public = self.have("mod-logs", private=True, category=staff), self.have("message-logs")
+        done, failed = await self.apply(("logging",))
+        self.assertEqual(failed, {})
+        places = log_places(self.bot.community.config(100)["eventlog"])
+        self.assertEqual(set(places[mine.id]), {"ban", "kick", "mute"})
+        self.assertNotIn(public.id, places)
+        self.assertIn(mine.mention, done["logging"])
+        self.guild.create_category.assert_not_awaited()
+        self.assertIs(self.guild.channels[-1].category, staff)
+
+    async def test_what_the_owner_picks_beats_what_was_found(self):
+        found, other = self.have("starboard"), self.have("best-of")
+        step, = await onboarding.extra_steps(self.bot, self.guild, ("starboard",))
+        self.assertIn(found.mention, step.change)
+        await server_setup.apply_extras(self.bot, self.guild, self.owner, ("starboard",), places={"starboard": other.id})
+        self.assertEqual(self.bot.community.config(100)["starboard"]["channel"], other.id)
+        self.guild.create_text_channel.assert_not_awaited()
+
+    async def test_a_picked_channel_that_went_away_is_explained(self):
+        done, failed = await server_setup.apply_extras(self.bot, self.guild, self.owner, ("starboard", "levels"),
+                                                       places={"starboard": 12345, "levels": "new"})
+        self.assertEqual(set(done), {"levels"})
+        self.assertIn("still there", failed["starboard"])
+
+    async def test_level_ups_go_in_their_channel(self):
+        levels = self.have("level-ups")
+        done, _ = await self.apply(("levels",))
+        self.assertIn(levels.mention, done["levels"])
+        self.assertEqual(self.bot.community.config(100)["level_channel"], levels.id)
+
+    async def test_the_menu_refuses_a_public_channel_for_logs(self):
+        ctx = NS(bot=self.bot, guild=self.guild, author=self.owner, clean_prefix="!")
+        view = onboarding.AutoSetupView(ctx, plan(self.bot, self.guild))
+        click = NS(guild=self.guild, response=AsyncMock(), followup=AsyncMock(), edit_original_response=AsyncMock())
+        await view.choose(click, ("logging",), None, False, ("one",))
+        public, private = self.have("chatter"), self.have("records", private=True)
+        picker = onboarding.PlacesView(click, view)
+        picker.slot = "server-log"
+        await picker.set(click, public.id)
+        self.assertIn("Everyone can see", click.response.send_message.await_args.args[0])
+        self.assertEqual(view.places, {})
+        await picker.set(click, private.id)
+        self.assertIn(private.mention, next(step.change for step in view.steps if step.key == "logging"))
+
+
+    async def test_a_hello_never_lands_in_a_channel_made_for_something_else(self):
+        self.guild.text_channels.clear()
+        self.have("serverbackup"), self.have("bot-commands"), self.have("testing")
+        self.assertIsNone(welcome_channel(self.guild))
+        odd = self.have("bananas")
+        self.assertIs(welcome_channel(self.guild), odd)
+        step, = await onboarding.extra_steps(self.bot, self.guild, ("welcome",))
+        self.assertIn("a new channel", step.change)
+        await self.apply(("welcome",))
+        made = self.guild.get_channel(self.bot.community.config(100)["welcome"]["channel"])
+        self.assertEqual(made.name, "welcome")
+        self.assertIs(made.overwrites[self.guild.default_role].send_messages, False)
+
+    def test_the_category_helps_choose_the_best_channel(self):
+        hidden = {self.guild.default_role: discord.PermissionOverwrite(view_channel=False)}
+        shown = {self.guild.default_role: discord.PermissionOverwrite(view_channel=True)}
+        logs = self.guild.channel("📁 Logs", category=True, overwrites=hidden)
+        old = self.guild.channel("Archive", category=True, overwrites=shown)
+        levels = self.guild.channel("Levels", category=True, overwrites=shown)
+        self.have("welcome", category=old)
+        messages, hello = self.have("messages", private=True, category=logs), self.have("welcome-in")
+        ranks = self.have("ranks", category=levels)
+        for slot, expected in (("message-log", messages), ("welcome", hello), ("goodbye", hello), ("levels", ranks),
+                               ("birthdays", self.guild.text_channels[0]), ("starboard", None)):
+            self.assertIs(server_setup.best_fit(self.guild, slot), expected, slot)
+
+    async def test_new_channels_join_the_categories_already_there(self):
+        self.send_panels()
+        hidden = {self.guild.default_role: discord.PermissionOverwrite(view_channel=False)}
+        shown = {self.guild.default_role: discord.PermissionOverwrite(view_channel=True)}
+        places = {name: self.guild.channel(name, category=True, overwrites=hidden if name in ("Staff", "Tickets") else shown)
+                  for name in ("Staff", "Tickets", "Voice channels", "Community")}
+        step, = await onboarding.extra_steps(self.bot, self.guild, ("logging",))
+        self.assertIn("under **Staff**", step.change)
+        done, failed = await self.apply(("logging", "tickets", "voicerooms", "starboard"), self.guild.mod)
+        self.assertEqual((len(done), failed), (4, {}))
+        self.guild.create_category.assert_not_awaited()
+        where = {channel.name: channel.category for channel in self.guild.channels if channel.category}
+        self.assertIs(where["mod-log"], places["Staff"])
+        self.assertIs(where["starboard"], places["Community"])
+        self.assertIs(where["Join to create"], places["Voice channels"])
+
+    async def test_a_failure_never_removes_a_category_that_was_there(self):
+        self.send_panels()
+        voice = self.guild.channel("Voice", category=True,
+                                   overwrites={self.guild.default_role: discord.PermissionOverwrite(view_channel=True)})
+        refused = discord.Forbidden(NS(status=403, reason="no"), "no")
+        self.bot.get_cog("VoiceRooms").publish = AsyncMock(side_effect=refused)
+        _, failed = await self.apply(("voicerooms",))
+        self.assertIn("voicerooms", failed)
+        voice.delete.assert_not_awaited()
+        self.guild.channels[-1].delete.assert_awaited_once()
+
+
+class ChatBackupSetupTests(FeatureCase):
+    async def test_it_covers_the_server_and_restores_by_itself(self):
+        cog = self.bot.get_cog("ChatBackup")
+        done, failed = await self.apply(("chatbackup",))
+        self.assertEqual((set(done), failed), ({"chatbackup"}, {}))
+        self.assertTrue(cog.server_on(100))
+        self.assertIn(100, cog.autorestore)
+        self.assertEqual(await self.apply(("chatbackup",)), ({}, {}))
+
+    async def test_without_a_key_it_says_why_and_keeps_nothing(self):
+        cog = self.bot.get_cog("ChatBackup")
+        cog.cipher = None
+        step, = await onboarding.extra_steps(self.bot, self.guild, ("chatbackup",))
+        self.assertIsNone(step.change)
+        self.assertIn("encryption key", step.note)
+        self.assertEqual(await self.apply(("chatbackup",)), ({}, {}))
+        self.assertFalse(cog.server_on(100) or cog.autorestore)
+
+    def test_restores_wait_for_staff_unless_chat_backup_is_chosen(self):
+        for saved, restore, change in (("off", False, "Staff approve each restore"), ("off", True, server_setup.COME_BACK),
+                                       ("approval", True, server_setup.COME_BACK), ("approval", False, None), ("auto", True, None)):
+            self.bot.protection.config.side_effect = lambda _: dict(
+                antinuke="off", automod="off", recovery=saved, raid_mode="off", alert_channel=None, badwords={})
+            step = next(step for step in plan(self.bot, self.guild, restore=restore) if step.key == "recovery")
+            self.assertEqual(step.change, change, (saved, restore))
+
+
 class SetupPanelTests(FeatureCase):
     def click(self):
         return NS(guild=self.guild, channel=self.guild.channels[0], user=self.owner, response=AsyncMock(),
@@ -345,14 +555,14 @@ class SetupPanelTests(FeatureCase):
         self.assertTrue(view.guide.disabled)
 
 
-class EverythingTests(ProtectionCase):
+class EverythingCase(ProtectionCase):
     def setUp(self):
         super().setUp()
         make = self.guild.channel
 
         def channel(*args, **kwargs):
             made = make(*args, **kwargs)
-            made.send = AsyncMock(return_value=NS(id=9000 + made.id))
+            made.send = AsyncMock(return_value=NS(id=9000 + made.id, channel=made))
             return made
 
         self.guild.channel = channel
@@ -368,7 +578,7 @@ class EverythingTests(ProtectionCase):
         self.bot.protection, self.bot.community = self.service, Community(self.root)
         self.bot.staff_ops = None
         self.bot.honeypot = Honeypot(self.bot, self.root)
-        cogs = {"Suggestions": NS(root=self.root), "VoiceRooms": VoiceRooms(self.bot),
+        cogs = {"Suggestions": NS(root=self.root), "VoiceRooms": VoiceRooms(self.bot), "ChatBackup": chat_backup(self.bot, self.root),
                 "Confessions": Confessions(self.bot, self.root), "Birthdays": Birthdays(self.bot, self.root)}
         self.bot.get_cog = cogs.get
         self.ctx = NS(bot=self.bot, guild=self.guild, author=self.owner, clean_prefix=".")
@@ -377,6 +587,8 @@ class EverythingTests(ProtectionCase):
         return NS(guild=self.guild, guild_id=self.guild.id, channel=self.guild.channels[0], user=user or self.owner,
                   message=None, response=AsyncMock(), followup=AsyncMock(), edit_original_response=AsyncMock())
 
+
+class EverythingTests(EverythingCase):
     async def chosen(self):
         view = onboarding.AutoSetupView(self.ctx, plan(self.bot, self.guild))
         await view.choose(self.click(), tuple(onboarding.EXTRAS), self.guild.mod, True)
@@ -411,7 +623,24 @@ class EverythingTests(ProtectionCase):
         await view.apply.callback(self.click())
         cfg = self.service.config(100)
         self.assertEqual((cfg["antinuke"], cfg["raid_mode"], cfg.get("guard_integrations")), ("alerts", "alerts", None))
+        self.assertEqual(cfg["recovery"], "auto")
         self.assertFalse(server_setup.more_ready(self.bot, self.guild, "honeypot"))
+
+    async def test_the_recommended_threshold_is_used_and_explained(self):
+        step = next(step for step in plan(self.bot, self.guild) if step.key == "antinuke")
+        self.assertEqual((step.choice, step.change), ("harsh", "Alerts only, the first time it happens"))
+        full = next(step for step in server_setup.more_steps(self.bot, self.guild) if step.key == "fullprotection")
+        self.assertIn("one ban or channel rename", full.change)
+        await apply_plan(self.bot, self.guild, self.owner, plan(self.bot, self.guild))
+        cfg = self.service.config(100)
+        self.assertEqual((cfg["antinuke"], cfg["preset"], cfg["threshold"]), ("alerts", "harsh", 1))
+
+    async def test_a_chosen_threshold_wins_over_the_recommended_one(self):
+        await apply_plan(self.bot, self.guild, self.owner, plan(self.bot, self.guild, "light"))
+        self.assertEqual(self.service.config(100)["threshold"], 5)
+        self.assertEqual(full_protection({"antinuke": "alerts", "preset": "custom", "threshold": 9, "window": 9})
+                         .get("threshold"), None)
+        self.assertEqual(full_protection({}, "medium")["threshold"], 3)
 
     def test_chosen_presets_and_spam_timeouts_are_kept(self):
         self.service.update(100, antinuke="quarantine", preset="harsh", threshold=1, window=30, automod="delete", spam_timeout=600)

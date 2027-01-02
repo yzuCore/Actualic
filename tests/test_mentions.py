@@ -14,7 +14,7 @@ from utilities.fun_commands import FunCommands
 ROOT = Path(__file__).resolve().parents[1]
 FOLDERS = ("community", "core", "lastfm", "moderation", "security", "utilities")
 NAMED = re.compile(r"""\{(?:safe\()?[\w.]*\b(?:voice|channel|room|role|verified)\.name\b|["'][#@]["'] \+ [\w.]*\.name\b""")
-NAMES_NEEDED = {"privacy.py": 1, "quarantine_records.py": 2, "permission_doctor.py": 4}
+NAMES_NEEDED = {"onboarding.py": 1, "privacy.py": 1, "quarantine_records.py": 2, "permission_doctor.py": 4}
 
 
 class MentionTests(unittest.IsolatedAsyncioTestCase):

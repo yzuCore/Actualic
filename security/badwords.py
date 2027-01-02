@@ -707,7 +707,8 @@ class BadWords(commands.Cog):
                     outcome = "Deleted + timed out"
                     from security.action_notices import post
 
-                    await post(message.channel, current.id, "timeout", "Blocked word")
+                    await post(message.channel, current.id, "timeout", "Blocked word", name=current.display_name,
+                               staff=self.bot.protection.staff_channel(guild))
             except (discord.HTTPException, OSError, sqlite3.Error, RuntimeError):
                 log.warning("Word filter action needs review.")
                 outcome = "Deleted + moderation needs review"

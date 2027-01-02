@@ -5,6 +5,7 @@ from weakref import WeakValueDictionary
 
 import discord
 from discord.ext import commands
+from core import own_presses
 from core.command_input import TextChannelReference
 from core.command_ui import UsageError, card, clipped
 from core.theme import COMMUNITY, SUCCESS
@@ -202,6 +203,8 @@ def install(bot):
 
     async def posted(message):
         if message.channel.id not in sticky.records or (message.author.bot and message.author != bot.user):
+            return
+        if message.author == bot.user and message.content.startswith(own_presses.PREFIX):
             return
         if message.id != sticky.records[message.channel.id]["message_id"]:
             sticky.covered(message.channel)

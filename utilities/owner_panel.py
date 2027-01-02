@@ -17,7 +17,7 @@ import discord
 from discord.ext import commands
 
 from citrus import engine
-from core import metrics, supervisor, theme
+from core import metrics, own_commands, supervisor, theme
 from core.command_ui import OwnedView, clipped, safe
 from core.diagnostic_events import MARKER, describe_event, parse_event
 from core.paths import ROOT
@@ -659,17 +659,29 @@ class OwnerPanel(OwnerLayout):
                 pass
 
 
+async def owners(bot):
+    await bot.is_owner(discord.Object(0))
+    found = [bot.owner_id] if bot.owner_id else sorted(bot.owner_ids or ())
+    return [bot.get_user(key) or await bot.fetch_user(key) for key in found[:5]]
+
+
 @commands.command(hidden=True)
 @commands.is_owner()
 async def panel(ctx):
-    view = OwnerPanel(ctx.bot, ctx.author, ctx=ctx)
+    if ctx.guild:
+        try:
+            await ctx.message.delete()
+        except discord.HTTPException:
+            pass
+    owner = (await owners(ctx.bot))[0] if own_commands.as_owner(ctx.author) else ctx.author
+    view = OwnerPanel(ctx.bot, owner, ctx=ctx)
     picture = await view.prepare()
     try:
-        view.message = await ctx.author.send(view=view, allowed_mentions=discord.AllowedMentions.none(),
+        view.message = await owner.send(view=view, allowed_mentions=discord.AllowedMentions.none(),
                                              **({"file": picture} if picture else {}))
     except discord.Forbidden:
         view.stop()
-        await ctx.send("I couldn’t DM you. Enable DMs and try again.")
+        await ctx.send("I couldn’t DM you. Enable DMs and try again.", **({"delete_after": 15} if ctx.guild else {}))
 
 
 class ServerNote(OwnerLayout):
@@ -701,11 +713,6 @@ class ServerNotes(commands.Cog):
     def __init__(self, bot):
         self.bot, self.sent = bot, deque(maxlen=NOTES_AN_HOUR)
 
-    async def owners(self):
-        await self.bot.is_owner(discord.Object(0))
-        found = [self.bot.owner_id] if self.bot.owner_id else sorted(self.bot.owner_ids or ())
-        return [self.bot.get_user(key) or await self.bot.fetch_user(key) for key in found[:5]]
-
     def allowed(self):
         now = time.monotonic()
         if len(self.sent) == NOTES_AN_HOUR and now - self.sent[0] < 3600:
@@ -718,7 +725,7 @@ class ServerNotes(commands.Cog):
             return
         try:
             await asyncio.to_thread(eyes)
-            for owner in await self.owners():
+            for owner in await owners(self.bot):
                 view = ServerNote(self.bot, owner, guild, joined=joined)
                 picture = await eye_file("welcome" if joined else "sad")
                 await owner.send(view=view, allowed_mentions=discord.AllowedMentions.none(),

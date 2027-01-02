@@ -565,7 +565,7 @@ async def persona_upload(bot, req, guild, uid, ops):
             async for chunk in req.content.iter_chunked(65536):
                 raw += chunk
                 if len(raw) > MAX_BYTES:
-                    raise UsageError("That picture is over 8 MB. Choose a smaller one.")
+                    raise UsageError(f"That picture is over {MAX_BYTES >> 20} MB. Choose a smaller one.")
         if not raw:
             raise UsageError("Choose a picture.")
         await personas_cog(bot).update_look(guild, uid, pictures={kind: bytes(raw)})

@@ -30,6 +30,7 @@ PERMISSIONS = {
     "quarantine": "manage_roles",
     "imute": "manage_roles",
 }
+PUNISHED = {"Timed out", "Kicked", "Banned", "Quarantined", "Image muted"}
 TIMEOUT_DEFAULT = 86400
 TIMEOUT_MAX = 28 * 86400
 
@@ -63,11 +64,18 @@ def protected(guild, member, bot, *, owner_rule=False):
     return None
 
 
-async def journaled(guild, member, action, reason, counters, perform):
+class SettingChanged(Exception):
+    pass
+
+
+async def journaled(guild, member, action, reason, counters, perform, *, still_authorized=None):
     intent = await asyncio.to_thread(
         prepare_intent, RUNTIME, guild_id=guild.id, member=member.id, moderator=guild.me.id,
         severity="medium" if action != "mute" else "low", action=action, reason=reason, counters=counters,
     )
+    if still_authorized is not None and not still_authorized():
+        await asyncio.to_thread(abandon_intent, intent)
+        raise SettingChanged
     try:
         await perform(f"{reason} [Actualic:{intent.stem}]")
     except (discord.Forbidden, discord.NotFound):
@@ -95,6 +103,12 @@ async def punish(bot, guild, member_id, action, reason, *, seconds=TIMEOUT_DEFAU
     if still_authorized is not None and not still_authorized():
         return "Not applied: the setting changed"
     reason = reason[:400]
+
+    async def tell(done, room_id=None):
+        if label and channel is not None:
+            await post(channel, member.id, done, label, room_id=room_id, name=getattr(member, "display_name", None),
+                       staff=bot.protection.staff_channel(guild))
+
     try:
         if action == "timeout":
             seconds = max(60, min(int(seconds), TIMEOUT_MAX))
@@ -102,22 +116,27 @@ async def punish(bot, guild, member_id, action, reason, *, seconds=TIMEOUT_DEFAU
                 return "Already timed out"
             until = discord.utils.utcnow() + timedelta(seconds=seconds)
             await journaled(guild, member, "mute", reason, ("mutes",),
-                            lambda audit: member.timeout(until, reason=audit))
-            if label:
-                await post(channel, member.id, "timeout", label)
+                            lambda audit: member.timeout(until, reason=audit), still_authorized=still_authorized)
+            await tell("timeout")
             return "Timed out"
         if action == "imute":
             timers = bot.get_cog("TimedRoles")
             if timers is None:
                 return "Not applied: image mutes aren't working right now"
-            return await timers.mute_flagged(guild, member, reason, seconds)
+            outcome = await timers.mute_flagged(guild, member, reason, seconds, still_authorized=still_authorized)
+            if outcome == "Image muted":
+                await tell("imute")
+            return outcome
         if action == "kick":
             await journaled(guild, member, "kick", reason, ("kicks",),
-                            lambda audit: guild.kick(member, reason=audit))
+                            lambda audit: guild.kick(member, reason=audit), still_authorized=still_authorized)
+            await tell("kick")
             return "Kicked"
         if action == "ban":
             await journaled(guild, member, "ban", reason, ("bans",),
-                            lambda audit: guild.ban(member, reason=audit, delete_message_seconds=300))
+                            lambda audit: guild.ban(member, reason=audit, delete_message_seconds=300),
+                            still_authorized=still_authorized)
+            await tell("ban")
             return "Banned"
         if action == "quarantine":
             result = await bot.protection.quarantine.apply(
@@ -126,9 +145,10 @@ async def punish(bot, guild, member_id, action, reason, *, seconds=TIMEOUT_DEFAU
             record = bot.protection.quarantine.active(guild.id, member.id) or {}
             if record.get("status") != "active":
                 return f"Quarantine needs review: {result}"
-            if label:
-                await post(channel, member.id, "quarantine", label, room_id=record.get("room_id"))
+            await tell("quarantine", record.get("room_id"))
             return "Quarantined"
+    except SettingChanged:
+        return "Not applied: the setting changed"
     except discord.Forbidden:
         return "Not applied: Discord refused (check Actualic's role position)"
     except (discord.HTTPException, OSError, sqlite3.Error, RuntimeError, commands.CommandError, TimeoutError) as error:

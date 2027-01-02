@@ -46,6 +46,18 @@ class PresenceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(since % 86400, 0)
         self.assertLess(time.time() - since, 86401)
 
+    async def test_a_status_the_owner_picks_stays_after_a_restart(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            cog = presence.Presence(self.bot, root)
+            await cog.choose("dnd")
+            await cog.choose("nonsense", "no")
+            await cog.choose("dnd", " Busy ")
+            again = presence.Presence(self.bot, root)
+            with patch.object(again.rotate, "start"):
+                await again.on_ready()
+            self.assertEqual(self.shown(), [(discord.Status.dnd, "🔗 actualic.net"), (discord.Status.dnd, "Busy"), (discord.Status.dnd, "Busy")])
+
     async def test_lines_that_would_be_wrong_are_skipped(self):
         self.citrus, self.bot.latency, self.bot.guilds = None, float("nan"), []
         self.plays.side_effect = sqlite3.OperationalError("locked")

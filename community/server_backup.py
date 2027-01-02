@@ -6,7 +6,7 @@ import aiohttp
 import discord
 from discord.ext import commands, tasks
 
-from community import server_backup_store as store
+from community import server_backup_store as store, server_settings
 from community.server_load import ONE, ServerLoad, box, counted, plan
 from core import at_rest, theme
 from core.application_emojis import prefix, replace_leading
@@ -26,7 +26,8 @@ STICKERS = {"png": "png", "apng": "png", "gif": "gif"}
 
 def private_rooms(bot, guild):
     community, protection = getattr(bot, "community", None), getattr(bot, "protection", None)
-    rooms = {int(channel) for channel in community.config(guild.id).get("tickets", {}) if str(channel).isdigit()} if community else set()
+    cfg = community.config(guild.id) if community else {}
+    rooms = {int(channel) for kind in ("tickets", "voice_rooms") for channel in cfg.get(kind, {}) if str(channel).isdigit()}
     quarantine = getattr(protection, "quarantine", None)
     if quarantine is not None:
         data = quarantine.state.data.get(str(guild.id), {})
@@ -42,11 +43,12 @@ def describe_role(role):
             "tertiary": tertiary.value if tertiary else None, "emoji": role.unicode_emoji, "icon": role.icon is not None}
 
 
-def describe_channel(channel):
+def describe_channel(channel, me=None):
     data = snapshot(channel)
     if data is None:
         return None
     people = [saved for saved in data["overwrites"] if not saved["role"]]
+    own = next(([saved["allow"], saved["deny"]] for saved in people if saved["id"] == me), None)
     data["overwrites"] = [saved for saved in data["overwrites"] if saved["role"]]
     for unused in ("children", "position", "synced"):
         data.pop(unused, None)
@@ -55,7 +57,12 @@ def describe_channel(channel):
             tag["emoji"] = None
     if (data.get("reaction") or "").startswith("<"):
         data["reaction"] = None
-    return {**data, "id": channel.id, "people": len(people)}
+    return {**data, "id": channel.id, "people": len(people) - bool(own), "own": own}
+
+
+def owner_roles(guild):
+    owner = guild.get_member(guild.owner_id)
+    return [role.id for role in owner.roles if not role.is_default() and not role.managed] if owner else []
 
 
 def describe(bot, guild):
@@ -65,9 +72,10 @@ def describe(bot, guild):
     places = {category.id: number for number, category in enumerate(
         channel for channel in kept if isinstance(channel, discord.CategoryChannel))}
     kept.sort(key=lambda channel: places.get(getattr(channel, "category_id", None), -1))
-    channels = [data for channel in kept if (data := describe_channel(channel))]
+    channels = [data for channel in kept if (data := describe_channel(channel, guild.me.id))]
     return {
-        "version": 1, "guild": guild.id, "name": guild.name, "description": guild.description,
+        "version": 1, "guild": guild.id, "bot_role": getattr(guild.self_role, "id", None),
+        "owner_roles": owner_roles(guild), "name": guild.name, "description": guild.description,
         "animated_icon": bool(guild.icon and guild.icon.is_animated()),
         "everyone": guild.default_role.permissions.value,
         "roles": [describe_role(role) for role in sorted(guild.roles, reverse=True)
@@ -104,6 +112,11 @@ def pictures(guild, manifest):
         for item in getattr(guild, kind):
             if item.id in saved:
                 yield f"{name}-{item.id}", item
+
+
+def sentence(names):
+    text = ", ".join(names[:-1]) + f" and {names[-1]}" if len(names) > 1 else names[0]
+    return text[0].upper() + text[1:] + "."
 
 
 def amounts(source):
@@ -229,6 +242,7 @@ class ServerBackup(commands.Cog, name="ServerBackup"):
             if not await asyncio.to_thread(store.room, self.root):
                 raise UsageError("Actualic has no space for more backups right now. Try again another day.")
             manifest = describe(self.bot, guild)
+            manifest["actualic"] = await server_settings.save(self.bot, guild, manifest)
             backup_id = store.new_id()
             path = store.folder(self.root) / f"{backup_id}.part"
             missed = await self.download(guild, manifest, path)
@@ -365,7 +379,7 @@ class ServerBackup(commands.Cog, name="ServerBackup"):
     @commands.guild_only()
     @commands.cooldown(2, 600, commands.BucketType.guild)
     async def create(self, ctx):
-        """Server owner: save this server's roles, channels, emojis and look."""
+        """Server owner: save this server's roles, channels, emojis, look and Actualic settings."""
         if not is_server_owner(ctx.guild, ctx.author):
             raise UsageError("Only the server owner can back up this server.")
         self.need_box()
@@ -375,9 +389,13 @@ class ServerBackup(commands.Cog, name="ServerBackup"):
                      colour=theme.SUCCESS)
         field(embed, prefix("log_plus", "Load it"), f"In your new server, run `{ctx.clean_prefix}serverbackup load {backup_id}`.", inline=False)
         people = sum(item["people"] for item in manifest["categories"] + manifest["channels"])
-        left = ["Members, messages and other bots"]
+        field(embed, prefix("log_note", "Actualic's setup"), sentence(server_settings.included(manifest["actualic"])), inline=False)
+        left = ["Members and their roles, messages, other bots and who Actualic trusts", "Sticky messages and social feeds"]
         if people:
             left.append(f"{people} channel permission{'' if people == 1 else 's'} given to one person or bot")
+        panels = manifest["actualic"].get("missed", 0)
+        if panels:
+            left.append(f"{panels} ticket or role panel{'' if panels == 1 else 's'} Actualic couldn't find")
         if missed:
             left.append(f"{missed} picture{'' if missed == 1 else 's'} that couldn't be downloaded")
         field(embed, prefix("log_minus", "Not included"), "\n".join(f"• {line}" for line in left), inline=False)
@@ -406,6 +424,14 @@ class ServerBackup(commands.Cog, name="ServerBackup"):
             field(embed, "Carrying on", "This was loaded here before, so anything it already made is skipped.", inline=False)
         field(embed, prefix("log_plus", "Adds"), amounts(items), inline=False)
         field(embed, prefix("log_note", "Changes"), "The server's name, icon and safety settings, and what @everyone can do.", inline=False)
+        saved = manifest.get("actualic")
+        if saved:
+            warning = "\n**It can act on people as soon as it's done.**" if server_settings.enforces(saved) else ""
+            field(embed, prefix("log_note", "Replaces Actualic's settings here"),
+                  sentence(server_settings.included(saved)) + warning, inline=False)
+        elif saved is None:
+            field(embed, "Actualic's settings", "This backup is too old to have them. To copy them too, run "
+                  "`.serverbackup create` again in the old server.", inline=False)
         strong = [role["name"] for role in manifest["roles"] if role["permissions"] & 8]
         if manifest["everyone"] & 8:
             strong.insert(0, "@everyone")
@@ -442,12 +468,13 @@ class ServerBackup(commands.Cog, name="ServerBackup"):
 MODULE = Module(
     name="server-backup",
     title="Server backups",
-    summary="Copies a server's roles, channels, emojis and look into a new one.",
+    summary="Copies a server's roles, channels, emojis, look and Actualic settings into a new one.",
     category="Server tools",
     cogs=(lambda ctx: ServerBackup(ctx.bot, ctx.runtime),),
     background=True,
     configurable=False,
-    files=("community/server_backup.py", "community/server_backup_store.py", "community/server_load.py"),
+    files=("community/server_backup.py", "community/server_backup_store.py", "community/server_load.py",
+           "community/server_settings.py"),
     forget_member=store.forget_member,
     forget_guild=store.forget_guild,
 )

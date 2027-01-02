@@ -3,12 +3,9 @@ from datetime import datetime, timezone
 import asyncio
 import json
 import logging
-import os
 import sqlite3
 from time import monotonic
-from urllib.parse import urlsplit
 
-import aiohttp
 import discord
 from discord.ext import commands, tasks
 
@@ -18,15 +15,15 @@ from core.application_emojis import prefix as with_icon
 from core import theme
 from core.command_ui import BriefUsageError, PagesView, UsageError, card, field, safe
 from core.command_input import MemberReference
+from security.action_notices import note
+from security.auto_actions import PUNISHED
 from security.operations import PRIVATE_ACTIONS, RECORDS, Operations
 from security.link_checks import CREDIT, LinkChecks, feed_health, switched_on
 from security.ops_policy import MODULES, automation_matches, automation_rule_id, snowflake
 from security.staff_commands import PRIVATE_TITLES, staff_record_card, STAFF_ACTION_STYLE
 from security.scam_links import ScamLinkStore, links
-from security.threat_feed import ThreatFeed
 
 LOG = logging.getLogger(__name__)
-FEED_SOURCE = "feed:openphish"
 SCAM_RECENT_LIMIT = 4096
 SCAM_RECENT_SECONDS = 60
 
@@ -54,8 +51,6 @@ class StaffOperations(commands.Cog):
     def __init__(self, bot, root):
         self.bot = bot
         self.ops = Operations(bot, root)
-        self.feed = ThreatFeed()
-        self.ops.feed = self.feed
         self.links = ScamLinkStore(root)
         self.ops.links = self.links
         self.link_checks = self.ops.link_checks = LinkChecks(root)
@@ -70,13 +65,6 @@ class StaffOperations(commands.Cog):
         await self.ops.store.start()
         try:
             await asyncio.to_thread(self.links.setup)
-            if os.getenv("ACTUALIC_OPENPHISH") == "1":
-                state, urls = await asyncio.to_thread(self.links.feed_snapshot, FEED_SOURCE)
-                if state and state[0] and urls:
-                    self.feed.entries = urls
-                    self.feed.fetched = datetime.fromtimestamp(state[0], timezone.utc)
-                    self.feed.attempted = datetime.fromtimestamp(state[1] or state[0], timezone.utc)
-                    self.feed.failed = bool(state[2])
         except (OSError, sqlite3.Error):
             LOG.warning("Scam link store could not be opened.")
         self.bot.staff_ops = self.ops
@@ -107,31 +95,6 @@ class StaffOperations(commands.Cog):
             problem = await asyncio.to_thread(self.link_checks.refresh)
             if problem and self.link_checks.state.get("tried") != before:
                 LOG.warning("PhishTank's list wasn't updated: %s", problem)
-        if os.getenv("ACTUALIC_OPENPHISH") != "1":
-            return
-        now = datetime.now(timezone.utc)
-        if not self.feed.refresh_due(now):
-            return
-        self.feed.attempted = now
-        try:
-            async with aiohttp.ClientSession(
-                timeout=aiohttp.ClientTimeout(total=15)
-            ) as http:
-                await self.feed.refresh(http)
-            self.feed.failed = False
-        except (aiohttp.ClientError, TimeoutError, ValueError):
-            self.feed.failed = True
-            LOG.warning("Phishing feed refresh failed.")
-            try:
-                await asyncio.to_thread(self.links.record_failure, FEED_SOURCE, int(now.timestamp()))
-            except (OSError, sqlite3.Error):
-                pass
-            return
-        try:
-            await asyncio.to_thread(self.links.replace_feed, FEED_SOURCE, self.feed.entries,
-                                    int(self.feed.fetched.timestamp()))
-        except (OSError, sqlite3.Error):
-            LOG.warning("Phishing feed snapshot could not be saved; the in-memory copy is still used.")
 
     @tasks.loop(hours=6)
     async def retention_task(self):
@@ -197,6 +160,11 @@ class StaffOperations(commands.Cog):
 
         return await asyncio.to_thread(work)
 
+    def scam_unchanged(self, guild, host, punish, seconds):
+        now = self.ops.config(guild).get("scam", {})
+        return (bool(now.get("enabled")) and host not in now.get("trusted", ())
+                and (now.get("punish"), now.get("punish_seconds", 86400)) == (punish, seconds))
+
     async def scan(self, message):
         guild = message.guild
         if not guild or message.author.bot or message.webhook_id:
@@ -206,22 +174,7 @@ class StaffOperations(commands.Cog):
             return False
         host, source = None, "feed"
         store = vars(self).get("links")
-        if os.getenv("ACTUALIC_OPENPHISH") == "1":
-            host = self.feed.match(
-                message.content, cfg.get("trusted", ()), datetime.now(timezone.utc)
-            )
-            if host and store is not None and guild.id in store.allowing:
-                trusted = set(cfg.get("trusted", ()))
-                matched = [url for url in links(message.content)
-                           if url in self.feed.entries and urlsplit(url).hostname not in trusted]
-                try:
-                    allowed = await asyncio.to_thread(
-                        lambda: {url for url in matched if store.allowlisted(guild.id, url)})
-                    remaining = [url for url in matched if url not in allowed]
-                    host = urlsplit(remaining[0]).hostname if remaining else None
-                except (OSError, sqlite3.Error):
-                    pass
-        traced = None if host else await self.traced(guild, message.content, cfg)
+        traced = await self.traced(guild, message.content, cfg)
         if traced and traced[0]:
             host = traced[1]
         if not host and store is not None and guild.id in store.guilds:
@@ -235,6 +188,9 @@ class StaffOperations(commands.Cog):
         if not host and traced:
             host, source = traced[1], "suspicious"
         if not host or not self.first_scam_match((guild.id, message.id)):
+            return False
+        cfg = self.ops.config(guild).get("scam", {})
+        if not cfg.get("enabled") or host in cfg.get("trusted", ()):
             return False
         deleted = False
         punish = "alert" if source == "suspicious" else cfg.get("punish", "alert")
@@ -252,13 +208,17 @@ class StaffOperations(commands.Cog):
         if punish != "alert" and self.reserve(("scam-punish", guild.id, message.author.id), 300):
             from security.auto_actions import punish as apply_punishment
 
+            seconds = cfg.get("punish_seconds", 86400)
             outcome = await apply_punishment(
                 self.bot, guild, message.author.id, punish,
                 f"Scam link ({source}) for {host} in channel {message.channel.id}",
-                seconds=cfg.get("punish_seconds", 86400), source="scam",
+                seconds=seconds, source="scam",
                 channel=message.channel, label="Scam link",
-                still_authorized=lambda: self.ops.config(guild).get("scam", {}).get("punish") == punish,
+                still_authorized=lambda: self.scam_unchanged(guild, host, punish, seconds),
             )
+        if deleted and outcome not in PUNISHED and self.reserve(("scam-note", message.channel.id), 10):
+            await note(message.channel, message.author.id, "delete", "Scam link",
+                       name=getattr(message.author, "display_name", None))
         context = {
             "host": host,
             "source": source,
@@ -330,10 +290,7 @@ class StaffOperations(commands.Cog):
         content = payload.data.get("content")
         if not cfg.get("enabled") or not isinstance(content, str):
             return
-        known = os.getenv("ACTUALIC_OPENPHISH") == "1" and self.feed.match(
-            content, cfg.get("trusted", ()), datetime.now(timezone.utc)
-        )
-        if not known and not await self.traced(guild, content, cfg):
+        if not await self.traced(guild, content, cfg):
             return
         key = (guild.id, payload.channel_id, payload.message_id)
         if key in self.pending_edits:
@@ -360,7 +317,7 @@ class StaffOperations(commands.Cog):
                 not guild
                 or self.bot.feature_state.data.get("maintenance")
                 or not self.ops.enabled(guild, "scam")
-                or not (switched_on() or os.getenv("ACTUALIC_OPENPHISH") == "1")
+                or not switched_on()
             ):
                 return
             channel = guild.get_channel_or_thread(channel_id)
@@ -724,10 +681,9 @@ class StaffOperations(commands.Cog):
         if action == "feed":
             if not self.ops.allowed(guild, actor, "scam"):
                 raise UsageError("Your role isn't allowed to change scam protection. Ask an administrator.")
-            health = feed_health(self.ops, datetime.now(timezone.utc),
-                                 bool(self.ops.config(guild).get("scam", {}).get("enabled")))
+            health = feed_health(self.ops, bool(self.ops.config(guild).get("scam", {}).get("enabled")))
             return (
-                f"{'PhishTank' if switched_on() else 'OpenPhish Community Feed'} · {health['status'].title()}\n"
+                f"PhishTank · {health['status'].title()}\n"
                 f"{health['reason']}\n"
                 f"Last success: {health['last_success'] or 'Never'}\n"
                 f"Last attempt: {health['last_attempt'] or 'Never'}"

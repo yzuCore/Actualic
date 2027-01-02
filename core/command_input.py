@@ -9,6 +9,7 @@ from discord.ext.commands.view import StringView
 
 from core import application_emojis, theme
 from core.diagnostic_events import incident_message
+from core.own_commands import as_owner
 from core.permissions import has_permission
 
 from core.command_ui import (
@@ -445,7 +446,7 @@ def owner_only(command):
 
 
 def is_server_owner(guild, actor):
-    return guild is not None and actor.id == guild.owner_id
+    return guild is not None and (actor.id == guild.owner_id or as_owner(actor))
 
 
 class OwnerSettingsRequired(commands.CheckFailure):

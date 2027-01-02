@@ -25,7 +25,7 @@ class ServerLogTests(CommunityCase):
         await self.bot.community_log(guild, "ban", "not selected")
         dest.send.assert_not_awaited()
         await self.bot.community_log(guild, "edit", "metadata")
-        self.assertEqual(dest.send.await_args.kwargs["embed"].description, "metadata")
+        self.assertEqual(dest.send.await_args.kwargs["view"].embed.description, "metadata")
         dest.permissions_for = lambda role: discord.Permissions.all()
         await self.bot.community_log(guild, "edit", "public destination")
         dest.send.assert_awaited_once()
@@ -115,7 +115,7 @@ class AuditLogCardTests(TempFolderCase):
         item = audit_card(entry)
         self.assertEqual((item.event, item.embed.title), ("role", "Member roles changed"))
         fields = {f.name: f.value for f in item.embed.fields}
-        self.assertIn(f"By {actor.mention}", item.embed.description)
+        self.assertEqual(fields["Done by"], actor.mention)
         self.assertNotIn(actor.name, item.embed.description)
         self.assertIn("<@4>", item.embed.description)
         self.assertEqual(fields["Roles added"], f"<@&{guild.admin.id}>")

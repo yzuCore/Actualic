@@ -1,5 +1,4 @@
 import asyncio
-from datetime import datetime, timezone
 
 from aiohttp import web
 import discord
@@ -108,7 +107,7 @@ async def staff_api(req, guild, actor, service):
                     if role != guild.default_role and not role.managed
                 ],
                 "feed": (
-                    feed_health(service, datetime.now(timezone.utc), bool(config.get("scam", {}).get("enabled")))
+                    feed_health(service, bool(config.get("scam", {}).get("enabled")))
                     if "scam" in permitted
                     else None
                 ),

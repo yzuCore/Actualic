@@ -12,6 +12,7 @@ from discord.ext import commands
 from core.application_emojis import prefix as with_icon
 from core import theme
 from core.clear_errors import problem_embed
+from core.command_input import is_server_owner
 from core.command_ui import UsageError, card, field
 from security.verify_message import VERIFY_BUTTON, message
 from security.web_verification_store import (
@@ -379,7 +380,7 @@ class WebVerification(commands.Cog):
         note = f"Posted in {channel.mention}."
         if self.settings(guild).get("lobby"):
             return note
-        if actor.id != guild.owner_id:
+        if not is_server_owner(guild, actor):
             return note + " The server owner can hide it from verified members with `verification lobby`."
         try:
             await self.ops_cog.ops.configure(guild, actor, "verification", {"lobby": channel.id})
@@ -407,7 +408,7 @@ class WebVerification(commands.Cog):
                            set(quarantine.get("category_ids", [])) | set(quarantine.get("room_ids", [])))
 
     async def set_up_server(self, guild, actor, *, waiting=None, verified=None, channel=None, days=7, progress=None):
-        if actor.id != guild.owner_id:
+        if not is_server_owner(guild, actor):
             raise UsageError("Only the server owner can set this up.")
         if guild.id in self.setting_up:
             raise UsageError("This server is already being set up. Give it a moment.")
@@ -476,7 +477,7 @@ class WebVerification(commands.Cog):
             self.setting_up.discard(guild.id)
 
     async def undo_server(self, guild, actor):
-        if actor.id != guild.owner_id:
+        if not is_server_owner(guild, actor):
             raise UsageError("Only the server owner can undo this.")
         if guild.id in self.setting_up:
             raise UsageError("This server is being set up. Wait for it to finish.")

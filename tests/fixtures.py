@@ -172,6 +172,9 @@ class ProtectionCase(unittest.IsolatedAsyncioTestCase):
     def tearDown(self):
         self.temp.cleanup()
 
+    def marker(self):
+        return self.guild.get_role(self.service.quarantine.state.data["100"]["role_id"])
+
     def entry(
         self, id, *, actor=4, age=0, action=discord.AuditLogAction.channel_delete
     ):

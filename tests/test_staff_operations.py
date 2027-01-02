@@ -16,7 +16,13 @@ from database import cases
 from security.ops_cog import StaffOperations
 from security.operations import Operations
 from security.ops_policy import access, normalize
-from security.threat_feed import ThreatFeed, canonical
+from security.threat_feed import canonical
+
+
+def list_a_scam(cog, *, hours_old=0):
+    store = cog.link_checks.start().store
+    store.replace_phish([("bad.example", 7, "")])
+    store.note(fetched=store.clock() - hours_old * 3_600, entries=1)
 
 
 def fixtures(gid=100):
@@ -34,33 +40,8 @@ def fixtures(gid=100):
 
 
 class ThreatTests(unittest.TestCase):
-    def test_exact_match_and_exception_boundary(self):
-        feed = ThreatFeed()
-        feed.fetched = datetime.now(timezone.utc)
-        feed.entries = frozenset([canonical("https://bad.example/login?token=1")])
-        self.assertEqual(
-            feed.match("Visit <https://BAD.example/login?token=1>", [], feed.fetched),
-            "bad.example",
-        )
-        self.assertIsNone(
-            feed.match("https://bad.example/login?token=2", [], feed.fetched)
-        )
-        self.assertIsNone(
-            feed.match(
-                "https://bad.example/login?token=1", ["bad.example"], feed.fetched
-            )
-        )
-        self.assertEqual(
-            feed.match("https://bad.example/login?token=1", ["example"], feed.fetched),
-            "bad.example",
-        )
-        self.assertIsNone(
-            feed.match(
-                "https://bad.example/login?token=1",
-                [],
-                feed.fetched + timedelta(hours=25),
-            )
-        )
+    def test_links_are_read_as_text_and_decoys_refused(self):
+        self.assertEqual(canonical("https://BAD.example/login?token=1"), "https://bad.example/login?token=1")
         self.assertIsNone(canonical("https://trusted.example@bad.example/login"))
 
     def test_automation_rejects_unknown_action_and_invalid_flags(self):
@@ -249,12 +230,13 @@ class OpsTests(unittest.IsolatedAsyncioTestCase):
             manage_messages=True
         )
         self.guild.get_channel = lambda _: None
-        cog.feed.entries = frozenset(["https://bad.example/"])
-        cog.feed.fetched = datetime.now(timezone.utc) - timedelta(hours=25)
-        with patch.dict("os.environ", {"ACTUALIC_OPENPHISH": "1"}):
+        list_a_scam(cog, hours_old=8 * 24)
+        with patch.dict("os.environ", {"ACTUALIC_LINKTRACE": ""}):
             self.assertFalse(await cog.scan(item))
             item.delete.assert_not_awaited()
-            cog.feed.fetched = datetime.now(timezone.utc)
+            list_a_scam(cog)
+            with patch.dict("os.environ", {"ACTUALIC_LINKTRACE": "0"}):
+                self.assertFalse(await cog.scan(item))
             with patch.object(self.ops, "private", return_value=NS(send=AsyncMock())):
                 self.assertTrue(await cog.scan(item))
             item.delete.assert_awaited_once()
@@ -300,8 +282,7 @@ class OpsTests(unittest.IsolatedAsyncioTestCase):
         self.bot.get_guild.return_value = self.guild
         self.bot.feature_state = NS(data={})
         self.ops.store.settings[self.guild.id] = {"scam": {"enabled": True}}
-        cog.feed.entries = frozenset(["https://bad.example/"])
-        cog.feed.fetched = datetime.now(timezone.utc)
+        list_a_scam(cog)
         channel = NS(fetch_message=AsyncMock(return_value=NS(id=7)))
         self.guild.get_channel_or_thread = lambda _: channel
         payload = NS(
@@ -311,7 +292,7 @@ class OpsTests(unittest.IsolatedAsyncioTestCase):
             cached_message=None,
             data={"content": "https://good.example/"},
         )
-        with patch.dict("os.environ", {"ACTUALIC_OPENPHISH": "1"}), patch.object(
+        with patch.dict("os.environ", {"ACTUALIC_LINKTRACE": ""}), patch.object(
             cog, "scan", new_callable=AsyncMock
         ) as scan:
             await cog.on_raw_message_edit(payload)
@@ -352,7 +333,7 @@ class OpsTests(unittest.IsolatedAsyncioTestCase):
         for number in (7, 8):
             cog.edit_queue.put_nowait((self.guild.id, 11, number))
             cog.pending_edits.add((self.guild.id, 11, number))
-        with patch.dict("os.environ", {"ACTUALIC_OPENPHISH": "1"}), patch.object(cog, "scan", scan), \
+        with patch.dict("os.environ", {"ACTUALIC_LINKTRACE": ""}), patch.object(cog, "scan", scan), \
                 patch("security.ops_cog.asyncio.sleep", AsyncMock()), self.assertLogs("security.ops_cog", "WARNING") as logs:
             cog.start_edit_worker()
             worker = cog.edit_worker

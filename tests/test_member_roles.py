@@ -153,7 +153,7 @@ class ImageMuteTests(CommunityCase):
         role = await self.role()
         key = (self.guild.id, 5, role.id)
 
-        async def straight(guild, member, action, reason, counters, perform):
+        async def straight(guild, member, action, reason, counters, perform, **_):
             await perform(reason)
 
         with patch("security.auto_actions.journaled", straight):

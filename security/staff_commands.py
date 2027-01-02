@@ -1,5 +1,4 @@
 import asyncio
-from datetime import datetime, timezone
 
 import discord
 from discord.ext import commands
@@ -8,6 +7,7 @@ from core.clear_errors import plain_reason
 from core import theme
 from core.application_emojis import prefix
 from core.command_input import (
+    is_server_owner,
     MemberIDReference,
     MemberReference,
     RoleReference,
@@ -402,19 +402,13 @@ class StaffCommands(commands.Cog):
         help="Run a local simulation without opening links or enforcing rules.",
     )
     async def scam_test(self, ctx):
-        from security.threat_feed import ThreatFeed
-
         if not self.ops.allowed(ctx.guild, ctx.author, "scam"):
             raise UsageError("Your role isn't allowed to change scam protection. Ask an administrator.")
         config = self.ops.config(ctx.guild).get("scam", {})
-        now = datetime.now(timezone.utc)
-        simulation = ThreatFeed()
-        sample = "https://actualic-test.invalid/check"
-        simulation.entries, simulation.fetched = frozenset({sample}), now
-        detected = simulation.match(sample, config.get("trusted", ()), now)
+        detected = "actualic-test.invalid" not in config.get("trusted", ())
         from security.link_checks import feed_health
 
-        health = feed_health(self.ops, now, bool(config.get("enabled"))) or {"status": "unavailable"}
+        health = feed_health(self.ops, bool(config.get("enabled"))) or {"status": "unavailable"}
         feed_status = health["status"].title()
         refreshed = health.get("last_success") or "Never"
         await ctx.send(
@@ -580,7 +574,7 @@ class StaffCommands(commands.Cog):
     async def verification_server(self, ctx):
         from security.staff_panel import ServerVerification
 
-        if ctx.author.id != ctx.guild.owner_id:
+        if not is_server_owner(ctx.guild, ctx.author):
             raise UsageError("Only the server owner can set this up.")
         view = ServerVerification(ctx, self.website_cog(ctx))
         view.message = await ctx.send(embed=view.embed(), view=view, allowed_mentions=discord.AllowedMentions.none())

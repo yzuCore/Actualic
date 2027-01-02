@@ -12,7 +12,7 @@ RETRY = 60
 
 
 class ModelUnavailable(RuntimeError):
-    pass
+    counted_as = "no_model"
 
 
 def trail(problem):
@@ -42,6 +42,10 @@ class Spec:
     centred: bool = False
 
     @property
+    def version(self):
+        return self.sha256[:12]
+
+    @property
     def url(self):
         return f"https://huggingface.co/{self.repo}/resolve/{self.revision}/{self.file}"
 
@@ -69,11 +73,19 @@ def digest(path):
         return hashlib.file_digest(file, "sha256").hexdigest()
 
 
+def located(spec, where=None):
+    where = Path(where or folder())
+    beside = where / f"{spec.name}-{spec.version}.onnx"
+    return beside if beside.is_file() else where / f"{spec.name}.onnx"
+
+
 def install(name, where=None, opener=urllib.request.urlopen):
     spec = SPECS[name]
-    path = Path(where or folder()) / f"{name}.onnx"
-    if path.is_file() and digest(path) == spec.sha256:
-        return path
+    path = located(spec, where)
+    if path.is_file():
+        if digest(path) == spec.sha256:
+            return path
+        path = path.with_name(f"{name}-{spec.version}.onnx")
     path.parent.mkdir(parents=True, exist_ok=True)
     part, size, seen = path.with_suffix(".part"), 0, hashlib.sha256()
     try:
@@ -95,7 +107,7 @@ def install(name, where=None, opener=urllib.request.urlopen):
 class Model:
     def __init__(self, name, where=None):
         self.spec = SPECS[name]
-        self.path = Path(where or folder()) / f"{name}.onnx"
+        self.name, self.version, self.path = name, self.spec.version, located(self.spec, where)
         self.side = self.spec.side
         self.categories = tuple(filter(None, self.spec.classes))
         self.session, self.lock = None, threading.Lock()

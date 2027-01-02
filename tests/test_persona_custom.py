@@ -25,6 +25,13 @@ def picture(size=(900, 700), colour=(200, 60, 90), form="PNG", mode="RGB"):
     return output.getvalue()
 
 
+def moving(size=(300, 200), frames=6, form="GIF"):
+    shades = [Image.new("RGB", size, (40 * (index % 6), 60, 90)) for index in range(frames)]
+    output = BytesIO()
+    shades[0].save(output, form, save_all=True, append_images=shades[1:], duration=50)
+    return output.getvalue()
+
+
 class CustomLookCase(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
@@ -59,6 +66,23 @@ class LookTests(CustomLookCase):
         self.cog.recent.clear()
         await self.cog.apply(self.guild, 1, "default")
         self.assertEqual((self.sent()["nick"], self.sent()["avatar"]), ("Old name", None))
+
+    async def test_moving_pictures_reach_discord_or_fall_back_to_still(self):
+        await self.cog.update_look(self.guild, 1, pictures={"avatar": moving(), "banner": moving()})
+        self.assertEqual(await self.cog.apply(self.guild, 1, "custom"), ("custom", []))
+        self.assertTrue(self.sent()["avatar"].startswith(b"GIF8") and self.sent()["banner"].startswith(b"GIF8"))
+        embed, files = self.cog.look_card(self.guild, await self.cog.look(10))
+        self.assertEqual([file.filename for file in files], ["avatar.gif", "banner.gif"])
+        self.cog.recent.clear()
+        await self.cog.update_look(self.guild, 1, nick="Two", bio="")
+        still = NS(guild_avatar=NS(is_animated=lambda: False), guild_banner=NS(is_animated=lambda: True))
+        self.me.edit.return_value = still
+        self.assertIn("kept the picture still", (await self.cog.apply(self.guild, 1, "custom"))[1][0])
+        self.cog.recent.clear()
+        await self.cog.update_look(self.guild, 1, nick="Three", bio="")
+        self.me.edit.side_effect = [discord.HTTPException(NS(status=400, reason=""), ""), still]
+        self.assertIn("used still ones", (await self.cog.apply(self.guild, 1, "custom"))[1][0])
+        self.assertTrue(self.sent()["avatar"].startswith(b"\xff\xd8"))
 
     async def test_empty_parts_stay_as_actualics_own(self):
         await self.cog.update_look(self.guild, 1, nick="", bio="hello")
@@ -263,9 +287,32 @@ class PictureTests(unittest.TestCase):
         self.assertEqual(pc.picture_type(pc.fit(picture(), "banner")), "image/jpeg")
         self.assertEqual(pc.picture_type(pc.fit(picture(colour=(1, 2, 3, 90), mode="RGBA"), "avatar")), "image/png")
 
+    def test_moving_pictures_keep_moving_and_last_as_long(self):
+        for form, count, kept in (("GIF", 6, 6), ("WEBP", 6, 6), ("GIF", 250, 84)):
+            for kind, size in (("avatar", (320, 320)), ("banner", (680, 240))):
+                with self.subTest(form=form, count=count, kind=kind):
+                    data = pc.fit(moving(frames=count, form=form), kind, moving=True)
+                    image = Image.open(BytesIO(data))
+                    self.assertEqual((pc.picture_type(data), image.size, image.n_frames), ("image/gif", size, kept))
+                    lasted = 0
+                    for index in range(image.n_frames):
+                        image.seek(index)
+                        lasted += image.info["duration"]
+                    self.assertEqual(lasted, count * 50)
+        self.assertEqual(pc.picture_type(pc.fit(moving(), "avatar")), "image/jpeg")
+
+    def test_moving_pictures_stay_within_their_limits(self):
+        with patch.object(pc, "MAX_FRAMES", 3), self.assertRaisesRegex(UsageError, "too long"):
+            pc.fit(moving(), "avatar", moving=True)
+        full = len(pc.fit(moving(), "avatar", moving=True))
+        with patch.object(pc, "MAX_GIF_BYTES", full - 1):
+            self.assertLess(Image.open(BytesIO(pc.fit(moving(), "avatar", moving=True))).width, 320)
+        with patch.object(pc, "MAX_GIF_BYTES", 10), self.assertRaisesRegex(UsageError, "too detailed"):
+            pc.fit(moving(), "avatar", moving=True)
+
     def test_bad_files_are_refused_with_a_reason(self):
         for data, reason in ((b"not a picture", "couldn't open"), (picture()[:60], "couldn't open"),
-                             (b"\0" * (pc.MAX_BYTES + 1), "over 8 MB")):
+                             (b"\0" * (pc.MAX_BYTES + 1), "over 25 MB")):
             with self.assertRaisesRegex(UsageError, reason):
                 pc.fit(data, "avatar")
         with patch.object(pc, "MAX_PIXELS", 100), self.assertRaisesRegex(UsageError, "too many pixels"):
@@ -314,7 +361,7 @@ class PanelTests(CustomLookCase):
         form.nick._value = "Mine"
         form.banner._values = [NS(size=pc.MAX_BYTES + 1, filename="big.png", read=AsyncMock())]
         await form.on_submit(act)
-        self.assertIn("over 8 MB", act.followup.send.await_args.args[0])
+        self.assertIn("over 25 MB", act.followup.send.await_args.args[0])
         self.assertIsNone(await self.cog.look(10))
 
     async def test_buttons_put_it_on_and_then_delete_it(self):

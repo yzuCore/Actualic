@@ -21,7 +21,7 @@ from utilities import service_commands
 class CommandUITests(unittest.IsolatedAsyncioTestCase):
     async def test_owner_panel_opens_when_process_diagnostics_fail(self):
         ctx = context()
-        ctx.author.send = AsyncMock()
+        ctx.author.send, ctx.message = AsyncMock(), NS(delete=AsyncMock())
         with patch("psutil.Process", side_effect=OSError), \
                 patch("management.console.recent_logs", side_effect=OSError):
             await botmod.panel.callback(ctx)
@@ -31,9 +31,23 @@ class CommandUITests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("**Processor and memory** Unavailable", menu_text(menu))
         menu.stop()
 
+    async def test_asking_for_the_panel_in_a_server_deletes_the_message(self):
+        for guild, deletions in ((context().guild, 1), (None, 0)):
+            ctx = context()
+            ctx.guild, ctx.author.send, ctx.message = guild, AsyncMock(), NS(delete=AsyncMock())
+            await botmod.panel.callback(ctx)
+            self.assertEqual(ctx.message.delete.await_count, deletions)
+            ctx.author.send.await_args.kwargs["view"].stop()
+        refused = discord.Forbidden(NS(status=403, reason="no"), "no")
+        ctx = context()
+        ctx.message = NS(delete=AsyncMock(side_effect=refused))
+        ctx.author.send = AsyncMock(side_effect=refused)
+        await botmod.panel.callback(ctx)
+        self.assertEqual(ctx.send.await_args.kwargs, {"delete_after": 15})
+
     async def test_panel_only_sent_in_dm(self):
         ctx = context()
-        ctx.author.send = AsyncMock()
+        ctx.author.send, ctx.message = AsyncMock(), NS(delete=AsyncMock())
         await botmod.panel.callback(ctx)
         ctx.send.assert_not_awaited()
         controls = ctx.author.send.await_args.kwargs["view"]

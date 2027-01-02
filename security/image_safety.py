@@ -277,11 +277,10 @@ class ImageSafety(commands.Cog, name="Image moderation"):
         self.ensure_worker()
         scope = self.scope(cfg, message.channel, guild)
         for attachment in message.attachments[:PER_MESSAGE]:
-            if (
-                (attachment.content_type or "").split(";")[0] not in IMAGE_TYPES
-                or attachment.size > MAX_BYTES
-                or (attachment.width or 0) * (attachment.height or 0) > MAX_PIXELS
-            ):
+            if (attachment.content_type or "").split(";")[0] not in IMAGE_TYPES:
+                continue
+            if attachment.size > MAX_BYTES or (attachment.width or 0) * (attachment.height or 0) > MAX_PIXELS:
+                self.missed[scope] += 1
                 continue
             if not self.allowed_now(guild.id):
                 self.missed[scope] += 1
@@ -705,7 +704,8 @@ class ImageSafety(commands.Cog, name="Image moderation"):
         numbers = numbers or {}
         summary = " · ".join(f"{numbers[key]:,} {name}" for key, name in (
             ("scanned", "checked"), ("alerts", "sent to staff"), ("confirmed", "correct"),
-            ("dismissed", "not a problem"), ("skipped", "skipped")) if numbers.get(key))
+            ("dismissed", "not a problem"), ("incomplete", "only partly checked"),
+            ("skipped", "couldn't be checked")) if numbers.get(key))
         if numbers.get("average_ms"):
             summary += f" · {numbers['average_ms']:.0f} ms average"
         field(embed, "So far", summary or "Nothing checked yet")

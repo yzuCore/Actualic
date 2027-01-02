@@ -40,6 +40,46 @@ class NoticeTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(p.stop)
         self.bot = Mock()
         self.bot.protection.exempt.return_value = False
+        self.bot.protection.staff_channel.return_value = None
+
+    async def test_the_chat_gets_a_line_that_removes_itself_and_staff_get_the_buttons(self):
+        g = guild(member(display_name="John *Scamsalot*"))
+        room, staff_room = channel(g), channel(g)
+        room.id = 5
+        self.bot.protection.staff_channel.return_value = staff_room
+        await punish(self.bot, g, 11, "timeout", "Scam link", channel=room, label="Scam link")
+        self.assertIn("Automod: **Scam link** · muted John \\*Scamsalot\\*", room.send.await_args.args[0])
+        self.assertEqual(room.send.await_args.kwargs["delete_after"], 10)
+        self.assertNotIn("view", room.send.await_args.kwargs)
+        kept = staff_room.send.await_args.kwargs
+        self.assertIn("<#5>", kept["embed"].description)
+        self.assertEqual(kept["view"].children[0].item.label, "Unmute")
+        self.assertNotIn("delete_after", kept)
+
+    async def test_the_buttons_stay_in_the_chat_when_staff_cant_be_told(self):
+        g = guild(member())
+        for staff_room in (None, channel(g, can_send=False)):
+            room = channel(g)
+            room.id = 5
+            await post(room, 11, "timeout", "Spam", staff=staff_room)
+            room.send.assert_awaited_once()
+            self.assertIn("view", room.send.await_args.kwargs)
+
+    async def test_kicks_and_bans_are_said_in_the_chat_too(self):
+        for action, word in (("kick", "kicked"), ("ban", "banned")):
+            g = guild(member(display_name="John"))
+            room = channel(g)
+            await punish(self.bot, g, 11, action, "Scam link", channel=room, label="Scam link")
+            self.assertIn(f"{word} John", room.send.await_args.args[0])
+            self.assertEqual(room.send.await_args.kwargs["delete_after"], 10)
+
+    async def test_a_name_that_is_a_link_is_not_repeated(self):
+        room = channel(guild(member()))
+        for name in ("free at discord.gg/abc", "https://bad.example", "nitro.com"):
+            await action_notices.note(room, 11, "ban", "Honeypot", name=name)
+            self.assertTrue(room.send.await_args.args[0].endswith("banned a member"))
+        await action_notices.note(room, 11, "ban", "Honeypot", name="J.Smith")
+        self.assertTrue(room.send.await_args.args[0].endswith("J.Smith"))
 
     async def test_an_automatic_mute_is_noted_in_the_channel_with_an_undo(self):
         g = guild(member())
@@ -62,7 +102,7 @@ class NoticeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([button.item.label for button in room.send.await_args.kwargs["view"].children],
                          ["Release", "Ban"])
         room.send.reset_mock()
-        await punish(self.bot, g, 11, "kick", "Scam link", channel=room, label="Scam link")
+        await punish(self.bot, g, 11, "kick", "Scam link", channel=room)
         await punish(self.bot, g, 11, "timeout", "r", channel=room)
         room.send.assert_not_awaited()
 
@@ -137,6 +177,7 @@ class NoticeTests(unittest.IsolatedAsyncioTestCase):
         event = interaction(g, actor)
         quarantine = event.client.protection.quarantine
         quarantine.guard, quarantine.running = asyncio.Lock(), set()
+        quarantine.banned = AsyncMock()
         record = {"status": "active", "room_id": 222}
         quarantine.active.return_value = record
         event.client.feature_state.maintenance_check = AsyncMock(return_value=True)
@@ -157,6 +198,7 @@ class NoticeTests(unittest.IsolatedAsyncioTestCase):
         ):
             await view.confirm.callback(event)
         g.ban.assert_awaited_once_with(target, reason="audit", delete_message_seconds=0)
+        quarantine.banned.assert_awaited_once_with(g, 11, 50)
         quarantine.release.assert_not_called()
         self.assertEqual(quarantine.running, set())
         self.assertIsNone(event.message.edit.await_args.kwargs["view"])

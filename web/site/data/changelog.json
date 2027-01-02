@@ -2,6 +2,21 @@
   "source": "Production release notes (config/release_notes.json) for each production release. Add the new entry at the top when a production release ships.",
   "releases": [
     {
+      "version": "2027.01.02.1",
+      "title": "Automatic punishments check again first",
+      "description": "If you turn a protection feature off or change its punishment, Actualic now notices right up to the moment it acts, so nobody is muted, kicked or banned by a setting you just changed. Scam protection also skips links you have just trusted."
+    },
+    {
+      "version": "2027.01.01.3",
+      "title": "Server tools, better setup and fuller backups",
+      "description": "Manage channels, roles and the server itself from chat, with anti-nuke counting every change. Setup uses the channels you already have, and server backups bring Actualic's settings with them."
+    },
+    {
+      "version": "2027.01.01.2",
+      "title": "Moving personas",
+      "description": "GIFs on your persona keep moving, and image commands take bigger files."
+    },
+    {
       "version": "2026.12.31.20",
       "title": "Change the prefix from a button",
       "description": ".prefix now has a Change prefix button. It changes only the bot you press it on, which helps when two bots answer to the same prefix. Typing the new one after .prefix still works."

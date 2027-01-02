@@ -68,7 +68,10 @@ class HoneypotTests(unittest.IsolatedAsyncioTestCase):
             id=22,
         )
 
-    async def show(self, *, view, content=None):
+    async def show(self, note=None, *, view=None, content=None, **options):
+        if view is None:
+            self.note = note
+            return None
         self.warning.content, self.warning.components, self.view = content or "", shown(view), view
         return self.warning
 
@@ -104,6 +107,7 @@ class HoneypotTests(unittest.IsolatedAsyncioTestCase):
             delete_message_seconds=300,
         )
         self.guild.unban.assert_awaited_once()
+        self.assertIn("**Honeypot** · softbanned", self.note)
         self.assertFalse(self.trap.pending.data)
 
     async def test_honeypot_never_uses_the_database_on_the_event_loop(self):

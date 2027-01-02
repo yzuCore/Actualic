@@ -14,7 +14,7 @@ from community.families import Ask
 from community.roles import role_problems
 from community.settings import single_emoji
 from core import access, theme
-from core.command_input import MemberReference, RoleReference, duration_label, duration_seconds
+from core.command_input import is_server_owner, MemberReference, RoleReference, duration_label, duration_seconds
 from core.command_ui import BriefUsageError, OwnedView, PagesView, UsageError, avatar_url, card, field, safe
 from core.modules import Module
 from core.paths import RUNTIME
@@ -716,7 +716,7 @@ class Economy(commands.Cog):
             return
         if problems := role_problems(ctx.guild, role, self.bot.community):
             raise UsageError(" ".join(problems))
-        if not role < ctx.author.top_role and ctx.author.id != ctx.guild.owner_id:
+        if not role < ctx.author.top_role and not is_server_owner(ctx.guild, ctx.author):
             raise BriefUsageError("Choose a role below your own.")
         amount = rules.amount_of(price, 0)
         if str(role.id) not in roles and len(roles) >= MOST_ROLES:

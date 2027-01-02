@@ -13,7 +13,7 @@ from discord.ext import commands
 from core.command_input import duration_label, require_server_owner
 from core.command_ui import safe
 from core.command_ui import UsageError
-from core.command_ui import card, field
+from core.command_ui import Report, card, field
 from core.permissions import has_permission
 from security.protection_common import StateFile, administrator
 from security.quarantine_features import QuarantineManager
@@ -245,7 +245,7 @@ class Protection:
             return
         try:
             await channel.send(
-                embed=alert_embed(title, description, incident_context, guild),
+                view=Report(alert_embed(title, description, incident_context, guild)),
                 allowed_mentions=discord.AllowedMentions.none(),
             )
         except discord.HTTPException:
@@ -490,12 +490,12 @@ class Protection:
             return f"**Webhook:** couldn't delete **{name}** in {where}. Delete it in that channel's Integrations settings."
         return f"**Webhook:** deleted **{name}** in {where}."
 
-    async def attribute(self, guild, actor, label, target, name, reference):
+    async def attribute(self, guild, actor, label, target, name, reference, *, rename=None):
         cfg = self.config(guild.id)
         if cfg["antinuke"] == "off" or self.exempt(guild, actor):
             return None
         now = discord.utils.utcnow()
-        return await self.count_action(guild, actor, label, target, name, reference, now.timestamp(), now, [])
+        return await self.count_action(guild, actor, label, target, name, reference, now.timestamp(), now, [], rename=rename)
 
     async def count_action(self, guild, actor, label, target, name, reference, stamp, now, notices, *, rename=None):
         cfg = self.config(guild.id)
@@ -595,10 +595,10 @@ class Protection:
                 candidates = [row for row in report["evidence"] if len(row) > 5 and row[3] not in handled]
                 if not candidates:
                     break
-                latest = max(candidates, key=lambda row: (row[0], row[1]))
+                latest = max(candidates, key=lambda row: (row[0], str(row[1])))
                 _, _, _, channel_id, _, (old, new) = latest
                 previous = sorted((row for row in candidates if row[3] == channel_id and row is not latest),
-                                  key=lambda row: (row[0], row[1]), reverse=True)
+                                  key=lambda row: (row[0], str(row[1])), reverse=True)
                 for row in previous:
                     if row[5][1] != old:
                         break
@@ -712,10 +712,10 @@ class Protection:
         try:
             self.check_alert_permissions(guild, channel)
             if report.get("message") is not None:
-                await asyncio.wait_for(report["message"].edit(embed=embed, allowed_mentions=discord.AllowedMentions.none()), 5)
+                await asyncio.wait_for(report["message"].edit(view=Report(embed), allowed_mentions=discord.AllowedMentions.none()), 5)
             else:
                 report["message"] = await asyncio.wait_for(channel.send(
-                    embed=embed, allowed_mentions=discord.AllowedMentions.none(), nonce=report["reference"][:25],
+                    view=Report(embed), allowed_mentions=discord.AllowedMentions.none(), nonce=report["reference"][:25],
                 ), 5)
                 report["channel"] = channel.id
         except (UsageError, discord.Forbidden):
@@ -829,7 +829,8 @@ class Protection:
             return now["automod"] == "delete" and now["spam_timeout"] == seconds
 
         result = await punish(self.bot, guild, message.author.id, "timeout", "Spam filter", seconds=seconds,
-                              source="the spam filter", still_authorized=still_on)
+                              source="the spam filter", still_authorized=still_on,
+                              channel=message.channel, label="Spam")
         return f"Timed out for {duration_label(seconds)}." if result == "Timed out" else f"Timeout · {result}."
 
     def quarantine_prompt(self, ctx, preset=None):

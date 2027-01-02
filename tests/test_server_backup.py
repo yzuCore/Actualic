@@ -125,7 +125,8 @@ class BackupCase(TempFolderCase):
         self.quarantined = {}
         self.bot = NS(get_guild=lambda wanted: self.guild if wanted == 2 else None, wait_until_ready=AsyncMock(),
                       protection=NS(quarantine=NS(records=lambda guild: self.quarantined, state=NS(data={}))),
-                      community=NS(config=lambda guild: {"tickets": {"70": {}}}), add_view=Mock())
+                      community=NS(config=lambda guild: {"tickets": {"70": {}}}), add_view=Mock(), get_cog=lambda name: None)
+        self.bot.protection.config = lambda guild: {"antinuke": "alerts", "exempt_users": [5]}
         self.cog = sb.ServerBackup(self.bot, self.root)
         self.cog.box = self.box
         for name, value in (("UPLOAD_DELAY", 0), ("PAINT_EVERY", 0), ("ANSWER_WAIT", 0)):
@@ -184,6 +185,53 @@ class LoadTests(BackupCase):
             self.assertIs(allowed[mod].view_channel, True)
         progress = self.guild.options("server-backup")["overwrites"]
         self.assertIs(progress[self.guild.default_role].view_channel, False)
+
+    async def test_actualic_gets_its_own_channel_permissions_back(self):
+        self.guild.self_role = Mock(spec=discord.Role, id=70)
+        through_role = [{"id": 8, "role": True, "allow": 1024, "deny": 0}]
+        self.keep(bot_role=8, channels=[channel(21, "general", own=[1024, 2048], overwrites=through_role)])
+        await self.fill()
+        allowed = self.guild.options("general")["overwrites"]
+        self.assertIs(allowed[self.guild.me].view_channel, True)
+        self.assertIs(allowed[self.guild.me].send_messages, False)
+        self.assertIs(allowed[self.guild.self_role].view_channel, True)
+
+    def owner_here(self):
+        booster = Mock(spec=discord.Role, id=60, managed=True)
+        booster.is_default.return_value = False
+        self.guild.default_role.is_default.return_value = True
+        owner = NS(roles=[self.guild.default_role, booster], edit=AsyncMock())
+        self.guild.fetch_member = AsyncMock(return_value=owner)
+        return owner, booster
+
+    async def test_the_owner_gets_their_old_roles_back_and_keeps_new_ones(self):
+        self.keep(owner_roles=[11, 999])
+        owner, booster = self.owner_here()
+        load = await self.fill()
+        mod = next(role for role in self.guild.roles if role.name == "Mod")
+        owner.edit.assert_awaited_once_with(roles=[booster, mod], reason=sl.REASON)
+        self.assertEqual(load.job["notes"], {})
+        await self.fill()
+        owner.edit.assert_awaited_once()
+
+    async def test_an_older_backup_reads_the_roles_from_the_old_server(self):
+        self.keep()
+        owner, booster = self.owner_here()
+        old = NS(id=12, is_default=lambda: False)
+        source = NS(owner_id=OWNER, get_member=lambda uid: NS(roles=[old]))
+        find = self.bot.get_guild
+        self.bot.get_guild = lambda wanted: source if wanted == 1 else find(wanted)
+        await self.fill()
+        member = next(role for role in self.guild.roles if role.name == "Member")
+        owner.edit.assert_awaited_once_with(roles=[booster, member], reason=sl.REASON)
+
+    async def test_roles_discord_refuses_are_mentioned_and_the_load_goes_on(self):
+        self.keep(owner_roles=[11])
+        owner, _ = self.owner_here()
+        owner.edit.side_effect = refused(403)
+        load = await self.fill()
+        self.assertEqual(load.job["state"], "finished")
+        self.assertIn("Your own roles couldn't be given back", load.notes())
 
     async def test_channels_arent_made_when_everyone_cant_be_limited(self):
         self.keep()
@@ -463,9 +511,11 @@ class SaveTests(BackupCase):
         emoji = NS(id=31, name="wave", animated=False, roles=[], managed=False, read=AsyncMock(return_value=b"wave"))
         lost = NS(id=32, name="gone", animated=False, roles=[], managed=False, read=AsyncMock(side_effect=refused(404)))
         return NS(
-            id=1, name="Old place", owner_id=OWNER, description=None, icon=None, banner=None, default_role=everyone,
+            id=1, name="Old place", me=NS(id=7), self_role=NS(id=8), owner_id=OWNER,
+            get_member=lambda uid: None, description=None, icon=None, banner=None, default_role=everyone,
             roles=[everyone], stickers=[], emojis=[emoji, lost],
-            channels=[item(discord.TextChannel, 21, "general", parent=20, overwrites={Mock(spec=discord.Member, id=4): person}, **text),
+            channels=[item(discord.TextChannel, 21, "general", parent=20, overwrites={
+                Mock(spec=discord.Member, id=4): person, Mock(spec=discord.Member, id=7): person}, **text),
                       item(discord.TextChannel, 70, "ticket-1", **text), category],
             system_channel=None, afk_channel=None, afk_timeout=300, verification_level=discord.VerificationLevel.low,
             explicit_content_filter=discord.ContentFilter.disabled, default_notifications=discord.NotificationLevel.only_mentions)
@@ -474,6 +524,8 @@ class SaveTests(BackupCase):
         backup, saved, missed = await self.cog.save_server(self.source(), OWNER)
         self.assertEqual([item["name"] for item in saved["channels"]], ["general"])
         self.assertEqual((saved["channels"][0]["overwrites"], saved["channels"][0]["people"], missed), ([], 1, 1))
+        self.assertEqual(saved["channels"][0]["own"], [1024, 0])
+        self.assertEqual(saved["actualic"], {"protection": {"antinuke": "alerts"}})
         self.assertEqual(store.picture(self.root, self.box, backup, "emoji-31"), b"wave")
         self.assertIsNone(store.picture(self.root, self.box, backup, "emoji-32"))
         self.assertEqual(store.backups(self.root, self.box, OWNER)[0][3], json.loads(json.dumps(saved)))

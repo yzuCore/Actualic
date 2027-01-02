@@ -2,7 +2,7 @@ import asyncio
 
 import discord
 
-from community.log_cards import by, person, picture
+from community.log_cards import person, picture
 from core import application_emojis as icons, theme
 from core.command_ui import OwnedView, UsageError, card, safe
 from security.staff_commands import STAFF_ACTION_STYLE
@@ -26,7 +26,7 @@ def infraction_log(kind, number, target, actor, reason, count):
     name = name_of(kind)
     embed = card(icons.prefix(emoji, name, limit=256),
                  f"{person(target)}\n>>> {safe(reason, 1000)}", colour=colour)
-    embed.add_field(name="\u200b", value=by(f"<@{actor.id}>"), inline=False)
+    embed.add_field(name="\u200b", value=icons.prefix("log_by", f"By <@{actor.id}>"), inline=False)
     if url := picture(target):
         embed.set_thumbnail(url=url)
     embed.set_footer(text=f"Case {number}" + (f" · {ordinal(count)} {name.casefold()}" if count > 1 else ""))

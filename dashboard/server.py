@@ -90,7 +90,7 @@ ACTIONS = {
     "Tickets": ["ticketpanel"],
     "Reaction roles": ["rolepanel"],
     "Logging": ["eventlog"],
-    "Levels": ["levelcooldown", "levelmessage", "levelreward", "insights"],
+    "Levels": ["levelchannel", "levelcooldown", "levelmessage", "levelreward", "insights"],
     "Greetings": ["greeting"],
     "Starboard": ["starboard", "clownboard"],
     "Voice rooms": ["voice setup", "voice template", "voice disable"],
@@ -474,10 +474,27 @@ async def start_dashboard(bot):
         verify = VerifyWeb(bot, verify_origin, os.environ["ACTUALIC_TURNSTILE_SITE_KEY"],
                            os.environ["ACTUALIC_TURNSTILE_SECRET"])
 
+    setup = setup_host = setup_key = None
+    from dashboard import setup_web
+
+    if address := setup_web.configured():
+        setup_host, setup_key = address
+        if setup_host in (url.netloc, cloud_host, verify_host):
+            raise ValueError("The setup page needs an address of its own.")
+        setup = setup_web.SetupWeb(bot)
+
     @web.middleware
     async def security(req, handler):
         try:
-            if verify and req.host == verify_host:
+            if setup and req.host == setup_host:
+                if not hmac.compare_digest(req.headers.get("X-Actualic-Edge-Key", "").encode(), setup_key.encode()):
+                    raise web.HTTPForbidden()
+                if req.path not in setup_web.ASSETS and not req.path.startswith("/setup/"):
+                    raise web.HTTPNotFound()
+                req["setup"] = setup
+            elif req.path.startswith("/setup"):
+                raise web.HTTPNotFound()
+            elif verify and req.host == verify_host:
                 if not hmac.compare_digest(req.headers.get("X-Actualic-Edge-Key", "").encode(), verify_key.encode()):
                     raise web.HTTPForbidden()
                 if not (req.path in VERIFY_ASSETS or req.path.startswith("/v/") or req.path == "/oauth"):
@@ -512,7 +529,10 @@ async def start_dashboard(bot):
 
             response.headers["Content-Security-Policy"] = VERIFY_CSP
             response.headers["Referrer-Policy"] = REFERRER
-        if req.get("verify") or url.scheme == "https" or (cloud_dashboard is not None and req.get("dashboard") is cloud_dashboard):
+        if req.get("setup"):
+            response.headers["Content-Security-Policy"] = setup_web.CSP
+            del response.headers["X-Frame-Options"]
+        if req.get("setup") or req.get("verify") or url.scheme == "https" or (cloud_dashboard is not None and req.get("dashboard") is cloud_dashboard):
             response.headers["Strict-Transport-Security"] = "max-age=31536000"
         if isinstance(response, web.HTTPException):
             raise response
@@ -521,6 +541,11 @@ async def start_dashboard(bot):
     app = web.Application(middlewares=[security], client_max_size=8192)
 
     async def asset(req):
+        if req.get("setup"):
+            path = setup_web.ASSETS.get(req.path)
+            if path is None or not path.is_file():
+                raise web.HTTPNotFound()
+            return web.FileResponse(path)
         if req.get("verify"):
             path = VERIFY_ASSETS.get(req.path)
             if path is None or not path.is_file():
@@ -533,7 +558,7 @@ async def start_dashboard(bot):
             raise web.HTTPNotFound()
         return web.FileResponse(path)
 
-    for path in set(ASSETS) | set(VERIFY_ASSETS):
+    for path in set(ASSETS) | set(VERIFY_ASSETS) | set(setup_web.ASSETS):
         app.router.add_get(path, asset)
 
     def verification(name):
@@ -543,6 +568,15 @@ async def start_dashboard(bot):
             return await getattr(req["verify"], name)(req)
         return handle
 
+    def setting_up(name):
+        async def handle(req):
+            if not req.get("setup"):
+                raise web.HTTPNotFound()
+            return await getattr(req["setup"], name)(req)
+        return handle
+
+    for method, name in (("GET", "app"), ("POST", "open"), ("POST", "preview"), ("POST", "apply"), ("GET", "status")):
+        app.router.add_route(method, f"/setup/{name}", setting_up(name))
     app.router.add_get(r"/v/{token:[A-Za-z0-9_-]{20,64}}", verification("show"))
     app.router.add_post(r"/v/{token:[A-Za-z0-9_-]{20,64}}", verification("check"))
     app.router.add_get("/oauth", verification("oauth"))

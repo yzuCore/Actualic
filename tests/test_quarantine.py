@@ -11,6 +11,7 @@ from discord.ext import commands
 
 from core.command_ui import UsageError
 from database.storage import load_json
+from security.action_notices import RoomButton
 from security.quarantine_features import QuarantineManager
 from security.quarantine_records import EnableQuarantineView, QuarantineCleanup
 from tests.fixtures import ProtectionCase
@@ -77,7 +78,7 @@ class QuarantineTests(ProtectionCase):
     async def test_quarantine_preserves_roles_and_overwrites_then_releases(self):
         member = self.guild.members[4]
         self.channel.overwrites[member] = discord.PermissionOverwrite(
-            send_messages=True, attach_files=False
+            view_channel=True, send_messages=True, attach_files=False
         )
         self.service.update(100, antinuke="quarantine", staff_roles=[self.guild.mod.id])
         result = await self.service.quarantine.apply(
@@ -101,7 +102,7 @@ class QuarantineTests(ProtectionCase):
         self.assertIn("released", result)
         self.assertIn(self.guild.mod, member.roles)
         restored = self.channel.overwrites_for(member)
-        self.assertIsNone(restored.view_channel)
+        self.assertTrue(restored.view_channel)
         self.assertTrue(restored.send_messages)
         self.assertFalse(restored.attach_files)
         self.assertFalse(room.overwrites_for(member).view_channel)
@@ -186,11 +187,15 @@ class QuarantineTests(ProtectionCase):
     async def test_new_channel_is_restricted_and_restored(self):
         self.service.update(100, antinuke="quarantine")
         await self.service.quarantine.apply(self.guild, 4, "test")
-        channel = self.guild.channel("new-channel")
-        await self.service.quarantine.restrict_channel(channel)
-        self.assertFalse(channel.overwrites_for(self.guild.members[4]).view_channel)
+        channel, member = self.guild.channel("new-channel"), self.guild.members[4]
+        personal = self.guild.channel("personal", overwrites={member: discord.PermissionOverwrite(view_channel=True)})
+        for place in (channel, personal):
+            await self.service.quarantine.restrict_channel(place)
+            self.assertIs(place.overwrites_for(self.marker()).view_channel, False)
+        self.assertIs(personal.overwrites_for(member).view_channel, False)
         await self.service.quarantine.release(self.ctx, 4)
-        self.assertIsNone(channel.overwrites_for(self.guild.members[4]).view_channel)
+        self.assertTrue(personal.overwrites_for(member).view_channel)
+        self.assertNotIn(self.marker(), member.roles)
 
     async def test_two_quarantines_keep_both_snapshots_and_remove_roles_promptly(self):
         self.service.update(100, antinuke="quarantine")
@@ -253,6 +258,105 @@ class QuarantineTests(ProtectionCase):
         result = await self.service.quarantine.apply(self.guild, 4, "stale request")
         self.assertIn("disabled", result)
         self.guild.members[4].edit.assert_not_awaited()
+
+
+class QuarantineRoleTests(ProtectionCase):
+    def setUp(self):
+        super().setUp()
+        self.service.update(100, antinuke="quarantine")
+        self.member, self.manager = self.guild.members[4], self.service.quarantine
+        self.guild.fetch_channels = AsyncMock(side_effect=lambda: list(self.guild.channels))
+        self.places = [self.channel, self.guild.channel("Chat", category=True), self.guild.channel("lounge")]
+        for member in self.guild.members.values():
+            async def add(*roles, reason, member=member):
+                member.roles = [*member.roles, *roles]
+            member.add_roles = AsyncMock(side_effect=add)
+
+    def writes(self):
+        count = sum(channel.set_permissions.await_count for channel in self.guild.channels)
+        for channel in self.guild.channels:
+            channel.set_permissions.reset_mock()
+        return count
+
+    async def test_later_quarantines_need_no_channel_changes(self):
+        await self.manager.apply(self.guild, 4, "first")
+        self.assertEqual(self.writes(), len(self.places))
+        await self.manager.apply(self.guild, 5, "second")
+        self.assertEqual(self.writes(), 0)
+        for uid in (4, 5):
+            self.assertIn(self.marker(), self.guild.members[uid].roles)
+            self.assertEqual(self.manager.active(100, uid)["overwrites"], {})
+        await self.manager.release(self.ctx, 4)
+        self.assertEqual(self.writes(), 1)
+        self.assertIs(self.channel.overwrites_for(self.marker()).view_channel, False)
+
+    async def test_a_role_they_keep_cannot_let_them_in(self):
+        booster = Role(45, 2, managed=True)
+        self.member.roles.append(booster)
+        lounge = self.places[2]
+        lounge.overwrites[booster] = discord.PermissionOverwrite(view_channel=True)
+        await self.manager.apply(self.guild, 4, "test")
+        self.assertIs(lounge.overwrites_for(self.member).view_channel, False)
+        self.assertNotIn(self.member, self.channel.overwrites)
+        await self.manager.release(self.ctx, 4)
+        self.assertNotIn(self.member, lounge.overwrites)
+
+    async def test_rejoining_or_getting_roles_back_does_not_get_them_out(self):
+        await self.manager.apply(self.guild, 4, "test")
+        self.writes()
+        self.member.roles = [self.guild.default_role]
+        await self.manager.keep(self.member)
+        self.assertIn(self.marker(), self.member.roles)
+        self.assertEqual(self.writes(), 0)
+        self.places[2].overwrites[self.guild.mod] = discord.PermissionOverwrite(view_channel=True)
+        self.member.roles.append(self.guild.mod)
+        await self.manager.keep(self.member)
+        self.assertIs(self.places[2].overwrites_for(self.member).view_channel, False)
+        await self.manager.keep(self.guild.members[5])
+        self.guild.members[5].add_roles.assert_not_awaited()
+
+    async def test_losing_the_role_itself_falls_back_to_blocking_the_member(self):
+        await self.manager.apply(self.guild, 4, "test")
+        self.guild.roles.remove(self.marker())
+        await self.manager.restrict_all(self.guild)
+        for place in self.places:
+            self.assertIs(place.overwrites_for(self.member).view_channel, False)
+        await self.manager.release(self.ctx, 4)
+        for place in self.places:
+            self.assertNotIn(self.member, place.overwrites)
+
+    async def test_discord_events_keep_someone_in(self):
+        from security.protection_commands import add_listeners
+
+        events = {}
+        add_listeners(NS(add_listener=lambda function, name: events.update({name: function}), guilds=[self.guild]), self.service)
+        await self.manager.apply(self.guild, 4, "test")
+        self.member.roles = [self.guild.default_role]
+        await events["on_member_join"](self.member)
+        self.assertIn(self.marker(), self.member.roles)
+        before = NS(roles=self.member.roles)
+        self.member.roles = [self.guild.default_role]
+        await events["on_member_update"](before, self.member)
+        self.assertIn(self.marker(), self.member.roles)
+        marker = self.marker()
+        marker.guild = self.guild
+        self.guild.roles.remove(marker)
+        await events["on_guild_role_delete"](marker)
+        self.assertIs(self.channel.overwrites_for(self.member).view_channel, False)
+
+    async def test_someone_quarantined_the_old_way_is_released_the_old_way(self):
+        await self.manager.apply(self.guild, 4, "test")
+        record = self.manager.active(100, 4)
+        for place in self.places:
+            place.overwrites = {self.member: discord.PermissionOverwrite(view_channel=False, send_messages=False)}
+            record["overwrites"][str(place.id)] = {"view": None, "send": None, "existed": False}
+        await self.manager.save_member(100, 4, record)
+        self.writes()
+        await self.manager.restrict_all(self.guild)
+        self.assertEqual(self.writes(), 0)
+        await self.manager.release(self.ctx, 4)
+        for place in self.places:
+            self.assertNotIn(self.member, place.overwrites)
 
 
 class ReviewRoomTests(ProtectionCase):
@@ -368,3 +472,52 @@ class OldRoomTests(ProtectionCase):
         self.assertEqual(rooms[1].category_id, rooms[2].category_id)
         self.assertTrue(manager.is_archived(rooms[1]))
         self.assertIn(rooms[1].category_id, manager.state.data["100"]["category_ids"])
+
+    async def press(self, action, room, user=None):
+        click = self.interaction()
+        click.channel, click.client, click.message = room, NS(protection=self.service), NS(edit=AsyncMock())
+        click.user = user or self.ctx.author
+        with patch.object(self.guild, "fetch_member", AsyncMock(return_value=click.user)):
+            await RoomButton(action, room.id).callback(click)
+        return click
+
+    async def test_a_release_asks_what_to_do_with_the_channel(self):
+        self.service.update(100, antinuke="quarantine")
+        manager = self.service.quarantine
+        await manager.apply(self.guild, 4, "Verified audit burst")
+        room = self.guild.get_channel(manager.active(100, 4)["room_id"])
+        room.send.reset_mock()
+        result = await manager.release(self.ctx, 4)
+        asked = room.send.await_args.kwargs
+        self.assertIn("was released by", asked["embed"].description)
+        self.assertEqual([button.item.label for button in asked["view"].children], ["Move to archive", "Delete"])
+        self.assertIn(f"Choose whether to keep it in {room.mention}", result)
+        room.delete.assert_not_awaited()
+
+    async def test_only_administrators_can_delete_the_channel(self):
+        _, rooms = self.rooms()
+        self.service.recovery = NS(own_deletion=AsyncMock())
+        nobody = NS(id=77, guild=self.guild, guild_permissions=discord.Permissions.none())
+        click = await self.press("delete", rooms[1], nobody)
+        self.assertIn("administrator", click.response.send_message.await_args.args[0])
+        rooms[1].delete.assert_not_awaited()
+        await self.press("delete", rooms[1])
+        rooms[1].delete.assert_awaited_once()
+        held = await self.press("delete", rooms[0])
+        self.assertIn("being held here", held.followup.send.await_args.args[0])
+        rooms[0].delete.assert_not_awaited()
+
+    async def test_an_archived_channel_can_still_be_deleted(self):
+        manager, rooms = self.rooms()
+        click = await self.press("archive", rooms[1])
+        self.assertTrue(manager.is_archived(rooms[1]))
+        self.assertEqual([button.item.label for button in click.message.edit.await_args.kwargs["view"].children], ["Delete"])
+
+    async def test_a_ban_finishes_with_the_channel_until_they_return(self):
+        manager, rooms = self.rooms()
+        await manager.banned(self.guild, 4, self.ctx.author.id)
+        self.assertIn("was banned by", rooms[0].send.await_args.kwargs["embed"].description)
+        self.assertNotIn(rooms[0], manager.old_rooms(self.guild))
+        with patch.object(self.guild, "get_member", return_value=None):
+            self.assertIn(rooms[0], manager.old_rooms(self.guild))
+        self.assertIsNotNone(manager.active(100, 4))

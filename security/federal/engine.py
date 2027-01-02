@@ -26,6 +26,8 @@ class Result:
     frames: int = 1
     frames_checked: int = 0
     complete: bool = True
+    problems: list = field(default_factory=list)
+    models: dict = field(default_factory=dict)
     id: str = None
     ms: float = 0.0
 
@@ -34,6 +36,8 @@ class Result:
 
 
 class Engine:
+    missing = ()
+
     def __init__(self, first=None, second=(), store=None, thresholds=None):
         self.first = first or Model(FIRST)
         self.second = tuple(second)
@@ -42,8 +46,10 @@ class Engine:
 
     @classmethod
     def installed(cls, store=None, thresholds=None, second=SECOND):
-        extra = [model for model in map(Model, second) if model.available()]
-        return cls(second=extra, store=store, thresholds=thresholds)
+        wanted = list(map(Model, second))
+        engine = cls(second=[model for model in wanted if model.available()], store=store, thresholds=thresholds)
+        engine.missing = tuple(model.name for model in wanted if model not in engine.second)
+        return engine
 
     def available(self):
         return self.first.available()
@@ -52,7 +58,12 @@ class Engine:
         first, *others = (model.problem() for model in (self.first, *self.second))
         problems = [problem for problem in (first, *others) if problem]
         return {"state": UNAVAILABLE if first else DEGRADED if problems else OPERATIONAL,
-                "second_models": others.count(None), "problems": problems}
+                "second_models": others.count(None), "problems": problems, "missing": list(self.missing),
+                "models": dict(filter(None, map(self.version, (self.first, *self.second))))}
+
+    @staticmethod
+    def version(model):
+        return (model.name, model.version) if hasattr(model, "version") else None
 
     def scan(self, data, scope=None, thresholds=None):
         started, saving = time.perf_counter(), self.store is not None and scope is not None
@@ -65,15 +76,17 @@ class Engine:
         else:
             try:
                 with self.opening(data) as (picture, judge):
-                    prints = b"".join(frame.print for frame in picture.frames)
+                    prints = b"".join(frame.print for frame in picture.frames if not frame.extra)
                     if saving and not same:
                         known = self.store.match(scope, sha, prints)
                     result = Result(CLEAR, frames=picture.total, complete=picture.complete)
                     if known is None:
                         result, hit = judge(limits)
-            except pictures.UnreadablePicture:
+                    if hit is not None:
+                        prints, hit = self.placed(picture.frames, prints, hit)
+            except Exception as problem:
                 if saving:
-                    self.store.count(scope, unreadable=1)
+                    self.store.count(scope, **{getattr(problem, "counted_as", "failed"): 1})
                 raise
             if same:
                 self.store.describe(same[2], result.frames, result.complete)
@@ -86,11 +99,17 @@ class Engine:
                 result.decision = INCOMPLETE
         if saving and hit is not None:
             result.id = self.store.remember(scope, sha, prints, hit, result.category, frames=result.frames,
-                                            complete=result.complete, frame=result.frame)
+                                            complete=result.complete, frame=result.frame, models=result.models)
         result.ms = round((time.perf_counter() - started) * 1000, 1)
         if saving:
             self.count(scope, result)
         return result
+
+    @staticmethod
+    def placed(frames, prints, hit):
+        if frames[hit].extra:
+            return prints + frames[hit].print, len(prints) // pictures.PRINT
+        return prints, sum(not frame.extra for frame in frames[:hit])
 
     def read(self, data):
         return pictures.read(data, {model.side for model in (self.first, *self.second)})
@@ -102,6 +121,7 @@ class Engine:
 
     def judge(self, picture, limits):
         best, suspects, result = {}, [], Result(CLEAR, frames=picture.total, complete=picture.complete)
+        result.models.update(filter(None, [self.version(self.first)]))
         for at, frame in enumerate(picture.frames):
             scores = self.first.classify(frame.views[self.first.side])
             result.frames_checked += 1
@@ -119,7 +139,7 @@ class Engine:
         return self.second_look(picture, limits, suspects, result)
 
     def second_look(self, picture, limits, suspects, result):
-        doubt, looks = None, 0
+        doubt, looks, cleared = None, 0, []
         for _, score, category, at in suspects:
             level, frame = getattr(limits, category), picture.frames[at]
             able = [model for model in self.second if category in model.categories]
@@ -127,8 +147,11 @@ class Engine:
                 if score >= level.flag:
                     return self.decide(result, FLAGGED, category, score, frame), at
                 continue
+            alike = [other.tiny for what, other in cleared if what == category]
+            if alike and pictures.differences(frame.tiny, alike).min() <= pictures.SAME:
+                continue
             looks += 1
-            again, surest = self.second_opinion(frame, category, able) if looks <= SECOND_LOOKS else (None, 0)
+            again, surest = self.second_opinion(frame, category, able, result) if looks <= SECOND_LOOKS else (None, 0)
             if again is None:
                 doubt = doubt or (category, score, frame, at, "first")
                 continue
@@ -138,7 +161,9 @@ class Engine:
                 result.decided_by = "second"
                 return self.decide(result, FLAGGED, category, again[category], frame), at
             if again[category] >= level.unsure or surest >= level.flag:
-                doubt = doubt or (category, max(score, again[category]), frame, at, "second")
+                doubt = doubt or (category, max(score, surest), frame, at, "second")
+            else:
+                cleared.append((category, frame))
         if doubt:
             category, score, frame, at, result.decided_by = doubt
             return self.decide(result, REVIEW, category, score, frame), at
@@ -148,13 +173,17 @@ class Engine:
             result.decision = INCOMPLETE
         return result, None
 
-    def second_opinion(self, frame, category, able):
+    def second_opinion(self, frame, category, able, result):
         answers = []
         for model in able:
             try:
                 answers.append(model.classify(frame.views[model.side]))
             except ModelUnavailable as problem:
                 log.warning("A second opinion failed: %s", trail(problem))
+                if str(problem) not in result.problems:
+                    result.problems.append(str(problem))
+            else:
+                result.models.update(filter(None, [self.version(model)]))
         if not answers:
             return None, 0
         found = {name: [answer[name] for answer in answers if name in answer] for name in CATEGORIES}
@@ -177,6 +206,8 @@ class Engine:
                 changes["second_cleared"] = 1
         if not result.complete:
             changes["incomplete"] = 1
+        if result.problems:
+            changes["second_failed"] = 1
         self.store.count(scope, **changes)
 
     def review(self, scope, name, correct):

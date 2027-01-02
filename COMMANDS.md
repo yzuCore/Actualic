@@ -1,6 +1,6 @@
 # Every command
 
-All 571 commands and subcommands. The prefix is `.` until a server changes it, and most also work with `/`.
+All 588 commands and subcommands. The prefix is `.` until a server changes it, and most also work with `/`.
 
 `<this>` is needed and `[this]` is optional. The last column is the Discord permission you need. Blank means anyone can use it, unless a server has limited it with `.access`.
 
@@ -164,6 +164,7 @@ You can also search them [on the website](https://actualic.net/commands), or rea
 | `.incidents [scope=all] [page=1]` | Get a private list of recent moderation and security events. | Administrator |
 | `.iunmute <member> [reason=No reason provided.]` | Let a member post images and GIFs again.<br>Also `.imageunmute`, `.unimute` | Timeout Members |
 | `.kick <member> [reason]` | Remove a member from the server and try to DM them why. They can rejoin. | Kick Members |
+| `.massdelete <channels>` | Delete several channels for good: .massdelete #one #two #three. Asks first. Each one counts towards anti-nuke.<br>Also `.massdeletechannels` | Manage Channels |
 | `.modreconcile <operation> <audit_entry>` | Finish recording a moderation action that was interrupted. Needs its reference and audit log ID. | Administrator |
 | `.modstats [moderator]` | See how many moderation actions you, or another moderator, have taken here. | Timeout Members |
 | `.ms [moderator]` | See how many moderation actions someone has taken here. Same as .modstats. | Timeout Members |
@@ -204,7 +205,12 @@ You can also search them [on the website](https://actualic.net/commands), or rea
 | `.reasons remove <name>` | Delete a saved reason. Past cases keep the text they were given.<br>Also `.reasons delete`, `.reasons rm` | Manage Server |
 | `.role [member] [selected]` | Give a member a role, or take it away if they have it. | Manage Roles |
 | `.role add <member> <role>` | Give a member a role by mention, exact name or ID. |  |
+| `.role create [#colour] <name>` | Make a role with no permissions. Start with a colour such as #9d3ffd if you like.<br>Also `.role make`, `.role new` | Manage Roles |
+| `.role delete <roles>` | Delete one or more roles for good. Asks first. | Manage Roles |
+| `.role perms <role> <allow\|remove> <permissions>` | Allow or remove permissions on a role. You can only change ones you have yourself.<br>Also `.role permissions` | Manage Roles |
 | `.role remove <member> <role>` | Remove a role from a member by mention, exact name or ID. |  |
+| `.role rename <role> <new name>` | Rename a role. Put its name in quotes if it has spaces. | Manage Roles |
+| `.role strip <roles>` | Take every permission away from one or more roles. Asks first. | Manage Roles |
 | `.security` | See how well the server is protected, and change it. | Server owner |
 | `.security audit` | Check for powerful roles, channel exceptions and weak protection settings. | Server owner |
 | `.security dashboard` | See which protections are on and what to do next. | Server owner |
@@ -337,6 +343,7 @@ You can also search them [on the website](https://actualic.net/commands), or rea
 | `.insights [mode=status]` | Count channel activity, joins and voice time. Totals only. Use on, off or status. | Server owner |
 | `.leaderboard` | See the 100 members with the most XP here. |  |
 | `.levelbackfill <level>` | Give a level's role to everyone who already reached it. Shows who first. | Server owner |
+| `.levelchannel <channel>` | Choose where level-up messages go, or `off` for wherever the member is chatting. | Server owner |
 | `.levelcooldown <seconds>` | Set how long members wait between earning XP (15–3600 seconds). | Server owner |
 | `.levelmessage <message>` | Change the level-up message. {user} and {level} fill themselves in. | Server owner |
 | `.levelreward <level> [role]` | Give a role at a level. Leave the role out to stop. | Server owner |
@@ -401,6 +408,14 @@ You can also search them [on the website](https://actualic.net/commands), or rea
 | `.alias remove <name>` | Take away one of this server's own names for a command.<br>Also `.alias delete` | Administrator |
 | `.antinuke-status` | Open the anti-nuke page. Same as .antinuke. | Server owner |
 | `.autosetup` | Set up protection, music and community features in a few clicks. You see every change first, and existing settings are kept. Literally Everything turns on every feature, including protection that punishes people.<br>Also `.quicksetup` | Server owner |
+| `.category` | Make, rename or delete a category, or change who can use it. Everything counts towards anti-nuke. | Manage Channels |
+| `.category create <name>` | Make a category.<br>Also `.category make`, `.category new` | Manage Channels |
+| `.category delete <category>` | Delete a category and every channel in it. Asks first.<br>Also `.category remove` | Manage Channels |
+| `.category perms <category> <role or member> <allow\|deny\|reset> <permissions>` | Allow, deny or reset permissions for a role or member in a category, and in channels that follow it.<br>Also `.category permissions` | Manage Roles |
+| `.category rename <category> <new name>` | Rename a category. Put its name in quotes if it has spaces. | Manage Channels |
+| `.channel` | Rename a channel, or change who can use it. Everything counts towards anti-nuke. | Manage Channels |
+| `.channel perms <channel> <role or member> <allow\|deny\|reset> <permissions>` | Allow, deny or reset permissions for a role or member in a channel.<br>Also `.channel permissions` | Manage Roles |
+| `.channel rename <channel> <new name>` | Rename a channel. | Manage Channels |
 | `.channelinfo [channel]` | See a channel's topic, slowmode and when it was made.<br>Also `.ci` |  |
 | `.chatbackup` | See which channels keep a backup of recent messages. |  |
 | `.chatbackup autorestore <mode>` | Bring backed-up channels and their messages back whoever deletes them: on or off. | Server owner |
@@ -432,14 +447,16 @@ You can also search them [on the website](https://actualic.net/commands), or rea
 | `.roleinfo <role>` | See a role's colour, position and permissions.<br>Also `.ri` |  |
 | `.s` | See the last message deleted here. Same as .snipe. | Read Message History |
 | `.serverbackup [choice]` | Copy a server you own into a new one. See your saved backups.<br>Also `.backupserver` |  |
-| `.serverbackup create` | Save this server's roles, channels, emojis and look.<br>Also `.serverbackup save` | Server owner |
+| `.serverbackup create` | Save this server's roles, channels, emojis, look and Actualic settings.<br>Also `.serverbackup save` | Server owner |
 | `.serverbackup delete <backup_id>` | Delete one of your backups for good.<br>Also `.serverbackup remove` |  |
 | `.serverbackup load [backup_id]` | Add everything from a backup to this server. You confirm it first. | Server owner |
 | `.serverbackup stop` | Stop the backup that's loading here. | Server owner |
 | `.serverbanner` | See this server's banner at full size.<br>Also `.sbanner` |  |
 | `.servericon` | See this server's icon at full size.<br>Also `.sicon` |  |
 | `.serverinfo` | See when this server was made, and its member and channel counts.<br>Also `.si` |  |
+| `.servername <new name>` | Rename the server. Counts towards anti-nuke.<br>Also `.renameserver`, `.setservername` | Manage Server |
 | `.setguild-antinuke` | Open the anti-nuke page. Same as .antinuke. | Server owner |
+| `.setservericon [off] with a picture` | Change the server's picture to one you attach or reply to, or type off to remove it. Counts towards anti-nuke.<br>Also `.serverpfp`, `.setserverpfp` | Manage Server |
 | `.setup` | Set up Actualic in this server, step by step. | Manage Server |
 | `.setup-antinuke` | Open the anti-nuke page. Same as .antinuke. | Server owner |
 | `.snipe` | See the last message deleted in this channel. | Read Message History |

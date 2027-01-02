@@ -36,9 +36,9 @@ class StickyMoveTests(CommunityCase):
         self.channel.last_message_id = 100 + len(self.calls)
         return NS(id=self.channel.last_message_id)
 
-    async def say(self, number, author=None):
+    async def say(self, number, author=None, content="hi"):
         self.channel.last_message_id = number
-        await self.posted(NS(id=number, channel=self.channel, author=author or NS(id=5, bot=False)))
+        await self.posted(NS(id=number, channel=self.channel, author=author or NS(id=5, bot=False), content=content))
 
     async def settled(self):
         while self.sticky.tasks:
@@ -56,16 +56,18 @@ class StickyMoveTests(CommunityCase):
     async def test_its_own_new_copy_never_moves_it_again(self):
         await self.say(20)
         await self.settled()
-        await self.posted(NS(id=101, channel=self.channel, author=self.bot.user))
+        await self.posted(NS(id=101, channel=self.channel, author=self.bot.user, content="Rules"))
         self.assertFalse(self.sticky.tasks)
         self.sticky.records[50]["message_id"] = 10
-        await self.posted(NS(id=101, channel=self.channel, author=self.bot.user))
+        await self.posted(NS(id=101, channel=self.channel, author=self.bot.user, content="Rules"))
         self.sticky.records[50]["message_id"] = 101
         await self.settled()
         self.assertEqual(len(self.calls), 2)
 
     async def test_other_bots_are_ignored_but_actualics_replies_count(self):
         await self.say(20, NS(id=2, bot=True))
+        self.assertFalse(self.sticky.tasks)
+        await self.say(21, self.bot.user, "guise:AAAA")
         self.assertFalse(self.sticky.tasks)
         await self.say(21, self.bot.user)
         await self.settled()

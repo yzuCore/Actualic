@@ -104,6 +104,39 @@ def field(embed, name, value, *, inline=True):
     return embed
 
 
+REPORT_TEXT, REPORT_PARTS = 4000, 40
+
+
+class Report(discord.ui.LayoutView):
+    def __init__(self, embed):
+        super().__init__(timeout=None)
+        self.embed = embed
+        foot = " · ".join(filter(None, (embed.footer.text, embed.timestamp and discord.utils.format_dt(embed.timestamp, "f"))))
+        room = REPORT_TEXT - len(foot) - 60
+        blocks = []
+        for text in ("\n".join(filter(None, (embed.title and f"### {embed.title}", embed.description))),
+                     *(f"**{part.name}**\n" + "\n".join(f"> {line}" for line in part.value.splitlines()) for part in embed.fields)):
+            if len(text) > room:
+                if room > 100:
+                    blocks.append(clipped(text, room))
+                foot = " · ".join(filter(None, ("Some details didn't fit", foot)))
+                break
+            blocks.append(text)
+            room -= len(text) + 1
+        heading, *sections = blocks
+        most = (REPORT_PARTS - 6) // 2
+        if len(sections) > most:
+            sections[most - 1:] = ["\n".join(sections[most - 1:])]
+        top = discord.ui.TextDisplay(heading)
+        box = discord.ui.Container(accent_colour=embed.colour)
+        box.add_item(discord.ui.Section(top, accessory=discord.ui.Thumbnail(embed.thumbnail.url)) if embed.thumbnail.url else top)
+        for section in sections:
+            box.add_item(discord.ui.Separator()).add_item(discord.ui.TextDisplay(section))
+        if foot:
+            box.add_item(discord.ui.TextDisplay(f"-# {foot}"))
+        self.add_item(box)
+
+
 def date(value):
     return (
         discord.utils.format_dt(value, "D") + "\n" + discord.utils.format_dt(value, "R")

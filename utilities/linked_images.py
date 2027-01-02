@@ -9,10 +9,10 @@ import discord
 from core.command_ui import BriefUsageError
 
 IMAGE_TYPES = {"image/gif", "image/jpeg", "image/png", "image/webp"}
-MAX_BYTES = 8 * 1024 * 1024
+MAX_BYTES = 25 * 1024 * 1024
 MAX_PAGE = 2 * 1024 * 1024
 REDIRECTS = 3
-TIMEOUT = 10
+TIMEOUT = 30
 AGENT = "ActualicBot (+https://actualic.net)"
 PAGES = {"tenor.com", "www.tenor.com", "giphy.com", "www.giphy.com"}
 GIF_FILES = re.compile(r"(?:(?:media\d*|c)\.tenor|static\d*\.klipy|(?:media\d*|i)\.giphy)\.com")
@@ -102,7 +102,7 @@ async def fetch(session, url, allowed, limit):
             async for chunk in response.content.iter_chunked(65536):
                 data += chunk
                 if len(data) > limit:
-                    raise BriefUsageError("That GIF is over 8 MB. Try a shorter or smaller one.")
+                    raise BriefUsageError(f"That GIF is over {MAX_BYTES >> 20} MB. Try a shorter or smaller one.")
             return url, bytes(data)
     raise Unavailable("I couldn't get that GIF from its website. Download it, then attach the file.")
 
@@ -145,7 +145,7 @@ async def picture(message):
     attachment, links = find(message)
     if attachment is not None:
         if attachment.size > MAX_BYTES:
-            raise BriefUsageError("That file is over 8 MB. Try a smaller one.")
+            raise BriefUsageError(f"That file is over {MAX_BYTES >> 20} MB. Try a smaller one.")
         return await attachment.read()
     if not links:
         if any(embed.type == "gifv" for embed in getattr(message, "embeds", None) or ()):

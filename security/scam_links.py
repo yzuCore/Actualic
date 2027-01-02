@@ -63,10 +63,10 @@ class ScamLinkStore:
         with _connection(self.root) as db:
             db.executescript("""
             CREATE TABLE IF NOT EXISTS scam_links(
-                guild INTEGER NOT NULL,           -- 0 for a feed snapshot, else the server
+                guild INTEGER NOT NULL,
                 kind TEXT NOT NULL CHECK(kind IN ('url', 'domain')),
                 value TEXT NOT NULL,
-                source TEXT NOT NULL,             -- 'review' or 'feed:<provider>'
+                source TEXT NOT NULL,             -- always 'review' since OpenPhish was removed
                 added INTEGER NOT NULL,
                 verified INTEGER NOT NULL,
                 expires INTEGER,
@@ -83,42 +83,9 @@ class ScamLinkStore:
                 status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'approved', 'rejected')),
                 decided_by INTEGER, decided INTEGER, UNIQUE(guild, url));
             CREATE INDEX IF NOT EXISTS scam_reports_pending ON scam_reports(guild, status);
-            CREATE TABLE IF NOT EXISTS scam_feeds(
-                source TEXT PRIMARY KEY, fetched INTEGER, attempted INTEGER,
-                failed INTEGER NOT NULL DEFAULT 0, entries INTEGER NOT NULL DEFAULT 0);
             """)
             self.guilds = {g for (g,) in db.execute("SELECT DISTINCT guild FROM scam_links WHERE guild != 0")}
             self.allowing = {g for (g,) in db.execute("SELECT DISTINCT guild FROM scam_allow")}
-
-    def replace_feed(self, source, urls, fetched):
-        with _connection(self.root) as db:
-            db.execute("DELETE FROM scam_links WHERE guild=0 AND source=?", (source,))
-            db.executemany(
-                "INSERT OR IGNORE INTO scam_links VALUES (0,'url',?,?,?,?,NULL,NULL)",
-                ((url, source, fetched, fetched) for url in urls),
-            )
-            db.execute(
-                """INSERT INTO scam_feeds(source, fetched, attempted, failed, entries) VALUES (?,?,?,0,?)
-                   ON CONFLICT(source) DO UPDATE SET fetched=excluded.fetched,
-                   attempted=excluded.attempted, failed=0, entries=excluded.entries""",
-                (source, fetched, fetched, len(urls)),
-            )
-
-    def record_failure(self, source, attempted):
-        with _connection(self.root) as db:
-            db.execute(
-                """INSERT INTO scam_feeds(source, attempted, failed) VALUES (?,?,1)
-                   ON CONFLICT(source) DO UPDATE SET attempted=excluded.attempted, failed=1""",
-                (source, attempted),
-            )
-
-    def feed_snapshot(self, source):
-        with _connection(self.root) as db:
-            state = db.execute("SELECT fetched, attempted, failed, entries FROM scam_feeds WHERE source=?",
-                               (source,)).fetchone()
-            urls = frozenset(v for (v,) in db.execute(
-                "SELECT value FROM scam_links WHERE guild=0 AND source=?", (source,)))
-        return state, urls
 
     def count(self, db, guild):
         return db.execute(
@@ -193,9 +160,7 @@ class ScamLinkStore:
                    FROM scam_links WHERE guild=? AND source='review'""", (now, now, guild)).fetchone()
             pending = db.execute("SELECT count(*) FROM scam_reports WHERE guild=? AND status='pending'",
                                  (guild,)).fetchone()[0]
-            feeds = db.execute("SELECT source, fetched, attempted, failed, entries FROM scam_feeds").fetchall()
-        return dict(active=active or 0, expired=expired or 0, pending=pending,
-                    feeds={s: dict(fetched=f, attempted=a, failed=bool(x), entries=n) for s, f, a, x, n in feeds})
+        return dict(active=active or 0, expired=expired or 0, pending=pending)
 
     def report(self, guild, url, reporter, now=None):
         url = entry("url", url)
@@ -268,7 +233,7 @@ class ScamLinkStore:
                 (guild, url, *hosts)).fetchone() is not None
 
 
-def doctor_row(summary, feed_enabled, guild_enabled, now, phishtank=None):
+def doctor_row(summary, guild_enabled, phishtank):
     if not guild_enabled:
         return "Off · Moderators can turn on scam protection from the staff setup."
     parts = [f"{summary['active']} reviewed link{'s' if summary['active'] != 1 else ''}"]
@@ -276,27 +241,10 @@ def doctor_row(summary, feed_enabled, guild_enabled, now, phishtank=None):
         parts.append(f"{summary['expired']} expired, confirm or remove them")
     if summary["pending"]:
         parts.append(f"{summary['pending']} report{'s' if summary['pending'] != 1 else ''} waiting")
-    feed = summary["feeds"].get("feed:openphish")
-    if phishtank and not feed_enabled:
+    state = "Healthy"
+    if phishtank:
         parts.append("PhishTank: " + phishtank["reason"].rstrip(".")
                      + (". The latest update failed" if phishtank["last_attempt_failed"] else ""))
-        state = "Healthy" if phishtank["status"] == "ready" and not phishtank["last_attempt_failed"] else "Degraded"
-    elif not feed_enabled:
-        parts.append("OpenPhish off: its terms need written consent for this use")
-        state = "Healthy"
-    elif not feed or not feed["fetched"]:
-        parts.append("OpenPhish waiting for its first refresh")
-        state = "Degraded"
-    else:
-        age = now - feed["fetched"]
-        when = f"<t:{feed['fetched']}:R>"
-        if age >= 24 * 3600:
-            parts.append(f"OpenPhish snapshot from {when} is too old, so feed matching is paused")
+        if phishtank["last_attempt_failed"] or phishtank["status"] not in ("ready", "disabled"):
             state = "Degraded"
-        elif feed["failed"]:
-            parts.append(f"OpenPhish refresh failed; using the snapshot from {when}")
-            state = "Degraded"
-        else:
-            parts.append(f"OpenPhish refreshed {when} ({feed['entries']:,} links)")
-            state = "Healthy"
     return f"{state} · " + " · ".join(parts)

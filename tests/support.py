@@ -52,6 +52,8 @@ class Member:
 
 
 class Guild:
+    text_channels = ()
+
     def __init__(self):
         self.id = 100
         self.owner_id = 99

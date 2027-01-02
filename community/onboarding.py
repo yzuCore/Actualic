@@ -8,22 +8,24 @@ from discord.ext import commands
 
 from core import theme
 from core.application_emojis import icon
-from core.command_input import is_server_owner
 from core.command_ui import OwnedView, UsageError, card, field
+from community.events import LOG_GROUPS
 from community.server_setup import (
-    apply_extras,
-    apply_more,
-    apply_plan,
+    APPLYING,
     everything_guide,
     everything_steps,
     extra_steps,
     EXTRAS,
+    chosen,
     glyph,
     GUIDE,
     guide_embed,
-    MORE,
+    LOG_LAYOUTS,
+    NEW,
     owner_check,
     plan,
+    run_setup,
+    SPOT_LABELS,
     start_protection,
     unchosen,
     welcome_channel,
@@ -189,7 +191,66 @@ class StarterButton(discord.ui.DynamicItem[discord.ui.Button],
             embed=card(None, text, colour=theme.SUCCESS), view=None)
 
 
-APPLYING = set()
+def activity_ready():
+    from dashboard.setup_web import configured
+
+    try:
+        return configured() is not None
+    except ValueError:
+        return False
+
+
+class PlacesView(discord.ui.View):
+    def __init__(self, panel, setup):
+        super().__init__(timeout=600)
+        self.panel, self.setup, self.slot = panel, setup, None
+        self.arrange()
+
+    def arrange(self):
+        guild = self.setup.ctx.guild
+        found = {slot: place for step in self.setup.steps if step.change for slot, place in step.places.items()}
+        self.what.options = [discord.SelectOption(
+            label=SPOT_LABELS[slot], value=slot, default=slot == self.slot,
+            description=f"#{channel.name}"[:100] if (channel := guild.get_channel(place if place != NEW else 0)) else
+            "Where they're chatting" if slot == "levels" else "A new channel") for slot, place in found.items()][:25]
+        self.where.disabled = self.fresh.disabled = self.slot is None
+
+    async def set(self, interaction, place):
+        setup = self.setup
+        if place != NEW:
+            try:
+                chosen(setup.ctx.guild, self.slot, {self.slot: place})
+            except UsageError as error:
+                await interaction.response.send_message(str(error), ephemeral=True)
+                return
+        setup.places[self.slot] = place
+        await setup.choose(self.panel, setup.extras, setup.staff, setup.everything, answer=False)
+        self.arrange()
+        await interaction.response.edit_message(view=self)
+
+    @discord.ui.select(placeholder="What is it for?", options=[discord.SelectOption(label="Nothing yet")])
+    async def what(self, interaction, menu):
+        self.slot = menu.values[0]
+        self.arrange()
+        await interaction.response.edit_message(view=self)
+
+    @discord.ui.select(cls=discord.ui.ChannelSelect, channel_types=[discord.ChannelType.text], placeholder="Which channel?")
+    async def where(self, interaction, menu):
+        await self.set(interaction, menu.values[0].id)
+
+    @discord.ui.button(label="Use a new channel", style=discord.ButtonStyle.secondary)
+    async def fresh(self, interaction, button):
+        await self.set(interaction, NEW)
+
+
+class PickChannels(discord.ui.Button):
+    def __init__(self):
+        super().__init__(label="Choose channels", style=discord.ButtonStyle.secondary, row=3)
+
+    async def callback(self, interaction):
+        await interaction.response.defer()
+        await interaction.followup.send("Pick what it's for, then the channel. Anything you leave alone uses the channel shown.",
+                                        view=PlacesView(interaction, self.view), ephemeral=True)
 
 
 class AutoSetupView(OwnedView):
@@ -197,18 +258,29 @@ class AutoSetupView(OwnedView):
         super().__init__(ctx)
         self.steps = steps
         self.busy = False
-        self.extras, self.staff, self.everything = (), None, False
-        self.quarantine.disabled = True
+        self.extras, self.staff, self.everything, self.logs = (), None, False, None
+        self.places = {}
+        self.remove_item(self.quarantine)
+        self.pick_channels = PickChannels()
+        self.add_item(self.pick_channels)
+        if not activity_ready():
+            self.remove_item(self.activity)
         self.arrange()
 
     def arrange(self):
         self.apply.disabled = not any(step.change for step in self.steps)
+        self.pick_channels.disabled = not any(step.change and step.places for step in self.steps)
         for option in self.kind.options:
             option.default = (option.value == LITERALLY if self.everything else
                               bool(self.extras) and option.value in PRESETS and set(PRESETS[option.value][2]) == set(self.extras))
         for option in self.features.options:
             option.default = option.value in self.extras
         self.remove_item(self.staff_role)
+        self.remove_item(self.log_menu)
+        if "logging" in self.extras:
+            for option in self.log_menu.options:
+                option.default = option.value in (self.logs or ())
+            self.add_item(self.log_menu)
         ticket = next((step for step in self.steps if step.key == "tickets"), None)
         if ticket and ticket.status == "Off" and (self.staff or ticket.note):
             if self.staff:
@@ -216,20 +288,28 @@ class AutoSetupView(OwnedView):
                     id=self.staff.id, type=discord.SelectDefaultValueType.role)]
             self.add_item(self.staff_role)
 
-    async def preview(self, extras, staff, everything):
+    async def preview(self, extras, staff, everything, logs):
         bot, guild = self.ctx.bot, self.ctx.guild
         if everything:
-            return await everything_steps(bot, guild, staff)
-        return plan(bot, guild) + await extra_steps(bot, guild, extras, staff)
+            return await everything_steps(bot, guild, staff, logs, places=self.places)
+        return plan(bot, guild, places=self.places, restore="chatbackup" in extras) + await extra_steps(bot, guild, extras, staff, logs, self.places)
 
-    async def choose(self, interaction, extras, staff, everything=False):
+    async def choose(self, interaction, extras, staff, everything=False, logs=None, *, answer=True):
         if self.busy:
-            await interaction.response.send_message("Setup is already being saved.", ephemeral=True)
+            if answer:
+                await interaction.response.send_message("Setup is already being saved.", ephemeral=True)
             return
-        await interaction.response.defer()
+        if answer:
+            await interaction.response.defer()
         self.extras, self.staff, self.everything = tuple(key for key in EXTRAS if key in extras), staff, everything
+        self.logs = logs or self.logs
         guild = interaction.guild
-        steps = await self.preview(self.extras, staff, everything)
+        try:
+            steps = await self.preview(self.extras, staff, everything, self.logs)
+        except UsageError as error:
+            self.places = {}
+            await interaction.followup.send(f"{error} Your channel choices were cleared.", ephemeral=True)
+            steps = await self.preview(self.extras, staff, everything, self.logs)
         if self.busy:
             return
         self.steps = steps
@@ -254,6 +334,14 @@ class AutoSetupView(OwnedView):
     async def staff_role(self, interaction, menu):
         await self.choose(interaction, self.extras, menu.values[0], self.everything)
 
+    @discord.ui.select(placeholder="How many log channels?", row=4, max_values=len(LOG_GROUPS), options=[
+        discord.SelectOption(label=label, description=about, value=key) for key, (label, about) in LOG_LAYOUTS.items()] + [
+        discord.SelectOption(label=f"Only #{name}", description=about, value=key) for key, (name, about, _) in LOG_GROUPS.items()])
+    async def log_menu(self, interaction, menu):
+        picked = tuple(menu.values)
+        whole = tuple(key for key in LOG_LAYOUTS if key in picked)[:1]
+        await self.choose(interaction, self.extras, self.staff, self.everything, whole or picked)
+
     @discord.ui.button(label="Apply setup", style=discord.ButtonStyle.success, row=3)
     async def apply(self, interaction, button):
         if self.busy:
@@ -264,22 +352,11 @@ class AutoSetupView(OwnedView):
             await interaction.response.send_message("Setup is already running in this server.", ephemeral=True)
             return
         self.busy = True
-        APPLYING.add(guild.id)
         steps, staff, everything = self.steps, self.staff, self.everything
         p = self.ctx.clean_prefix
         try:
             await interaction.response.defer()
-            actor = await guild.fetch_member(interaction.user.id)
-            if not is_server_owner(guild, actor):
-                raise UsageError("Only the server owner can run automatic setup.")
-            done = await apply_plan(bot, guild, actor, steps)
-            agreed = [step.key for step in steps if step.key in EXTRAS and step.change]
-            added, failed = await apply_extras(bot, guild, actor, agreed, staff)
-            done.update(added)
-            if everything:
-                added, more_failed = await apply_more(bot, guild, actor, [s.key for s in steps if s.key in MORE and s.change], p)
-                done.update(added)
-                failed.update(more_failed)
+            done, failed = await run_setup(bot, guild, interaction.user.id, steps, staff, everything=everything, prefix=p)
         except (UsageError, commands.CommandError) as error:
             await interaction.followup.send(str(error), ephemeral=True)
             self.busy = False
@@ -290,14 +367,13 @@ class AutoSetupView(OwnedView):
                 ephemeral=True)
             self.busy = False
             return
-        finally:
-            APPLYING.discard(guild.id)
-        for item in (self.kind, self.features, self.staff_role, self.apply, self.cancel):
+        for item in (self.kind, self.features, self.staff_role, self.log_menu, self.apply, self.pick_channels, self.cancel, self.activity):
             self.remove_item(item)
         self.quarantine.disabled = bot.protection.config(guild.id)["antinuke"] == "quarantine"
-        after = await self.preview(self.extras, staff, everything)
-        if everything and self.quarantine.disabled:
-            self.remove_item(self.quarantine)
+        self.places = {}
+        after = await self.preview(self.extras, staff, everything, None)
+        if not (everything and self.quarantine.disabled):
+            self.add_item(self.quarantine)
         for step in after:
             step.note = failed.get(step.key, step.note)
         embed = setup_embed(guild, after, prefix=p, done=done, everything=everything)
@@ -337,6 +413,22 @@ class AutoSetupView(OwnedView):
             await interaction.response.send_message(str(error), ephemeral=True)
             return
         await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+
+    @discord.ui.button(label="Open the setup screen", style=discord.ButtonStyle.primary, row=3)
+    async def activity(self, interaction, button):
+        try:
+            on = (await self.ctx.bot.application_info()).flags.embedded
+        except discord.HTTPException:
+            on = True
+        if not on:
+            await interaction.response.send_message(
+                "The setup screen isn't turned on for this bot yet. Its owner needs to turn on **Enable Activities** in "
+                "Discord's Developer Portal. The menus above do the same job.", ephemeral=True)
+            return
+        try:
+            await interaction.response.launch_activity()
+        except discord.HTTPException:
+            await self.ctx.send("Discord couldn't open the setup screen here. The menus above do the same job.")
 
     @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary, row=3)
     async def cancel(self, interaction, button):

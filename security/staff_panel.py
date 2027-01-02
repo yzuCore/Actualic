@@ -3,6 +3,7 @@ from time import monotonic
 import discord
 
 from core import theme
+from core.command_input import is_server_owner
 from core.command_ui import OwnedView, UsageError, card, field
 from security.ops_policy import MODULES
 
@@ -70,7 +71,7 @@ class StaffSetup(OwnedView):
         active = cfg.get("enabled", False)
         self.enable.disabled = active
         self.disable.disabled = not active
-        if self.selected == "verification" and self.ctx.author.id == self.ctx.guild.owner_id:
+        if self.selected == "verification" and is_server_owner(self.ctx.guild, self.ctx.author):
             if self.edit_verification not in self.children:
                 self.add_item(self.edit_verification)
         else:

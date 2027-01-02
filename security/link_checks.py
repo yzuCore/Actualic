@@ -80,9 +80,11 @@ class LinkChecks:
                 "last_attempt": written(self.state.get("tried")), "last_attempt_failed": bool(self.state.get("problem"))}
 
 
-def feed_health(ops, now, guild_enabled):
+def feed_health(ops, guild_enabled):
     checks = getattr(ops, "link_checks", None)
-    if checks is not None and switched_on():
-        return checks.health(guild_enabled)
-    feed = getattr(ops, "feed", None)
-    return feed.health(now, os.getenv("ACTUALIC_OPENPHISH") == "1", guild_enabled=guild_enabled) if feed else None
+    if checks is None:
+        return None
+    if not switched_on():
+        return {"status": "disabled", "reason": "Link checking is switched off on this bot (ACTUALIC_LINKTRACE=0).",
+                "last_success": None, "last_attempt": None, "last_attempt_failed": False}
+    return checks.health(guild_enabled)

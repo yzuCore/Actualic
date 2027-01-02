@@ -13,6 +13,7 @@ MAX_FRAMES = 2_000
 MAX_TOTAL_PIXELS = 500_000_000
 MAX_SECONDS = 20.0
 KEEP = 24
+EXTRA = 8
 BACKGROUND = (49, 51, 56)
 
 SAME = 6.0
@@ -22,7 +23,7 @@ SHAPE_BITS, COLOUR_STEP = 24, 26
 
 
 class UnreadablePicture(ValueError):
-    pass
+    counted_as = "unreadable"
 
 
 @dataclass
@@ -31,6 +32,7 @@ class Frame:
     tiny: np.ndarray
     print: bytes
     views: dict
+    extra: bool = False
 
 
 @dataclass
@@ -73,18 +75,38 @@ def alike(prints, known):
 class Spread:
     def __init__(self, sides, most=KEEP):
         self.sides, self.most, self.gap, self.kept = sides, most, SAME, []
+        self.seen, self.extras, self.passed, self.step = set(), [], 0, 1
         self.table = np.full((most + 1, most + 1), np.inf)
 
+    @property
+    def frames(self):
+        return sorted(self.kept + self.extras, key=lambda frame: frame.index)
+
+    def frame(self, index, picture, tiny, extra=False):
+        views = {side: picture.resize((side, side), Image.Resampling.BILINEAR) for side in self.sides}
+        return Frame(index, tiny, fingerprint(picture, tiny), views, extra)
+
+    def add_extra(self, index, picture, tiny):
+        if self.passed % self.step == 0:
+            self.extras.append(self.frame(index, picture, tiny, extra=True))
+            if len(self.extras) > EXTRA:
+                self.extras, self.step = self.extras[::2], self.step * 2
+        self.passed += 1
+
     def add(self, index, picture):
+        same = hash(picture.tobytes())
+        if same in self.seen:
+            return
+        self.seen.add(same)
         tiny = np.asarray(picture.resize((16, 16), Image.Resampling.BOX))
         count = len(self.kept)
         if count:
             away = differences(tiny, [frame.tiny for frame in self.kept])
             if away.min() <= self.gap:
+                self.add_extra(index, picture, tiny)
                 return
             self.table[count, :count] = away
-        views = {side: picture.resize((side, side), Image.Resampling.BILINEAR) for side in self.sides}
-        self.kept.append(Frame(index, tiny, fingerprint(picture, tiny), views))
+        self.kept.append(self.frame(index, picture, tiny))
         if len(self.kept) > self.most:
             newer = int(self.table.argmin()) // len(self.table)
             self.gap = float(self.table[newer].min())
@@ -132,6 +154,6 @@ def read(data, sides=(224,), *, clock=time.monotonic):
         if not result.total:
             raise UnreadablePicture("That isn't a PNG, JPEG, WebP or GIF that can be opened.") from problem
         result.complete = False
-    result.frames = spread.kept
+    result.frames = spread.frames
     result.complete = result.complete and spread.gap <= LOOSE
     return result

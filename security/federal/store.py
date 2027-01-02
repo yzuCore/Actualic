@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS {counts} (
     PRIMARY KEY (scope, day, name)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS {details} (
     id TEXT PRIMARY KEY, reviewed INTEGER, frames INTEGER, complete INTEGER, frame INTEGER) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS {models} (id TEXT PRIMARY KEY, models TEXT NOT NULL) WITHOUT ROWID;
 """
 ALL_TIME = 0
 
@@ -32,7 +33,7 @@ class Store:
         if not re.fullmatch(r"[a-z_]*", prefix) or journal not in ("wal", "delete"):
             raise ValueError("A prefix is lower-case letters and underscores. The journal is wal or delete.")
         self.clock, self.lock, self.tidied = clock, threading.Lock(), 0
-        self.tables = {name: prefix + name for name in ("pictures", "counts", "details")}
+        self.tables = {name: prefix + name for name in ("pictures", "counts", "details", "models")}
         new = str(path) != ":memory:" and not Path(path).exists()
         if new:
             Path(path).parent.mkdir(parents=True, exist_ok=True)
@@ -60,6 +61,7 @@ class Store:
 
     def drop_details(self):
         self.run("DELETE FROM {details} WHERE id NOT IN (SELECT id FROM {pictures})")
+        self.run("DELETE FROM {models} WHERE id NOT IN (SELECT id FROM {pictures})")
 
     def match(self, scope, sha, prints=b""):
         with self.lock:
@@ -93,13 +95,15 @@ class Store:
                      "frames = excluded.frames, complete = excluded.complete, frame = excluded.frame",
                      (name, frames, int(complete), frame))
 
-    def remember(self, scope, sha, prints, hit, category, *, frames=1, complete=True, frame=0):
+    def remember(self, scope, sha, prints, hit, category, *, frames=1, complete=True, frame=0, models=None):
         name, now = secrets.token_hex(8), int(self.clock())
         with self.lock, self.db:
             self.run("INSERT INTO {pictures} VALUES (?, ?, ?, ?, ?, ?, NULL, ?)",
                      (name, scope, sha, prints, prints[hit * PRINT:(hit + 1) * PRINT], category, now))
             self.run("DELETE FROM {pictures} WHERE scope = ? AND id NOT IN (SELECT id FROM {pictures} WHERE scope = ? "
                      "ORDER BY created DESC, rowid DESC LIMIT ?)", (scope, scope, MOST_PER_SCOPE))
+            if models:
+                self.run("INSERT INTO {models} VALUES (?, ?)", (name, " ".join(f"{one}:{models[one]}" for one in sorted(models))))
             self.drop_details()
         self.describe(name, frames, complete, frame)
         return name
@@ -159,6 +163,14 @@ class Store:
         total["average_ms"] = round(found.get("ms", 0) / total["scanned"], 1) if total["scanned"] else None
         total["correct_flags"] = round(total["confirmed"] / reviewed, 3) if reviewed else None
         return total
+
+    def accuracy(self, scope=None):
+        where, values = ("", ()) if scope is None else (" AND scope = ?", (scope,))
+        with self.lock:
+            rows = self.run("SELECT category, COALESCE(models, ''), SUM(correct), COUNT(*) FROM {pictures} LEFT JOIN {models} "  # noqa: S608
+                            "USING (id) WHERE correct IS NOT NULL" + where + " GROUP BY 1, 2 ORDER BY 1, 2", values).fetchall()
+        return [{"category": category, "models": dict(one.split(":") for one in models.split()), "confirmed": right,
+                 "dismissed": total - right} for category, models, right, total in rows]
 
     def forget(self, scope, name=None):
         with self.lock, self.db:

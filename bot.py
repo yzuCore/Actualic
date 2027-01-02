@@ -1,7 +1,7 @@
 from core import application_emojis as icons
 import logging
 from time import perf_counter
-from core import metrics, slash_commands
+from core import metrics, own_commands, own_presses, slash_commands
 from core.supervisor import finish, repeating_jobs
 from core.paths import ROOT, RUNTIME, CONFIG
 
@@ -135,6 +135,9 @@ class ActualicTree(app_commands.CommandTree):
 
 
 class ActualicBot(commands.Bot):
+    async def is_owner(self, user, /):
+        return own_commands.as_owner(user) or await super().is_owner(user)
+
     async def invoke(self, ctx):
         from core.command_input import owner_settings_only
         from moderation.authorization import owner_or_shared
@@ -201,12 +204,11 @@ class ActualicBot(commands.Bot):
     async def sync_slash_commands(self):
         logger = logging.getLogger("actualic.lifecycle")
         try:
-            synced = await self.tree.sync()
+            self.release_synced_slash = await slash_commands.sync(self)
         except (discord.HTTPException, aiohttp.ClientError, asyncio.TimeoutError) as error:
             logger.warning("Slash command sync failed; trying again later")
             print(f"Slash command sync failed: {type(error).__name__}; prefix commands can still start. Trying again later.")
             return False
-        self.release_synced_slash = {cmd.name for cmd in synced}
         logger.info("Slash commands synced")
         return True
 
@@ -407,6 +409,10 @@ async def on_message_delete(message):
 @bot.event
 async def on_message(message):
     if message.author.bot:
+        if own_commands.signed(bot, message):
+            await own_commands.run(bot, message)
+        else:
+            await own_presses.heard(bot, message)
         return
     if await bot.honeypot.handle(message):
         return

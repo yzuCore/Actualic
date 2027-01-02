@@ -190,8 +190,12 @@ def can_run(ctx, command):
 
 
 async def run_from_help(ctx, command):
+    from core import own_commands
+
     message = copy(ctx.message)
     message.content, message.attachments, message.reference = f"{ctx.prefix}{command.qualified_name}", [], None
+    if own_commands.as_owner(ctx.author):
+        return await own_commands.run(ctx.bot, message)
     await ctx.bot.invoke(await ctx.bot.get_context(message))
 
 

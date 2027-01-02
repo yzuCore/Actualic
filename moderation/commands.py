@@ -10,6 +10,7 @@ from discord.ui import Button
 
 from core import application_emojis as icons, theme
 from core.command_input import (
+    is_server_owner,
     ChannelReference,
     MemberIDReference,
     MemberReference,
@@ -688,7 +689,7 @@ async def delete(ctx, *, channel: ChannelReference = None):
             rights = place.permissions_for(person) if person else discord.Permissions.none()
             if not (rights.view_channel and rights.manage_channels):
                 raise problem(["manage_channels"])
-        if ctx.author.id != ctx.guild.owner_id and protection.recovery.always_restore(ctx.guild, target_id):
+        if not is_server_owner(ctx.guild, ctx.author) and protection.recovery.always_restore(ctx.guild, target_id):
             raise UsageError("The server owner set this channel to always come back, so only they can delete it here.")
         return place
 

@@ -142,7 +142,7 @@ class PilotTests(unittest.IsolatedAsyncioTestCase):
         await self.cog.on_message(self.message(size=s.MAX_BYTES + 1))
         await self.cog.on_message(self.message(bot=True))
         await self.cog.on_message(self.message(Channel(1, nsfw=True)))
-        self.assertEqual(self.cog.queue.qsize(), 0)
+        self.assertEqual((self.cog.queue.qsize(), self.cog.missed["10"]), (0, 1))
         await self.cog.on_message(self.message(attachments=6))
         self.assertEqual(self.cog.queue.qsize(), s.PER_MESSAGE)
         self.settings[10][s.CONFIG]["enabled"] = False
@@ -299,11 +299,11 @@ class ReliabilityTests(unittest.IsolatedAsyncioTestCase):
         self.cog.worker.cancel()
 
     async def test_status_shows_setup_progress_and_timing(self):
-        self.cog.classifier.totals["10"] = {"scanned": 1200, "average_ms": 100.0}
+        self.cog.classifier.totals["10"] = {"scanned": 1200, "average_ms": 100.0, "incomplete": 2}
         self.cog.missed["10"] = 3
         embed = await self.cog.overview(self.guild)
         self.assertEqual((embed.fields[0].name, embed.fields[0].value), ("Staff channel", "<#2>"))
-        self.assertEqual(next(f.value for f in embed.fields if f.name == "So far"), "1,200 checked · 3 skipped · 100 ms average")
+        self.assertEqual(next(f.value for f in embed.fields if f.name == "So far"), "1,200 checked · 2 only partly checked · 3 couldn't be checked · 100 ms average")
         self.settings[10][s.CONFIG]["enabled"] = False
         setup = self.cog.status(self.guild).fields[0].value
         self.assertIn("✓ Private review channel · <#2>", setup)
