@@ -588,6 +588,125 @@ class ServerWideTests(CogTests):
             cb.expire(self.root, 1_000_000)
         self.assertEqual(self.texts(), ["3", "4"])
 
+    async def keep_bots(self):
+        from security.operations import Operations
+
+        self.settings = {"tickets": {}}
+        self.bot.community = NS(config=lambda gid: self.settings, guild_prefix=lambda gid: ".")
+        self.bot.protection.config = lambda gid: {"alert_channel": 77}
+        self.bot.protection.quarantine = NS(state=NS(data={}))
+        ops = Operations(self.bot, self.root)
+        ops.config = lambda guild: {}
+        self.bot.get_cog = lambda name: NS(ops=ops) if name == "StaffOperations" else None
+        await self.cog.change_server(self.guild, self.admin, True)
+        await self.cog.change_bots(self.guild, self.admin, True)
+
+    def bot_message(self, mid, *embeds, text="", **extra):
+        return self.message(mid, text=text, author=author(9, "Helper", bot=True), embeds=embeds,
+                            flags=discord.MessageFlags(**extra), type=discord.MessageType.chat_input_command)
+
+    async def test_a_bots_embed_comes_back_and_says_a_bot_sent_it(self):
+        await self.keep_bots()
+        rules = discord.Embed(title="Rules", description="Be kind", colour=0x9D3FFD).add_field(name="One", value="No spam")
+        rules.set_image(url="https://cdn.discordapp.com/attachments/1/2/gone.png").set_footer(text="Staff")
+        preview = discord.Embed.from_dict({"type": "link", "title": "A page"})
+        await self.cog.on_message(self.bot_message(1, rules, preview))
+        await self.cog.on_message(self.bot_message(2, text="Welcome!"))
+        await self.cog.on_guild_channel_delete(self.channel)
+        await self.cog.on_actualic_channel_restored(self.guild, 20, 21)
+        await asyncio.gather(*self.cog.auto_tasks)
+        first, second = self.webhook.send.await_args_list
+        self.assertEqual(first.args[0], "-# <t:1000001:f> · Sent by a bot")
+        embed, = first.kwargs["embeds"]
+        self.assertEqual((embed.title, embed.description, embed.colour.value, embed.footer.text, embed.fields[0].value),
+                         ("Rules", "Be kind", 0x9D3FFD, "Staff", "No spam"))
+        self.assertIsNone(embed.image.url)
+        self.assertEqual(second.args[0], "-# <t:1000002:f> · Sent by a bot\nWelcome!")
+
+    async def test_bot_messages_in_private_places_are_never_kept(self):
+        await self.keep_bots()
+        embed = discord.Embed(description="deleted: a secret")
+        for settings in ({"eventlog": {"channel": 20}}, {"calls": {"channel": 20}}, {"tickets": {"20": {}}}):
+            self.settings = {"tickets": {}, **settings}
+            with self.subTest(settings=settings):
+                await self.cog.on_message(self.bot_message(1, embed))
+                self.assertEqual(self.texts(), [])
+        self.settings = {"tickets": {}}
+        self.bot.protection.config = lambda gid: {"alert_channel": 20}
+        await self.cog.on_message(self.bot_message(2, embed))
+        self.bot.protection.config = lambda gid: {"alert_channel": 77}
+        await self.cog.on_message(self.bot_message(3, embed, ephemeral=True))
+        self.assertEqual(self.texts(), [])
+        await self.cog.on_message(self.bot_message(4, embed))
+        self.assertEqual(len(self.texts()), 1)
+
+    async def test_only_the_owner_keeps_bot_messages_and_off_deletes_them(self):
+        with self.assertRaises(OwnerSettingsRequired):
+            await self.cog.change_bots(self.guild, NS(id=5), True)
+        await self.keep_bots()
+        self.assertEqual(cb.bot_guilds(self.root), {10})
+        await self.cog.on_message(self.message(1, text="a person"))
+        await self.cog.on_message(self.bot_message(2, text="a bot"))
+        await self.cog.change_bots(self.guild, self.admin, False)
+        self.assertEqual(self.texts(), ["a person"])
+        await self.cog.on_message(self.bot_message(3, text="later"))
+        self.assertEqual((self.texts(), cb.bot_guilds(self.root)), (["a person"], set()))
+
+    async def test_an_edited_bot_message_keeps_its_newest_embed(self):
+        await self.keep_bots()
+        await self.cog.on_message(self.bot_message(1, discord.Embed(title="Old")))
+
+        async def edited(embeds):
+            await self.cog.on_raw_message_edit(NS(guild_id=10, channel_id=20, message_id=1,
+                                                  data={"content": "", "embeds": embeds}))
+            return [row[6] for row in cb.history(self.root, 10, 20, self.cog.cipher)[1]]
+
+        self.assertEqual(await edited([{"type": "rich", "title": "New"}]), [[{"title": "New"}]])
+        self.assertEqual(await edited([]), [])
+
+    async def test_an_embed_discord_refuses_does_not_stop_the_restore(self):
+        await self.keep_bots()
+        await self.cog.on_message(self.bot_message(1, discord.Embed(title="Odd")))
+        await self.cog.on_message(self.message(2, text="after"))
+        refused = discord.HTTPException(NS(status=400, reason="Bad Request"), "no")
+        self.webhook.send.side_effect = [refused, NS(id=3 << 22)]
+        await self.cog.on_guild_channel_delete(self.channel)
+        await self.cog.on_actualic_channel_restored(self.guild, 20, 21)
+        await asyncio.gather(*self.cog.auto_tasks)
+        self.assertIn("after", self.webhook.send.await_args.args[0])
+        self.assertTrue(cb.history(self.root, 10, 20, self.cog.cipher)[0]["done"])
+
+    async def test_the_owner_is_offered_every_channel_with_automatic_restore(self):
+        ctx = self.ctx()
+        await self.cog.chatbackup.callback(self.cog, ctx)
+        view = ctx.send.await_args.kwargs["view"]
+        self.assertEqual([item.label for item in view.children], ["Every channel + auto restore", "Keep bot messages and embeds"])
+        click = NS(guild=self.guild, user=NS(id=5), response=NS(send_message=AsyncMock(), edit_message=AsyncMock()),
+                   followup=NS(send=AsyncMock()))
+        await view.cover_everything.callback(click)
+        self.assertFalse(self.cog.server_on(10) or self.cog.autorestore)
+        click.user = self.admin
+        await view.cover_everything.callback(click)
+        self.assertTrue(self.cog.server_on(10) and 10 in self.cog.autorestore)
+        self.assertIn("chatbackup optout", click.followup.send.await_args.kwargs["embed"].description)
+        await self.cog.change_bots(self.guild, self.admin, True)
+        ctx = self.ctx()
+        await self.cog.chatbackup.callback(self.cog, ctx)
+        self.assertNotIn("view", ctx.send.await_args.kwargs)
+
+    async def test_every_deleted_channel_can_be_restored_from_the_menu(self):
+        rows = [(20, "gen", 1, None, 2, 0), (30, "plans", 1, None, 5, 0)]
+        view = cb.LostChannels(self.ctx(), self.cog, rows)
+        self.assertEqual([(o.label, o.value, o.description) for o in view.pick.options][:2],
+                         [("Every deleted channel", "all", "7 messages"), ("#gen", "20", "2 messages")])
+        await self.backed_up(2)
+        ctx = self.ctx()
+        await self.cog.restore_all(ctx, rows)
+        self.assertEqual(self.webhook.send.await_count, 2)
+        said = ctx.send.await_args.kwargs["embed"].description
+        self.assertIn("Reposted messages in 1 of 2 channels.", said)
+        self.assertIn("**#plans** · That deleted channel has no backup.", said)
+
 
 class PersonalCopyTests(unittest.TestCase):
     def test_personal_copies_are_encrypted_including_older_ones(self):
@@ -646,6 +765,9 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(data["channels"][0]["on"])
         self.assertTrue(data["autorestore"])
         self.assertTrue(self.cog.always_restore(10, 20))
+        self.assertFalse(data["bots"])
+        await self.call("POST", {"op": "embeds", "on": True})
+        self.assertTrue((await self.call("GET"))["bots"])
 
     async def test_non_owners_and_bad_requests_are_refused(self):
         from aiohttp import web

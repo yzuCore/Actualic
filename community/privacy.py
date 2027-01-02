@@ -151,6 +151,8 @@ def export_profile(root, uid):
         )] if "chat_backup_optout" in tables else []
         server_backups = owned_server_backups(db, uid)
         economy, file_reports = export_economy(db, uid), reported_files(db, uid)
+        nonsense_out = "nonsense_optout" in tables and db.execute(
+            "SELECT 1 FROM nonsense_optout WHERE member=?", (uid,)).fetchone() is not None
         chat_backup = chat_backup_messages(db, uid) if "chat_backup_channels" in tables else []
         verification_reviews = db.execute(
             "SELECT guild,reasons,created FROM verification_reviews WHERE member=? ORDER BY guild", (uid,),
@@ -192,6 +194,7 @@ def export_profile(root, uid):
         "chat_backup": [{"guild_id": guild, "channel_id": channel, "sent": created, "text": text}
                         for guild, channel, created, text in chat_backup],
         "chat_backup_opted_out": opted_out,
+        "nonsense_opted_out": nonsense_out,
         "server_backups": server_backups,
         "economy": economy,
         "file_reports": file_reports,
@@ -302,7 +305,7 @@ class DataView(OwnedView):
         field(embed, "Your choices everywhere",
               f"**Listening history** · {'On' if self.choices['listening'] else f'Off · turn on with `{p}fmindex on`'}\n"
               f"**Playback history** · {'On' if self.choices['history'] else f'Off · turn on with `{p}library history on`'}", inline=False)
-        field(embed, "Erase everything", f"Use **Delete profile** below or `{p}forgetprofile DELETE`. Chat backup opt-outs stay, "
+        field(embed, "Erase everything", f"Use **Delete profile** below or `{p}forgetprofile DELETE`. Chat backup and nonsense opt-outs stay, "
               "so nothing new is kept. Moderation records and backups are kept separately.", inline=False)
         embed.timestamp = None
         return embed
@@ -572,7 +575,7 @@ class Privacy(commands.Cog):
     async def forgetprofile(self, ctx, confirmation: str = ""):
         if confirmation != "DELETE":
             await ctx.send(
-                "Use forgetprofile DELETE to erase your Last.fm account link, preferences, music library, saved message copies, chat backup copies, server backups you saved, suggestion votes, roles saved for when you rejoin and XP from Actualic. Suggestions you posted stay, without your name, and chat backup opt-outs stay so nothing new is kept. Moderation records and rotating backups have separate retention."
+                "Use forgetprofile DELETE to erase your Last.fm account link, preferences, music library, saved message copies, chat backup copies, server backups you saved, suggestion votes, roles saved for when you rejoin and XP from Actualic. Suggestions you posted stay, without your name, and chat backup and nonsense opt-outs stay so nothing new is kept. Moderation records and rotating backups have separate retention."
             )
             return
         await self.delete_profile(ctx.author.id)
@@ -602,6 +605,9 @@ class Privacy(commands.Cog):
             away = self.bot.get_cog("Community")
             if away is not None:
                 away.forget_away(user_id)
+            nonsense = self.bot.get_cog("Nonsense")
+            if nonsense is not None:
+                nonsense.forget(user_id)
 
     @commands.Cog.listener()
     async def on_guild_remove(self, guild):

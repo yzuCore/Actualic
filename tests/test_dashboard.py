@@ -112,6 +112,11 @@ class StorageTests(unittest.TestCase):
                    if name.split("/")[0] in folders and Path(name).suffix not in types]
         self.assertEqual(refused, [])
 
+    def test_the_server_accepts_the_size_of_every_shipped_file(self):
+        root = Path(__file__).resolve().parents[1]
+        names = (root / "management/source-manifest.txt").read_text(encoding="utf-8-sig").splitlines()
+        self.assertEqual([name for name in names if (root / name).is_file() and (root / name).stat().st_size > 2_000_000], [])
+
     def test_manual_backup_refreshes_same_day(self):
         import sqlite3
         from contextlib import closing

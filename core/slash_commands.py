@@ -36,7 +36,7 @@ GROUPS = {
     "games": ("Games to play in the chat.", ("Games",)),
     "pictures": ("Edit a picture, or make one.", ("Pictures",)),
     "words": ("Quotes, jokes on your words, and AI.", ("Words",)),
-    "friends": ("Marry, adopt, hug and slap people.", ("Friends",)),
+    "friends": ("Call other servers, and marry, hug or slap people.", ("Friends",)),
     "random": ("Coins, dice, polls, facts and jokes.", ("Random",)),
     "tools": ("Handy things: search, avatars, screenshots and times.", ("Utilities", "Staff & safety")),
 }
@@ -50,7 +50,7 @@ IN_DMS = frozenset({"remind", "lastfm", "charts", "whoknows", "pictures", "words
 SKIPPED = frozenset({"s"})
 LEAF_NAMES = {"music": "control", "cases": "list"}
 OWN_NAMES = {
-    "birthday": "upcoming", "crowns": "list", "library": "open", "panic": "start", "persona": "use", "quarantine": "member",
+    "birthday": "upcoming", "call": "start", "crowns": "list", "library": "open", "panic": "start", "persona": "use", "quarantine": "member",
     "role": "toggle", "russianroulette": "play", "stats": "overview", "remind": "me", "uwulock": "start", "virustotal": "check",
     "wordle": "play",
 }
@@ -98,7 +98,7 @@ ABOUT = {
     "staff": "The role that answers tickets", "state": "On or off", "style": "How it should look",
     "target": "A member or a role", "text": "Your words", "thing": "What it's for", "time": "How long, such as 10m or 2h",
     "sum": "A sum to start with, such as 12 * 4", "types": "The kinds of ticket", "user": "Which person", "user_id": "Which person. Paste their ID if they aren't listed",
-    "username": "A Last.fm username", "value": "The new value", "what": "Members or channels",
+    "username": "A Last.fm username", "value": "The new value", "what": "Members or channels", "word": "A word, phrase or link",
     "when": "A date or time, such as tomorrow 6pm", "who": "Who it's for", "winners": "How many people win",
 }
 ABOUT_HERE = {
@@ -130,7 +130,7 @@ WORDS = {
     "imagescan action action": ("alert", "mute", "mutewarn", "imute", "quarantine"),
     "invitelinks action choice": ("warn", "delete"), "mixtape action": ("show", "open", "add", "play", "close", "remove", "reset"),
     "modules mode": SWITCH, "stickyroles mode": SWITCH, "fairqueue mode": SWITCH, "loop query": ("track", "queue", "off"), "musicfilter query": SOUND, "eq query": ("presets", *SOUND),
-    "antinuke preset": ("light", "medium", "harsh"), "protection protected mode": ("status", "add", "remove"),
+    "call avoid choice": ("last", "clear"), "antinuke preset": ("light", "medium", "harsh"), "protection protected mode": ("status", "add", "remove"),
     "protection integrations kind": ("status", "bots", "webhooks", "contain", "guard"), "protection integrations mode": SWITCH,
     "protection watch mode": SWITCH, "protection inviteroles action": ("status", "off", "alert", "timeout", "quarantine"),
     "music action": ("join", "play", "queue", "pause", "resume", "skip", "loop", "disconnect"),
@@ -148,7 +148,7 @@ WORDS = {
     "wl action": ("add", "remove"), "library history mode": ("status", *SWITCH), "fmshare mode": ("status", *SWITCH),
     "insights mode": ("status", *SWITCH), "protection approval mode": ("status", *SWITCH),
     **dict.fromkeys((
-        "badwords mode state", "chatbackup autorestore mode", "chatbackup server mode",
+        "badwords mode state", "chatbackup autorestore mode", "chatbackup embeds mode", "chatbackup server mode", "nonsense webhook mode", "call links mode",
         "persona seasonal setting", "recovermessages auto mode", "recovermessages availability mode", "staff incidents state",
         "staff module state", "staff restrict state", "imagescan server mode",
     ), SWITCH),

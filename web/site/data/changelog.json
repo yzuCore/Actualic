@@ -2,6 +2,21 @@
   "source": "Production release notes (config/release_notes.json) for each production release. Add the new entry at the top when a production release ships.",
   "releases": [
     {
+      "version": "2027.01.02.4",
+      "title": "Chat backup brings back more",
+      "description": "`.chatbackup` offers the server owner one button to cover every channel and turn on automatic restore, and its menu can restore every deleted channel. `.chatbackup embeds on` keeps bots' messages and embeds too, and restored ones say a bot sent them. It's off unless the owner turns it on."
+    },
+    {
+      "version": "2027.01.02.3",
+      "title": "Calls, Nonsense and help that understands you",
+      "description": "Talk to other servers, let Actualic join in with nonsense, and find commands by saying what you want to do. Calls and Nonsense stay off until your server turns them on."
+    },
+    {
+      "version": "2027.01.02.2",
+      "title": "Automatic setup opens again",
+      "description": "`.autosetup` and the **Set up Actualic** button stopped opening on 1 January because one of the menu texts was too long for Discord. Both work again."
+    },
+    {
       "version": "2027.01.02.1",
       "title": "Automatic punishments check again first",
       "description": "If you turn a protection feature off or change its punishment, Actualic now notices right up to the moment it acts, so nobody is muted, kicked or banned by a setting you just changed. Scam protection also skips links you have just trusted."

@@ -94,6 +94,14 @@ class EngineCase(unittest.IsolatedAsyncioTestCase):
         await s.ReviewView(self.cog).record(reviewer, outcome)
         return reviewer.response.edit_message.await_args.kwargs["embed"].fields[-1].value
 
+    async def answer(self, card, label):
+        reviewer = NS(guild=self.guild, user=NS(id=50), message=NS(embeds=[card.copy()]),
+                      response=NS(send_message=AsyncMock(), edit_message=AsyncMock()))
+        button = next(item for item in s.LabelView(self.cog).children if item.custom_id == f"imagescan:label:{label}")
+        await button.callback(reviewer)
+        edited = reviewer.response.edit_message.await_args
+        return edited and edited.kwargs["embed"].fields[-1].value
+
     def value(self, card, name):
         return next(item.value for item in card.fields if item.name == name)
 
@@ -321,10 +329,52 @@ class MemoryTests(EngineCase):
                       self.value(await self.post(saved(*calm), "image/gif", test), "Scores"))
         card = await self.post(saved(RED, BLUE), "image/gif", test)
         self.assertTrue(self.value(card, "Scores").endswith("1 of 2 frames checked"))
-        await self.press(card, "dismissed")
-        self.assertIn("Decided by staff earlier", (await self.post(saved(RED, BLUE), "image/gif", test)).fields[-1].value)
+        await self.answer(card, "safe")
+        again = await self.post(saved(RED, BLUE), "image/gif", test)
+        self.assertIn("NSFW `99%`", self.value(again, "Scores"))
+        self.assertEqual(self.value(again, "Answered before"), "Safe")
         self.assertEqual((await self.cog.numbers(10))["scanned"], 0)
         self.assertIsNotNone(await self.post(saved(RED)))
+
+
+class TestChannelTests(EngineCase):
+    def setUp(self):
+        super().setUp()
+        self.bot.application_id = s.DEVELOPMENT_APP
+        self.settings[10][s.CONFIG]["test_channel"] = 7
+        self.channels[7] = self.test = basics.Channel(7, nsfw=True)
+
+    async def test_answers_are_saved_for_images_it_missed_too(self):
+        self.assertEqual(await self.answer(await self.post(saved(BLUE), channel=self.test), "nsfw"),
+                         "NSFW · Federal missed it · <@50>")
+        card = await self.post(saved(RED), channel=self.test)
+        self.assertIn("false alarm", await self.answer(card, "safe"))
+        self.assertIn("Federal was right", await self.answer(card, "nsfw"))
+        test_field = self.value(await self.cog.overview(self.guild), "Test channel (beta only)")
+        self.assertIn("Answers: 1 right · 1 missed", test_field)
+        with _connection(self.root) as db:
+            rows = db.execute("SELECT label, found, scores FROM image_tests ORDER BY rowid").fetchall()
+        self.assertEqual([row[:2] for row in rows], [("nsfw", None), ("nsfw", "nsfw")])
+        self.assertIn('"nsfw": 0.99', rows[1][2])
+
+    async def test_answers_go_when_the_server_forgets_or_time_runs_out(self):
+        for forget in (lambda: self.cog.forget(10), lambda: self.later(image_classifier.KEEP_TESTS + 5)):
+            card = await self.post(saved(RED), channel=self.test)
+            await self.answer(card, "nsfw")
+            await forget()
+            self.assertEqual(self.checks.answers("10:test"), {})
+            self.assertIsNone(await self.answer(card, "nsfw"))
+
+    async def later(self, seconds):
+        now = time.time()
+        with patch.object(image_classifier.time, "time", return_value=now + seconds):
+            self.checks.tidy()
+
+    async def test_only_reviewers_of_that_channel_can_answer(self):
+        card = await self.post(saved(RED), channel=self.test)
+        self.guild.get_member = lambda _: None
+        self.assertIsNone(await self.answer(card, "nsfw"))
+        self.assertEqual(self.checks.answers("10:test"), {})
 
 
 class RecordTests(EngineCase):

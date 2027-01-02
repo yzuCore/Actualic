@@ -166,6 +166,14 @@ class LogTests(unittest.TestCase):
         self.assertNotIn("session-secret", resumed)
         self.assertTrue(said("discord.http", "Something else %s", "detail").endswith("Discord event"))
 
+    def test_a_failed_button_says_where_it_broke_and_nothing_else(self):
+        try:
+            raise ValueError("a member's private words")
+        except ValueError as error:
+            line = said("discord.ui.view", "Ignoring exception in view %r for item %r", "view", "item", error=error)
+        self.assertRegex(line, r"Something failed at test_supervisor\.py line \d+ \(ValueError\)$")
+        self.assertNotIn("private words", line)
+
     def test_supervisor_lines_only_hold_names_from_the_code(self):
         self.assertTrue(said("actualic.supervisor", supervisor.JOB_STOPPED, "core.x.sweep", "ValueError")
                         .endswith("Background job stopped: core.x.sweep (ValueError)"))

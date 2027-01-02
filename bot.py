@@ -435,6 +435,9 @@ async def on_message(message):
             logging.getLogger(__name__).warning(
                 "An optional protection operation failed."
             )
+    calls = bot.get_cog("Calls")
+    if calls:
+        calls.hear(message)
     ask = bot.get_cog("Ask")
     if not handled and not (ask and await ask.heard(message)):
         await bot.process_commands(message)

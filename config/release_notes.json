@@ -1,6 +1,6 @@
 {
-  "version": "2027.01.02.1",
-  "title": "Automatic punishments check again first",
-  "description": "If you turn a protection feature off or change its punishment, Actualic now notices right up to the moment it acts, so nobody is muted, kicked or banned by a setting you just changed. Scam protection also skips links you have just trusted.",
+  "version": "2027.01.02.4",
+  "title": "Chat backup brings back more",
+  "description": "`.chatbackup` offers the server owner one button to cover every channel and turn on automatic restore, and its menu can restore every deleted channel. `.chatbackup embeds on` keeps bots' messages and embeds too, and restored ones say a bot sent them. It's off unless the owner turns it on.",
   "sections": []
 }

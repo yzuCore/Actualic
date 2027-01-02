@@ -11,6 +11,7 @@ from core import command_ui as ui, help_ui, theme
 from core.application_emojis import ACCENTS
 from core.command_input import owner_only
 from core.help_catalogue import CATEGORIES, RUNNABLE, TOPICS
+from core.help_search import ALSO
 from tests.fixtures import context, menu_text
 
 
@@ -92,6 +93,47 @@ class HelpMenuTests(unittest.IsolatedAsyncioTestCase):
         back = next(item for item in view.walk_children() if getattr(item, "label", None) == "Back to Fun")
         await back.callback(NS(response=NS(edit_message=AsyncMock())))
         self.assertIn("### Pictures", menu_text(view))
+
+    async def test_search_understands_what_someone_wants_to_do(self):
+        ctx = context()
+        for words, wanted in {
+            "stop people spamming": "automod", "make a poll": "poll", "remove messages": "purge", "set a reminder": "remind",
+            "welcome new members": "greeting", "stop nukes": "antinuke", "reaction roles": "rolepanel", "tickets": "ticketpanel",
+            "see deleted messages": "snipe", "last.fm login": "fmlogin", "repeat the same song": "loop", "get married": "marry",
+            "qoute": "quote", "giveway": "giveaway", "scam links": "scam", "private voice channels": "voice",
+        }.items():
+            with self.subTest(words=words):
+                found = [command.qualified_name for command in help_ui.search_commands(ctx, botmod.bot, words)]
+                self.assertIn(wanted, found[:3])
+        self.assertEqual(help_ui.search_commands(ctx, botmod.bot, "zzzz"), [])
+        for name in ("purge", "birthday remove", "unjail"):
+            self.assertEqual(len(help_ui.search_commands(ctx, botmod.bot, name)), 1, name)
+
+    async def test_the_everyday_words_belong_to_real_commands(self):
+        for name in (*ALSO, *help_ui.FRONT_PAGE, *help_ui.STAFF_PAGE):
+            command = botmod.bot.get_command(name)
+            self.assertTrue(command and ui.public_command(command) and command.qualified_name == name, name)
+
+    async def test_slash_help_offers_commands_for_what_someone_wants_to_do(self):
+        self.assertIn("automod", [choice.value for choice in help_ui.help_suggestions(botmod.bot, "stop people spamming")])
+
+    async def test_staff_see_what_runs_the_server_first(self):
+        ctx = context()
+        ctx.bot = botmod.bot
+        for staff in (False, True):
+            ctx.author.guild_permissions = discord.Permissions(manage_guild=staff)
+            view = help_ui.HelpLayout(ctx, botmod.bot)
+            page = menu_text(view)
+            self.assertEqual("Run your server" in page, staff)
+            self.assertIn("play`", page)
+            menu = next(item for item in view.walk_children() if getattr(item, "placeholder", "") == "Pick a command to open")
+            menu._values = ["play"]
+            await menu.callback(NS(response=NS(edit_message=AsyncMock())))
+            self.assertIn("Related", menu_text(view))
+
+    async def test_related_commands_are_the_nearest_in_their_topic(self):
+        self.assertEqual(help_ui.related(botmod.bot.get_command("ban")), ["unban", "kick", "mute", "unmute"])
+        self.assertEqual(help_ui.related(botmod.bot.get_command("ping")).count("ping"), 0)
 
 
 if __name__ == "__main__":

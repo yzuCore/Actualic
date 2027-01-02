@@ -12,7 +12,7 @@
     "Fun",
     "Utilities"
   ],
-  "total": 588,
+  "total": 606,
   "commands": [
     {
       "name": "about",
@@ -899,6 +899,124 @@
       "category": "Utilities"
     },
     {
+      "name": "call",
+      "description": "Call another server and talk to whoever picks up.",
+      "usage": ".call",
+      "example": null,
+      "aliases": [
+        "userphone"
+      ],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": "/call start",
+      "subcommands": [
+        {
+          "name": "call avoid",
+          "description": "Never be connected to the last server again, or clear the list.",
+          "usage": ".call avoid [choice=last]",
+          "example": ".call avoid",
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": "/call avoid"
+        },
+        {
+          "name": "call block",
+          "description": "Stop messages with a word, phrase or link, in both directions.",
+          "usage": ".call block <word>",
+          "example": ".call block .gg/example",
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": "/call block"
+        },
+        {
+          "name": "call channel",
+          "description": "Choose the one channel calls happen in.",
+          "usage": ".call channel <channel>",
+          "example": ".call channel #phone",
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": "/call channel"
+        },
+        {
+          "name": "call links",
+          "description": "Choose whether links and invites can be sent in calls.",
+          "usage": ".call links <mode>",
+          "example": ".call links on",
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": "/call links"
+        },
+        {
+          "name": "call next",
+          "description": "Hang up and call someone else.",
+          "usage": ".call next",
+          "example": null,
+          "aliases": [
+            "call skip"
+          ],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": "/call next"
+        },
+        {
+          "name": "call report",
+          "description": "Hang up and tell this server's staff about the call.",
+          "usage": ".call report [reason]",
+          "example": ".call report They were being rude",
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": "/call report"
+        },
+        {
+          "name": "call settings",
+          "description": "See the channel, blocked words and links setting for calls.",
+          "usage": ".call settings",
+          "example": null,
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": "/call settings"
+        },
+        {
+          "name": "call unblock",
+          "description": "Allow a blocked word, phrase or link again.",
+          "usage": ".call unblock <word>",
+          "example": ".call unblock .gg/example",
+          "aliases": [],
+          "permissions": [
+            "Administrator"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": "/call unblock"
+        }
+      ],
+      "category": "Fun"
+    },
+    {
       "name": "caption",
       "description": "Add a caption to a picture or GIF. Attach one, or reply to one.",
       "usage": ".caption [text]",
@@ -1134,6 +1252,17 @@
           "owner_only": true,
           "context": "server",
           "slash": "/chatbackup autorestore"
+        },
+        {
+          "name": "chatbackup embeds",
+          "description": "Keep bots' messages and embeds too: on or off. Off deletes the saved ones.",
+          "usage": ".chatbackup embeds <mode>",
+          "example": ".chatbackup embeds on",
+          "aliases": [],
+          "permissions": [],
+          "owner_only": true,
+          "context": "server",
+          "slash": "/chatbackup embeds"
         },
         {
           "name": "chatbackup off",
@@ -2720,6 +2849,18 @@
       "category": "Fun"
     },
     {
+      "name": "hangup",
+      "description": "End the call, or stop ringing.",
+      "usage": ".hangup",
+      "example": null,
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": "/friends hangup",
+      "category": "Fun"
+    },
+    {
       "name": "heist",
       "description": "Plan a robbery together. More people, better odds.",
       "usage": ".heist",
@@ -3828,6 +3969,98 @@
       "context": "server",
       "slash": "/mod nickname",
       "category": "Moderation"
+    },
+    {
+      "name": "nonsense",
+      "description": "Actualic joins in with nonsense made from the chat's own words. See where it's on.",
+      "usage": ".nonsense [choice]",
+      "example": ".nonsense add #general",
+      "aliases": [],
+      "permissions": [],
+      "owner_only": false,
+      "context": "server",
+      "slash": "/nonsense show",
+      "subcommands": [
+        {
+          "name": "nonsense add",
+          "description": "Let Actualic learn from a channel and talk nonsense in it.",
+          "usage": ".nonsense add <channel>",
+          "example": ".nonsense add #general",
+          "aliases": [],
+          "permissions": [
+            "Manage Server"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": "/nonsense add"
+        },
+        {
+          "name": "nonsense off",
+          "description": "Stop the nonsense in every channel here and forget what it learned.",
+          "usage": ".nonsense off",
+          "example": null,
+          "aliases": [
+            "nonsense stop"
+          ],
+          "permissions": [
+            "Manage Server"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": "/nonsense off"
+        },
+        {
+          "name": "nonsense optin",
+          "description": "Let your messages be used for nonsense again.",
+          "usage": ".nonsense optin",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": "/nonsense optin"
+        },
+        {
+          "name": "nonsense optout",
+          "description": "Keep your messages out of the nonsense, in every server.",
+          "usage": ".nonsense optout",
+          "example": null,
+          "aliases": [],
+          "permissions": [],
+          "owner_only": false,
+          "context": "server",
+          "slash": "/nonsense optout"
+        },
+        {
+          "name": "nonsense remove",
+          "description": "Stop the nonsense in a channel and forget what it learned there.",
+          "usage": ".nonsense remove <channel>",
+          "example": ".nonsense remove #general",
+          "aliases": [],
+          "permissions": [
+            "Manage Server"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": "/nonsense remove"
+        },
+        {
+          "name": "nonsense webhook",
+          "description": "Speak as a webhook called noob instead of as Actualic.",
+          "usage": ".nonsense webhook <mode>",
+          "example": ".nonsense webhook on",
+          "aliases": [
+            "nonsense integration"
+          ],
+          "permissions": [
+            "Manage Server"
+          ],
+          "owner_only": false,
+          "context": "server",
+          "slash": "/nonsense webhook"
+        }
+      ],
+      "category": "Fun"
     },
     {
       "name": "nowplaying",
@@ -7612,6 +7845,11 @@
       "description": "Save your birthday (day and month only) and see upcoming ones."
     },
     {
+      "name": "call",
+      "type": "slash",
+      "description": "Call another server and talk to whoever picks up."
+    },
+    {
       "name": "cases",
       "type": "slash",
       "description": "Moderation history and incidents."
@@ -7729,7 +7967,7 @@
     {
       "name": "friends",
       "type": "slash",
-      "description": "Marry, adopt, hug and slap people."
+      "description": "Call other servers, and marry, hug or slap people."
     },
     {
       "name": "games",
@@ -7795,6 +8033,11 @@
       "name": "mydata",
       "type": "slash",
       "description": "See what Actualic stores about you, and change your privacy choices."
+    },
+    {
+      "name": "nonsense",
+      "type": "slash",
+      "description": "Actualic joins in with nonsense made from the chat's own words. See where it's on."
     },
     {
       "name": "panic",

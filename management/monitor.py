@@ -56,6 +56,16 @@ def lock_instance():
     return handle
 
 
+def failed_at(error):
+    place, step = None, error.__traceback__
+    while step:
+        path = Path(step.tb_frame.f_code.co_filename)
+        if path.is_relative_to(ROOT) and not {".venv", "site-packages"} & set(path.parts):
+            place = f"{path.name} line {step.tb_lineno}"
+        step = step.tb_next
+    return place
+
+
 def gateway_event(record):
     message, args = str(record.msg), record.args if isinstance(record.args, tuple) else ()
     if "heartbeat blocked" in message and len(args) > 1 and isinstance(args[1], (int, float)):
@@ -74,6 +84,9 @@ def gateway_event(record):
         name = type(error).__name__
         if re.fullmatch(r"[A-Za-z_]\w{0,47}", name):
             return f"Connection lost: {name}{f' {code}' if type(code) is int else ''}"
+    error = record.exc_info[1] if record.exc_info else None
+    if error is not None and (place := failed_at(error)):
+        return f"Something failed at {place} ({type(error).__name__})"
     return "Discord event"
 
 

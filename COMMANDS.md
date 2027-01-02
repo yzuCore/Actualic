@@ -1,6 +1,6 @@
 # Every command
 
-All 588 commands and subcommands. The prefix is `.` until a server changes it, and most also work with `/`.
+All 606 commands and subcommands. The prefix is `.` until a server changes it, and most also work with `/`.
 
 `<this>` is needed and `[this]` is optional. The last column is the Discord permission you need. Blank means anyone can use it, unless a server has limited it with `.access`.
 
@@ -419,6 +419,7 @@ You can also search them [on the website](https://actualic.net/commands), or rea
 | `.channelinfo [channel]` | See a channel's topic, slowmode and when it was made.<br>Also `.ci` |  |
 | `.chatbackup` | See which channels keep a backup of recent messages. |  |
 | `.chatbackup autorestore <mode>` | Bring backed-up channels and their messages back whoever deletes them: on or off. | Server owner |
+| `.chatbackup embeds <mode>` | Keep bots' messages and embeds too: on or off. Off deletes the saved ones. | Server owner |
 | `.chatbackup off [channel]` | Stop backing up a channel and delete its copies. | Server owner |
 | `.chatbackup on [channel]` | Back up a channel's recent messages. | Server owner |
 | `.chatbackup optin` | Allow your new messages to be backed up again in this server. |  |
@@ -528,6 +529,15 @@ You can also search them [on the website](https://actualic.net/commands), or rea
 | `.blur [text]` | Blur a picture, from 1 (soft) to 10 (hidden). Attach one, reply to one, or mention a member. |  |
 | `.bonk <member>` | Bonk someone. Actualic keeps count. |  |
 | `.brainrot [text]` | Turn a message into brainrot. Type it, or reply to one. |  |
+| `.call` | Call another server and talk to whoever picks up.<br>Also `.userphone` |  |
+| `.call avoid [choice=last]` | Never be connected to the last server again, or clear the list. | Administrator |
+| `.call block <word>` | Stop messages with a word, phrase or link, in both directions. | Administrator |
+| `.call channel <channel>` | Choose the one channel calls happen in. | Administrator |
+| `.call links <mode>` | Choose whether links and invites can be sent in calls. | Administrator |
+| `.call next` | Hang up and call someone else.<br>Also `.call skip` |  |
+| `.call report [reason]` | Hang up and tell this server's staff about the call. |  |
+| `.call settings` | See the channel, blocked words and links setting for calls. | Administrator |
+| `.call unblock <word>` | Allow a blocked word, phrase or link again. | Administrator |
 | `.caption [text]` | Add a caption to a picture or GIF. Attach one, or reply to one. |  |
 | `.cat` | Get a random cat photo. |  |
 | `.choose <options>` | Can't decide? Actualic picks for you: .choose pizza \| pasta \| burgers. |  |
@@ -557,6 +567,7 @@ You can also search them [on the website](https://actualic.net/commands), or rea
 | `.grayscale [text]` | Make a picture black and white. Attach one, reply to one, or mention a member.<br>Also `.greyscale` |  |
 | `.gtc` | Guess which colour matches a hex code. First right answer wins.<br>Also `.guessthecolor`, `.guessthecolour` |  |
 | `.hangman` | Guess the hidden word one letter at a time. |  |
+| `.hangup` | End the call, or stop ringing. |  |
 | `.higherlower` | Guess whether the hidden card is higher or lower. |  |
 | `.howcooked [member]` | Find out how cooked someone is today.<br>Also `.cooked` |  |
 | `.hug <member>` | Hug someone. Actualic keeps count. |  |
@@ -572,6 +583,13 @@ You can also search them [on the website](https://actualic.net/commands), or rea
 | `.musicguess` | Answer a music question. Pick from the choices. |  |
 | `.neon [text]` | Turn a picture's outlines into neon lights. Attach one, reply to one, or mention a member. |  |
 | `.newyear` | Count down to the New Year. |  |
+| `.nonsense [choice]` | Actualic joins in with nonsense made from the chat's own words. See where it's on. |  |
+| `.nonsense add <channel>` | Let Actualic learn from a channel and talk nonsense in it. | Manage Server |
+| `.nonsense off` | Stop the nonsense in every channel here and forget what it learned.<br>Also `.nonsense stop` | Manage Server |
+| `.nonsense optin` | Let your messages be used for nonsense again. |  |
+| `.nonsense optout` | Keep your messages out of the nonsense, in every server. |  |
+| `.nonsense remove <channel>` | Stop the nonsense in a channel and forget what it learned there. | Manage Server |
+| `.nonsense webhook <mode>` | Speak as a webhook called noob instead of as Actualic.<br>Also `.nonsense integration` | Manage Server |
 | `.petpet [member]` | Pat someone's avatar, as a GIF. |  |
 | `.pixel` | Name one of your albums from its pixelated cover. Each hint makes it sharper.<br>Also `.pixelcover` |  |
 | `.pixelate [text]` | Make a picture or GIF blocky. Attach one, or reply to one. |  |

@@ -1,5 +1,11 @@
+import hashlib
+import json
+import secrets
 import sqlite3
 import threading
+import time
+from collections import Counter
+from contextlib import contextmanager
 from functools import partial
 from pathlib import Path
 
@@ -10,6 +16,11 @@ MODELS = RUNTIME / "models" / "federal"
 EARLIER_MODEL = RUNTIME / "models" / "image-safety-classifier-xs.onnx"
 MAX_BYTES = 8 * 1024 * 1024
 MAX_PIXELS = 40_000_000
+KEEP_TESTS, MOST_TESTS = 90 * 86_400, 2_000
+LABELS = ("safe", "nsfw", "gore")
+TESTS = """CREATE TABLE IF NOT EXISTS image_tests(
+    id TEXT PRIMARY KEY, scope TEXT NOT NULL, sha BLOB NOT NULL, created INTEGER NOT NULL, label TEXT, found TEXT,
+    decision TEXT NOT NULL, scores TEXT NOT NULL, models TEXT NOT NULL, UNIQUE(scope, sha))"""
 NSFW, GRAPHIC = 0.85, 0.90
 
 
@@ -100,11 +111,49 @@ class Classifier:
     def stats(self, scope):
         return self.store().stats(scope)
 
+    def test(self, data, scope, nsfw=NSFW, graphic=GRAPHIC):
+        result = self.scan(data, None, nsfw, graphic, strict=True)
+        found = result.category if concerning(result, nsfw, graphic) else None
+        scores = {"first": result.scores, "second": result.second_scores, "by": result.decided_by, "frames": result.frames_checked}
+        with self.tests() as db:
+            row = db.execute(
+                "INSERT INTO image_tests VALUES (?,?,?,?,NULL,?,?,?,?) ON CONFLICT(scope, sha) DO UPDATE SET "
+                "created=excluded.created, found=excluded.found, decision=excluded.decision, scores=excluded.scores, "
+                "models=excluded.models RETURNING id, label",
+                (secrets.token_hex(8), scope, hashlib.sha256(data).digest(), int(time.time()), found, result.decision,
+                 json.dumps(scores), json.dumps(result.models))).fetchone()
+            db.execute("DELETE FROM image_tests WHERE scope=? AND id NOT IN (SELECT id FROM image_tests WHERE scope=? "
+                       "ORDER BY created DESC, rowid DESC LIMIT ?)", (scope, scope, MOST_TESTS))
+        return result, *row
+
+    @contextmanager
+    def tests(self):
+        with _connection(self.root) as db:
+            db.execute(TESTS)
+            yield db
+
+    def label(self, scope, name, label):
+        if label not in LABELS:
+            raise ValueError("A picture is safe, nsfw or gore.")
+        with self.tests() as db:
+            row = db.execute("UPDATE image_tests SET label=? WHERE id=? AND scope=? RETURNING found",
+                             (label, name, scope)).fetchone()
+        return row and verdict(label, row[0])
+
+    def answers(self, scope):
+        with self.tests() as db:
+            return dict(Counter(verdict(*row) for row in db.execute(
+                "SELECT label, found FROM image_tests WHERE scope=? AND label IS NOT NULL", (scope,))))
+
     def forget(self, scope):
-        return self.store().forget(scope)
+        with self.tests() as db:
+            gone = db.execute("DELETE FROM image_tests WHERE scope=?", (scope,)).rowcount
+        return self.store().forget(scope) + gone
 
     def tidy(self):
         self.store().tidy()
+        with self.tests() as db:
+            db.execute("DELETE FROM image_tests WHERE created < ?", (int(time.time()) - KEEP_TESTS,))
 
     def close(self):
         with self.lock:
@@ -113,6 +162,12 @@ class Classifier:
             if self.memory is not None:
                 self.memory.close()
             self.engine = self.memory = None
+
+
+def verdict(label, found):
+    if label == "safe":
+        return "false alarm" if found else "right"
+    return "right" if found else "missed"
 
 
 def concerning(result, nsfw=NSFW, graphic=GRAPHIC):

@@ -10,13 +10,49 @@ from core.aliases import find, names_here, other_names
 from core.command_examples import EXAMPLES, SIGNATURES
 from core.command_input import matching_choices, owner_only
 from core.command_ui import OwnedView, clipped, command_description, no_pings, public_command, safe
+from core.help_search import named, search
 from core.help_catalogue import CATEGORIES, HELP_STYLE, OWNER, RUNNABLE, TOPICS
 from core.theme import BRAND
 
 HOME, EVERYTHING = "Getting started", "All commands"
 PICK = 25
 GOOD_STARTS = ("autosetup", "play", "fm", "balance", "remind", "poll", "download", "afk", "ticketpanel", "voice", "mydata", "about")
-FRONT_PAGE = ("fm", "play", "balance", "autosetup")
+FRONT_PAGE = {
+    "fm": "Show what you're listening to",
+    "play": "Play a song in voice",
+    "lyrics": "Follow the words as it plays",
+    "balance": "See your money",
+    "gameboy": "Snake, Blocks, 2048 and more",
+    "quote": "Turn a message into a picture",
+    "remind": "Get a reminder later",
+    "download": "Save a TikTok, Instagram or X post",
+}
+STAFF_PAGE = {
+    "autosetup": "Set everything up in a few clicks",
+    "antinuke": "Stop someone wrecking the server",
+    "automod": "Deal with spam and mass mentions",
+    "verification": "Check new members before they join in",
+    "rolepanel": "Let members pick their own roles",
+    "ticketpanel": "Let members open support tickets",
+    "eventlog": "Log what happens in the server",
+    "purge": "Delete lots of messages at once",
+}
+RELATED = 4
+
+
+def runs_server(ctx):
+    allowed = getattr(getattr(ctx, "author", None), "guild_permissions", None)
+    return getattr(allowed, "manage_guild", False) is True
+
+
+def related(command):
+    root = command.root_parent or command
+    for names in TOPICS.get(category_of(command), {}).values():
+        if root.name in names:
+            at = names.index(root.name)
+            near = sorted((number for number in range(len(names)) if number != at), key=lambda number: abs(number - at))
+            return [names[number] for number in sorted(near[:RELATED])]
+    return []
 
 
 def owner_note():
@@ -68,6 +104,10 @@ def argument_lines(command):
             if option.description and option.description != "…"]
 
 
+def ctx_command(ctx, name):
+    return getattr(ctx, "bot", None) and ctx.bot.get_command(name)
+
+
 def command_parts(ctx, command):
     prefix = prefix_of(ctx)
     heading = f"## {prefix}{command.qualified_name}\n{command_description(ctx, command)}"
@@ -91,6 +131,8 @@ def command_parts(ctx, command):
         notes.append(f"Limited here to {limits}")
     if notes:
         lines.append("-# " + " · ".join(notes))
+    if near := [name for name in related(command) if (other := ctx_command(ctx, name)) and public_command(other)]:
+        lines.append("-# Related " + " ".join(f"`{prefix}{name}`" for name in near))
     parts = [heading, "\n".join(lines)]
     if children := subcommands(command):
         lines = [f"`{child.name}` {first_sentence(command_description(ctx, child), 72)}"
@@ -112,19 +154,8 @@ def cleaned(ctx, query):
 def search_commands(ctx, bot, query):
     query = cleaned(ctx, query)
     guild = getattr(ctx, "guild", None)
-    exact = find(bot, guild.id if guild else None, query)
-    if exact and public_command(exact):
-        return [exact]
-    words, matches = query.split(), []
-    for command in bot.walk_commands() if words else ():
-        if not public_command(command):
-            continue
-        body = search_text(command, command_description(ctx, command))
-        if all(word in body for word in words):
-            names = " ".join((command.qualified_name, *other_names(command))).casefold()
-            rank = 0 if command.qualified_name.casefold().startswith(query) else 1 if query in names else 2
-            matches.append((rank, command.qualified_name, command))
-    return [command for *_, command in sorted(matches, key=lambda match: match[:2])]
+    command = named(bot, guild.id if guild else None, query)
+    return [command] if command and public_command(command) else search(bot, query)
 
 
 def help_suggestions(bot, typed, prefix="."):
@@ -140,7 +171,11 @@ def help_suggestions(bot, typed, prefix="."):
     chosen = {choice.value for choice in choices}
     others = [option for c, option in shown.items()
               if option[1] not in chosen and typed.casefold() in search_text(c, "")]
-    return (choices + matching_choices(others, ""))[:25]
+    choices += matching_choices(others, "")
+    if len(choices) < 5 and len(typed) >= 3:
+        known = {choice.value for choice in choices}
+        choices += matching_choices([shown[c] for c in search(bot, typed) if c in shown and shown[c][1] not in known], "")
+    return choices[:25]
 
 
 def help_glyph(category):
@@ -230,7 +265,7 @@ class HelpLayout(discord.ui.LayoutView):
         return pages_of(self.bot, self.category)
 
     def front_page(self):
-        prefix, commands_ = prefix_of(self.ctx), [self.bot.get_command(name) for name in FRONT_PAGE]
+        prefix = prefix_of(self.ctx)
         counts = {name: len(in_category(self.bot, name)) for name in (*CATEGORIES, OWNER)}
         me = (getattr(getattr(self.ctx, "guild", None), "me", None)
               or getattr(getattr(self.ctx, "bot", None), "user", None) or getattr(self.bot, "user", None))
@@ -239,13 +274,20 @@ class HelpLayout(discord.ui.LayoutView):
             f"## Actualic help\n**{total_commands(self.bot):,}** commands, all free.\n-# Pick a category, or search for what you want to do.")
         yield discord.ui.Section(heading, accessory=discord.ui.Thumbnail(avatar)) if avatar else heading
         yield discord.ui.TextDisplay("\n".join(f"{help_glyph(name)}**{name}** · {count}" for name, count in counts.items()))
-        yield discord.ui.TextDisplay("### Good places to start\n" + "\n".join(
-            f"`{prefix}{command.name}` {first_sentence(command_description(self.ctx, command))}" for command in commands_ if command))
+        for title, found in self.starts():
+            yield discord.ui.TextDisplay(f"### {title}\n" + "\n".join(
+                f"`{prefix}{command.name}` {(STAFF_PAGE | FRONT_PAGE)[command.name]}" for command in found))
+
+    def starts(self):
+        staff = runs_server(self.ctx)
+        lists = [("Run your server", STAFF_PAGE), ("For everyone", list(FRONT_PAGE)[:4])] if staff else [("Good places to start", FRONT_PAGE)]
+        return [(title, found) for title, names in lists
+                if (found := [c for name in names if (c := self.bot.get_command(name)) and public_command(c)])]
 
     def list_page(self, topic, found):
         if self.results is not None:
-            title, about = "Search", f"{len(self.results)} matches for **{safe(self.query, 70)}**" if found else (
-                f"Nothing matches **{safe(self.query, 70)}**. Try one word, such as `music` or `timeout`.")
+            title, about = "Search", f"{len(self.results)} matches for **{safe(self.query, 70)}**, best first" if found else (
+                f"Nothing matches **{safe(self.query, 70)}**. Say what you want to do, such as `stop spam`, or choose a category.")
         else:
             title = help_glyph(self.category) + self.category
             about = f"{HELP_STYLE.get(self.category, ('', ''))[1]} · {len(in_category(self.bot, self.category))} commands"
@@ -347,7 +389,9 @@ class HelpLayout(discord.ui.LayoutView):
             rows.append([*self.command_buttons(), self.search_button()])
         elif self.category == HOME and self.results is None:
             parts = list(self.front_page())
-            rows.append([self.search_button()])
+            rows += [[self.search_button()], [self.categories()]]
+            if starts := [command for _, found in self.starts() for command in found]:
+                rows.append([self.picker(starts, "Pick a command to open")])
         else:
             pages = self.pages()
             self.page = max(0, min(self.page, len(pages) - 1))
@@ -358,7 +402,8 @@ class HelpLayout(discord.ui.LayoutView):
             if buttons := self.topic_buttons(pages):
                 rows.append(buttons)
             rows.append([self.search_button()])
-        rows.append([self.categories()])
+        if self.command is not None or self.category != HOME or self.results is not None:
+            rows.append([self.categories()])
         items = [parts[0]]
         for part in parts[1:]:
             items += [discord.ui.Separator(), part]
@@ -385,7 +430,7 @@ class HelpLayout(discord.ui.LayoutView):
 
 class HelpSearch(discord.ui.Modal, title="Find a command"):
     query = discord.ui.TextInput(
-        label="Command name or keyword", max_length=70, placeholder="verification setup"
+        label="What do you want to do?", max_length=70, placeholder="stop people spamming"
     )
 
     def __init__(self, menu):

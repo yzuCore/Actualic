@@ -494,6 +494,11 @@ async def chat_backup_change(bot, guild, uid, data, ops):
             raise UsageError("Choose on or off.")
         message = await cog.change_autorestore(guild, owner, data["on"])
         audit = {"setting": "chat backup autorestore", "after": data["on"]}
+    elif op == "embeds":
+        if type(data.get("on")) is not bool:
+            raise UsageError("Choose on or off.")
+        message = await cog.change_bots(guild, owner, data["on"])
+        audit = {"setting": "chat backup bot messages", "after": data["on"]}
     elif op == "server":
         if type(data.get("on")) is not bool:
             raise UsageError("Choose on or off.")

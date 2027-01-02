@@ -90,7 +90,7 @@ class CommandUITests(unittest.IsolatedAsyncioTestCase):
         done = subprocess.run([sys.executable, "-B", "-m", "unittest", "tests.help_checks"], capture_output=True, text=True,
                               encoding="utf-8", errors="replace", cwd=PROJECT, timeout=120)
         self.assertEqual(done.returncode, 0, done.stderr[-4000:])
-        self.assertIn("Ran 6 tests", done.stderr)
+        self.assertIn("Ran 11 tests", done.stderr)
 
     async def test_owner_only_commands_are_marked_and_have_their_own_section(self):
         names = {command.qualified_name for command in help_ui.in_category(botmod.bot, OWNER)}

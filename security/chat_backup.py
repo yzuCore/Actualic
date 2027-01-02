@@ -10,12 +10,13 @@ from discord.ext import commands, tasks
 
 from core import at_rest, theme
 from core.application_emojis import prefix
-from core.command_input import TextChannelReference, require_server_owner
+from core.command_input import OwnerSettingsRequired, TextChannelReference, require_server_owner
 from core.command_ui import OwnedView, UsageError, card, field, safe
 from core.permissions import has_permission
 from security.chat_backup_store import (
     advance,
     autorestore_guilds,
+    bot_guilds,
     cancel_unstarted,
     carry_over,
     CHANNEL_LIMIT,
@@ -33,6 +34,7 @@ from security.chat_backup_store import (
     forget_guild,
     history,
     journal_post,
+    kept_embeds,
     KEEP_DAYS,
     MESSAGE_LIMIT,
     migrate_plain,
@@ -43,6 +45,7 @@ from security.chat_backup_store import (
     SERVER_LIMIT,
     server_settings,
     set_autorestore,
+    set_bots,
     set_exempt,
     set_server,
     status,
@@ -57,6 +60,7 @@ RECONCILE_LIMIT = 100
 RECONCILE_GRACE = 15
 RESTORE_WEBHOOK = "Actualic restore"
 TEXT_TYPES = (discord.MessageType.default, discord.MessageType.reply)
+BOT_TYPES = (*TEXT_TYPES, discord.MessageType.chat_input_command, discord.MessageType.context_menu_command)
 
 
 def audience(channel):
@@ -109,11 +113,12 @@ def snapshot(message):
     if message.attachments:
         count = len(message.attachments)
         text = (text + "\n" if text else "") + f"*({count} attachment{'s' if count != 1 else ''} not kept)*"
-    if not text.strip():
-        return None
     author = message.author
+    bot = (kept_embeds([embed.to_dict() for embed in message.embeds]),) if author.bot else ()
+    if not text.strip() and not any(bot):
+        return None
     return (message.guild.id, message.channel.id, message.id, author.id, author.display_name[:80],
-            str(author.display_avatar.url), text[:2000], int(message.created_at.timestamp()))
+            str(author.display_avatar.url), text[:2000], int(message.created_at.timestamp()), *bot)
 
 
 def webhook_name(name):
@@ -123,12 +128,17 @@ def webhook_name(name):
 
 def posts(rows):
     grouped = []
-    for message, author, name, avatar, content, created in rows:
+    for message, author, name, avatar, content, created, *bot in rows:
+        if bot:
+            if content.strip() or bot[0]:
+                grouped.append(dict(author=author, name=name, avatar=avatar, last=created, ids=[message], embeds=bot[0],
+                                    content=f"-# <t:{created}:f> · Sent by a bot\n{content}".strip()[:2000]))
+            continue
         if not content.strip():
             continue
         line = content
         last = grouped[-1] if grouped else None
-        if (last and last["author"] == author and created - last["last"] <= GROUP_SECONDS
+        if (last and "embeds" not in last and last["author"] == author and created - last["last"] <= GROUP_SECONDS
                 and len(last["content"]) + 1 + len(line) <= 2000):
             last["content"] += "\n" + line
             last["last"] = created
@@ -144,12 +154,17 @@ QUIET = "\n-# Members aren't told. They can keep theirs out with `{}chatbackup o
 
 
 class LostChannels(OwnedView):
-    def __init__(self, ctx, cog, rows):
+    def __init__(self, ctx, cog, rows=(), *, everything=False, bots=False):
         super().__init__(ctx)
-        self.cog = cog
-        self.pick.options = [
+        self.cog, self.rows = cog, rows
+        every = [discord.SelectOption(label="Every deleted channel", value="all",
+                                      description=f"{sum(row[4] for row in rows):,} messages")] if len(rows) > 1 else []
+        self.pick.options = every + [
             discord.SelectOption(label=f"#{name}"[:100], value=str(channel), description=f"{count} messages")
-            for channel, name, _, _, count, _ in rows]
+            for channel, name, _, _, count, _ in rows[:25 - len(every)]]
+        for item, shown in ((self.pick, rows), (self.cover_everything, everything), (self.keep_bots, bots)):
+            if not shown:
+                self.remove_item(item)
 
     @discord.ui.select(placeholder="Bring back a deleted channel's messages", options=[discord.SelectOption(label="-")])
     async def pick(self, interaction, select):
@@ -158,9 +173,32 @@ class LostChannels(OwnedView):
             return await interaction.response.send_message("You need Administrator to restore messages.", ephemeral=True)
         await interaction.response.defer()
         try:
-            await self.cog.restore.callback(self.cog, self.ctx, int(select.values[0]))
+            if select.values[0] == "all":
+                await self.cog.restore_all(self.ctx, self.rows)
+            else:
+                await self.cog.restore.callback(self.cog, self.ctx, int(select.values[0]))
         except UsageError as error:
             await interaction.followup.send(str(error), ephemeral=True)
+
+    async def switched(self, interaction, button, *changes):
+        try:
+            said = [await change(interaction.guild, interaction.user, True) for change in changes]
+        except (UsageError, OwnerSettingsRequired) as error:
+            return await interaction.response.send_message(str(error), ephemeral=True)
+        self.remove_item(button)
+        await interaction.response.edit_message(view=self)
+        text = "\n".join(said)
+        if button is self.cover_everything:
+            text += QUIET.format(self.ctx.clean_prefix)
+        await interaction.followup.send(embed=card(None, text, colour=theme.SUCCESS))
+
+    @discord.ui.button(label="Every channel + auto restore", style=discord.ButtonStyle.success)
+    async def cover_everything(self, interaction, button):
+        await self.switched(interaction, button, self.cog.change_server, self.cog.change_autorestore)
+
+    @discord.ui.button(label="Keep bot messages and embeds")
+    async def keep_bots(self, interaction, button):
+        await self.switched(interaction, button, self.cog.change_bots)
 
 
 class ChatBackup(commands.Cog):
@@ -175,6 +213,7 @@ class ChatBackup(commands.Cog):
         self.restoring = set()
         self.auto_tasks = set()
         self.autorestore = set()
+        self.bots = set()
         self.lost = set()
         self.post_delay = POST_DELAY
         self.cipher = None
@@ -216,6 +255,7 @@ class ChatBackup(commands.Cog):
             self.enabled = await asyncio.to_thread(enabled_channels, self.root)
             self.servers, self.exempt = await asyncio.to_thread(server_settings, self.root)
         self.autorestore = await asyncio.to_thread(autorestore_guilds, self.root)
+        self.bots = await asyncio.to_thread(bot_guilds, self.root)
         self.sweep.start()
 
     async def cog_unload(self):
@@ -235,6 +275,35 @@ class ChatBackup(commands.Cog):
         await asyncio.to_thread(set_autorestore, self.root, guild.id, on)
         (self.autorestore.add if on else self.autorestore.discard)(guild.id)
         return "Chat backup will now restore channels automatically." if on else "Chat backup won't restore channels automatically any more."
+
+    def keeps_bot(self, message):
+        guild, channel = message.guild, message.channel
+        if guild.id not in self.bots or message.flags.ephemeral:
+            return False
+        ops = getattr(self.bot.get_cog("StaffOperations"), "ops", None)
+        if ops is None or channel.id in (private := ops.protected_channels(guild)) or channel.category_id in private:
+            return False
+        return channel.id != self.bot.community.config(guild.id).get("calls", {}).get("channel")
+
+    async def change_bots(self, guild, actor, on):
+        require_server_owner(guild, actor)
+        if on:
+            self.need_cipher()
+        async with self.writing:
+            (self.bots.add if on else self.bots.discard)(guild.id)
+            if not on:
+                self.pending = {key: row for key, row in self.pending.items() if key[0] != guild.id or len(row) == 8}
+            await asyncio.to_thread(set_bots, self.root, guild.id, on, self.cipher)
+        if not on:
+            return "Bots' messages aren't kept any more, and the saved ones are deleted."
+        started = self.server_on(guild.id) or any(key[0] == guild.id for key in self.enabled)
+        return ("New bot messages and embeds are kept too" + ("." if started else ", once chat backup is on.")
+                + " Restored ones say a bot sent them.")
+
+    def suggestions(self, ctx):
+        owner = ctx.author.id == ctx.guild.owner_id and self.cipher is not None
+        return {"everything": owner and not (self.server_on(ctx.guild.id) and ctx.guild.id in self.autorestore),
+                "bots": owner and ctx.guild.id not in self.bots}
 
     async def change_server(self, guild, actor, on, prefix="."):
         require_server_owner(guild, actor)
@@ -298,7 +367,7 @@ class ChatBackup(commands.Cog):
         channels, _, _ = await asyncio.to_thread(status, self.root, guild.id, 0)
         counts = {c: n for c, _, lost, _, n, _ in channels if lost is None}
         return {
-            "autorestore": guild.id in self.autorestore,
+            "autorestore": guild.id in self.autorestore, "bots": guild.id in self.bots,
             "server": self.server_on(guild.id), "starts": self.servers.get(guild.id) or None,
             "limit": CHANNEL_LIMIT, "messages": MESSAGE_LIMIT, "days": KEEP_DAYS,
             "channels": [{"id": str(c.id), "name": c.name, "count": counts.get(c.id, 0),
@@ -382,7 +451,8 @@ class ChatBackup(commands.Cog):
             text = f"**Off** · `{p}chatbackup server on` starts it"
         if server or active:
             text += (f"\n-# Newest {MESSAGE_LIMIT} per channel, kept {KEEP_DAYS} days · automatic restore "
-                     f"{'on' if ctx.guild.id in self.autorestore else 'off'}")
+                     f"{'on' if ctx.guild.id in self.autorestore else 'off'} · bot messages "
+                     f"{'on' if ctx.guild.id in self.bots else 'off'}")
         embed = card("Chat backup", text)
         if lost:
             field(embed, "Deleted channels", "\n".join(
@@ -394,10 +464,12 @@ class ChatBackup(commands.Cog):
             embed.set_footer(text=f"Your messages aren't kept · {p}chatbackup optin")
         elif mine:
             embed.set_footer(text=f"{mine} of your messages kept · {p}chatbackup optout deletes them")
-        waiting = [row for row in lost if not row[5]][:25]
-        if not waiting:
+        await self.send_with_suggestions(ctx, embed, [row for row in lost if not row[5]])
+
+    async def send_with_suggestions(self, ctx, embed, waiting=()):
+        view = LostChannels(ctx, self, waiting, **self.suggestions(ctx))
+        if not view.children:
             return await ctx.send(embed=embed)
-        view = LostChannels(ctx, self, waiting)
         view.message = await ctx.send(embed=embed, view=view)
 
     @chatbackup.command(name="on")
@@ -409,7 +481,8 @@ class ChatBackup(commands.Cog):
         if not isinstance(channel, discord.TextChannel):
             raise UsageError("Choose a text channel.")
         text, changed = await self.change_channel(ctx.guild, ctx.author, channel, True)
-        await ctx.send(embed=card(None, text + (QUIET.format(ctx.clean_prefix) if changed else ""), colour=theme.SUCCESS))
+        await self.send_with_suggestions(ctx, card(None, text + (QUIET.format(ctx.clean_prefix) if changed else ""),
+                                                   colour=theme.SUCCESS))
 
     @chatbackup.command(name="off")
     @commands.guild_only()
@@ -428,7 +501,8 @@ class ChatBackup(commands.Cog):
             raise UsageError(f"Use `{ctx.clean_prefix}chatbackup server on` or `off`.")
         on = mode.casefold() == "on"
         text = await self.change_server(ctx.guild, ctx.author, on) + (QUIET.format(ctx.clean_prefix) if on else "")
-        await ctx.send(embed=card(None, text, colour=theme.SUCCESS))
+        embed = card(None, text, colour=theme.SUCCESS)
+        await (self.send_with_suggestions(ctx, embed) if on else ctx.send(embed=embed))
 
     @chatbackup.command(name="autorestore")
     @commands.guild_only()
@@ -440,6 +514,18 @@ class ChatBackup(commands.Cog):
         text = await self.change_autorestore(ctx.guild, ctx.author, on)
         if on:
             text += "\n-# To delete one for good, turn chat backup off for it first."
+        await ctx.send(embed=card(None, text, colour=theme.SUCCESS))
+
+    @chatbackup.command(name="embeds")
+    @commands.guild_only()
+    async def embeds_setting(self, ctx, mode: str):
+        """Keep bots' messages and embeds too: on or off. Off deletes the saved ones. Server owner only."""
+        if mode.casefold() not in ("on", "off"):
+            raise UsageError(f"Use `{ctx.clean_prefix}chatbackup embeds on` or `off`.")
+        on = mode.casefold() == "on"
+        text = await self.change_bots(ctx.guild, ctx.author, on)
+        if on:
+            text += "\n-# Staff, log, ticket and call channels are left out. Buttons and uploaded pictures don't come back."
         await ctx.send(embed=card(None, text, colour=theme.SUCCESS))
 
     async def opt_out(self, guild_id, author_id, out):
@@ -522,6 +608,29 @@ class ChatBackup(commands.Cog):
                            f"{channel.mention} or its permissions changed. Run the command again to continue.")
         else:
             await ctx.send(f"✅ Reposted {len(rows)} messages in {channel.mention}.")
+
+    async def restore_all(self, ctx, rows):
+        await ctx.send(embed=card(None, f"Reposting messages in {len(rows)} channels, one at a time. This can take a while."))
+        done, problems = 0, []
+        for old_id, name, *_ in rows:
+            problem = None
+            try:
+                channel, found, saved = await self.plan_restore(ctx.guild, old_id)
+                sent, total = await self.run_restore(ctx.guild, old_id, channel, saved, found, ctx.author.id)
+                if sent < total:
+                    problem = "Stopped part way, because permissions changed."
+            except UsageError as error:
+                problem = str(error)
+            except discord.HTTPException:
+                problem = "Interrupted. Restore it again to continue."
+            if problem is None:
+                done += 1
+            else:
+                problems.append(f"**#{safe(name, 60)}** · {problem}")
+        text = "\n".join([f"Reposted messages in {done} of {len(rows)} channels.", *problems[:8],
+                          *([f"and {len(problems) - 8} more"] if len(problems) > 8 else [])])
+        await ctx.send(embed=card(None, text, colour=theme.WARNING if problems else theme.SUCCESS),
+                       allowed_mentions=discord.AllowedMentions.none())
 
     def find_replacement(self, guild, old_id, found):
         recovery = getattr(getattr(self.bot, "protection", None), "recovery", None)
@@ -643,10 +752,16 @@ class ChatBackup(commands.Cog):
                     try:
                         sent = await webhook.send(fresh["content"], username=webhook_name(fresh["name"]),
                                                   avatar_url=fresh["avatar"],
+                                                  embeds=[discord.Embed.from_dict(item) for item in fresh.get("embeds", ())],
                                                   allowed_mentions=discord.AllowedMentions.none(), wait=True)
                     except (discord.Forbidden, discord.NotFound):
                         await asyncio.to_thread(journal_post, self.root, guild.id, old_id, None)
                         raise
+                    except discord.HTTPException as error:
+                        if error.status != 400 or not fresh.get("embeds"):
+                            raise
+                        await asyncio.to_thread(advance, self.root, guild.id, old_id, checkpoint)
+                        continue
                     await asyncio.to_thread(advance, self.root, guild.id, old_id, checkpoint)
                     after = sent.id
                 await asyncio.to_thread(advance, self.root, guild.id, old_id, max(post["ids"]))
@@ -661,8 +776,9 @@ class ChatBackup(commands.Cog):
 
     @commands.Cog.listener()
     async def on_message(self, message):
-        if (self.cipher is None or message.guild is None or message.author.bot or message.webhook_id
-                or message.type not in TEXT_TYPES or not self.covered(message.channel)):
+        if (self.cipher is None or message.guild is None or message.webhook_id
+                or message.type not in (BOT_TYPES if message.author.bot else TEXT_TYPES)
+                or not self.covered(message.channel) or message.author.bot and not self.keeps_bot(message)):
             return
         row = snapshot(message)
         if row is None:
@@ -687,14 +803,19 @@ class ChatBackup(commands.Cog):
         if self.cipher is not None and self.holds(payload) and "content" in payload.data:
             async with self.writing:
                 key, text = (payload.guild_id, payload.channel_id, payload.message_id), str(payload.data["content"])[:2000]
+                embeds = payload.data.get("embeds")
                 if key in self.pending:
-                    if text.strip():
-                        self.pending[key] = (*self.pending[key][:6], text, self.pending[key][7])
+                    *before, _, created = self.pending[key][:8]
+                    bot = self.pending[key][8:]
+                    if bot and embeds is not None:
+                        bot = (kept_embeds(embeds),)
+                    if text.strip() or any(bot):
+                        self.pending[key] = (*before, text, created, *bot)
                     else:
                         del self.pending[key]
                     return
                 await asyncio.to_thread(edit, self.root, payload.guild_id, payload.channel_id,
-                                        payload.message_id, str(payload.data["content"])[:2000], self.cipher)
+                                        payload.message_id, text, self.cipher, embeds)
 
     @commands.Cog.listener()
     async def on_raw_message_delete(self, payload):
@@ -770,6 +891,7 @@ class ChatBackup(commands.Cog):
     async def on_guild_remove(self, guild):
         self.enabled = {key for key in self.enabled if key[0] != guild.id}
         self.autorestore.discard(guild.id)
+        self.bots.discard(guild.id)
         self.servers.pop(guild.id, None)
         self.exempt = {key for key in self.exempt if key[0] != guild.id}
         self.pending = {key: row for key, row in self.pending.items() if key[0] != guild.id}

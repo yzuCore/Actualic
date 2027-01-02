@@ -974,6 +974,7 @@ function addTools() {
       + (data?.prefix || ".") + "chatbackup optout.";
     el("backup-auto").checked = d.autorestore;
     el("backup-server").checked = d.server;
+    el("backup-bots").checked = d.bots;
     const query = el("backup-search").value.trim().toLowerCase();
     el("backup-channels").replaceChildren(...[...d.channels].sort((a, b) => b.on - a.on).filter(c => !query || c.name.includes(query)).map(c =>
       backupRow("#" + c.name, c.on ? messages(c.count) + " kept" : "",
@@ -1005,6 +1006,7 @@ function addTools() {
     if (current(gid, version)) await chatBackup().catch(error);
   }
   el("backup-auto").onchange = () => backupChange({op: "autorestore", on: el("backup-auto").checked}, el("backup-auto"));
+  el("backup-bots").onchange = () => backupChange({op: "embeds", on: el("backup-bots").checked}, el("backup-bots"));
   el("backup-server").onchange = () => {
     const box = el("backup-server");
     if (!box.checked && !window.confirm("Turn message backup off and delete every saved copy in this server?")) {

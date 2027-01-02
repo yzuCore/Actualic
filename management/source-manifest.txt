@@ -306,7 +306,6 @@ utilities/web_screenshot.py
 tests/test_web_screenshot.py
 security/image_safety.py
 security/image_classifier.py
-security/strict_check.py
 security/federal/LICENSE.txt
 security/federal/NOTICE.txt
 security/federal/__init__.py
@@ -407,3 +406,9 @@ dashboard/setup.css
 dashboard/setup.js
 dashboard/setup-eye.js
 tests/test_setup_page.py
+community/calls.py
+community/nonsense.py
+core/help_search.py
+security/strict_check.py
+tests/test_calls.py
+tests/test_nonsense.py

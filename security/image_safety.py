@@ -123,18 +123,16 @@ def check_checked_channel(guild, channel):
         raise BriefUsageError(f"Actualic needs View Channel in {channel.mention} to check it.")
 
 
-class ReviewView(discord.ui.View):
+class StaffView(discord.ui.View):
     def __init__(self, cog):
         super().__init__(timeout=None)
         self.cog = cog
 
-    async def record(self, interaction, outcome):
+    async def reviewer(self, interaction):
         guild, message = interaction.guild, interaction.message
         cfg = self.cog.config(guild.id) if guild else {}
         footer = (message.embeds[0].footer.text or "") if (guild and message.embeds) else ""
         source = guild.get_channel(int(footer.split(":")[-1])) if footer.rpartition(":")[2].isdigit() else None
-        poster = re.search(r"user:(\d+)", footer)
-        until = re.search(r"until:(\d+)", footer)
         member = guild.get_member(interaction.user.id) if guild else None
         active = cfg.get("enabled") or (source is not None and self.cog.is_test(cfg, source))
         if not active or member is None or source is None or not (
@@ -142,7 +140,19 @@ class ReviewView(discord.ui.View):
         ):
             await interaction.response.send_message(
                 "Reviewers need Manage Messages in the channel the image was posted in.", ephemeral=True)
+            return None
+        return cfg, footer, source, member
+
+
+class ReviewView(StaffView):
+    async def record(self, interaction, outcome):
+        allowed = await self.reviewer(interaction)
+        if allowed is None:
             return
+        cfg, footer, source, member = allowed
+        guild, message = interaction.guild, interaction.message
+        poster = re.search(r"user:(\d+)", footer)
+        until = re.search(r"until:(\d+)", footer)
         picture = re.search(r"picture:([0-9a-f]{16})", footer)
         saved = await self.cog.reviewed(self.cog.scope(cfg, source, guild), picture and picture.group(1),
                                         outcome == "confirmed")
@@ -162,6 +172,42 @@ class ReviewView(discord.ui.View):
     @discord.ui.button(label="Not a problem", style=discord.ButtonStyle.secondary, custom_id="imagescan:dismissed")
     async def dismissed(self, interaction, button):
         await self.record(interaction, "dismissed")
+
+
+class LabelView(StaffView):
+    WORDS = {"right": "Federal was right", "missed": "Federal missed it", "false alarm": "false alarm"}
+
+    async def label(self, interaction, label, name):
+        allowed = await self.reviewer(interaction)
+        if allowed is None:
+            return
+        cfg, footer, source, member = allowed
+        test = re.search(r"test:([0-9a-f]{16})", footer)
+        verdict = await self.cog.record(self.cog.classifier.label, self.cog.scope(cfg, source, interaction.guild),
+                                        test and test.group(1), label)
+        if verdict is None:
+            await interaction.response.send_message("That test isn't saved any more. Post the image again.", ephemeral=True)
+            return
+        embed = interaction.message.embeds[0]
+        for at, item in enumerate(embed.fields):
+            if item.name == "Answer":
+                embed.remove_field(at)
+                break
+        embed.add_field(name="Answer", value=f"{name} · {self.WORDS[verdict]} · {member.mention}", inline=False)
+        embed.colour = SUCCESS if verdict == "right" else COMMUNITY
+        await interaction.response.edit_message(embed=embed, view=self)
+
+    @discord.ui.button(label="Safe", style=discord.ButtonStyle.secondary, custom_id="imagescan:label:safe")
+    async def safe(self, interaction, button):
+        await self.label(interaction, "safe", "Safe")
+
+    @discord.ui.button(label="NSFW", style=discord.ButtonStyle.secondary, custom_id="imagescan:label:nsfw")
+    async def nsfw(self, interaction, button):
+        await self.label(interaction, "nsfw", "NSFW")
+
+    @discord.ui.button(label="Graphic", style=discord.ButtonStyle.secondary, custom_id="imagescan:label:gore")
+    async def graphic(self, interaction, button):
+        await self.label(interaction, "gore", "Graphic")
 
 
 class ImageSafety(commands.Cog, name="Image moderation"):
@@ -191,6 +237,7 @@ class ImageSafety(commands.Cog, name="Image moderation"):
 
     async def cog_load(self):
         self.bot.add_view(ReviewView(self))
+        self.bot.add_view(LabelView(self))
         self.worker = asyncio.create_task(self.work())
 
     async def cog_unload(self):
@@ -270,12 +317,15 @@ class ImageSafety(commands.Cog, name="Image moderation"):
             except discord.HTTPException:
                 pass
             return
-        if getattr(message.channel, "is_nsfw", lambda: False)():
+        if not testing and getattr(message.channel, "is_nsfw", lambda: False)():
             return
         if not self.model_ready():
             return
         self.ensure_worker()
         scope = self.scope(cfg, message.channel, guild)
+        if testing:
+            await self.queue_tests(message)
+            return
         for attachment in message.attachments[:PER_MESSAGE]:
             if (attachment.content_type or "").split(";")[0] not in IMAGE_TYPES:
                 continue
@@ -291,6 +341,22 @@ class ImageSafety(commands.Cog, name="Image moderation"):
                 self.dropped += 1
                 self.missed[scope] += 1
                 return
+
+    async def queue_tests(self, message):
+        skipped = 0
+        for attachment in message.attachments:
+            kind = (attachment.content_type or "").split(";")[0]
+            pixels = (attachment.width or 0) * (attachment.height or 0)
+            if kind not in IMAGE_TYPES or attachment.size > MAX_BYTES or pixels > MAX_PIXELS or self.queue.full():
+                skipped += 1
+                continue
+            self.queue.put_nowait((message, attachment))
+        if skipped:
+            try:
+                await message.reply(f"Skipped {skipped} of {len(message.attachments)}. I can check PNG, JPG, WebP and GIF files up "
+                                    f"to 8 MB, with {QUEUE_DEPTH} waiting at once.", mention_author=False)
+            except discord.HTTPException:
+                pass
 
     async def work(self):
         wait = TIDY_AFTER
@@ -327,19 +393,24 @@ class ImageSafety(commands.Cog, name="Image moderation"):
         cfg = self.config(guild.id)
         if not self.is_test(cfg, message.channel) and not covers(cfg, message.channel):
             return
-        scope = self.scope(cfg, message.channel, guild)
+        scope, testing = self.scope(cfg, message.channel, guild), self.is_test(cfg, message.channel)
+        test = answer = None
         try:
             data = await self.fetch(attachment)
             strict = {"strict": True} if self.test_mode() else {}
-            result = await asyncio.to_thread(self.classifier.scan, data, scope, *levels(cfg), **strict)
+            if testing:
+                result, test, answer = await asyncio.to_thread(self.classifier.test, data, scope, *levels(cfg))
+            else:
+                result = await asyncio.to_thread(self.classifier.scan, data, scope, *levels(cfg), **strict)
         except (ValueError, OSError, sqlite3.Error, discord.HTTPException, TimeoutError, ImageSafetyUnavailable):
             self.missed[scope] += 1
             return
         finally:
             data = None
         cfg = self.config(guild.id)
-        if self.is_test(cfg, message.channel):
-            await self.report_test(message, cfg, result, time.perf_counter() - started)
+        if testing:
+            if self.is_test(cfg, message.channel):
+                await self.report_test(message, cfg, result, time.perf_counter() - started, test, answer)
             return
         if not covers(cfg, message.channel) or not concerning(result, *levels(cfg)):
             return
@@ -523,7 +594,7 @@ class ImageSafety(commands.Cog, name="Image moderation"):
             lines.append(f"{result.frames_checked} of {result.frames} frames checked{rest}")
         return "\n".join(lines)
 
-    async def report_test(self, message, cfg, result, seconds):
+    async def report_test(self, message, cfg, result, seconds, test, answer):
         guild = message.guild
         nsfw, graphic = levels(cfg)
         category = CATEGORIES.get(result.category)
@@ -538,18 +609,20 @@ class ImageSafety(commands.Cog, name="Image moderation"):
         review = guild.get_channel(cfg.get("review") or 0)
         sent = None
         if review is not None:
-            embed = card(f"Test check · {category or 'Nothing found'}",
+            embed = card(f"Test flag · {category or 'Nothing found'}",
                          f"[Jump to the message]({message.jump_url}) in {message.channel.mention}\n"
-                         f"-# Test channel: every image is sent here. {would}.",
+                         f"What does it really show? Your answer is saved with the scores.\n"
+                         f"-# Test channel: every image is flagged. {would}.",
                          colour=WARNING)
             if category:
                 field(embed, "Confidence", sureness(result))
             field(embed, "Posted by", message.author.mention)
             field(embed, "Scores", scores_text, inline=False)
-            embed.set_footer(text=f"{CREDIT} · the image isn't stored" + (f" · picture:{result.id}" if result.id else "")
-                                  + f" · channel:{message.channel.id}")
+            if answer:
+                field(embed, "Answered before", {"safe": "Safe", "nsfw": "NSFW", "gore": "Graphic"}[answer], inline=False)
+            embed.set_footer(text=f"{CREDIT} · the image isn't stored · test:{test} · channel:{message.channel.id}")
             try:
-                sent = await review.send(embed=embed, view=ReviewView(self),
+                sent = await review.send(embed=embed, view=LabelView(self),
                                          allowed_mentions=discord.AllowedMentions.none())
             except discord.HTTPException:
                 sent = None
@@ -573,8 +646,8 @@ class ImageSafety(commands.Cog, name="Image moderation"):
                 cfg.pop("test_channel", None)
                 return "Test channel removed."
             cfg["test_channel"] = channel.id
-            return (f"Every image posted in {channel.mention} is now checked and sent for review, "
-                    "whatever it shows. Use it to try ImageScan with harmless pictures.")
+            return (f"Every image posted in {channel.mention} is now flagged for staff, whatever it shows. "
+                    "Use the buttons to say what it really is.")
         return await self.update(guild, actor_id, change)
 
     async def update(self, guild, actor_id, change):
@@ -655,7 +728,17 @@ class ImageSafety(commands.Cog, name="Image moderation"):
         return await self.update(guild, actor_id, change)
 
     async def overview(self, guild, prefix="."):
-        return self.status(guild, prefix, await self.numbers(guild.id))
+        numbers = await self.numbers(guild.id)
+        if self.test_mode() and self.config(guild.id).get("test_channel"):
+            numbers = {**numbers, "tests": await self.record(self.classifier.answers, f"{guild.id}:test", otherwise={})}
+        return self.status(guild, prefix, numbers)
+
+    @staticmethod
+    def tested(numbers):
+        found = (numbers or {}).get("tests") or {}
+        parts = [f"{found[name]:,} {words}" for name, words in (
+            ("right", "right"), ("missed", "missed"), ("false alarm", "false alarms")) if found.get(name)]
+        return "\nAnswers: " + " · ".join(parts) if parts else ""
 
     def status(self, guild, prefix=".", numbers=None):
         cfg = self.config(guild.id)
@@ -699,7 +782,7 @@ class ImageSafety(commands.Cog, name="Image moderation"):
         if self.test_mode():
             test = guild.get_channel(cfg.get("test_channel") or 0)
             field(embed, "Test channel (beta only)",
-                  f"{test.mention} · every image is sent for review" if test else
+                  f"{test.mention} · every image is flagged" + self.tested(numbers) if test else
                   f"Off · `{prefix}imagescan test #channel`")
         numbers = numbers or {}
         summary = " · ".join(f"{numbers[key]:,} {name}" for key, name in (

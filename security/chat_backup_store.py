@@ -1,4 +1,5 @@
 import json
+import re
 from time import time
 
 from core import at_rest
@@ -12,6 +13,26 @@ KEEP_DAYS = 30
 LOST_DAYS = 7
 SERVER_LIMIT = 10_000
 PURPOSE = "chat-backup"
+UPLOADED = re.compile(r"attachment://|https?://(?:cdn|media)\.discordapp\.(?:com|net)/(?:ephemeral-)?attachments/", re.I)
+
+
+def kept_embeds(embeds):
+    kept = []
+    for embed in embeds or ():
+        if embed.get("type", "rich") != "rich":
+            continue
+        out = {key: embed[key] for key in ("title", "description", "url", "timestamp", "color") if embed.get(key)}
+        for key, names in (("footer", ("text", "icon_url")), ("author", ("name", "url", "icon_url")),
+                           ("image", ("url",)), ("thumbnail", ("url",))):
+            part = {name: value for name in names
+                    if (value := (embed.get(key) or {}).get(name)) and not UPLOADED.match(value)}
+            if part.get({"footer": "text", "author": "name"}.get(key, "url")):
+                out[key] = part
+        if fields := [{name: item.get(name) for name in ("name", "value", "inline")} for item in embed.get("fields") or ()]:
+            out["fields"] = fields
+        if out.keys() - {"url", "timestamp", "color"}:
+            kept.append(out)
+    return kept[:10]
 
 
 def prepare(db):
@@ -37,24 +58,26 @@ def prepare(db):
         guild INTEGER PRIMARY KEY, autorestore INTEGER NOT NULL DEFAULT 0)""")
     add_column(db, "chat_backup_settings", "server", "INTEGER")
     add_column(db, "chat_backup_settings", "starts", "INTEGER")
+    add_column(db, "chat_backup_settings", "bots", "INTEGER NOT NULL DEFAULT 0")
     db.execute("""CREATE TABLE IF NOT EXISTS chat_backup_exempt (
         guild INTEGER, channel INTEGER, PRIMARY KEY(guild,channel)) WITHOUT ROWID""")
     db.execute("CREATE INDEX IF NOT EXISTS chat_backup_item_author ON chat_backup_items(author,guild)")
     db.execute("CREATE INDEX IF NOT EXISTS chat_backup_item_created ON chat_backup_items(created)")
 
 
-def seal(cipher, name, avatar, content):
-    return cipher.encrypt(json.dumps([name, avatar, content], ensure_ascii=False).encode()).decode("ascii")
+def seal(cipher, name, avatar, content, embeds=None):
+    values = [name, avatar, content] + ([] if embeds is None else [embeds])
+    return cipher.encrypt(json.dumps(values, ensure_ascii=False).encode()).decode("ascii")
 
 
 def unseal(cipher, sealed):
     from cryptography.fernet import InvalidToken
 
     try:
-        name, avatar, content = json.loads(cipher.decrypt(sealed.encode("ascii")))
+        name, avatar, content, *bot = json.loads(cipher.decrypt(sealed.encode("ascii")))
     except (InvalidToken, ValueError):
         return None
-    return name, avatar, content
+    return name, avatar, content, bot[0] if bot else None
 
 
 def migrate_plain(root, cipher):
@@ -86,6 +109,26 @@ def set_autorestore(root, guild, on):
         prepare(db)
         db.execute("""INSERT INTO chat_backup_settings(guild,autorestore) VALUES (?,?)
             ON CONFLICT(guild) DO UPDATE SET autorestore=excluded.autorestore""", (guild, int(on)))
+
+
+def bot_guilds(root):
+    with _connection(root) as db:
+        prepare(db)
+        return {g for (g,) in db.execute("SELECT guild FROM chat_backup_settings WHERE bots=1")}
+
+
+def set_bots(root, guild, on, cipher):
+    with _connection(root) as db:
+        db.execute("BEGIN IMMEDIATE")
+        prepare(db)
+        db.execute("""INSERT INTO chat_backup_settings(guild,bots) VALUES (?,?)
+            ON CONFLICT(guild) DO UPDATE SET bots=excluded.bots""", (guild, int(on)))
+        if on or cipher is None:
+            return
+        gone = [(guild, channel, message) for channel, message, sealed in db.execute(
+            "SELECT channel,message,sealed FROM chat_backup_items WHERE guild=?", (guild,))
+            if (opened := unseal(cipher, sealed)) and opened[3] is not None]
+        db.executemany("DELETE FROM chat_backup_items WHERE guild=? AND channel=? AND message=?", gone)
 
 
 def server_settings(root):
@@ -169,14 +212,14 @@ def store_many(root, rows, cipher, names=None):
                 db.execute("""INSERT INTO chat_backup_channels(guild,channel,name,since) VALUES (?,?,?,?)
                     ON CONFLICT(guild,channel) DO UPDATE SET name=excluded.name WHERE name<>excluded.name""",
                            (guild, channel, label, int(time())))
-        for guild, channel, message, author, name, avatar, content, created in rows:
+        for guild, channel, message, author, name, avatar, content, created, *bot in rows:
             if not db.execute("SELECT 1 FROM chat_backup_channels WHERE guild=? AND channel=? AND lost_at IS NULL",
                               (guild, channel)).fetchone():
                 continue
             if db.execute("SELECT 1 FROM chat_backup_optout WHERE guild=? AND author=?", (guild, author)).fetchone():
                 continue
             db.execute("INSERT OR REPLACE INTO chat_backup_items VALUES (?,?,?,?,?,?)",
-                       (guild, channel, message, author, created, seal(cipher, name, avatar, content)))
+                       (guild, channel, message, author, created, seal(cipher, name, avatar, content, *bot)))
             full.add((guild, channel))
             saved += 1
         for guild, channel in full:
@@ -186,7 +229,7 @@ def store_many(root, rows, cipher, names=None):
     return saved
 
 
-def edit(root, guild, channel, message, content, cipher):
+def edit(root, guild, channel, message, content, cipher, embeds=None):
     with _connection(root) as db:
         db.execute("BEGIN IMMEDIATE")
         prepare(db)
@@ -195,12 +238,15 @@ def edit(root, guild, channel, message, content, cipher):
         opened = unseal(cipher, row[0]) if row else None
         if opened is None:
             return
-        if not content.strip():
+        kept = opened[3]
+        if kept is not None and embeds is not None:
+            kept = kept_embeds(embeds)
+        if not content.strip() and not kept:
             db.execute("DELETE FROM chat_backup_items WHERE guild=? AND channel=? AND message=?",
                        (guild, channel, message))
             return
         db.execute("UPDATE chat_backup_items SET sealed=? WHERE guild=? AND channel=? AND message=?",
-                   (seal(cipher, opened[0], opened[1], content), guild, channel, message))
+                   (seal(cipher, opened[0], opened[1], content, kept), guild, channel, message))
 
 
 def discard(root, guild, channel, messages):
@@ -277,7 +323,7 @@ def opened_rows(cipher, rows):
     for message, author, created, sealed in rows:
         opened = unseal(cipher, sealed)
         if opened is not None:
-            out.append((message, author, opened[0], opened[1], opened[2], created))
+            out.append((message, author, *opened[:3], created) + (() if opened[3] is None else (opened[3],)))
     return out
 
 

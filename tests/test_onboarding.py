@@ -94,6 +94,27 @@ class AboutLinkTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(links, [onboarding.WEBSITE, onboarding.SUPPORT, "https://github.com/yzuCore/Actualic"])
 
 
+class SetupScreenTests(unittest.IsolatedAsyncioTestCase):
+    async def test_discord_accepts_every_menu_on_the_setup_screen(self):
+        bot, guild, _ = bot_with()
+        guild.get_channel, guild.categories = lambda _: None, []
+        for page in (False, True):
+            with patch.object(onboarding, "activity_ready", return_value=page):
+                view = onboarding.AutoSetupView(NS(bot=bot, guild=guild, clean_prefix="."), plan(bot, guild))
+            view.extras, view.staff = tuple(onboarding.EXTRAS), None
+            view.steps.append(server_setup.Step("tickets", "Support tickets", "Off", note="Pick a role"))
+            view.arrange()
+            rows = view.to_components()
+            self.assertEqual(len(rows), 5)
+            self.assertTrue(all(len(row["components"]) <= 5 for row in rows))
+            for menu in (part for row in rows for part in row["components"] if "placeholder" in part):
+                self.assertLessEqual(len(menu["placeholder"]), 150)
+                self.assertLessEqual(len(menu.get("options", ())), 25)
+                for option in menu.get("options", ()):
+                    for text in (option["label"], option["value"], option.get("description") or ""):
+                        self.assertLessEqual(len(text), 100, text)
+
+
 class PlanTests(unittest.IsolatedAsyncioTestCase):
     def test_preview_groups_changes_and_uses_server_prefix(self):
         bot, guild, _ = bot_with()

@@ -34,8 +34,8 @@ EXTRAS = {
                    ("manage_channels", "manage_roles", "connect", "move_members")),
     "tickets": ("Support tickets", "Private channels between a member and your staff", ("manage_channels",)),
     "logging": ("Server log", "A record of what happens, in new staff-only channels", ("manage_channels",)),
-    "chatbackup": ("Chat backup", "Keeps each channel's recent messages, encrypted, so deleted channels and their messages come back "
-                   "by themselves. Members can opt out", ("administrator",)),
+    "chatbackup": ("Chat backup", "Brings deleted channels back with their recent messages, encrypted. Members can opt out",
+                   ("administrator",)),
 }
 LOG_LAYOUTS = {
     "each": ("One for each kind of log", "Six channels in a Logs category"),

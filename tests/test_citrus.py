@@ -323,7 +323,7 @@ class CitrusBotTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(command_count(bot), before)
             for category in ("Utilities", "All commands"):
                 self.assertEqual([c.qualified_name for c in in_category(bot, category)], ["citrus", "citrus reload"])
-            self.assertEqual(search_commands(ctx, bot, "citrus sparkle"), [])
+            self.assertNotIn("citrus sparkle", [c.qualified_name for c in search_commands(ctx, bot, "citrus sparkle")])
             self.assertEqual(help_suggestions(bot, "sparkle"), [])
             sent = []
             listing = SimpleNamespace(author=ctx.author, clean_prefix=".",

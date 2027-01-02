@@ -74,9 +74,11 @@ MODULES = (
     "voicerooms",
     "downloads",
     "screenshots",
+    "nonsense",
     "invitelinks",
     "economy",
     "ask",
+    "calls",
 )
 ON_BY_DEFAULT = {"prefix", "economy"}
 TITLES = {"invitelinks": "Invite Links"}
@@ -246,9 +248,11 @@ EXAMPLES = {
     "voicerooms": "voice setup #voice-controls",
     "downloads": "download https://www.tiktok.com/@creator/video/7300000000000000000",
     "screenshots": "screenshot example.com",
+    "nonsense": "nonsense add #general",
     "invitelinks": "invitelinks allow #partners",
     "economy": "economy",
     "ask": "ask how much is the universe?",
+    "calls": "call channel #phone",
 }
 
 

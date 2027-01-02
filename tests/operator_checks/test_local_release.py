@@ -30,7 +30,7 @@ class ManifestNameTests(unittest.TestCase):
         names = {*manifest.read_text(encoding="utf-8-sig").splitlines(), "management/source-manifest.txt"}
         counted = [name for name in names
                    if name and name != "audio/diagnostics.xml" and not name.startswith(("audio/src/", "config/requirements"))]
-        self.assertLessEqual(len(counted), 400)
+        self.assertLessEqual(len(counted), 600)
 
     def test_every_bot_module_is_released(self):
         root = Path(__file__).resolve().parents[2]

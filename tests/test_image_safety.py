@@ -39,6 +39,9 @@ class Checker:
         self.count(scope, scanned=1)
         return outcome(self.case.scores, nsfw, graphic)
 
+    def test(self, data, scope, nsfw=s.NSFW, graphic=s.GRAPHIC):
+        return outcome(self.case.scores, nsfw, graphic), "ab" * 8, None
+
     def review(self, scope, picture, correct):
         self.count(scope, **{"confirmed" if correct else "dismissed": 1})
         return False
@@ -364,10 +367,26 @@ class TestChannelTests(unittest.IsolatedAsyncioTestCase):
         await self.cog.on_message(message)
         await self.drain()
         card = self.review.send.await_args.kwargs["embed"]
-        self.assertTrue(card.title.startswith("Test check"))
+        self.assertEqual(card.title, "Test flag · Nothing found")
+        self.assertEqual([button.label for button in self.review.send.await_args.kwargs["view"].children],
+                         ["Safe", "NSFW", "Graphic"])
         self.assertIn("Wouldn't be flagged", card.description)
         self.assertIn("NSFW `2%` · Graphic `1%`", message.reply.await_args.args[0])
         message.delete.assert_not_awaited()
+
+    async def test_the_test_channel_takes_every_image_and_says_what_it_skipped(self):
+        self.beta()
+        message = self.message(self.test)
+        message.reply, image = AsyncMock(), message.attachments[0]
+        message.attachments = [image] * 10
+        with patch.object(s, "GUILD_RATE", (0, 60.0)), patch.object(self.cog, "ensure_worker"):
+            await self.cog.on_message(message)
+            self.assertEqual(self.cog.queue.qsize(), 10)
+            message.reply.assert_not_awaited()
+            message.attachments = [image] * (s.QUEUE_DEPTH - 9)
+            await self.cog.on_message(message)
+        self.assertEqual(self.cog.queue.qsize(), s.QUEUE_DEPTH)
+        self.assertIn("Skipped 1 of 11", message.reply.await_args.args[0])
 
     async def test_production_never_runs_test_channels(self):
         self.beta()
